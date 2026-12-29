@@ -105,8 +105,8 @@ func listVersionsTool(_ writer: NoteWriter) -> MCPTool {
         description:
             "Lists the saved versions of a note in the version history of the vault, newest first: 'id', 'date', "
             + "'size' and 'reason' (why it was kept: 'saved' by the editor, 'replacedByAgent' before a change made "
-            + "through these tools …). Read one with read_version, go back to it with restore_version. A long list "
-            + "continues with the 'nextCursor'.",
+            + "through these tools …), and 'client' when a named program made that change. Read one "
+            + "with read_version, go back to it with restore_version. A long list continues with the 'nextCursor'.",
         inputSchema: objectSchema(
             [
                 "path": pathProperty, "limit": Paging.limitProperty(writer.configuration.notes),
@@ -129,10 +129,12 @@ func listVersionsTool(_ writer: NoteWriter) -> MCPTool {
         }
         let (page, next) = paging.slice(all)
         let items = page.map { version -> JSONValue in
-            .object([
+            var item: [String: JSONValue] = [
                 "id": .string(version.id), "date": .string(version.date.isoString), "size": .int(version.size),
                 "reason": .string(version.reason),
-            ])
+            ]
+            if let client = version.client { item["client"] = .string(client) }
+            return .object(item)
         }
         return pageResult(items, next: next, extra: ["path": .string(path), "total": .int(all.count)])
     }

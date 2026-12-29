@@ -1,16 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%@ is locked": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ je zamčený"
-          }
-        }
-      }
-    },
     "%@: before the start": {
       "localizations": {
         "cs": {
@@ -79,6 +69,100 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld words": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld slovo"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld slova"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld slova"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld slov"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld word"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld words"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld overdue": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld po termínu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld overdue"
+          }
+        }
+      }
+    },
+    "%lld today": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld dnes"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld today"
+          }
+        }
+      }
+    },
+    "%@ is locked": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ je zamčený"
           }
         }
       }
@@ -183,90 +267,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "%lld words": {
-      "localizations": {
-        "cs": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld slovo"
-                }
-              },
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld slova"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld slova"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld slov"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld word"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld words"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld overdue": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld po termínu"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld overdue"
-          }
-        }
-      }
-    },
-    "%lld today": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld dnes"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld today"
           }
         }
       }
@@ -507,6 +507,38 @@
         }
       }
     },
+    "Export": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export"
+          }
+        }
+      }
+    },
+    "Export a protected journal?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportovat chráněný deník?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export a protected journal?"
+          }
+        }
+      }
+    },
     "Files of this folder that are in the trash stay as they are.": {
       "localizations": {
         "cs": {
@@ -523,22 +555,6 @@
         }
       }
     },
-    "How often": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jak často"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "How often"
-          }
-        }
-      }
-    },
     "Journal settings not synchronized": {
       "localizations": {
         "cs": {
@@ -551,6 +567,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Journal settings not synchronized"
+          }
+        }
+      }
+    },
+    "How often": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jak často"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How often"
           }
         }
       }
@@ -649,16 +681,6 @@
         }
       }
     },
-    "No entries yet": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zatím žádný zápis"
-          }
-        }
-      }
-    },
     "Notes to encrypt: %lld. Other files to encrypt: %lld.": {
       "localizations": {
         "cs": {
@@ -721,6 +743,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Čitelné soubory: %lld"
+          }
+        }
+      }
+    },
+    "Replaced by %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nahradil %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaced by %@"
           }
         }
       }
@@ -1625,38 +1663,66 @@
         }
       }
     },
-    "The first entry can be a single sentence.": {
+    "The journal could not be exported": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "První zápis může mít klidně jednu větu."
-          }
-        }
-      }
-    },
-    "The journal could not be locked": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deník se nepodařilo zamknout"
+            "value": "Deník se nepodařilo exportovat"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The journal could not be locked"
+            "value": "The journal could not be exported"
           }
         }
       }
     },
-    "The journal is protected and its keys cannot be read, so nothing was written.": {
+    "The journal has no entries.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deník je chráněný a jeho klíče nejde přečíst, proto se nic nezapsalo."
+            "value": "V deníku nejsou žádné zápisy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal has no entries."
+          }
+        }
+      }
+    },
+    "The journal is locked. Unlock it and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník je zamčený. Odemkněte ho a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal is locked. Unlock it and try again."
+          }
+        }
+      }
+    },
+    "The journal was locked, so the export stopped. No file was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník se zamkl, takže se export zastavil. Žádný soubor nevznikl."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal was locked, so the export stopped. No file was written."
           }
         }
       }
@@ -1673,6 +1739,32 @@
           "stringUnit": {
             "state": "translated",
             "value": "The key of the encrypted vault is not on this device. Set up the synchronization again."
+          }
+        }
+      }
+    },
+    "The journal is protected and its keys cannot be read, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník je chráněný a jeho klíče nejde přečíst, proto se nic nezapsalo."
+          }
+        }
+      }
+    },
+    "The PDF is not encrypted. Everybody who gets the file can read the entries and see their photos.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF není šifrované. Každý, kdo soubor dostane, si přečte zápisy a uvidí jejich fotky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PDF is not encrypted. Everybody who gets the file can read the entries and see their photos."
           }
         }
       }
@@ -1699,22 +1791,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server does not accept the settings of journals. Update Note62 on the server."
-          }
-        }
-      }
-    },
-    "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text záznamu se nepodařilo uložit, takže deník zůstává otevřený. Odstraňte problém a poznámky zamkněte znovu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again."
           }
         }
       }
@@ -1795,22 +1871,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The file was stored, but the note that should link it could not be made."
-          }
-        }
-      }
-    },
-    "This belongs to a protected journal. Open the journal first.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tohle patří do chráněného deníku. Nejdřív deník otevřete."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This belongs to a protected journal. Open the journal first."
           }
         }
       }
@@ -1983,6 +2043,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unlock the notes to see this attachment."
+          }
+        }
+      }
+    },
+    "Unlock with Password": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknout heslem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock with Password"
+          }
+        }
+      }
+    },
+    "Unlocking failed. Try again, or use the password.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknutí se nezdařilo. Zkuste to znovu, nebo použijte heslo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlocking failed. Try again, or use the password."
+          }
+        }
+      }
+    },
+    "Unlocking was cancelled.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknutí bylo zrušeno."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlocking was cancelled."
           }
         }
       }
@@ -12969,22 +13077,6 @@
         }
       }
     },
-    "Unlock with Password": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odemknout heslem"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unlock with Password"
-          }
-        }
-      }
-    },
     "Unlock with Touch ID": {
       "localizations": {
         "cs": {
@@ -12997,38 +13089,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unlock with Touch ID"
-          }
-        }
-      }
-    },
-    "Unlocking was cancelled.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odemknutí bylo zrušeno."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unlocking was cancelled."
-          }
-        }
-      }
-    },
-    "Unlocking failed. Try again, or use the password.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odemknutí se nezdařilo. Zkuste to znovu, nebo použijte heslo."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unlocking failed. Try again, or use the password."
           }
         }
       }
@@ -27627,118 +27687,6 @@
         }
       }
     },
-    "Export a protected journal?": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Exportovat chráněný deník?"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export a protected journal?"
-          }
-        }
-      }
-    },
-    "The PDF is not encrypted. Everybody who gets the file can read the entries and see their photos.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PDF není šifrované. Každý, kdo soubor dostane, si přečte zápisy a uvidí jejich fotky."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The PDF is not encrypted. Everybody who gets the file can read the entries and see their photos."
-          }
-        }
-      }
-    },
-    "The journal could not be exported": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deník se nepodařilo exportovat"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The journal could not be exported"
-          }
-        }
-      }
-    },
-    "The journal has no entries.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "V deníku nejsou žádné zápisy."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The journal has no entries."
-          }
-        }
-      }
-    },
-    "The journal was locked, so the export stopped. No file was written.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deník se zamkl, takže se export zastavil. Žádný soubor nevznikl."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The journal was locked, so the export stopped. No file was written."
-          }
-        }
-      }
-    },
-    "“%@” is protected on its own, so it cannot be exported. Remove its protection or protect the whole journal.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„%@“ je chráněný samostatně, takže ho nejde exportovat. Zrušte jeho ochranu, nebo chraňte celý deník."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@” is protected on its own, so it cannot be exported. Remove its protection or protect the whole journal."
-          }
-        }
-      }
-    },
-    "Export": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Exportovat"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export"
-          }
-        }
-      }
-    },
     "Print a protected file?": {
       "localizations": {
         "cs": {
@@ -28685,6 +28633,54 @@
         }
       }
     },
+    "The journal could not be locked": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník se nepodařilo zamknout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal could not be locked"
+          }
+        }
+      }
+    },
+    "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text záznamu se nepodařilo uložit, takže deník zůstává otevřený. Odstraňte problém a poznámky zamkněte znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again."
+          }
+        }
+      }
+    },
+    "This belongs to a protected journal. Open the journal first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tohle patří do chráněného deníku. Nejdřív deník otevřete."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This belongs to a protected journal. Open the journal first."
+          }
+        }
+      }
+    },
     "“%@” is the folder of the archive, the templates or the daily notes.": {
       "localizations": {
         "cs": {
@@ -28701,22 +28697,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deník se právě mění. Zkuste to za chvíli znovu."
-          }
-        }
-      }
-    },
-    "The journal is locked. Unlock it and try again.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deník je zamčený. Odemkněte ho a zkuste to znovu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The journal is locked. Unlock it and try again."
           }
         }
       }
@@ -28823,6 +28803,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deník nejde přečíst"
+          }
+        }
+      }
+    },
+    "No entries yet": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatím žádný zápis"
+          }
+        }
+      }
+    },
+    "The first entry can be a single sentence.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "První zápis může mít klidně jednu větu."
           }
         }
       }
@@ -29015,6 +29015,22 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "“%@” is protected on its own, so it cannot be exported. Remove its protection or protect the whole journal.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ je chráněný samostatně, takže ho nejde exportovat. Zrušte jeho ochranu, nebo chraňte celý deník."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is protected on its own, so it cannot be exported. Remove its protection or protect the whole journal."
           }
         }
       }

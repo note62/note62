@@ -343,7 +343,7 @@ Náhrobky smazaných souborů se nevedou: cesta, která chybí na obou stranách
 
 ### Historie verzí
 
-`Application Support/Note62/<vaultid>/history/` (`FileVersionHistoryStorage`, `Packages/SyncKit/Sources/SyncKit/History/`): `index.json` (`{"formatVersion":1,"versions":[…]}`) a `blobs/<sha256>` (obsah jednou na hash, nekomprimovaný). Verze má `id`, `path`, `hash`, `size`, `date`, `reason` (`replacedByRemote`, `deletedByRemote`, `replacedByMerge`, `saved`, `beforeRestore`, `beforeConflictResolution`, `conflictLocal`, `conflictRemote`, …) a `device`. Ředění `HistoryRetention`: vše 7 dní, pak jedna denně do 30 dní, jedna týdně do 365 dní.
+`Application Support/Note62/<vaultid>/history/` (`FileVersionHistoryStorage`, `Packages/SyncKit/Sources/SyncKit/History/`): `index.json` (`{"formatVersion":1,"versions":[…]}`) a `blobs/<sha256>` (obsah jednou na hash, nekomprimovaný). Verze má `id`, `path`, `hash`, `size`, `date`, `reason` (`replacedByRemote`, `deletedByRemote`, `replacedByMerge`, `saved`, `beforeRestore`, `beforeConflictResolution`, `conflictLocal`, `conflictRemote`, …), `device` a u zápisu klienta s vlastním tokenem jeho jméno `client`. Ředění `HistoryRetention`: vše 7 dní, pak jedna denně do 30 dní, jedna týdně do 365 dní.
 
 ## Data mimo vault
 
