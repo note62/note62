@@ -2,6 +2,7 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 import UniformTypeIdentifiers
+import VaultKit
 
 /// Content of the scene: the welcome screen until a vault is open, then the vault (a stack on the phone, three
 /// columns on the tablet). Owns the folder picker and the "New Vault" dialog, because the welcome screen and the
