@@ -14,7 +14,7 @@ public final class UnlockPanelModel {
     public private(set) var busy = false
     /// What went wrong (never contains a password or a key).
     public private(set) var error: String?
-    /// A neutral hint, not an error: the biometry has nothing stored yet.
+    /// A neutral hint, not an error: the biometry has nothing stored yet, or it did not recognize the person.
     public private(set) var hint: String?
 
     /// The "Forgot the password?" part is open: the user chose the way back with the recovery key.
@@ -140,10 +140,14 @@ public final class UnlockPanelModel {
             if let path { session?.openJournal(containing: path) }
             error = nil
             hint = nil
-        } catch LockModelError.biometricsUnavailable {
-            // Expected before the first unlock with the password: information, not a failure.
+        } catch LockModelError.biometricsCancelled {
+            // The person knows.
             error = nil
-            hint = LockText.message(LockModelError.biometricsUnavailable)
+            hint = nil
+        } catch let failure as LockModelError where [.biometricsUnavailable, .biometricsFailed].contains(failure) {
+            // Expected before the first unlock with the password, and the password is at hand: information.
+            error = nil
+            hint = LockText.message(failure)
         } catch {
             hint = nil
             self.error = LockText.message(error)

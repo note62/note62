@@ -13001,6 +13001,38 @@
         }
       }
     },
+    "Unlocking was cancelled.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknutí bylo zrušeno."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlocking was cancelled."
+          }
+        }
+      }
+    },
+    "Unlocking failed. Try again, or use the password.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemknutí se nezdařilo. Zkuste to znovu, nebo použijte heslo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlocking failed. Try again, or use the password."
+          }
+        }
+      }
+    },
     "Unlock your locked notes": {
       "localizations": {
         "cs": {
