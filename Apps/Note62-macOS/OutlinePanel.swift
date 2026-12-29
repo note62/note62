@@ -36,8 +36,7 @@ struct OutlinePanel: View {
         }
         .onChange(of: session.openNote?.text, initial: true) { outline.update(text: session.openNote?.text ?? "") }
         .onChange(of: session.openNote?.path) { outline.currentLine = 0 }
-        // The loop reads `mode` of the value it started with: it starts again when the view mode changes.
-        .task(id: "\(session.openNote?.path ?? "")|\(mode.rawValue)") { await followCaret() }
+        .modifier(CaretFollowing(session: session, mode: mode, outline: outline))
         .onAppear(perform: bindHost)
         .onChange(of: mode) { bindHost() }
         .onDisappear {
@@ -85,23 +84,6 @@ struct OutlinePanel: View {
         }
     }
 
-    /// The caret is not observable, so it is read a few times a second while the outline is visible and the editor
-    /// is; the section changes when the caret moved (a scroll of the editor, which comes by `bindHost`, is not undone
-    /// by the next reading). The last of the two moves decides.
-    private func followCaret() async {
-        var seen: Int?
-        while !Task.isCancelled {
-            if mode != .preview, let note = session.openNote {
-                let location = note.editor.selection.location
-                if location != seen {
-                    seen = location
-                    outline.follow(caretLine: note.caretLine.value, location: location)
-                }
-            }
-            try? await Task.sleep(for: .milliseconds(250))
-        }
-    }
-
     /// The section follows the scrolling of the preview (in the modes that show it) and of the editor (its first
     /// visible line, in the modes that show it); the last move decides.
     private func bindHost() {
@@ -111,12 +93,38 @@ struct OutlinePanel: View {
             mode == .preview
             ? nil
             : { [weak session] top in
-                outline.follow(topLine: top, caretLocation: session?.openNote?.editor.selection.location)
+                outline.follow(topLine: top, caretLocation: session?.openNote?.cursor.selection.location)
             }
     }
 
     private func jump(to item: OutlineItem) {
         outline.jump(to: item.line)
         revealInNote(line: EditorLine(item.line), session: session, mode: mode, host: host)
+    }
+}
+
+/// The section of the outline follows a move of the caret while the editor is shown; a scroll of the editor, which
+/// comes by the host, is not undone before the next move. A modifier of its own, so a move renders nothing else.
+private struct CaretFollowing: ViewModifier {
+    let session: VaultSession
+    let mode: ViewMode
+    let outline: OutlineModel
+
+    private struct Key: Equatable {
+        let path: String
+        let mode: ViewMode
+        let location: Int
+    }
+
+    private var key: Key? {
+        guard mode != .preview, let note = session.openNote else { return nil }
+        return Key(path: note.path, mode: mode, location: note.cursor.selection.location)
+    }
+
+    func body(content: Content) -> some View {
+        content.onChange(of: key, initial: true) {
+            guard let key, let note = session.openNote else { return }
+            outline.follow(caretLine: note.cursor.line - 1, location: key.location)
+        }
     }
 }

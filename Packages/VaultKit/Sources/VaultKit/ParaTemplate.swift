@@ -12,7 +12,7 @@ public struct ParaFolderNames: Sendable, Equatable {
 
     public init(
         inbox: String, projects: String, areas: String, resources: String, archive: String,
-        journal: String = "Journal"
+        journal: String = "Daily Notes"
     ) {
         self.inbox = inbox
         self.projects = projects
@@ -24,10 +24,10 @@ public struct ParaFolderNames: Sendable, Equatable {
 
     public static let english = ParaFolderNames(
         inbox: "Inbox", projects: "Projects", areas: "Areas", resources: "Resources", archive: "Archive",
-        journal: "Journal")
+        journal: "Daily Notes")
     public static let czech = ParaFolderNames(
         inbox: "Inbox", projects: "Projekty", areas: "Oblasti", resources: "Zdroje", archive: "Archiv",
-        journal: "Deník")
+        journal: "Denní poznámky")
 
     public func name(for role: FolderRole) -> String {
         switch role {

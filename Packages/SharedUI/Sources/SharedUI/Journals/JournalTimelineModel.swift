@@ -52,8 +52,8 @@ public final class JournalTimelineModel {
     /// How many views show the card of an entry: it can be in the timeline and in "A year ago".
     @ObservationIgnored private var onScreen: [String: Int] = [:]
     @ObservationIgnored private var reads: [String: (id: UUID, task: Task<Void, Never>)] = [:]
-    /// The entries that waited for the key or the journal, for their text or for a picture.
-    @ObservationIgnored private var lockedReads: Set<String> = []
+    /// The files the cards wait for, the entry itself or its pictures, until they may be shown.
+    @ObservationIgnored private var waiting: [String: Set<String>] = [:]
     /// Lists after a change of the files; a change that comes meanwhile asks for one more round.
     @ObservationIgnored private var following: Task<Void, Never>?
     @ObservationIgnored private var changedAgain = false
@@ -89,13 +89,9 @@ public final class JournalTimelineModel {
 
     /// Lists the entries again. The view calls it at the start; later the model follows the vault and the lock.
     public func refresh() async {
-        guard !isStopped else { return }
+        guard !isStopped, checkWhatIsShown() else { return }
         listing += 1
         let current = listing
-        guard !isClosed else {
-            if phase != .locked { drop(to: .locked) }
-            return
-        }
         let result: Result<[JournalEntry], JournalError>
         do {
             result = .success(try await session.journalEntries(of: journal))
@@ -103,9 +99,8 @@ public final class JournalTimelineModel {
             result = .failure(JournalError(error))
         }
         await afterReading?(journal)
-        guard current == listing, !isStopped else { return }
         // It may have closed while it was listed.
-        guard !isClosed else { return drop(to: .locked) }
+        guard current == listing, !isStopped, checkWhatIsShown() else { return }
         switch result {
         case .success(let entries): show(entries)
         case .failure(let error): drop(to: .failed(error))
@@ -162,17 +157,20 @@ public final class JournalTimelineModel {
 
     private func forget(_ path: String) {
         reads.removeValue(forKey: path)?.task.cancel()
-        lockedReads.remove(path)
+        waiting[path] = nil
         cards[path] = nil
     }
 
     private func read(_ path: String) {
         reads[path]?.task.cancel()
-        lockedReads.remove(path)
+        waiting[path] = nil
         let id = UUID()
         let task = Task { [weak self] in
             await self?.load(path, id: id)
-            if let self, reads[path]?.id == id { reads[path] = nil }
+            guard let self, reads[path]?.id == id else { return }
+            reads[path] = nil
+            // What it waits for may have become readable meanwhile.
+            if waiting[path] != nil { checkWhatIsShown() }
         }
         reads[path] = (id, task)
     }
@@ -201,51 +199,78 @@ public final class JournalTimelineModel {
         }.value
         await afterReading?(path)
         guard isCurrent(path, id) else { return }
-        guard reader.canRead(path) else { return showLocked(path) }
-        guard case .card(var card) = read else {
-            if case .locked = read { return showLocked(path) }
-            return cards[path] = read
-        }
+        guard case .card(var card) = read else { return place(read, of: path) }
         // A file that came while the text was read may be what a name in it means now.
         guard isCurrent(card, of: path) else { return self.read(path) }
         // The pictures that are shown stay until the new ones are read.
         let pictures = card.pictures.prefix(pictureLimit)
         card.images = (cards[path]?.card?.images ?? [:]).filter { pictures.contains($0.key) }
-        cards[path] = .card(card)
+        place(.card(card), of: path)
 
         let size = pictureSize
         for picture in pictures {
             let image = await OffMain.job { reader.picture(at: picture, maxPixels: size) }.value
             await afterReading?(picture)
-            guard isCurrent(path, id) else { return }
-            let readable = reader.readable([path, picture])
-            guard readable.contains(path) else { return showLocked(path) }
-            switch image {
-            case .content(let image) where readable.contains(picture): card.images[picture] = image
-            case .failed: card.images[picture] = nil
-            case .content, .locked:
-                card.images[picture] = nil
-                lockedReads.insert(path)
-            }
-            cards[path] = .card(card)
+            // What the check took from the card meanwhile must not come back.
+            guard isCurrent(path, id), let shown = cards[path]?.card else { return }
+            card.images = shown.images
+            if case .content(let image) = image { card.images[picture] = image } else { card.images[picture] = nil }
+            if case .locked = image { waiting[path, default: []].insert(picture) }
+            place(.card(card), of: path)
         }
     }
 
-    private func showLocked(_ path: String) {
-        cards[path] = .locked
-        lockedReads.insert(path)
+    /// Shows what was read, as far as it may be shown now.
+    private func place(_ state: JournalCardState, of path: String) {
+        let files = [path] + (state.card.map { Array($0.images.keys) } ?? [])
+        cards[path] = permitted(state, of: path, readable: reader.readable(files))
+    }
+
+    /// The one rule for a card, its text and its pictures: what is not among `readable` is left out, and the entry waits
+    /// for it.
+    private func permitted(
+        _ state: JournalCardState, of path: String, readable: Set<String>
+    ) -> JournalCardState {
+        var isLocked = !readable.contains(path)
+        if case .locked = state { isLocked = true }
+        guard !isLocked else {
+            waiting[path, default: []].insert(path)
+            return .locked
+        }
+        guard case .card(var card) = state else { return state }
+        for picture in card.images.keys where !readable.contains(picture) {
+            card.images[picture] = nil
+            waiting[path, default: []].insert(picture)
+        }
+        return .card(card)
+    }
+
+    /// Asks for the journal and for every card and picture whether it may be shown: at every refresh, lock and change
+    /// of the files (the marks of the protected journals are files too). What may not be shown goes in this turn, and
+    /// what waited and may be shown now is read. `false`: the journal itself is closed, and nothing is left.
+    @discardableResult
+    private func checkWhatIsShown() -> Bool {
+        guard reader.canRead(journal) else {
+            if phase != .locked { drop(to: .locked) }
+            return false
+        }
+        let shown = cards.flatMap { [$0.key] + ($0.value.card.map { Array($0.images.keys) } ?? []) }
+        let readable = reader.readable(shown + waiting.values.joined())
+        for (path, state) in cards {
+            let allowed = permitted(state, of: path, readable: readable)
+            if allowed.card?.images.count != state.card?.images.count { cards[path] = allowed }
+        }
+        for (path, files) in waiting where !readable.isDisjoint(with: files) { read(path) }
+        return true
     }
 
     // MARK: - The lock and changes
-
-    /// The files of the journal itself: its days are not shown either.
-    private var isClosed: Bool { !reader.canRead(journal) }
 
     private func drop(to phase: Phase) {
         listing += 1
         for read in reads.values { read.task.cancel() }
         reads = [:]
-        lockedReads = []
+        waiting = [:]
         cards = [:]
         days = []
         earlierYears = []
@@ -254,22 +279,13 @@ public final class JournalTimelineModel {
 
     /// The notes were locked or a journal closed: what may not be shown any more goes in this turn.
     private func contentDidLock() {
-        guard !isStopped else { return }
-        guard !isClosed else { return drop(to: .locked) }
-        let content = onScreen.keys.map { path in
-            (path: path, files: [path] + (cards[path]?.card.map { Array($0.images.keys) } ?? []))
-        }
-        let readable = reader.readable(content.flatMap(\.files))
-        for (path, files) in content where !readable.isSuperset(of: files) {
-            cards[path] = nil
-            read(path)
-        }
+        if !isStopped { checkWhatIsShown() }
     }
 
     /// Something was locked or unlocked: what waited for it is read again, and so is what was being read, because it
     /// may have met the old state.
     private func lockDidChange() async {
-        for path in lockedReads.union(reads.keys) where phase == .shown && onScreen[path] != nil { read(path) }
+        for path in Set(waiting.keys).union(reads.keys) where phase == .shown && onScreen[path] != nil { read(path) }
         await refresh()
     }
 
@@ -285,6 +301,7 @@ public final class JournalTimelineModel {
     }
 
     private func filesDidChange(_ changes: (String) -> Bool) {
+        checkWhatIsShown()
         // Also while the timeline is locked: the protection of the journal may have been removed on another device.
         for path in onScreen.keys where phase == .shown {
             let card = cards[path]?.card
