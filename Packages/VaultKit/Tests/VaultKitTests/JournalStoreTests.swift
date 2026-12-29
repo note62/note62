@@ -172,6 +172,31 @@ import Testing
         }
     }
 
+    /// A mark that outlived its folder counts again once a folder of that name is there.
+    @Test(arguments: [("Trips/Norway", "Diary"), ("Trips", "Diary/Norway")])
+    func aLeftMarkOfTheDestinationDoesNotNestTheJournals(moved: String, left: String) throws {
+        try withVault { vault, _ in
+            let store = JournalStore(vault: vault)
+            try store.save(JournalSettings(path: moved))
+            try store.save(JournalSettings(path: left))
+            var ran = false
+            #expect(throws: JournalMoveError.nested) { try store.moving(from: "Trips", to: "Diary") { ran = true } }
+            #expect(!ran)
+            #expect(Set(store.marks().journals.map(\.path)) == [moved, left])
+        }
+    }
+
+    /// Two devices may write the same folder in another case.
+    @Test func aRenameOfTheCaseKeepsTheMarksThatHaveItAlready() throws {
+        try withVault { vault, _ in
+            let store = JournalStore(vault: vault)
+            try store.save(JournalSettings(path: "Trips/A"))
+            try store.save(JournalSettings(path: "trips/B"))
+            try store.moving(from: "Trips", to: "trips") {}
+            #expect(store.marks().journals.map(\.path) == ["trips/A", "trips/B"])
+        }
+    }
+
     @Test func nothingIsMovedWhenTheMarksCannotFollow() throws {
         try withVault { vault, folder in
             let store = JournalStore(vault: vault)

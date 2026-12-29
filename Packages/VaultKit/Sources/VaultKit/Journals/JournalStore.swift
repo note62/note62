@@ -162,6 +162,13 @@ public struct JournalStore: Sendable {
         }
     }
 
+    private struct MovedMark {
+        let from: String
+        let path: String
+        /// What the file of the new path held.
+        let before: [String: Any]
+    }
+
     /// Runs `body`, which moves the folder `source` to `destination`, and takes the marks of the journals in it along
     /// (the folder itself or any below it). The new marks are written first, so a mark that cannot be written stops the
     /// move before it begins, and an interruption leaves one too many, never none. When `body` fails and the folder is
@@ -176,29 +183,33 @@ public struct JournalStore: Sendable {
         let isMoved = { (journal: JournalSettings) in
             Self.isWithin(Self.comparable(journal.path), Self.comparable(source))
         }
-        let journals = marks.journals.filter(isMoved)
+        let journals = marks.journals.filter(isMoved).map { journal in
+            let below = VaultPath.components(journal.path).dropFirst(old.count)
+            return (from: journal, path: (new + below).joined(separator: "/"))
+        }
         guard !journals.isEmpty else { return try body() }
-        let isNested = marks.journals.contains {
-            // A mark of the very same path has lost its folder: nothing is there, or the move would fail.
-            !isMoved($0) && Self.comparable($0.path) != Self.comparable(destination)
-                && Self.isWithin(Self.comparable(destination), Self.comparable($0.path))
+        // A mark of the very same path has lost its folder and is replaced; any other that stays, also one without its
+        // folder, must not meet the moved journals.
+        let paths = Set(journals.map { Self.comparable($0.path) })
+        let staying = Set(marks.journals.filter { !isMoved($0) }.map { Self.comparable($0.path) }).subtracting(paths)
+        let isNested = paths.contains { path in
+            staying.contains { Self.isWithin(path, $0) || Self.isWithin($0, path) }
         }
         guard !isNested else { throw JournalMoveError.nested }
 
-        var written: [(path: String, before: [String: Any])] = []
+        var written: [MovedMark] = []
         func takeBack() {
             for mark in written {
                 if mark.before.isEmpty { try? delete(mark.path) } else { try? write(mark.before, for: mark.path) }
             }
         }
         do {
-            for journal in journals {
-                var moved = journal
-                moved.path = (new + VaultPath.components(journal.path).dropFirst(old.count)).joined(separator: "/")
-                guard moved.path != journal.path else { continue }
+            for journal in journals where journal.path != journal.from.path {
+                var moved = journal.from
+                moved.path = journal.path
                 let before = object(of: moved.path)
-                try write(moved, over: object(of: journal.path))
-                written.append((moved.path, before))
+                try write(moved, over: object(of: journal.from.path))
+                written.append(MovedMark(from: journal.from.path, path: moved.path, before: before))
             }
         } catch {
             takeBack()
@@ -214,7 +225,7 @@ public struct JournalStore: Sendable {
             throw error
         }
         // The folder is moved: an old mark that stays names a folder that is not there.
-        if !written.isEmpty { for journal in journals { try? delete(journal.path) } }
+        for mark in written { try? delete(mark.from) }
         return result
     }
 
