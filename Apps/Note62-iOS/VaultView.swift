@@ -202,6 +202,7 @@ struct VaultView: View {
             .quickLookPreview($attachmentPreview)
             .sheet(item: $protectedAttachment) { ProtectedAttachmentSheet(session: session, path: $0.path) }
             .attachmentAlerts(session: session)
+            .unmarkedJournalsAlert(session)
             .alert(
                 "The attachment could not be opened",
                 isPresented: Binding(get: { attachmentIssue != nil }, set: { if !$0 { attachmentIssue = nil } })
