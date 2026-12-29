@@ -64,7 +64,7 @@ import Testing
             try vault.applyParaTemplate(names: .english)
             #expect(vault.folderRoles.isUnused(.journal))
             #expect(vault.folderRoles[.journal] == nil)
-            #expect(!folder.exists("Journal"))
+            #expect(!folder.exists("Daily Notes"))
         }
     }
 
@@ -74,7 +74,7 @@ import Testing
             try folder.write("Journal/2026-01-01.md")
             try vault.applyParaTemplate(names: .czech)
             #expect(vault.folderRoles[.journal] == "Journal")
-            #expect(!folder.exists("Deník"))
+            #expect(!folder.exists("Denní poznámky"))
         }
         try withVault { vault, folder in
             // A daily folder of its own wins over the default one.
@@ -84,7 +84,7 @@ import Testing
                 to: folder.url.appendingPathComponent(".note62/settings.json"))
             try vault.applyParaTemplate(names: .czech)
             #expect(vault.folderRoles[.journal] == "Diary")
-            #expect(!folder.exists("Deník"))
+            #expect(!folder.exists("Denní poznámky"))
         }
     }
 
@@ -161,7 +161,7 @@ import Testing
             try vault.setFolderRole(.journal, to: "Diary")
             try vault.applyParaTemplate(names: .english)
             #expect(vault.folderRoles[.journal] == "Diary")
-            #expect(!folder.exists("Journal"))
+            #expect(!folder.exists("Daily Notes"))
         }
     }
 
@@ -201,8 +201,8 @@ import Testing
     @Test func theTemplateCreatesTheJournalFolder() throws {
         try withVault { vault, folder in
             try vault.applyParaTemplate(names: .czech)
-            #expect(folder.exists("Deník"))
-            #expect(vault.folderRoles[.journal] == "Deník")
+            #expect(folder.exists("Denní poznámky"))
+            #expect(vault.folderRoles[.journal] == "Denní poznámky")
         }
     }
 }

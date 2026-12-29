@@ -3698,13 +3698,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vytvoří složky Inbox, Projekty, Oblasti, Zdroje, Archiv a Deník (podle jazyka aplikace) a přiřadí jim role. Existující složky se zachovají."
+            "value": "Vytvoří složky Inbox, Projekty, Oblasti, Zdroje, Archiv a Denní poznámky (podle jazyka aplikace) a přiřadí jim role. Existující složky se zachovají."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Creates the folders Inbox, Projects, Areas, Resources, Archive and Journal (named in the language of the app) and gives them their roles. Existing folders are kept."
+            "value": "Creates the folders Inbox, Projects, Areas, Resources, Archive and Daily Notes (named in the language of the app) and gives them their roles. Existing folders are kept."
           }
         }
       }
