@@ -90,7 +90,9 @@ extension VaultSession {
             uniquingKeysWith: { first, _ in first })
         var notes: [IntentNote] = []
         for id in ids {
-            guard let path = await path(of: id), let candidate = known[VaultPath.normalized(path)] else { continue }
+            guard let path = await path(of: id), let candidate = known[VaultPath.normalized(path)],
+                isPlainOnDisk(candidate.path)
+            else { continue }
             notes.append(
                 IntentNote(id: id, title: candidate.title, folder: VaultPath.parent(of: candidate.path)))
         }
@@ -99,7 +101,7 @@ extension VaultSession {
 
     private func described(_ notes: [(path: String, title: String)]) async -> [IntentNote] {
         var result: [IntentNote] = []
-        for note in notes {
+        for note in notes where isPlainOnDisk(note.path) {
             var id = IntentNoteID.path(vault: vault.id, path: note.path)
             // An ID that a copy of the note shares names neither of them.
             if let stable = try? await index?.note(atPath: note.path)?.stableID, await path(ofStableID: stable) != nil {
@@ -123,6 +125,15 @@ extension VaultSession {
         }
     }
 
+    /// Whether the note is a plain file now. The tree may not know yet that it was locked: its title would be offered,
+    /// and a write would make a plain note again.
+    private func isPlainOnDisk(_ path: String) -> Bool {
+        guard let url = try? vault.url(for: path) else { return false }
+        let files = FileManager.default
+        return files.fileExists(atPath: url.path)
+            && !files.fileExists(atPath: url.path + "." + LockedFile.pathExtension)
+    }
+
     /// The path of a note an intent may use now.
     /// - Throws: ``NoteIntentFailure/protectionUnclear``, or ``NoteIntentFailure/noteGone`` for a note that is not
     ///   there as a plain note, is protected or lies in an excluded folder (which of them is not said).
@@ -130,9 +141,7 @@ extension VaultSession {
         let path = await path(of: id)
         guard let closed = foldersClosedToIntents() else { throw NoteIntentFailure.protectionUnclear }
         guard let path, Self.isOffered(path, closed: closed, settings: settings),
-            // By the disk: the tree may not know yet that the note was locked, and a write would make a plain one.
-            let url = try? vault.url(for: path), FileManager.default.fileExists(atPath: url.path),
-            !FileManager.default.fileExists(atPath: url.path + "." + LockedFile.pathExtension)
+            isPlainOnDisk(path)
         else { throw NoteIntentFailure.noteGone }
         return path
     }

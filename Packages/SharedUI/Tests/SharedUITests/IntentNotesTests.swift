@@ -133,6 +133,9 @@ import VaultKit
         defer { session.stop() }
         try folder.move("A.md", "A.md.n62lock")
         let id = IntentNoteID.path(vault: vault.id, path: "A.md")
+        #expect(session.root.item(at: "A.md") != nil)
+        #expect(await session.intentNotes(matching: "").isEmpty)
+        #expect(await session.intentNotes(with: [id]).isEmpty)
         await #expect(throws: NoteIntentFailure.noteGone) { try await session.intentAppend("x", to: id) }
         #expect(!folder.exists("A.md"))
     }

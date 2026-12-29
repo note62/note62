@@ -56,13 +56,16 @@ enum NoteIntentHost {
     }
 
     /// The session of a window that shows the vault `vaultID`. When none does, the window the user works in opens it,
-    /// like for a link to a note.
+    /// like for a link to a note, also from the welcome screen.
     static func session(of vaultID: UUID) async throws -> VaultSession {
-        let any = try await session(needsIndex: false)
-        let models = entries.compactMap(\.model)
-        if !models.contains(where: { $0.session?.vault.id == vaultID }) {
-            let used = NoteLinkOpener.shared.activeModel ?? models.first { $0.session === any }
-            guard let used, await used.open(recentID: vaultID) else { throw NoteIntentFailure.noVault }
+        // A window is there for links once it has restored its vault or has none.
+        let window = try await NoteIntentWaiting.firstValue(
+            attempts: attempts,
+            poll: { NoteLinkOpener.shared.activeModel ?? NoteLinkOpener.shared.openModels.first },
+            pause: { try await Task.sleep(for: pause) })
+        guard let window else { throw NoteIntentFailure.noVault }
+        if !entries.contains(where: { $0.model?.session?.vault.id == vaultID }) {
+            guard await window.open(recentID: vaultID) else { throw NoteIntentFailure.noVault }
         }
         let found = try await NoteIntentWaiting.firstValue(
             attempts: attempts,

@@ -162,6 +162,21 @@ import VaultKit
         #expect(await rig.backend.server.text("Inbox/second.md")?.contains("second") == true)
     }
 
+    @Test func aCancelledIntentWritesNothingInAWindowThatIsReady() async throws {
+        let harness = try await Harness(["a.md": "a\n"])
+        defer { harness.stop() }
+        harness.service.attach(harness.session)
+        let vaults = vaults(harness, Later())
+        let task = Task { @MainActor in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await vaults.run(in: harness.session.vault.id, needsIndex: false, writes: true) {
+                try await $0.intentAddToInbox("cancelled")
+            }
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(!harness.folder.exists("Inbox/cancelled.md"))
+    }
+
     @Test func whatIsWrittenIntoTheOpenNoteIsOnTheDiskBeforeTheAppSleeps() async throws {
         let harness = try await Harness(["a.md": "a\n"])
         defer { harness.stop() }

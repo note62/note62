@@ -52,6 +52,7 @@ public final class IntentVaults {
         in vaultID: UUID, needsIndex: Bool, writes: Bool, _ work: @MainActor (VaultSession) async throws -> T
     ) async throws -> T {
         if let shown = window(of: vaultID, needsIndex: needsIndex) {
+            try Task.checkCancellation()
             let result = try await work(shown)
             if writes {
                 shown.saveOpenNote()
