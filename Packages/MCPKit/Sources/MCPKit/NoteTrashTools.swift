@@ -72,7 +72,9 @@ extension NoteWriter {
         for entry in try vault.listTrash(now: configuration.notes.clock()) {
             let original = entry.origin ?? VaultPath.components(entry.path).dropFirst().joined(separator: "/")
             let name = VaultPath.name(of: entry.path)
-            guard entry.kind == .file, !NoteAccess.isLocked(name), (try? policy.allowed(original)) != nil else {
+            guard entry.kind == .file, !NoteAccess.isLocked(name),
+                (try? policy.allowed(original, writing: false)) != nil
+            else {
                 hidden += 1
                 continue
             }
