@@ -71,6 +71,9 @@ public final class AppModel {
     /// Called with the IDs of vaults that stopped being usable from this app: removed from the list, or their folder
     /// is gone or no longer reachable. The host takes their entries out of the system search (Spotlight).
     @ObservationIgnored public var vaultsDidBecomeUnavailable: @MainActor ([UUID]) -> Void = { _ in }
+    /// Called with the old and the new ID of a vault that took the ID of its server, before the old one is reported to
+    /// ``vaultsDidBecomeUnavailable``: what waits for the vault under the old ID belongs to the new one.
+    @ObservationIgnored public var vaultDidChangeID: @MainActor (UUID, UUID) -> Void = { _, _ in }
     /// Asks whether the typed text of these notes, which can be written nowhere, is discarded (``mayLeave()``). The
     /// app shows the question; without one the vault stays.
     @ObservationIgnored public var confirmDiscard: @MainActor ([String]) async -> Bool = { _ in false }

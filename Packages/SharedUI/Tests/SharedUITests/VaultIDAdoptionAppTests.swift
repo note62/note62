@@ -87,9 +87,14 @@ import VaultKit
         try Data("v1".utf8).write(to: history.appendingPathComponent("marker"))
 
         let model = device.model()
+        // What waits for the vault moves before the old ID is cleaned up.
+        var told: [[UUID]] = []
+        model.vaultDidChangeID = { told.append([$0, $1]) }
+        model.vaultsDidBecomeUnavailable = { told.append($0) }
         await model.open(folder: device.folder.url)
         #expect(await eventually { model.session?.vault.id == server && model.session?.sync?.lastRun != nil })
 
+        #expect(told == [[local, server], [local]])
         #expect(try device.manifestID() == server)
         #expect(device.store.recents.map(\.id) == [server])
         #expect(model.recents.map(\.id) == [server])

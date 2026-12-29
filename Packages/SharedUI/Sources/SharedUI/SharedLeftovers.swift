@@ -5,17 +5,35 @@ import VaultKit
 public enum SharedLeftovers {
     /// Removes what names something of `vaults`, which cannot be used from this app any more: the folders the window of
     /// the Share extension offers. Of the vaults the app does not remember any more (`remembered` are the others) also
-    /// the taps in the widgets that nobody will write; a vault that is only out of reach now may come back and gets
-    /// them then. What the user shared is not of a vault and stays.
+    /// the taps in the widgets and what shortcuts left on a locked device, which nobody will write; a vault that is only
+    /// out of reach now may come back and gets them then. What the user shared is not of a vault and stays.
     public static func remove(of vaults: [UUID], remembered: [UUID], in container: URL) {
         SharePlaces.remove(ofVaults: vaults, in: container)
         let forgotten = Set(vaults).subtracting(remembered)
         guard !forgotten.isEmpty else { return }
-        let checks = TaskCheckMailbox(
-            directory: container.appending(path: TaskCheck.folderName, directoryHint: .isDirectory))
+        let checks: TaskCheckMailbox = mailbox(in: container)
         for entry in checks.pending() {
             guard let check = try? checks.read(entry), forgotten.contains(check.vaultID) else { continue }
             try? checks.remove(entry)
         }
+        let records: IntentRecordMailbox = mailbox(in: container)
+        for entry in records.pending() {
+            guard let record = try? records.read(entry), forgotten.contains(record.vaultID) else { continue }
+            try? records.remove(entry)
+        }
+    }
+
+    /// The vault `from` has the ID `to` now: what shortcuts left for it is written into it under the new one.
+    public static func move(from: UUID, to: UUID, in container: URL) {
+        let records: IntentRecordMailbox = mailbox(in: container)
+        for entry in records.pending() {
+            guard var record = try? records.read(entry), record.vaultID == from else { continue }
+            record.vaultID = to
+            try? records.replace(entry, with: record)
+        }
+    }
+
+    private static func mailbox<Record: MailboxRecord>(in container: URL) -> RecordMailbox<Record> {
+        RecordMailbox(directory: container.appending(path: Record.folderName, directoryHint: .isDirectory))
     }
 }

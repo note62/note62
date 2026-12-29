@@ -82,6 +82,14 @@ public struct RecordMailbox<Record: MailboxRecord>: Sendable {
         return Entry(url: final)
     }
 
+    /// Writes `record` in place of the one in `entry`, which keeps its identity, its mark and its turn.
+    public func replace(_ entry: Entry, with record: Record, fileManager: FileManager = .default) throws {
+        let written = try fileManager.attributesOfItem(atPath: entry.url.path)[.modificationDate]
+        try SharedContainer.write(
+            Record.encoder().encode(record), to: entry.url, untilFirstUnlock: Record.isReadableWhenLocked)
+        if let written { try? fileManager.setAttributes([.modificationDate: written], ofItemAtPath: entry.url.path) }
+    }
+
     /// The records waiting, the oldest first (records written in one moment: by name).
     public func pending(fileManager: FileManager = .default) -> [Entry] {
         let urls =
