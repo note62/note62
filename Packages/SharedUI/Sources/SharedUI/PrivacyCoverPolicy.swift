@@ -11,9 +11,10 @@ public final class PrivacyCoverPolicy {
 
     public init() {}
 
-    /// The background of the cover: white in every light theme, the background of the theme in a dark one.
+    /// The background of the cover: white in every light theme, the background of the theme in a dark one. Always
+    /// opaque, also for a user theme with a translucent background: nothing may show through.
     public static func background(_ theme: ActiveTheme) -> Color {
-        theme.appearance == .dark ? ThemePalette(theme).background : .white
+        theme.appearance == .dark ? ThemePalette(theme).areaBackground : .white
     }
 
     /// A vault was shown in a scene.
