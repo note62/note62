@@ -8,7 +8,7 @@ extension AgentPanelHistoryTests {
     /// A step of the agent names nothing of a journal closed to it (ADR 0015), also when the switch turns off while
     /// the panel is open.
     @Test func aStepDoesNotShowAJournalClosedToAgents() async throws {
-        let setup = try await setup()
+        let setup = try await setup([[.text("Hello.")]])
         defer { finish(setup) }
         let store = JournalStore(vault: setup.session.vault)
         try store.create(JournalSettings(path: "Trip", agents: true), forbidding: [])
