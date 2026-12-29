@@ -17,6 +17,8 @@ extension EnvironmentValues {
 /// and Cancel create nothing (docs/09).
 struct NewItemSheet: View {
     @Bindable var model: NewItemModel
+    /// Shows the detail of a new habit.
+    var showHabit: (String) -> Void
     let onClose: () -> Void
     @Environment(\.chrome) private var chrome
     @FocusState private var nameFocused: Bool
@@ -27,6 +29,7 @@ struct NewItemSheet: View {
         case .diagram(let language): language.paletteTitle
         case .newTemplate: String(localized: "New Template")
         case .saveAsTemplate: String(localized: "Save as Template")
+        case .habit: String(localized: "New Habit")
         }
     }
 
@@ -44,6 +47,7 @@ struct NewItemSheet: View {
                         .foregroundStyle(chrome.dangerText)
                 }
             }
+            if model.kind == .habit { MacHabitGoalFields(draft: $model.habit) }
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel, action: onClose)
@@ -65,7 +69,9 @@ struct NewItemSheet: View {
     private func create() {
         guard model.canCreate else { return }
         Task {
-            if await model.create() != nil { onClose() }
+            guard let path = await model.create() else { return }
+            onClose()
+            if model.kind == .habit { showHabit(path) }
         }
     }
 }

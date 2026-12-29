@@ -94,7 +94,7 @@ private struct NoteSelecting: ViewModifier {
     private func pickRow(_ note: TreeItem, depth: Int) -> some View {
         HStack(spacing: 8) {
             TreeIndent(depth: depth)
-            AppIconView(note.treeIcon)
+            AppIconView(session.noteIcon(note.treeIcon, atPath: note.id))
                 .foregroundStyle(palette.dimColor(folderStyle.isDimmed(note.id)) ?? palette.muted)
                 .iconColumn()
             Text(verbatim: note.displayName).lineLimitForTextSize()
@@ -212,7 +212,7 @@ private struct NotesDialogs: ViewModifier {
     func body(content: Content) -> some View {
         content
             .noteHistory($dialogs.historyPath, in: session)
-            .templateNoteSheet($dialogs.newItem) { make in
+            .templateNoteSheet($dialogs.newItem, session: session) { make in
                 let made = await make()
                 // The window shows the note that was made, in the narrow layout too.
                 if made != nil { SceneOpenedNotes.announce(session) }

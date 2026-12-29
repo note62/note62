@@ -92,7 +92,7 @@ struct QuickOpenSheet: View {
 
     private func row(_ result: QuickOpenResult) -> some View {
         HStack(spacing: 10) {
-            AppIconView(.note).foregroundStyle(palette.muted).iconColumn()
+            AppIconView(session.noteIcon(.note, atPath: result.path)).foregroundStyle(palette.muted).iconColumn()
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: result.title).lineLimitForTextSize()
                 Text(verbatim: detail(result)).font(.caption).foregroundStyle(palette.muted).lineLimitForTextSize()

@@ -29,6 +29,8 @@ public enum MenuWindow {
         var sort: String
         /// The times of the files, for the order by the last change.
         var revision: Int
+        /// The habits, which have their own icon.
+        var habits: Set<String>
     }
 
     /// What opened the window, or what is pressed while it is open.
@@ -165,7 +167,8 @@ extension VaultSession {
 
     /// `sort` is the stored order of the favorites (``favoritesSortKey``).
     public func menuWindowFavoritesKey(sort: String) -> MenuWindow.FavoritesKey {
-        MenuWindow.FavoritesKey(paths: favoritePaths, sort: sort, revision: indexRevision)
+        MenuWindow.FavoritesKey(
+            paths: favoritePaths, sort: sort, revision: indexRevision, habits: enrichmentJob.habits.paths)
     }
 
     /// The notes edited last, the newest first, by the rules of "Recent" of the sidebar (``shownRecentNotes(_:)``).
@@ -176,7 +179,8 @@ extension VaultSession {
     private func menuWindowFiles(_ paths: [String]) -> [MenuWindowFile] {
         let items = paths.lazy.compactMap { path -> MenuWindowFile? in
             guard let item = self.root.item(at: path), item.kind != .folder else { return nil }
-            return MenuWindowFile(path: path, name: item.displayName, icon: item.favoriteIcon, isLocked: item.isLocked)
+            let icon = self.noteIcon(item.favoriteIcon, atPath: path)
+            return MenuWindowFile(path: path, name: item.displayName, icon: icon, isLocked: item.isLocked)
         }
         return Array(items.prefix(Self.menuWindowListLimit))
     }
