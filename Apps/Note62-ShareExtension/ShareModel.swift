@@ -25,7 +25,11 @@ final class ShareModel {
     private(set) var files: [String] = []
     /// Why some shared files are not taken.
     private(set) var leftOut: [ShareFileRefusal] = []
+    /// The note is a web clip; `files` are then the contact cards that belong to its address.
+    private(set) var isWebClip = false
     private var staging: ShareStaging?
+    /// Saved or cancelled: the window is closing and its buttons do nothing more.
+    private var hasEnded = false
     private let acceptsText: Bool
     private let places: SharePlaces?
     private let mailbox: ShareClipMailbox?
@@ -48,7 +52,7 @@ final class ShareModel {
         self.finish = finish
     }
 
-    var canSave: Bool { phase == .ready && mailbox != nil && placeTakesContent }
+    var canSave: Bool { !hasEnded && phase == .ready && mailbox != nil && placeTakesContent }
 
     /// A locked folder takes a note, but no files.
     var placeTakesContent: Bool { files.isEmpty || places?.takesFiles(place) != false }
@@ -60,13 +64,23 @@ final class ShareModel {
     func take(_ staging: ShareStaging, leftOut: [ShareFileRefusal], failure: String?) {
         self.leftOut = leftOut
         self.failure = failure
-        guard !staging.files.isEmpty else { return staging.discard() }
-        self.staging = staging
+        hold(staging)
+    }
+
+    private func hold(_ staging: ShareStaging) {
+        if staging.files.isEmpty { staging.discard() }
+        self.staging = staging.files.isEmpty ? nil : staging
         files = staging.files.map { ($0.path as NSString).lastPathComponent }
     }
 
     func apply(_ content: SharedContent) {
-        if let staging, !files.isEmpty {
+        if let url = content.url, var staging {
+            // A card that only repeats the address is not kept; any other stays with it.
+            staging.dropCards(of: url, names: [content.title, content.selection ?? ""])
+            hold(staging)
+        }
+        isWebClip = content.url != nil && staging?.files.allSatisfy(\.isCard) != false
+        if let staging, !files.isEmpty, !isWebClip {
             // One file that is not a photo gives the note its name.
             let stem =
                 files.count == 1 && !staging.files[0].photo ? (files[0] as NSString).deletingPathExtension : ""
@@ -98,6 +112,7 @@ final class ShareModel {
         }
         do {
             try mailbox.submit(draft.clip(captured: now), staging: staging)
+            hasEnded = true
             finish(true)
         } catch {
             failure = error.localizedDescription
@@ -105,6 +120,8 @@ final class ShareModel {
     }
 
     func cancel() {
+        guard !hasEnded else { return }
+        hasEnded = true
         staging?.discard()
         finish(false)
     }
