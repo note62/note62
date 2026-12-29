@@ -9,15 +9,20 @@ import TasksKit
 
 struct NewNoteIntent: AppIntent {
     static let title: LocalizedStringResource = "New Note"
-    static let description = IntentDescription("Makes a note in the Inbox and opens it.")
+    static let description = IntentDescription(
+        "Makes a note and opens it. Without a folder it goes to the Inbox, or where the template says.")
     static let openAppWhenRun = true
 
     @Parameter(title: "Title") var noteTitle: String
     @Parameter(title: "Text") var text: String?
+    @Parameter(title: "Folder", optionsProvider: FolderOptions()) var folder: String?
+    @Parameter(title: "Template", optionsProvider: TemplateOptions()) var template: String?
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         _ = try await performNoteIntent(opensNote: true) {
-            try await $0.intentCreateNote(title: noteTitle, text: text ?? "")
+            try await $0.intentCreateNote(
+                title: noteTitle, text: text ?? "", folder: folder, template: template,
+                settings: SpotlightService.settings())
         }
         return .result(dialog: "The note was created.")
     }
@@ -38,15 +43,26 @@ struct AddToInboxIntent: AppIntent {
 
 struct AddTaskIntent: AppIntent {
     static let title: LocalizedStringResource = "Add Task"
-    static let description = IntentDescription("Adds a task to the Inbox, with a due date if you give one.")
+    static let description = IntentDescription("Adds a task to a note, or to the Inbox when you choose none.")
     static let supportedModes: IntentModes = .background
 
     @Parameter(title: "Task") var text: String
     @Parameter(title: "Due Date", kind: .date) var due: Date?
+    @Parameter(title: "Priority") var priority: TaskPriorityOption?
+    @Parameter(title: "Tag") var tag: String?
+    @Parameter(title: "Note") var note: NoteEntity?
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         let date = due.flatMap { TaskDate($0, in: .current) }
-        _ = try await performInBackground(writes: true) { try await $0.intentAddTask(text, due: date) }
+        let target = try note.map { note in
+            guard let id = IntentNoteID(note.id) else { throw NoteIntentError(failure: .noteGone) }
+            return id
+        }
+        _ = try await performInBackground(vault: target?.vault, needsIndex: target != nil, writes: true) {
+            try await $0.intentAddTask(
+                text, due: date, priority: priority?.value, tag: tag, note: target,
+                settings: SpotlightService.settings())
+        }
         return .result(dialog: "The task was added.")
     }
 }
@@ -75,12 +91,15 @@ struct AppendToNoteIntent: AppIntent {
 }
 
 struct OpenDailyNoteIntent: AppIntent {
-    static let title: LocalizedStringResource = "Open Today’s Note"
-    static let description = IntentDescription("Opens the daily note of today and makes it when it does not exist.")
+    static let title: LocalizedStringResource = "Open Daily Note"
+    static let description = IntentDescription(
+        "Opens the daily note of a day, today when you choose none, and makes it when it does not exist.")
     static let openAppWhenRun = true
 
+    @Parameter(title: "Date", kind: .date) var date: Date?
+
     @MainActor func perform() async throws -> some IntentResult {
-        _ = try await performNoteIntent(opensNote: true) { try await $0.intentOpenDaily() }
+        _ = try await performNoteIntent(opensNote: true) { try await $0.intentOpenDaily(for: date) }
         return .result()
     }
 }

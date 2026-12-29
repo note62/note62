@@ -146,6 +146,39 @@ extension VaultSession {
         return path
     }
 
+    // MARK: Folders and templates
+
+    /// The folders a shortcut may put a note into.
+    public func intentFolders(settings: SpotlightSettings = SpotlightSettings()) -> [String] {
+        guard let closed = foldersClosedToIntents() else { return [] }
+        return allFolders.filter { Self.isOffered(VaultPath.join($0, "a.md"), closed: closed, settings: settings) }
+    }
+
+    /// The templates a shortcut may use, by path.
+    public func intentTemplates(settings: SpotlightSettings = SpotlightSettings()) -> [String] {
+        guard let closed = foldersClosedToIntents() else { return [] }
+        return templates.map(\.path).filter { Self.isOffered($0, closed: closed, settings: settings) }
+    }
+
+    func usableFolder(_ folder: String, _ settings: SpotlightSettings) throws -> String {
+        guard foldersClosedToIntents() != nil else { throw NoteIntentFailure.protectionUnclear }
+        let key = VaultPath.folded(folder)
+        guard let known = intentFolders(settings: settings).first(where: { VaultPath.folded($0) == key }) else {
+            throw NoteIntentFailure.folderGone
+        }
+        return known
+    }
+
+    func usableTemplate(_ template: String, _ settings: SpotlightSettings) throws -> String {
+        guard foldersClosedToIntents() != nil else { throw NoteIntentFailure.protectionUnclear }
+        guard let known = resolveTemplate(template)?.path, isPlainOnDisk(known),
+            intentTemplates(settings: settings).contains(known)
+        else { throw NoteIntentFailure.templateGone }
+        return known
+    }
+
+    // MARK: Writing and opening
+
     /// Adds `text` as the last paragraph of a note, through the editor of the window that has it open.
     /// - Returns: the path of the note.
     @discardableResult
@@ -154,6 +187,13 @@ extension VaultSession {
     ) async throws -> String {
         let text = text.trimmingCharacters(in: .newlines)
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { throw NoteIntentFailure.empty }
+        return try await intentAppend(line: text, to: id, settings, asParagraph: true)
+    }
+
+    /// Adds `line` at the end of a note.
+    func intentAppend(
+        line: String, to id: IntentNoteID, _ settings: SpotlightSettings, asParagraph: Bool = false
+    ) async throws -> String {
         let path = try await usablePath(of: id, settings)
         let key = VaultPath.normalized(path)
         let editing = ([self] + siblingSessions()).first { session in
@@ -162,7 +202,7 @@ extension VaultSession {
         }
         let writer = editing ?? self
         do {
-            try await writer.appendLine(text, to: path, asParagraph: true)
+            try await writer.appendLine(line, to: path, asParagraph: asParagraph)
         } catch QuickCaptureError.locked {
             throw NoteIntentFailure.locked
         } catch {

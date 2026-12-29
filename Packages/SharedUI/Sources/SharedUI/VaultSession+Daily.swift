@@ -81,9 +81,11 @@ extension VaultSession {
         try? await makeNote(fromTemplate: template, named: name, in: folder).get()
     }
 
-    /// ``createNote(fromTemplate:named:in:)`` that also says why no note was made.
+    /// ``createNote(fromTemplate:named:in:)`` that also says why no note was made. `text` is added as the last
+    /// paragraph.
     public func makeNote(
-        fromTemplate template: String, named name: String, in folder: String = "", folderPicked: Bool = false
+        fromTemplate template: String, named name: String, in folder: String = "", folderPicked: Bool = false,
+        adding text: String = ""
     ) async -> Result<String, TemplateNoteFailure> {
         guard !isHeldByMove(folder) else { return .failure(.notWritten) }
         let vault = vault
@@ -105,9 +107,11 @@ extension VaultSession {
                 key = publicKey
             }
             let id = UUID()
+            let filled =
+                text.isEmpty ? rendered.text : QuickCapture.appending(text, to: rendered.text, asParagraph: true)
             guard
                 let path = Self.writeNewNote(
-                    vault: vault, name: name, folder: target, text: rendered.text, key: key, id: id)
+                    vault: vault, name: name, folder: target, text: filled, key: key, id: id)
             else { return .failure(.notWritten) }
             let line = rendered.cursorLine.map { StableNoteID.line($0, inNewNote: rendered.text, id: id) }
             return .success((path, line))

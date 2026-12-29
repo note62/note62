@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import TasksKit
 import Testing
 import VaultKit
@@ -22,6 +23,18 @@ import VaultKit
         let parsed = try #require(TaskItem.parse(line: line))
         #expect(parsed.due?.date == due && parsed.state == .open)
         #expect(NoteIntentPlanner.taskLine(from: "  \n ") == nil)
+    }
+
+    @Test func aTaskLineTakesAPriorityAndATag() throws {
+        let due = try #require(TaskDate("2026-12-24"))
+        let line = try #require(
+            NoteIntentPlanner.taskLine(from: "Wrap gifts", due: due, priority: .high, tag: "#family time"))
+        let parsed = try #require(TaskItem.parse(line: line))
+        #expect(parsed.text == "Wrap gifts" && parsed.due?.date == due && parsed.priority == .high)
+        #expect(parsed.tags == ["family-time"])
+        #expect(NoteIntentPlanner.taskLine(from: "a", tag: " # ") == "- [ ] a")
+        // Not a tag for the app: nothing is written rather than a task without it.
+        #expect(NoteIntentPlanner.taskLine(from: "a", tag: "!!") == nil)
     }
 
     @Test func aLineIsAppendedAsTheLastLine() {
@@ -108,6 +121,79 @@ import VaultKit
         #expect(try withoutNewID(read(folder, path)) == "# Trip\n\npack the bag\n")
         #expect(await eventually { session.openNote?.path == path })
         await #expect(throws: NoteIntentFailure.empty) { try await session.intentCreateNote(title: " ", text: "") }
+    }
+
+    @Test func aNewNoteGoesToTheChosenFolderAndTakesATemplate() async throws {
+        let folder = try TempFolder()
+        try folder.write("Work/Plans/x.md", "x\n")
+        try folder.write("Templates/Meeting.md", "---\nfolder: Meetings\n---\n# {{title}}\n\n## Notes\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        #expect(session.intentFolders().contains("Work/Plans"))
+        #expect(session.intentTemplates() == ["Templates/Meeting.md"])
+        #expect(try await session.intentCreateNote(title: "A", text: "b", folder: "work/plans") == "Work/Plans/A.md")
+        let made = try await session.intentCreateNote(title: "Team", text: "agenda", template: "Meeting")
+        #expect(made == "Meetings/Team.md")
+        let text = try read(folder, made)
+        #expect(text.contains("# Team\n") && text.hasSuffix("## Notes\n\nagenda\n"))
+        let picked = try await session.intentCreateNote(
+            title: "Team", text: "", folder: "Work", template: "Templates/Meeting.md")
+        #expect(picked == "Work/Team.md")
+        await #expect(throws: NoteIntentFailure.folderGone) {
+            try await session.intentCreateNote(title: "A", text: "", folder: "Nowhere")
+        }
+        await #expect(throws: NoteIntentFailure.templateGone) {
+            try await session.intentCreateNote(title: "A", text: "", template: "Nothing")
+        }
+        #expect(!folder.exists("Nowhere") && !folder.exists("Inbox/A.md"))
+    }
+
+    @Test func protectedAndExcludedFoldersAndTemplatesAreNotOffered() async throws {
+        let folder = try TempFolder()
+        for path in ["Open/a.md", "Private/Inside/b.md", "Away/c.md", "Templates/T.md"] {
+            try folder.write(path, "x\n")
+        }
+        try LockedFolderStorage(vaultRoot: folder.url).mark("Private")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let excluding = SpotlightSettings(excludedFolders: ["Away", "Templates"])
+        #expect(session.intentFolders(settings: excluding) == ["Open"])
+        #expect(session.intentTemplates(settings: excluding).isEmpty)
+        for closed in ["Private", "Private/Inside", "Away"] {
+            await #expect(throws: NoteIntentFailure.folderGone) {
+                try await session.intentCreateNote(title: "N", text: "", folder: closed, settings: excluding)
+            }
+        }
+        await #expect(throws: NoteIntentFailure.templateGone) {
+            try await session.intentCreateNote(title: "N", text: "", template: "T", settings: excluding)
+        }
+        // A mark that is not downloaded: some folder is protected and it is not known which.
+        try folder.write(".note62/locked-folders/.0123456789abcdef0123456789abcdef.json.icloud", "x")
+        #expect(session.intentFolders().isEmpty && session.intentTemplates().isEmpty)
+        await #expect(throws: NoteIntentFailure.protectionUnclear) {
+            try await session.intentCreateNote(title: "N", text: "", folder: "Open")
+        }
+    }
+
+    @Test func aTaskGoesToTheChosenNote() async throws {
+        let folder = try TempFolder()
+        try folder.write("Trip.md", "# Trip\n\n- [ ] tickets\n")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let id = IntentNoteID.path(vault: session.vault.id, path: "Trip.md")
+        #expect(try await session.intentAddTask("pack", priority: .low, tag: "travel", note: id) == "Trip.md")
+        #expect(try read(folder, "Trip.md") == "# Trip\n\n- [ ] tickets\n- [ ] pack #travel !\n")
+        #expect(!folder.exists("Inbox"))
+    }
+
+    @Test func theDailyNoteOfAnotherDayOpens() async throws {
+        let folder = try TempFolder()
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let day = try #require(ISO8601DateFormatter().date(from: "2026-11-05T12:00:00Z"))
+        let path = try await session.intentOpenDaily(for: day)
+        #expect(path == DailyNote.path(for: day, settings: session.settings) && folder.exists(path))
+        #expect(try await session.intentOpenDaily() != path)
     }
 
     @Test func theDailyNoteOpensAndSwitchedOffDailyNotesSayThatInstead() async throws {

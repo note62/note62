@@ -19,6 +19,10 @@ public enum NoteIntentFailure: Error, Equatable, Sendable {
     case dailyNotesOff
     /// The note a shortcut remembers is not there, or an intent may not use it (protected, in an excluded folder).
     case noteGone
+    /// The folder is not there, or an intent may not use it.
+    case folderGone
+    /// The template is not there, or an intent may not use it.
+    case templateGone
     /// The notes are still being indexed, so a name cannot be looked up yet.
     case indexNotReady
     /// The data could not be written.
@@ -48,15 +52,27 @@ public enum NoteIntentPlanner {
         return fallback
     }
 
-    /// The line of an open task for `text` (the line breaks become spaces), with the due date when given. `nil` when
-    /// nothing is left or the result is not an open task for `TasksKit`.
-    public static func taskLine(from text: String, due: TaskDate? = nil) -> String? {
-        let one = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+    /// The line of an open task for `text` (the line breaks become spaces), with the due date, the priority and the tag
+    /// when given. `nil` when nothing is left or the result is not an open task with that tag for `TasksKit`.
+    public static func taskLine(
+        from text: String, due: TaskDate? = nil, priority: TaskPriority? = nil, tag: String? = nil
+    ) -> String? {
+        var one = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }.joined(separator: " ")
-        guard !one.isEmpty, var item = TaskItem.parse(line: "- [ ] " + one), item.state == .open else { return nil }
+        guard !one.isEmpty else { return nil }
+        let tag = tag.map(tagName) ?? ""
+        if !tag.isEmpty { one += " #" + tag }
+        guard var item = TaskItem.parse(line: "- [ ] " + one), item.state == .open else { return nil }
         if let due { item.setDue(TaskDue(date: due)) }
+        if let priority { item.setPriority(priority) }
         guard let checked = TaskItem.parse(line: item.source), checked.state == .open else { return nil }
+        guard tag.isEmpty || checked.tags.contains(where: { $0.lowercased() == tag.lowercased() }) else { return nil }
         return item.source
+    }
+
+    /// A tag as it is written behind `#`: somebody types or says it with `#`, or as more words.
+    static func tagName(_ text: String) -> String {
+        String(text.split(whereSeparator: \.isWhitespace).joined(separator: "-").drop { $0 == "#" })
     }
 
     /// `current` with `line` added as the last line.
