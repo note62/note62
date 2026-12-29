@@ -502,15 +502,15 @@ extension VaultSession {
             if let reopened { startOpening(reopened) }  // nothing was changed
             throw error
         }
-        let job = await runningTransition { () -> LockJobResult? in
-            // A journal may have closed during the waiting: nothing of it is written readable.
-            guard journals.allSatisfy(vault.journalGate.isOpen), !vault.isAnyInClosedJournal(paths) else { return nil }
-            return await OffMain.job {
-                Self.runUnlock(
-                    UnlockJobInput(
-                        vault: vault, paths: paths, release: release.release, owners: release.owners,
-                        issues: release.issues, session: unlocked, device: device))
-            }.value
+        let job = await runningTransition {
+            await holdingOpenJournals(journals, of: paths) {
+                await OffMain.job {
+                    Self.runUnlock(
+                        UnlockJobInput(
+                            vault: vault, paths: paths, release: release.release, owners: release.owners,
+                            issues: release.issues, session: unlocked, device: device))
+                }.value
+            }
         }
         guard let job else {
             if let reopen = reopened ?? sourceEditor { startOpening(reopen) }  // nothing was changed

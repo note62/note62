@@ -37,7 +37,7 @@ extension VaultSession {
         let journals = vault.protectedJournals(containing: path)
         guard locks.state == .unlocked, !journals.isEmpty else { return }
         vault.journalGate.open(journals)
-        for window in windowsOfVault { window.journalsDidChange(opened: true) }
+        for window in windowsOfVault { window.journalsDidChange(journals, opened: true) }
     }
 
     /// Closes the protected journal that `path` lies in, in every window. `false`: something typed in it could not be
@@ -66,7 +66,7 @@ extension VaultSession {
         vault.journalGate.close(journals)
         for window in windows {
             window.dropContent(of: journals)
-            window.journalsDidChange(opened: false)
+            window.journalsDidChange(journals, opened: false)
         }
         return true
     }
@@ -89,7 +89,20 @@ extension VaultSession {
         }
     }
 
-    /// A rename or a move in this window is done: closes the journals that waited for it.
+    /// Runs `work`, which writes the notes `paths` readable, and nothing locks or closes until it is done. `nil`: the
+    /// notes were locked, or one of `journals` or a journal of `paths` closed before it began; nothing was done.
+    func holdingOpenJournals<T: Sendable>(
+        _ journals: [String], of paths: [String], _ work: () async -> T
+    ) async -> T? {
+        guard locks.currentSession != nil, journals.allSatisfy(vault.journalGate.isOpen),
+            !vault.isAnyInClosedJournal(paths)
+        else { return nil }
+        holdLockedKey()
+        defer { releaseLockedKey() }
+        return await work()
+    }
+
+    /// The work with the key in this window is done: closes the journals that waited for it.
     func closeWaitingJournals() { closeJournals(vault.journalGate.takeWaiting()) }
 
     /// The marks may have changed on the disk (a synchronization, another program), so a folder whose content this
@@ -107,7 +120,7 @@ extension VaultSession {
             return
         }
         dropContent(of: arrived)
-        journalsDidChange(opened: false)
+        journalsDidChange(arrived, opened: false)
     }
 
     // MARK: - One window
@@ -151,9 +164,15 @@ extension VaultSession {
     }
 
     /// What was made from protected content goes (the page of the preview, a plan of a rename), and what can be read
-    /// now is read again.
-    private func journalsDidChange(opened: Bool) {
-        items.closedJournals = vault.closedJournals()
+    /// now is read again. Only `journals` are noted: a mark that arrived for another one waits for the next tick,
+    /// which closes its notes.
+    private func journalsDidChange(_ journals: [String], opened: Bool) {
+        let journals = Set(journals.map(JournalGate.comparable))
+        if opened {
+            items.closedJournals.subtract(journals)
+        } else {
+            items.closedJournals.formUnion(journals.intersection(vault.closedJournals()))
+        }
         locks.journalRevision += 1
         attachmentGeneration += 1
         if opened {
