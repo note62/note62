@@ -311,6 +311,48 @@ private enum PageImage {
         #expect(second.canRead(JournalFixture.outside))
     }
 
+    /// The window that locked has no key any more; locking it again tries the journal of the other one again.
+    @Test func lockingAgainClosesAJournalThatStayedOpenInAnotherWindow() async throws {
+        let journal = try await JournalFixture()
+        let first = journal.session
+        defer { first.stop() }
+        let second = try await journal.secondWindow()
+        defer { second.stop() }
+        first.openJournal(containing: JournalFixture.entry)
+        await journal.show(JournalFixture.entry, in: second)
+        let buffer = FakeBuffer()
+        let url = journal.folder.url.appendingPathComponent(JournalFixture.entry)
+        let aside = journal.folder.url.appendingPathComponent("aside.bin")
+        try FileManager.default.moveItem(at: url, to: aside)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try type("late-words", in: second, buffer)
+        #expect(first.lockNotes() && second.journalNotClosed && second.canRead(JournalFixture.entry))
+
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.moveItem(at: aside, to: url)
+        #expect(first.lockNotes() && !second.canRead(JournalFixture.entry))
+        let key = try #require(second.locks.currentSession)
+        #expect(dataContains(try key.decrypt(try fileBytes(journal.folder, JournalFixture.entry)), "late-words"))
+        withExtendedLifetime(buffer) {}
+    }
+
+    /// The entry is still being decrypted when its journal, or all notes, close again.
+    @Test(arguments: [true, false])
+    func aNoteThatWasBeingReadIsNotShownAfterTheLock(onlyJournal: Bool) async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        session.open(JournalFixture.entry)
+        session.openJournal(containing: JournalFixture.entry)
+        if onlyJournal {
+            #expect(session.closeJournal(containing: JournalFixture.entry))
+        } else {
+            #expect(session.lockNotes())
+        }
+        await session.noteTask?.value
+        #expect(session.openNote == nil && session.note == .locked(path: JournalFixture.entry))
+    }
+
     @Test func aWindowThatGoesAwayLeavesTheJournalOpenWhereItIsShown() async throws {
         let journal = try await JournalFixture()
         let first = journal.session

@@ -66,6 +66,14 @@ extension VaultSession {
         return true
     }
 
+    /// Locks the notes because the window goes away: a journal that another window shows stays open there.
+    @discardableResult
+    public func lockNotesOfClosingWindow() -> Bool {
+        items.windowIsClosing = true
+        defer { items.windowIsClosing = false }
+        return locks.lock()
+    }
+
     /// The notes of this window were locked: its journals close with them. When only the window went away, a journal
     /// that another window shows stays open there.
     func closeJournalsAfterLock() {
