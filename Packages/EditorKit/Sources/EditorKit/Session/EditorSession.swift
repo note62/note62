@@ -133,7 +133,12 @@ public final class EditorSession {
     /// Set from the detection of a conflict until `resolveConflict(_:)`; no autosave meanwhile.
     public private(set) var conflict: ExternalConflict?
     /// The selection of the text view, for the outline, the status bar and the like.
-    public internal(set) var selection = NSRange(location: 0, length: 0)
+    public internal(set) var selection = NSRange(location: 0, length: 0) { didSet { updateCursor() } }
+    /// The line and column of the caret; ``onCursorChange`` hears its moves.
+    public internal(set) var cursor = EditorCursor()
+    public var onCursorChange: ((EditorCursor) -> Void)?
+    /// Follows the edits of the view, so a move of the caret does not read the text.
+    var lines = LineIndex()
     /// The conflicts Git left in the text, as far as the editor knows them (empty before a view shows the note, and for a
     /// diagram source). Kept by the highlighter; `onMergeConflictsChange` hears when their lines change.
     public internal(set) var mergeConflicts: [MergeConflict] = [] {
@@ -207,7 +212,9 @@ public final class EditorSession {
         let text = currentText
         self.buffer = buffer
         detachedText = nil
+        lines = LineIndex()
         buffer.load(text)
+        updateCursor()
         // The timers may have run out while no view was there (the save went out of the retained text); what
         // is still unsaved is waited for again.
         if isDirty, conflict == nil, inFlight == nil {
@@ -352,7 +359,7 @@ public final class EditorSession {
         flushAfterSave = false
         setDirty(false)
         buffer?.load(initialText)
-        onTextChange?()
+        textChanged()
     }
 
     // MARK: Edits and saving
@@ -362,7 +369,7 @@ public final class EditorSession {
         lastEditUndid = undoing
         revision += 1
         setDirty(true)
-        onTextChange?()
+        textChanged()
         guard conflict == nil else { return }
         if maxWaitTask == nil { startMaxWait() }
         scheduleAutosave()
@@ -549,7 +556,7 @@ public final class EditorSession {
             baseline = disk
             overtakeWrite()
             onEvent?(.externalChangeMerged(diff))
-            onTextChange?()
+            textChanged()
             return .merged(diff)
         }
         let found = ExternalConflict(base: baseline, local: local, disk: disk)
@@ -587,7 +594,7 @@ public final class EditorSession {
             }
             cancelTimers()
             setDirty(false)
-            onTextChange?()
+            textChanged()
         }
     }
 }

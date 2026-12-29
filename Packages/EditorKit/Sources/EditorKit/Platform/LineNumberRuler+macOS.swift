@@ -60,14 +60,8 @@ final class LineNumberRulerView: NSRulerView {
 
     private func textDidChange(_ storage: NSTextStorage) {
         guard storage.editedMask.contains(.editedCharacters) else { return }
-        let edited = storage.editedRange
-        let old = NSRange(location: edited.location, length: edited.length - storage.changeInLength)
-        let text = storage.string as NSString
-        if old.length >= 0, NSMaxRange(old) <= index.length, index.length + storage.changeInLength == text.length {
-            index.replace(old, with: text.substring(with: edited) as NSString)
-        } else {
-            index = LineIndex(text)
-        }
+        index.update(
+            edited: storage.editedRange, changeInLength: storage.changeInLength, in: storage.string as NSString)
         updateThickness()
         needsDisplay = true
     }

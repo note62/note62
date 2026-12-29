@@ -255,12 +255,14 @@ extension NoteWriter {
         let notes = configuration.notes
         _ = try await VaultIndexer(vault: notes.vault, index: notes.index).sync()
         let found = try await notes.index.notes(taggedWith: old, includeSubtags: true).map(\.path)
-        let paths = found.filter { access.canReveal($0) && (try? policy.allowed($0)) != nil }
+        let paths = found.filter { access.canReveal($0) && (try? policy.allowed($0, writing: false)) != nil }
         guard paths.count <= configuration.maxRewrittenNotes else {
             throw ToolError(
                 "This tag is in \(paths.count) notes (the limit of one call is \(configuration.maxRewrittenNotes)). "
                     + "Nothing was renamed. Ask the owner to rename it in the app.")
         }
+        // All or nothing for what the host refuses: asked before the first note changes.
+        for path in paths { try policy.allowed(path) }
         await configuration.settle?(paths)
         let decide: (String) -> TagAction = { renamedTag($0, from: old, to: new) }
         var applied = 0

@@ -144,7 +144,7 @@ private let volumeIgnoresCase = FileManager.default.fileExists(
         #expect(session.templateFolderChoices == ["Forms", "Templates"])
         #expect(!session.canSaveAsTemplate("Templates/Daily.md"))
         #expect(try await openTasks(session) == ["Forms/Sheet.md", "Work.md"])
-        let isTemplate = try #require(session.index).templateFilter()
+        let isTemplate = try #require(session.index).tasksLeftOutFilter()
         #expect(isTemplate("Templates/Daily.md"))
         #expect(!isTemplate("Work.md"))
     }

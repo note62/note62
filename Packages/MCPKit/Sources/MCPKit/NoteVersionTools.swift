@@ -116,7 +116,7 @@ func listVersionsTool(_ writer: NoteWriter) -> MCPTool {
     ) { arguments in
         try arguments.requireOnly(["path", "limit", "cursor"])
         let path = try writer.policy.notePath(try arguments.requiredString("path"))
-        try writer.policy.existing(path)
+        try writer.policy.existing(path, writing: false)
         let paging = try Paging(arguments, configuration: writer.configuration.notes)
         let all: [NoteVersionInfo]
         do {
@@ -154,7 +154,7 @@ func readVersionTool(_ writer: NoteWriter) -> MCPTool {
     ) { arguments in
         try arguments.requireOnly(["path", "version", "start_character", "max_characters"])
         let path = try writer.policy.notePath(try arguments.requiredString("path"))
-        try writer.policy.existing(path)
+        try writer.policy.existing(path, writing: false)
         let (text, info) = try await writer.versionText(path, try arguments.requiredString("version"))
         var result: [String: JSONValue] = [
             "path": .string(path), "version": .string(info.id), "date": .string(info.date.isoString),

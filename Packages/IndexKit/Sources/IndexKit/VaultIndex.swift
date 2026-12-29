@@ -50,6 +50,8 @@ public final class VaultIndex: Sendable {
     var localTaskFolders: [String] { archiveRoles.localTaskFolders() }
     /// The folder of the templates: what is written in a template is no task yet (docs/03).
     var templatesFolder: TemplatesFolder? { archiveRoles.templatesFolder() }
+    /// The folders of the journals: the tasks of their entries stay in the entries (ADR 0015).
+    var journalFolders: [String] { archiveRoles.journalFolders() }
     let archiveRoles: ArchiveRoleSource
 
     init(
