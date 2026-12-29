@@ -70,13 +70,14 @@ private struct HabitRow: View {
     let habit: Habit
     let detail: String
     @Environment(\.chrome) private var chrome
+    @State private var removal: HabitRemoval?
 
     var body: some View {
         let mark = HabitMark(habit.status)
         let checked = habit.status.isCheckedToday
         HStack(spacing: 8) {
             Button {
-                session.setHabit(atPath: habit.path, checked: !checked)
+                removal = session.toggleHabit(atPath: habit.path, checked: !checked)
             } label: {
                 HabitMarkBox(mark, palette: chrome, side: 16)
                     .padding(1)
@@ -109,6 +110,7 @@ private struct HabitRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: habit.name))
+        .habitRemovalAlert($removal, session: session)
     }
 }
 

@@ -33,13 +33,14 @@ struct HabitListRow: View {
     @Environment(\.themePalette) private var palette
     @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 20
+    @State private var removal: HabitRemoval?
 
     var body: some View {
         let mark = HabitMark(habit.status)
         let checked = habit.status.isCheckedToday
         HStack(spacing: 0) {
             Button {
-                session.setHabit(atPath: habit.path, checked: !checked)
+                removal = session.toggleHabit(atPath: habit.path, checked: !checked)
             } label: {
                 HabitMarkBox(mark, palette: palette, side: side)
                     .frame(minWidth: 44, minHeight: 44)
@@ -61,6 +62,7 @@ struct HabitListRow: View {
         .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 14))
         // From the text: the inset of the row and the check box are before it.
         .rowLine(leading: 50, fill: isSelected ? palette.accentSoft : Color.clear)
+        .habitRemovalAlert($removal, session: session)
     }
 
     /// The detail stands at the right end; at the large text sizes under the name.

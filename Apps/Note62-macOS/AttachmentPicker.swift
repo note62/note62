@@ -37,8 +37,8 @@ enum AttachmentPicker {
             mode = chosen
             chosen.remember()
         }
-        guard let text = session.attachmentLinks(forPicked: urls, inNote: note.path, mode: mode) else { return }
-        note.editor.insertAtSelection(text)
+        // Nothing is stored when the note was closed or locked while the panel was open.
+        session.insertAttachments(urls.map { .file($0) }, into: note.path, mode: mode)
     }
 
     /// Asks how images and PDFs are inserted; the remembered choice is the default button. `nil` when cancelled.
