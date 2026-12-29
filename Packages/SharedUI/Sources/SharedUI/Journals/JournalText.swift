@@ -11,6 +11,10 @@ public enum JournalText {
             String(localized: "“\(path)” is the folder of the archive, the templates or the daily notes.")
         case .notFound(let path): String(localized: "“\(path)” no longer exists.")
         case .busy: String(localized: "The journal is being changed right now. Try again in a moment.")
+        case .keysUnavailable:
+            String(localized: "The journal is protected and its keys cannot be read, so nothing was written.")
+        case .entryChanged:
+            String(localized: "The entry was changed elsewhere meanwhile, so the text was not written into it.")
         case .other(let message): message
         }
     }

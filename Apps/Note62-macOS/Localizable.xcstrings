@@ -343,22 +343,6 @@
         }
       }
     },
-    "Every week": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Každý týden"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Every week"
-          }
-        }
-      }
-    },
     "Its folder was moved or deleted, or its settings cannot be read.": {
       "localizations": {
         "cs": {
@@ -381,6 +365,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nastavení deníku"
+          }
+        }
+      }
+    },
+    "Journal settings not synchronized": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení deníků se nesynchronizovalo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journal settings not synchronized"
+          }
+        }
+      }
+    },
+    "Every week": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Každý týden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every week"
           }
         }
       }
@@ -867,6 +883,16 @@
         }
       }
     },
+    "The entry was changed elsewhere meanwhile, so the text was not written into it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zápis se mezitím změnil jinde, proto se do něj text nezapsal."
+          }
+        }
+      }
+    },
     "The file was stored, but the note that should link it could not be made.": {
       "localizations": {
         "cs": {
@@ -1275,6 +1301,16 @@
         }
       }
     },
+    "The journal is protected and its keys cannot be read, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník je chráněný a jeho klíče nejde přečíst, proto se nic nezapsalo."
+          }
+        }
+      }
+    },
     "The notes and files are decrypted and stored as readable files again.": {
       "localizations": {
         "cs": {
@@ -1329,6 +1365,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vyhledávací index tohoto vaultu selhal."
+          }
+        }
+      }
+    },
+    "The server does not accept the settings of journals. Update Note62 on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server nepřijímá nastavení deníků. Aktualizujte Note62 na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server does not accept the settings of journals. Update Note62 on the server."
           }
         }
       }

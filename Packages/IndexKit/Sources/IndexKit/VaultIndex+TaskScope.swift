@@ -18,6 +18,7 @@ extension VaultIndex {
     ///   every note there. Unlike the archive there is no exception for a view that names the folder.
     /// - The folder of the templates, with the folders below it: a checkbox in a template is text for the notes made
     ///   from it. Like the role "Tasks only in notes" there is no exception for a view that names the folder.
+    /// - The journals (ADR 0015), with the folders below them and with no exception either.
     ///
     /// Tasks of one note (``tasks(inNote:)``) and one task by its identity (``task(id:)``) are not an overview and
     /// are not filtered.
@@ -43,6 +44,7 @@ extension VaultIndex {
         }
         for local in localTaskFolders.compactMap(Self.usableFolder) { leaveOut(local) }
         if let templates = Self.usableFolder(templatesFolder?.path) { leaveOut(templates) }
+        for journal in journalFolders.compactMap(Self.usableFolder) { leaveOut(journal) }
         return (conditions, arguments)
     }
 
@@ -58,12 +60,15 @@ extension VaultIndex {
         }
     }
 
-    /// Whether a path lies in the folder of the templates, for the table counts of ViewsKit, which are read note by
-    /// note. The folder is read once, when the filter is made.
-    public func templateFilter() -> @Sendable (String) -> Bool {
+    /// Whether the tasks of the note at a path stay out of the table counts of ViewsKit, which are read note by note:
+    /// it lies in the folder of the templates or in a journal. The folders are read once, when the filter is made.
+    public func tasksLeftOutFilter() -> @Sendable (String) -> Bool {
         // The root is no folder of templates here: it would leave out everything.
-        guard let folder = templatesFolder, Self.usableFolder(folder.path) != nil else { return { _ in false } }
-        return { folder.contains($0) }
+        let templates = templatesFolder.flatMap { Self.usableFolder($0.path) == nil ? nil : $0 }
+        let journals = journalFolders.compactMap(Self.usableFolder)
+        return { path in
+            templates?.contains(path) == true || journals.contains { VaultPath.isDescendant(path, of: $0) }
+        }
     }
 
     /// A folder as a path of the vault; `nil` for none or for the root (which would leave out everything).
