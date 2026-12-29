@@ -52,10 +52,19 @@ extension NoteWriter {
         guard !name.isEmpty else { throw ToolError("'title' has nothing that can be the name of a note.") }
         let inbox = vault.folder(for: .inbox) ?? configuration.inboxFolder
         for number in 1..<1000 {
-            let path = try policy.notePath(VaultPath.join(inbox, number == 1 ? "\(name).md" : "\(name) \(number).md"))
-            if try !exists(path), try !policy.lockedTwin(path) { return path }
+            let file = number == 1 ? "\(name).md" : "\(name) \(number).md"
+            if try !isTaken(file, in: inbox) { return try policy.notePath(VaultPath.join(inbox, file)) }
         }
         throw ToolError("Every name of this title is taken.")
+    }
+
+    /// True when the folder has the note, a locked one of the name, or a placeholder of either that iCloud has not
+    /// downloaded.
+    private func isTaken(_ file: String, in folder: String) throws -> Bool {
+        let names = [file, file + Vault.lockedSuffix]
+        return try (names + names.map(CloudPlaceholder.name(for:))).contains {
+            try !policy.entries(like: VaultPath.join(folder, $0)).isEmpty
+        }
     }
 }
 
@@ -82,8 +91,9 @@ func captureTool(_ writer: NoteWriter) -> MCPTool {
             }
             let path = try writer.policy.notePath(note)
             try writer.policy.allowed(path)
+            let done: WriteDone
             if try writer.exists(path) {
-                return try await writer.modify(tool: "capture", path: path) { current in
+                done = try await writer.modify(tool: "capture", path: path) { current in
                     let ending = NoteText.dominantLineEnding(of: current)
                     let isSeparated = current.isEmpty || current.hasSuffix(ending + ending)
                     let isEnded = current.hasSuffix(ending)
@@ -91,11 +101,13 @@ func captureTool(_ writer: NoteWriter) -> MCPTool {
                     let start = isSeparated ? "" : isEnded ? "\n" : "\n\n"
                     return try appended(start + text, to: current, heading: nil)
                 }
+            } else {
+                done = try await writer.create(
+                    tool: "capture", path: path, text: NoteText.normalized(text) + "\n",
+                    summary: "created the quick note (\(text.utf8.count) bytes)")
             }
-            let done = try await writer.create(
-                tool: "capture", path: path, text: NoteText.normalized(text) + "\n",
-                summary: "created the quick note (\(text.utf8.count) bytes)")
-            // The name stays when the language of the app changes, like after the first use of the window.
+            // The note stays the quick note when it is moved or the language of the app changes, like after the first
+            // use of the window.
             if stored == nil, done.outcome == .applied { _ = try? vault.adoptQuickNote(path) }
             return done
         }
@@ -170,20 +182,23 @@ extension NoteWriter {
     ) async throws -> WriteDone {
         let summary = "added a journal entry (\(text.utf8.count) bytes)"
         try policy.checkText(text, limit: configuration.notes.maxFileBytes)
-        // A proposal is a readable note in the inbox: not for a journal the caller may not read.
-        if let add = configuration.addJournalEntry, !actor.proposalsOnly {
-            return WriteDone(outcome: .applied, path: try await add(journal.path, date, text), summary: summary)
-        }
-        guard journal.state == .open else { throw ToolError(NoteWriteConfiguration.entryNeedsApp) }
         let depth = VaultPath.components(journal.path).count
         // Entries in subfolders count too, so the numbers of a day tell their order.
         let names = try vault.scan(subtree: journal.path).files.compactMap { file in
             JournalEntryName.entry(at: VaultPath.components(file.path).dropFirst(depth).joined(separator: "/"))?
                 .fileName
         }
-        let name = JournalEntryName.new(on: date, among: names, isProtected: false)
+        let name = JournalEntryName.new(on: date, among: names, isProtected: journal.state == .locked)
+        let path = VaultPath.join(journal.path, name)
+        // The app writes the entry without the checks of `create`, and nobody would see it under an excluded name.
+        guard !access.isExcluded(path) else { throw ToolError(WritePolicy.unavailable) }
+        // A proposal is a readable note in the inbox: not for a journal the caller may not read.
+        if let add = configuration.addJournalEntry, !actor.proposalsOnly {
+            return WriteDone(outcome: .applied, path: try await add(journal.path, date, text), summary: summary)
+        }
+        guard journal.state == .open else { throw ToolError(NoteWriteConfiguration.entryNeedsApp) }
         return try await create(
-            tool: "add_journal_entry", path: VaultPath.join(journal.path, name), text: NoteText.normalized(text),
+            tool: "add_journal_entry", path: path, text: NoteText.normalized(text),
             summary: summary)
     }
 }

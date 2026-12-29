@@ -13,9 +13,12 @@ struct ProgramEnv {
 
     init(
         mayAddToJournals: Bool = false, writes: Bool = true, proposals: Bool = false, dailyFolder: String = "Daily",
+        excluded: [String] = [],
         configure: (inout NoteWriteConfiguration) -> Void = { _ in }
     ) async throws {
-        overview = try await OverviewEnv(mayAddToJournals: mayAddToJournals)
+        var overview = try await OverviewEnv(mayAddToJournals: mayAddToJournals)
+        overview.configuration.excludedFolders += excluded
+        self.overview = overview
         let vault = overview.env.vault
         try FileManager.default.createDirectory(
             at: vault.rootURL.appendingPathComponent(dailyFolder), withIntermediateDirectories: true)
@@ -108,6 +111,10 @@ struct ProgramToolsTests {
         // A locked note takes the name too, and nothing tells why.
         try env.overview.env.write("Work/Secret.md.n62lock", "N62LOCK 1 payload")
         #expect(try await path("Secret") == "Work/Secret 2.md")
+        // So does one iCloud has not downloaded.
+        try env.overview.env.write("Work/.Far.md.icloud", "")
+        try env.overview.env.write("Work/.Far 2.md.n62lock.icloud", "")
+        #expect(try await path("far") == "Work/far 3.md")
         for arguments in [["title": "../?"], ["title": "a", "path": "a.md"], [:]] as [[String: JSONValue]] {
             _ = try await env.failure("create_note", arguments)
         }
@@ -125,6 +132,16 @@ struct ProgramToolsTests {
         #expect(try env.text("Inbox/Scratchpad.md").hasSuffix("---\nOne\n\n- two\n\nThree\n"))
         #expect(env.audit.entries.map(\.tool) == ["capture", "capture", "capture"])
         #expect(try await env.failure("capture", ["text": " \n"]).contains("'text'"))
+    }
+
+    @Test func aNoteOfTheDefaultNameBecomesTheQuickNoteWithTheFirstCapture() async throws {
+        for proposals in [true, false] {
+            let env = try await ProgramEnv(proposals: proposals)
+            try env.overview.env.write("Inbox/Scratchpad.md", "Old\n")
+            let done = try await env.call("capture", ["text": "x"]).structured
+            #expect(done["outcome"] == (proposals ? "proposed" : "applied"))
+            #expect(env.overview.env.vault.loadQuickNote() == (proposals ? nil : "Inbox/Scratchpad.md"))
+        }
     }
 
     @Test func aCaptureGoesToTheChosenNoteAndNeverIntoALockedOne() async throws {
@@ -158,6 +175,17 @@ struct ProgramToolsTests {
             try await env.failure(
                 "add_journal_entry", ["journal": id("Travel"), "text": "x", "date": "2026-02-29"]
             ).contains("'date'"))
+    }
+
+    @Test func anEntryIsNotWrittenUnderAnExcludedName() async throws {
+        for app in [false, true] {
+            let env = try await ProgramEnv(mayAddToJournals: true, excluded: ["Travel/2026-12-10 2.md"]) {
+                if app { $0.addJournalEntry = { _, _, _ in "never" } }
+            }
+            let arguments: [String: JSONValue] = ["journal": id("Travel"), "text": "x"]
+            #expect(try await env.failure("add_journal_entry", arguments) == WritePolicy.unavailable)
+            #expect(try env.files(in: "Travel") == ["2026-12-10.md"])
+        }
     }
 
     @Test func aJournalTheCallerMayNotKnowIsLikeOneThatIsNotThere() async throws {

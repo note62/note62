@@ -324,6 +324,41 @@ struct MCPTransportTests {
     }
 }
 
+struct SessionPermissionTests {
+    /// The tokens are read again while the server runs, so a client can lose a permission in the middle of a session.
+    @Test func aSessionEndsWhenThePermissionOfItsTokenChanges() async throws {
+        @Sendable func tool(_ answer: String, readOnly: Bool) -> MCPTool {
+            MCPTool(
+                name: "get_daily_note", title: "", description: "", inputSchema: ["type": "object"], readOnly: readOnly
+            ) { _ in ToolOutput(["by": .string(answer)]) }
+        }
+        let endpoint = MCPEndpoint(
+            tools: [tool("reading", readOnly: true)], writeTools: { _, _ in [tool("writing", readOnly: false)] },
+            info: MCPServerInfo(name: "t", version: "0"), instructions: "", log: { _ in })
+        func post(
+            _ method: String, _ params: JSONValue, _ token: AccessToken, _ session: String?
+        ) async -> MCPEndpoint.Reply {
+            let message: JSONValue = ["jsonrpc": "2.0", "id": 1, "method": .string(method), "params": params]
+            return await endpoint.post(body: message.serialized(), token: token, sessionID: session, address: "")
+        }
+        let hello: JSONValue = [
+            "protocolVersion": "2025-11-25", "capabilities": [:], "clientInfo": ["name": "c", "version": "1"],
+        ]
+        let call: JSONValue = ["name": "get_daily_note", "arguments": [:]]
+        let writer = AccessToken(name: "a", secret: "", permission: .write)
+        let session = try #require(await post("initialize", hello, writer, nil).sessionID)
+        let written = await post("tools/call", call, writer, session)
+        let answer = written.body.flatMap { JSONValue.parse($0) }
+        #expect(answer?["result"]?["structuredContent"]?["by"] == "writing")
+
+        let reader = AccessToken(name: "a", secret: "", permission: .read)
+        let proposer = AccessToken(name: "a", secret: "", permission: .write, writeMode: .proposals)
+        for token in [reader, proposer] {
+            #expect(await post("tools/call", call, token, session).status == 404)
+        }
+    }
+}
+
 struct SessionStoreTests {
     @Test func idleSessionsExpireAndTheStoreIsBounded() async {
         let clock = Clock(Date(timeIntervalSince1970: 1000))
