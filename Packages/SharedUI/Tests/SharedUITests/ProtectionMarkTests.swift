@@ -150,6 +150,12 @@ import VaultKit
         let container = try TempFolder()
         session.writeSharePlaces(to: container.url)
         #expect(SharePlaces.load(from: container.url)?.folders == [])
+        // A file that is not a note, too.
+        await #expect(throws: refusal) {
+            try await session.writeCapturedNote(
+                title: "Table", text: "synthetic-g", folder: "Work", fileExtension: "csv", encrypting: false)
+        }
+        #expect(filesContaining("synthetic-", below: folder.url).isEmpty)
         // The top of the vault is never a protected folder.
         #expect(await session.createNote(named: "Top", text: "top") == "Top.md")
 

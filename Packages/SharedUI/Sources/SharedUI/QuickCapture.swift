@@ -267,11 +267,14 @@ extension VaultSession {
     ) async throws -> String {
         let folder = folder ?? captureFolder
         guard !isHeldByMove(folder) else { throw QuickCaptureError.failed(message: "") }
+        refreshLockedFolders()
+        guard !isProtectionUnclear(of: folder) else {
+            throw QuickCaptureError.failed(message: Self.unclearProtectionMessage)
+        }
         // A protected Inbox: the note is encrypted, and never written as plain text when the keys cannot be read.
         // A file that is not a note (a diagram, a CSV) is plain in a locked folder too, like any attachment.
         guard let key = encrypting ? keyForNewNote(in: folder) : .some(nil) else {
-            throw isProtectionUnclear(of: folder)
-                ? QuickCaptureError.failed(message: Self.unclearProtectionMessage) : .locked
+            throw QuickCaptureError.locked
         }
         let vault = vault
         let path = await OffMain.job {

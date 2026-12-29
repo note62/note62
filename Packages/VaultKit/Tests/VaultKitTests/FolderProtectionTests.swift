@@ -90,6 +90,9 @@ import Testing
         try env.write(env.name(of: folder.precomposedStringWithCanonicalMapping), "")
         let marks = env.protection.marks()
         #expect(!marks.resolved(among: [folder.decomposedStringWithCanonicalMapping]).isUnclear)
+        // What is recognized can be removed, too.
+        try env.protection.removeUnread(folder.decomposedStringWithCanonicalMapping)
+        #expect(env.protection.marks() == .init())
     }
 
     @Test func aFileThatIsTheMarkOfNoFolderDoesNotHoldTheAppBack() throws {

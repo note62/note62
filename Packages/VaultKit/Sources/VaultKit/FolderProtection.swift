@@ -45,7 +45,7 @@ public struct FolderProtection: Sendable {
         }
 
         /// The names the mark of the folder can have: systems keep a path in either Unicode normalization.
-        private static func identifiers(of folder: String) -> [String] {
+        fileprivate static func identifiers(of folder: String) -> [String] {
             [folder, folder.precomposedStringWithCanonicalMapping, folder.decomposedStringWithCanonicalMapping]
                 .map(JournalStore.identifier)
         }
@@ -101,8 +101,8 @@ public struct FolderProtection: Sendable {
 
     /// Removes the mark of exactly this folder, also one that cannot be read.
     public func removeUnread(_ path: String) throws {
-        let name = JournalStore.identifier(for: path) + ".json"
-        for file in [name, CloudPlaceholder.name(for: name)] {
+        let names = Set(Marks.identifiers(of: path)).map { $0 + ".json" }
+        for file in names + names.map(CloudPlaceholder.name) {
             do { try FileManager.default.removeItem(at: url(of: file)) } catch {
                 guard FileKind.of(path: url(of: file).path) == .missing else { throw error }
             }
