@@ -19,6 +19,7 @@ struct TaskViewsSection: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 1) {
+                SidebarHeading(title: "Tasks").padding(.horizontal, 8)
                 row("Today", .today, count: counts.today)
                 row("By Area", .byArea, count: counts.byArea)
                 row("By Priority", .byPriority, count: counts.byPriority)
@@ -29,7 +30,7 @@ struct TaskViewsSection: View {
                 row("Postponed", .postponed, count: counts.postponed)
                 row("Done", .done, count: counts.done)
                 HabitsSidebarSection(session: session)
-                ThinDivider(palette: chrome).padding(.horizontal, 8).padding(.vertical, 6)
+                SidebarHeading(title: "Task Views").padding(.horizontal, 8)
                 fixedRow("Kanban", .taskBoard, symbol: .kanban)
                 fixedRow("Calendar", .calendar, symbol: .calendar)
                 // The saved views over tasks (docs/09); the Views section lists all of them.

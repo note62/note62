@@ -25,7 +25,7 @@ import Testing
         #expect((await harness.js(query) as? String)?.contains("a<br>") == true)
         // the option re-renders the shown note
         harness.controller.environment.strictLineBreaks = true
-        await harness.sleep(0.4)
+        await harness.controller.waitUntilRendered()
         let strict = await harness.js(query) as? String
         #expect(strict?.contains("<br") == false, "\(strict ?? "?")")
         #expect(strict?.contains("a\nb") == true)
@@ -34,7 +34,7 @@ import Testing
         let embedded = await harness.js("return document.querySelector('.transclusion').innerHTML") as? String
         #expect(embedded?.contains("<br") == false, "\(embedded ?? "?")")
         harness.controller.environment.strictLineBreaks = false
-        await harness.sleep(0.4)
+        await harness.controller.waitUntilRendered()
         let loose = await harness.js("return document.querySelector('.transclusion').innerHTML") as? String
         #expect(loose?.contains("x<br>") == true, "\(loose ?? "?")")
     }

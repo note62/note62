@@ -110,7 +110,8 @@ extension SyncService {
         let refused = Set(report.lockRefused.filter(DownloadOnlyAdapter.refused).map(\.path))
         guard account.initialDownloadPending,
             report.failed.allSatisfy(DownloadOnlyAdapter.refused),
-            report.lockJournalFailures.allSatisfy(DownloadOnlyAdapter.refused), report.deferred.isEmpty,
+            report.lockJournalFailures.allSatisfy(DownloadOnlyAdapter.refused),
+            report.journalFailures.allSatisfy(DownloadOnlyAdapter.refused), report.deferred.isEmpty,
             report.notDownloaded.isEmpty,
             report.lockDeferred.allSatisfy(refused.contains),
             (try? setInitialDownloadPending(false)) != nil
