@@ -149,7 +149,11 @@ extension VaultSession {
         attachmentGeneration += 1
         if opened {
             locks.notifyUnlocked()
-            if case .locked(let path) = note, session(for: path) != nil { loadNote(path) }
+            if case .locked(let path) = note, session(for: path) != nil {
+                // From now on the window shows the journal, so it does not count as left while the entry is read.
+                note = .loading(path: path)
+                loadNote(path)
+            }
         } else {
             locks.notifyLocked()
         }
