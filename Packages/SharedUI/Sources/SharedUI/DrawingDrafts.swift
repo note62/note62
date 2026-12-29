@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import LockKit
 import VaultKit
@@ -63,6 +62,12 @@ public struct DrawingDrafts: Sendable {
         return (mark, date)
     }
 
+    /// A mark speaks of one content: another one that is kept under the same name was not stored.
+    private func forgetMark(of id: UUID, unlessOf data: Data) {
+        guard let mark = storingMark(id)?.mark, mark.digest != StoringMark.digest(of: data) else { return }
+        try? FileManager.default.removeItem(at: markFile(id))
+    }
+
     private func file(_ id: UUID) -> URL {
         directory.appendingPathComponent(id.uuidString + "." + fileExtension)
     }
@@ -75,6 +80,7 @@ public struct DrawingDrafts: Sendable {
             discard(id: id)
             return true
         }
+        forgetMark(of: id, unlessOf: png)
         guard write(png, to: file(id)) else { return false }
         // An encrypted draft of the same drawing is older: the recovery must find the latest only.
         try? FileManager.default.removeItem(at: encryptedFile(id))
@@ -91,6 +97,7 @@ public struct DrawingDrafts: Sendable {
             discard(id: id)
             return true
         }
+        forgetMark(of: id, unlessOf: png)
         // The place first: a draft is never without it.
         // Over the limit nothing is encrypted: it takes several copies of the file in memory.
         guard png.count <= LockedAttachment.maximumPlainSize, let key,
@@ -168,52 +175,6 @@ public struct DrawingDrafts: Sendable {
             notes.append(note)
         }
         return notes
-    }
-}
-
-/// What tells that a draft was stored: the folder of the note it went to, and the content.
-struct StoringMark: Codable, Sendable {
-    var folder: String
-    /// SHA-256 of the readable file.
-    var digest: String
-
-    static func digest(of data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
-}
-
-extension VaultSession {
-    /// Whether the file of `mark` lies beside the notes of its folder, written since `date`, and one of them shows it. A
-    /// file without its note does not count: the app ended before the link was written.
-    func holdsStored(_ mark: StoringMark, since date: Date) async -> Bool {
-        let root = vault.rootURL
-        return await OffMain.job { () -> Bool in
-            let folder = root.appending(path: mark.folder, directoryHint: .isDirectory)
-            let since = date.addingTimeInterval(-5)
-            func written(in directory: URL) -> [URL] {
-                let files =
-                    (try? FileManager.default.contentsOfDirectory(
-                        at: directory, includingPropertiesForKeys: [.contentModificationDateKey],
-                        options: [.skipsHiddenFiles])) ?? []
-                return files.filter {
-                    let changed = try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-                    return changed.map { $0 >= since } ?? false
-                }
-            }
-            let attachments = folder.appending(path: AttachmentNaming.folderName, directoryHint: .isDirectory)
-            // A try that failed may have left the same file under another name: any of them counts.
-            let names = written(in: attachments).filter { url in
-                (try? Data(contentsOf: url, options: .mappedIfSafe)).map(StoringMark.digest) == mark.digest
-            }.map(\.lastPathComponent)
-            guard !names.isEmpty else { return false }
-            let links = names + names.compactMap { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) }
-            return written(in: folder).contains { url in
-                guard url.pathExtension == "md", let text = try? String(contentsOf: url, encoding: .utf8) else {
-                    return false
-                }
-                return links.contains { text.contains($0) }
-            }
-        }.value
     }
 }
 

@@ -186,6 +186,105 @@ import VaultKit
         #expect(filesContaining("%PDF", below: support.url).isEmpty)
     }
 
+    /// A scan that waits, its file `My plan.pdf` beside the notes of `Trips 2026`, and the note `text` there. Returns
+    /// whether the recovery takes the scan for stored.
+    private func isTakenForStored(
+        _ text: String, note: String = "Day.md", prepare: (TempFolder) throws -> Void = { _ in }
+    ) async throws -> Bool {
+        let (folder, session) = try await start()
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        let support = try TempFolder()
+        let scans = ScanDrafts(applicationSupport: support.url, vaultID: session.vault.id)
+        let pdf = Data("%PDF synthetic".utf8)
+        let id = UUID()
+        #expect(scans.files.keep(pdf, id: id))
+        scans.files.markStoring(pdf, id: id, inFolder: "Trips 2026")
+        try folder.write("Trips 2026/attachments/My plan.pdf", "%PDF synthetic")
+        try folder.write("Trips 2026/" + note, text)
+        try prepare(folder)
+        let notes = await scans.recover(into: session, name: "Scan")
+        #expect(filesContaining("%PDF", below: support.url).isEmpty)
+        #expect(notes == [] || notes == ["Inbox/Scan.md"])
+        return notes.isEmpty
+    }
+
+    @Test(arguments: [
+        "![[My plan.pdf]]", "[[My plan.pdf|the plan]]", "![[Trips 2026/attachments/My plan.pdf]]",
+        "[My plan.pdf](attachments/My%20plan.pdf)", "[plan](<attachments/My plan.pdf>)",
+        "[plan](./attachments/My%20plan.pdf)", "[plan](../Trips%202026/attachments/My%20plan.pdf)",
+    ])
+    func aNoteThatLinksTheVeryFileShowsTheScan(link: String) async throws {
+        #expect(try await isTakenForStored("# Day\n\n" + link + "\n"))
+    }
+
+    @Test(arguments: [
+        // Another file whose name ends or starts the same.
+        "![[Not My plan.pdf]]", "[plan](attachments/Not%20My%20plan.pdf)", "[[My plan.pdf.txt]]",
+        // Another folder.
+        "[plan](../Other/attachments/My%20plan.pdf)", "[plan](https://example.org/attachments/My%20plan.pdf)",
+        // No link at all.
+        "My plan.pdf", "`![[My plan.pdf]]`", "```\n![[My plan.pdf]]\n```", "<!-- ![[My plan.pdf]] -->",
+        "[plan]: <attachments/My plan.pdf>",
+    ])
+    func aNoteThatOnlyNamesTheFileDoesNotShowTheScan(text: String) async throws {
+        #expect(try await !isTakenForStored("# Day\n\n" + text + "\n"))
+    }
+
+    /// Which file a name means is not certain then.
+    @Test(arguments: ["Other/attachments/My plan.pdf", "Trips 2026/more/my plan.pdf"])
+    func aScanWithANamesakeIsStoredAgain(namesake: String) async throws {
+        let taken = try await isTakenForStored("![[My plan.pdf]]\n") { try $0.write(namesake, "another") }
+        #expect(!taken)
+    }
+
+    @Test func aNoteThatCannotBeReadDoesNotShowTheScan() async throws {
+        let binary = try await isTakenForStored("") { folder in
+            try (Data([0xFF, 0xFE, 0x00, 0xD8]) + Data("![[My plan.pdf]]".utf8))
+                .write(to: folder.url.appending(path: "Trips 2026/Day.md"))
+        }
+        #expect(!binary)
+        #expect(try await !isTakenForStored("![[My plan.pdf]]\n", note: "Day.txt"))
+        let away = try await isTakenForStored("![[My plan.pdf]]\n") { folder in
+            let note = folder.url.appending(path: "Trips 2026/Day.md")
+            try FileManager.default.removeItem(at: note)
+            try Data().write(to: folder.url.appending(path: "Trips 2026/" + CloudPlaceholder.name(for: "Day.md")))
+        }
+        #expect(!away)
+    }
+
+    @Test(.enabled(if: geteuid() != 0, "root ignores the permissions"))
+    func aScanIsStoredAgainWhenPartOfTheVaultCannotBeRead() async throws {
+        var closed: URL?
+        defer {
+            if let closed {
+                try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: closed.path)
+            }
+        }
+        let taken = try await isTakenForStored("![[My plan.pdf]]\n") { folder in
+            try folder.write("Closed/attachments/My plan.pdf", "another")
+            let url = folder.url.appending(path: "Closed")
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+            closed = url
+        }
+        #expect(!taken)
+    }
+
+    /// The mark speaks of the content it was made for, not of what was kept under the same name later.
+    @Test func aDraftThatChangedAfterItsMarkIsStored() async throws {
+        let (folder, session) = try await start()
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        let support = try TempFolder()
+        let scans = ScanDrafts(applicationSupport: support.url, vaultID: session.vault.id)
+        let pdf = Data("%PDF synthetic".utf8)
+        let id = UUID()
+        #expect(scans.files.keep(pdf, id: id))
+        scans.files.markStoring(pdf, id: id, inFolder: "")
+        try await session.appendScan(pdf, toNote: "A.md")
+        #expect(scans.files.keep(Data("%PDF synthetic, more".utf8), id: id))
+        #expect(await scans.recover(into: session, name: "Scan") == ["Inbox/Scan.md"])
+        #expect(filesContaining("synthetic, more", below: folder.url).count == 1)
+    }
+
     // MARK: - A file shared to a protected folder
 
     @Test func aFileSharedToAProtectedFolderIsSaidOnce() async throws {
