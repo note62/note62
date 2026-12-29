@@ -134,19 +134,23 @@ extension ACPWorkingCopy {
     }
 
     // The agent goes on working while the copy is brought up to date, so nothing is decided by an earlier look: a file
-    // is moved away first and then looked at, and a new one is put only where there is none.
+    // is moved away first and then looked at, and a new one is put only where there is none. Everything is done in
+    // folders opened without following a link, so one put in the place of a folder leads nowhere.
 
     /// Takes the file of `path` out of the copy when it is still what the vault gave; false when the agent has changed
     /// or removed it (its change stays).
     private func takeAway(_ path: String) -> Bool {
         guard let base = base(of: path) else { return false }
-        let target = url(of: path).path
+        guard let name = VaultPath.components(path).last, let folder = openFolder(of: path) else { return false }
+        defer { close(folder) }
         let aside = directory.appendingPathComponent("aside-" + UUID().uuidString)
-        guard rename(target, aside.path) == 0 else { return false }
+        guard renameat(folder, name, AT_FDCWD, aside.path) == 0 else { return false }
         defer { unlink(aside.path) }
         if Self.contents(of: aside, limit: base.size).map(ContentHash.sha256Hex) == base.hash { return true }
         // The agent's: back where it was, unless it has made a newer file there meanwhile.
-        _ = link(aside.path, target)
+        if linkat(AT_FDCWD, aside.path, folder, name, 0) != 0, errno != EEXIST {
+            _ = renameat(AT_FDCWD, aside.path, folder, name)  // a folder the agent made there has no second name
+        }
         return false
     }
 
@@ -161,8 +165,13 @@ extension ACPWorkingCopy {
         else { return }
         defer { unlink(new.path) }
         if base(of: path) != nil, !takeAway(path) { return }
-        let target = url(of: path)
-        guard link(new.path, target.path) == 0 else {
+        guard let name = VaultPath.components(path).last, let folder = openFolder(of: path) else {
+            // The agent took the folder away in between: not a deletion of the note.
+            dropBase(path)
+            return
+        }
+        defer { close(folder) }
+        guard linkat(AT_FDCWD, new.path, folder, name, 0) == 0 else {
             // The agent made a file there in between: it is a change to the text of the vault it has not seen.
             dropBase(path)
             return
@@ -251,20 +260,21 @@ extension ACPWorkingCopy {
     /// Makes the folders of the copy, one by one, with the spelling of `parts`; false when one of them is something
     /// else (a link of the agent).
     private func makeFolders(_ parts: some Sequence<String>) -> Bool {
-        var folder = workspace
+        var path = ""
         for part in parts {
-            let parent = folder
-            folder.appendPathComponent(part)
+            guard let parent = openFolder(of: VaultPath.join(path, part)) else { return false }
+            defer { close(parent) }
             var info = stat()
-            if lstat(folder.path, &info) == 0 {
+            if fstatat(parent, part, &info, AT_SYMLINK_NOFOLLOW) == 0 {
                 guard info.st_mode & S_IFMT == S_IFDIR else { return false }
                 // Found under another spelling: the folder was renamed only in the cases of its name.
-                let names = (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
+                let names = (try? FileManager.default.contentsOfDirectory(atPath: url(of: path).path)) ?? []
                 let old = names.contains(part) ? nil : names.first { NoteAccess.key($0) == NoteAccess.key(part) }
-                if let old, rename(parent.appendingPathComponent(old).path, folder.path) != 0 { return false }
-            } else if mkdir(folder.path, 0o700) != 0 {
+                if let old, renameat(parent, old, parent, part) != 0 { return false }
+            } else if mkdirat(parent, part, 0o700) != 0 {
                 return false
             }
+            path = VaultPath.join(path, part)
         }
         return true
     }
@@ -278,7 +288,10 @@ extension ACPWorkingCopy {
             for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
                 remove(VaultPath.join(path, name))
             }
-            if !vaultSpells(path) { rmdir(folder.path) }
+            if !vaultSpells(path), let name = VaultPath.components(path).last, let parent = openFolder(of: path) {
+                unlinkat(parent, name, AT_REMOVEDIR)
+                close(parent)
+            }
         }
         paths.forEach(remove)
     }

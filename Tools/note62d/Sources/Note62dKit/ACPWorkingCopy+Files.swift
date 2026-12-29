@@ -129,6 +129,20 @@ extension ACPWorkingCopy {
         return ACPCopyFile(info)
     }
 
+    /// The folder of the copy that `path` is in, opened from the one before it without following a link; nil when
+    /// one of them is missing or something else. The caller closes it.
+    func openFolder(of path: String) -> Int32? {
+        var current = open(workspace.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard current >= 0 else { return nil }
+        for part in VaultPath.components(path).dropLast() {
+            let next = openat(current, part, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            close(current)
+            guard next >= 0 else { return nil }
+            current = next
+        }
+        return current
+    }
+
     /// Reads a file of the copy that the agent may be changing the folders of at this very moment: every folder of the
     /// path is opened from the one before it without following a link, so a folder the agent replaced by a link is
     /// refused, not followed. The file must be a regular file with no other name (a hard link would be a file of the
@@ -136,18 +150,9 @@ extension ACPWorkingCopy {
     /// place cannot hold the session. What is known of the file (size and change time) is taken from the open
     /// descriptor before the read, so a change after it is seen at the next look.
     func readFile(_ path: String, limit: Int) -> ACPFileRead? {
-        let parts = VaultPath.components(path)
-        guard let name = parts.last else { return nil }
-        var current = open(workspace.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard current >= 0 else { return nil }
-        for part in parts.dropLast() {
-            let next = openat(current, part, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            close(current)
-            guard next >= 0 else { return nil }
-            current = next
-        }
-        defer { close(current) }
-        let descriptor = openat(current, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard let name = VaultPath.components(path).last, let folder = openFolder(of: path) else { return nil }
+        defer { close(folder) }
+        let descriptor = openat(folder, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else { return nil }
         var info = stat()
         guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
