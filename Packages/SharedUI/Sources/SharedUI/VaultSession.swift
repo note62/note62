@@ -316,6 +316,7 @@ public final class VaultSession {
         self.root = .emptyRoot(name: vault.name)
         locks.willLock = { [weak self] in self?.mayLockNotes() ?? true }
         locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
+        locks.didLock = { [weak self] in self?.closeJournalsAfterLock() }
         keepVersionsWhenSaving()
         registerAsLive()
     }
@@ -391,7 +392,7 @@ public final class VaultSession {
         openNote?.close(finally: true)
         for kept in unsavedClosedNotes { kept.close(finally: true) }
         unsavedClosedNotes = []
-        locks.lock()
+        lockNotesOfClosingWindow()
         if syncAttached { sync?.detach() }
         syncAttached = false
         watchTask?.cancel()

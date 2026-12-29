@@ -8,7 +8,8 @@ extension VaultSession {
     @discardableResult
     public func scenePhaseDidChange(to phase: ScenePhase) -> Bool {
         switch phase {
-        case .background: return lockNotes()
+        // A window of the iPad may go while another one still shows a journal.
+        case .background: return lockNotesOfClosingWindow()
         case .active:
             locks.tick()
             return true

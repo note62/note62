@@ -140,7 +140,7 @@ struct RefactorSheet: View {
                         Text("Links: \(edit.rewrites.count)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        if let first = edit.rewrites.first {
+                        if let first = preview.shownRewrite(of: edit) {
                             Text("\(first.before) → \(first.after)")
                                 .font(.caption.monospaced())
                                 .foregroundStyle(.secondary)

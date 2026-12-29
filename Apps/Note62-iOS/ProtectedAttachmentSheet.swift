@@ -18,6 +18,7 @@ struct ProtectedAttachmentSheet: View {
 
     private struct LoadKey: Equatable {
         let state: VaultLockState
+        let journals: Int
         /// The file was replaced while it was shown (a synchronization): the content is read again.
         let generation: Int
     }
@@ -56,7 +57,11 @@ struct ProtectedAttachmentSheet: View {
         .flatSheet()
         .presentationSizing(.page)
         // A lock of the session drops the bytes at once; a replaced file is read again.
-        .task(id: LoadKey(state: session.locks.state, generation: attachment.generation)) {
+        .task(
+            id: LoadKey(
+                state: session.locks.state, journals: session.locks.journalRevision,
+                generation: attachment.generation)
+        ) {
             await attachment.load()
         }
         .onDisappear { attachment.stop() }
