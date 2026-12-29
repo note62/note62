@@ -49,6 +49,44 @@ import Testing
         #expect(loaded.count == 2 && loaded.contains { $0.isRetired })
     }
 
+    @Test func aChangedPasswordOpensTheRetiredPairsAndTheRecoveryKeyStays() throws {
+        let root = try Fixtures.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = LockKeyStorage(vaultRoot: root)
+        let old = try Fixtures.newKey(password: "older")
+        let main = try Fixtures.newKey(password: "one", recovery: true)
+        let note = try LockedFile.encrypt(Data("old note".utf8), to: old.unlocked.publicKey)
+        try storage.save(try old.file.retiring(using: old.unlocked, successor: main.unlocked.publicKey))
+        try storage.save(main.file)
+
+        try storage.replace(
+            main.file,
+            with: main.file.changingPassword(from: "one", to: "two", kdf: Fixtures.kdf, policy: Fixtures.policy))
+        let files = try storage.loadKeyFiles()
+        let changed = try #require(files.first { $0.kid == main.file.kid })
+        #expect(changed.recoveryWrap == main.file.recoveryWrap && changed.publicKey == main.file.publicKey)
+        #expect(throws: LockError.wrongPassword) { try changed.unlock(password: "one", policy: Fixtures.policy) }
+        let key = try changed.unlock(password: "two", policy: Fixtures.policy)
+        let session = LockSession(primary: key, keyFiles: files)
+        #expect(try session.decrypt(note) == Data("old note".utf8))
+        #expect(try changed.unlock(recoveryKey: try #require(main.recoveryKey)).kid == main.file.kid)
+    }
+
+    @Test func aKeyFileChangedMeanwhileIsNotReplaced() throws {
+        let root = try Fixtures.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = LockKeyStorage(vaultRoot: root)
+        let pair = try Fixtures.newKey(password: "one")
+        try storage.save(pair.file)
+        func changed(to password: String) throws -> LockKeyFile {
+            try pair.file.changingPassword(from: "one", to: password, kdf: Fixtures.kdf, policy: Fixtures.policy)
+        }
+        let first = try changed(to: "first")
+        try storage.replace(pair.file, with: first)
+        #expect(throws: LockError.keyFileChanged) { try storage.replace(pair.file, with: try changed(to: "second")) }
+        #expect(try storage.loadKeyFiles() == [first])
+    }
+
     @Test func mismatchingFileNameAndBrokenJSONAreErrors() throws {
         let root = try Fixtures.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

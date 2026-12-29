@@ -173,6 +173,8 @@ Zamčená poznámka je na disku zašifrovaná (soubor `Název.md.n62lock`). Otev
 
 **Zamčení:** ⌘L („Zamknout vše“). Poznámky se zamknou samy po nečinnosti (Nastavení › Zabezpečení › „Zamknout po nečinnosti“: 1, 5, 15, 30 minut nebo „Nikdy“; výchozí 5 minut), při uspání Macu nebo displeje, zamčení obrazovky a zavření okna.
 
+**Změna hesla:** Nastavení › Zabezpečení › „Změnit heslo…“ – zadáte současné heslo a dvakrát nové. Platí pro všechny chráněné poznámky a deníky vaultu, klíč pro obnovení i Touch ID fungují dál. Kopie vaultu z doby před změnou (záloha, historie na serveru) se dál otevře starým heslem.
+
 **Zapomenuté heslo:** „Zapomněli jste heslo?“ u odemknutí nebo Nastavení › Zabezpečení › „Obnovit heslo klíčem pro obnovení…“ – zadáte 24 slov a nové heslo. Klíč pro obnovení vytvoříte i dodatečně („Vytvořit klíč pro obnovení…“). Bez hesla i klíče pro obnovení se zamčené poznámky otevřít nedají.
 
 **Ochrana klíčů:** Nastavení › Zabezpečení › „Ochrana klíčů“ ukazuje, jak je chráněný klíč, kterým se zamykají nové poznámky. Když zamykáte poprvé, vznikne na macOS 26 a novějším pár klíčů s postkvantovou ochranou („Ochrana klíčů tohoto vaultu je postkvantová (X-Wing).“). Na starších systémech vznikne pár s klasickou ochranou X25519 a nastavení upozorní, že ji může prolomit budoucí kvantový počítač. Převod vaultu s klasickou ochranou na postkvantovou v aplikaci zatím není („Přechod na postkvantovou ochranu zatím není k dispozici.“). Vault s postkvantovou ochranou neotevře Mac se systémem starším než macOS 26 ani starší verze Note62: aplikace hlásí „Tento vault používá novější ochranu klíčů, kterou tento systém neumí…“ a nic nezmění.
@@ -280,7 +282,7 @@ Nastavení (⌘,) má karty „Obecné“, „Vzhled“, „Editor“, „Lišta
 - **Editor:** „Velikost textu“ (11–20 pt, výchozí 13; také ⌘+, ⌘− a ⌘0), „Čísla řádků“.
 - **Lišta menu:** ikona v liště menu a její značka, odznak s počtem úkolů, kam píše okno ikony, poznámka rychlé poznámky (nastavení vaultu) a globální zkratky: rychlá poznámka (⌥⌘N), nový úkol (⌥⌘T), nová poznámka a dnešní poznámka (bez zkratky, dokud ji nenastavíte). Zkratky platí z kterékoli aplikace, dokud je ikona zobrazená; menu ikony je ukazuje.
 - **Vault:** „Role složek“, „Vytvořit strukturu PARA“, „Hledat podle významu a v obrázcích a PDF“.
-- **Zabezpečení:** „Zamknout po nečinnosti“, „Klíč pro obnovení“, „Ochrana klíčů“.
+- **Zabezpečení:** „Zamknout po nečinnosti“, „Změnit heslo…“, „Klíč pro obnovení“, „Ochrana klíčů“.
 - **Synchronizace:** viz [výše](#synchronizace-a-šifrování).
 - **Úkoly:** notifikace.
 - **Agent:** viz [výše](#nastavení--agent).

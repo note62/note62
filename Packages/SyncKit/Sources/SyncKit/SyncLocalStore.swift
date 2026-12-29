@@ -387,6 +387,16 @@ public struct VaultLocalStore: SyncLocalStore {
 
     /// `modified` is set for the files of the vault only: the time of a lock record says when this device got it.
     public func write(_ data: Data, to path: String, expectedHash: String?, modified: Double?) async throws -> Bool {
+        // The comparison and the write of a key file are one step for whoever changes the password meanwhile.
+        guard syncsLockJournal, LockStatePaths.isKeyFile(path) else {
+            return try writeNow(data, to: path, expectedHash: expectedHash, modified: modified)
+        }
+        return try LockKeyStorage(vaultRoot: vault.rootURL).withLock {
+            try writeNow(data, to: path, expectedHash: expectedHash, modified: modified)
+        }
+    }
+
+    private func writeNow(_ data: Data, to path: String, expectedHash: String?, modified: Double?) throws -> Bool {
         let url = isMetadata(path) ? try journalURL(path) : try vault.url(for: path)
         // Nothing is written over a file whose content is not here, nor beside its placeholder.
         if !isMetadata(path) && !vault.isDownloaded(path) {

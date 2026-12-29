@@ -36323,6 +36323,86 @@
           }
         }
       }
+    },
+    "The new password applies to all protected notes and journals of this vault. The recovery key and unlocking with Touch ID or Face ID keep working.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové heslo platí pro všechny chráněné poznámky a deníky tohoto vaultu. Klíč pro obnovení a odemykání přes Touch ID nebo Face ID fungují dál."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new password applies to all protected notes and journals of this vault. The recovery key and unlocking with Touch ID or Face ID keep working."
+          }
+        }
+      }
+    },
+    "A copy of the vault made before the change (a backup, the history of a server) still opens with the old password.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopie vaultu pořízená před změnou (záloha, historie na serveru) se dál otevře starým heslem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A copy of the vault made before the change (a backup, the history of a server) still opens with the old password."
+          }
+        }
+      }
+    },
+    "The password protection was changed on another device or in another window meanwhile. Nothing was changed here. Enter the password that is valid now.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ochrana heslem se mezitím změnila na jiném zařízení nebo v jiném okně. Tady se nic nezměnilo. Zadejte heslo, které platí teď."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The password protection was changed on another device or in another window meanwhile. Nothing was changed here. Enter the password that is valid now."
+          }
+        }
+      }
+    },
+    "The password was changed on two devices": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heslo se změnilo na dvou zařízeních"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The password was changed on two devices"
+          }
+        }
+      }
+    },
+    "The password of the protected notes was changed on another device at the same time, and that password is valid now. A password or a recovery key set on this device meanwhile was not used. Set it again in the settings if you need it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heslo k chráněným poznámkám se současně změnilo na jiném zařízení a teď platí to z něj. Heslo nebo klíč pro obnovení, které jste mezitím nastavili na tomto zařízení, se nepoužily. Pokud je potřebujete, nastavte je znovu v nastavení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The password of the protected notes was changed on another device at the same time, and that password is valid now. A password or a recovery key set on this device meanwhile was not used. Set it again in the settings if you need it."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

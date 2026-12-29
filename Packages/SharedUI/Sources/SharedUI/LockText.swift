@@ -40,6 +40,12 @@ public enum LockText {
         case .hybridUnsupported: LockText.hybridUnsupported
         case .downgradeRefused:
             String(localized: "The action would move a key to a weaker protection, so it was refused.")
+        case .changedElsewhere:
+            String(
+                localized: """
+                    The password protection was changed on another device or in another window meanwhile. Nothing was \
+                    changed here. Enter the password that is valid now.
+                    """)
         case .failed: String(localized: "The keys could not be used.")
         }
     }

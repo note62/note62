@@ -40,6 +40,7 @@ struct LockLifecycle: ViewModifier {
                 session.lockNotesOfClosingWindow()
             }
             .journalLockAlert(session: session)
+            .lockKeyReplacedAlert(session: session)
             .alert(
                 "The notes could not be locked",
                 isPresented: Binding(

@@ -270,6 +270,7 @@ private struct LockLifecycle: ViewModifier {
             .onReceive(Self.notifications(NSWorkspace.screensDidSleepNotification)) { _ in session.lockNotes() }
             .onReceive(Self.screenLocked) { _ in session.lockNotes() }
             .journalLockAlert(session: session)
+            .lockKeyReplacedAlert(session: session)
             .alert(
                 "The notes could not be locked",
                 isPresented: Binding(

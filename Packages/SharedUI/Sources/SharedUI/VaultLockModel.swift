@@ -2,10 +2,6 @@ import Foundation
 import LockKit
 import Observation
 
-#if canImport(Darwin)
-import Darwin
-#endif
-
 /// What the app lends to the lock model of a vault (docs/16): the device key store (the Keychain), the biometric
 /// gate, the clock and the timings. Tests replace all of them.
 public struct LockServices: Sendable {
@@ -71,6 +67,8 @@ public enum LockModelError: Error, Equatable, Sendable {
     case hybridUnsupported
     /// The action would move a hybrid key to a classical one, which is never done.
     case downgradeRefused
+    /// The keys were changed elsewhere (another device, another window) since they were read; nothing was written.
+    case changedElsewhere
     case failed(String)
 
     static func from(_ error: any Error) -> LockModelError {
@@ -84,6 +82,7 @@ public enum LockModelError: Error, Equatable, Sendable {
         case .emptyPassword: return .emptyPassword
         case .hybridUnsupported: return .hybridUnsupported
         case .downgradeRefused: return .downgradeRefused
+        case .keyFileChanged: return .changedElsewhere
         default: return .failed(String(describing: lock))
         }
     }
@@ -219,7 +218,7 @@ public final class VaultLockModel {
         try primaryFile().file.lockPublicKey
     }
 
-    private func primaryFile() throws -> (file: LockKeyFile, all: [LockKeyFile]) {
+    func primaryFile() throws -> (file: LockKeyFile, all: [LockKeyFile]) {
         guard let index = try storage.loadIndex() else { throw LockModelError.notConfigured }
         let files = try storage.loadKeyFiles()
         guard let primary = files.first(where: { $0.kid == index.primaryKid }) else {
@@ -326,7 +325,7 @@ public final class VaultLockModel {
                 let key = try file.unlock(recoveryKey: recovery)
                 let changed = try file.resettingPassword(
                     recoveryKey: recovery, to: newPassword, kdf: kdf, policy: policy)
-                try storage.save(changed)
+                try storage.replace(file, with: changed)
                 return (key, changed)
             }.value
         } catch { throw LockModelError.from(error) }
@@ -358,7 +357,7 @@ public final class VaultLockModel {
         do { return try RecoveryKey(phrase: phrase) } catch { throw LockModelError.invalidRecoveryKey }
     }
 
-    private func loadForUnlock() throws -> (LockKeyFile, [LockKeyFile]) {
+    func loadForUnlock() throws -> (LockKeyFile, [LockKeyFile]) {
         do {
             let (file, all) = try primaryFile()
             return (file, all)
@@ -447,19 +446,7 @@ public final class VaultLockModel {
 /// lock keys of a vault. `n62 lock` takes the same lock, so the app and the CLI never create two pairs.
 enum KeySetupLock {
     static func withLock<T>(vaultRoot: URL, _ body: () throws -> T) throws -> T {
-        let folder = vaultRoot.appendingPathComponent(".note62", isDirectory: true)
-        do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch {
-            throw LockModelError.failed("cannot create the .note62 folder")
-        }
-        let path = folder.appendingPathComponent("locked.json.lock").path
-        let descriptor = open(path, O_RDWR | O_CREAT, 0o600)
-        guard descriptor >= 0 else { throw LockModelError.failed("cannot open the lock file") }
-        defer { close(descriptor) }
-        while flock(descriptor, LOCK_EX) != 0 {
-            if errno != EINTR { throw LockModelError.failed("cannot lock the lock file") }
-        }
-        defer { flock(descriptor, LOCK_UN) }
-        return try body()
+        try LockKeyStorage(vaultRoot: vaultRoot).withLock(body)
     }
 }
 

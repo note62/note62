@@ -156,6 +156,9 @@ public struct SyncState: Codable, Sendable, Equatable {
     /// Paths with the hash of content that is being uploaded and is not recorded yet. A later run that finds that
     /// content on the server (the answer was lost) takes it as the last synchronized one. Stored only when not empty.
     public var sending: [String: String] = [:]
+    /// A key file changed here gave way to the one on the server (the password was changed on two devices) and the
+    /// user has not been told yet (docs/16). Stored only while set.
+    public var lockKeyReplaced = false
 
     public init(
         formatVersion: Int = SyncState.currentFormatVersion, remoteIdentifier: String? = nil,
@@ -176,7 +179,7 @@ public struct SyncState: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, remoteIdentifier, remoteToken, remoteTokenScope, entries, conflicts, listingIssues
-        case lockRetry, folders, keptRemoteFolders, awaitsFirstSync, sending
+        case lockRetry, folders, keptRemoteFolders, awaitsFirstSync, sending, lockKeyReplaced
     }
 
     public init(from decoder: any Decoder) throws {
@@ -193,6 +196,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         keptRemoteFolders = try container.decodeIfPresent([String].self, forKey: .keptRemoteFolders) ?? []
         awaitsFirstSync = try container.decodeIfPresent(Bool.self, forKey: .awaitsFirstSync) ?? false
         sending = try container.decodeIfPresent([String: String].self, forKey: .sending) ?? [:]
+        lockKeyReplaced = try container.decodeIfPresent(Bool.self, forKey: .lockKeyReplaced) ?? false
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -210,6 +214,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         if !keptRemoteFolders.isEmpty { try container.encode(keptRemoteFolders, forKey: .keptRemoteFolders) }
         if awaitsFirstSync { try container.encode(true, forKey: .awaitsFirstSync) }
         if !sending.isEmpty { try container.encode(sending, forKey: .sending) }
+        if lockKeyReplaced { try container.encode(true, forKey: .lockKeyReplaced) }
     }
 }
 

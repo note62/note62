@@ -31,6 +31,7 @@ private struct SecurityForm: View {
     let session: VaultSession
     @AppStorage(LockServices.idleMinutesKey) private var idleMinutes = 5
     @State private var flow: LockFlow?
+    @State private var changesPassword = false
     @Environment(\.chrome) private var chrome
 
     private var locks: VaultLockModel { session.locks }
@@ -49,6 +50,11 @@ private struct SecurityForm: View {
                 }
             } footer: {
                 Text("After this time without activity the key leaves the memory and protected notes are hidden.")
+            }
+            Section("Password") {
+                Button("Change Password…") { changesPassword = true }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                    .disabled(locks.problem != nil)
             }
             Section {
                 switch locks.suite {
@@ -103,6 +109,9 @@ private struct SecurityForm: View {
         .frame(maxHeight: .infinity)
         .sheet(item: $flow) { item in
             LockFlowSheet(session: session, flow: item) { flow = nil }
+        }
+        .sheet(isPresented: $changesPassword) {
+            ChangeLockPasswordSheet(locks: locks) { changesPassword = false }
         }
     }
 }

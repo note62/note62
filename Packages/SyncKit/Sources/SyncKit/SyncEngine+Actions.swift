@@ -361,7 +361,12 @@ extension SyncEngine {
     private func takeRemoteLockState(
         _ path: String, file: RemoteFile, hash: String, replacing localHash: String
     ) async throws -> StepResult {
-        guard try await local.write(file.data, to: localName(path), expectedHash: localHash) else { return .retry }
+        let wasReplaced = state.lockKeyReplaced
+        if LockStatePaths.isKeyFile(path) { try await noteLockKeyReplaced() }
+        guard try await local.write(file.data, to: localName(path), expectedHash: localHash) else {
+            state.lockKeyReplaced = wasReplaced
+            return .retry
+        }
         try await record(
             path, data: file.data, hash: hash, modified: Self.untrustedTime, remoteVersion: file.info.version,
             remoteRacy: file.info.isRacy)
