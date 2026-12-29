@@ -27,9 +27,11 @@ extension VaultSession {
         guard let closed = foldersClosedToIntents() else { throw NoteIntentFailure.protectionUnclear }
         guard let index else { throw NoteIntentFailure.indexNotReady }
         let hits: [SearchHit]
+        let vault = vault
         do {
+            // A note locked a moment ago may still be in the index: it must not take the place of another one.
             hits = try await index.search(query, limit: limit, prefixLast: false) {
-                Self.isOffered($0, closed: closed, settings: settings)
+                Self.isOffered($0, closed: closed, settings: settings) && Self.isPlainOnDisk($0, in: vault)
             }
         } catch {
             throw NoteIntentFailure.failed
