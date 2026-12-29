@@ -314,9 +314,7 @@ public final class VaultSession {
         self.gitSyncNotice = GitSyncNotice(vault: vault.id, root: vault.rootURL, store: gitSyncNoticeStore)
         self.recentPaths = recentsStore?.load(vault: vault.id) ?? []
         self.root = .emptyRoot(name: vault.name)
-        locks.willLock = { [weak self] in self?.mayLockNotes() ?? true }
-        locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
-        locks.didLock = { [weak self] in self?.closeJournalsAfterLock() }
+        followLocks()
         keepVersionsWhenSaving()
         registerAsLive()
     }

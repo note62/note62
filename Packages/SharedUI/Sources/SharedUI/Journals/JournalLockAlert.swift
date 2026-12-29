@@ -5,7 +5,8 @@ extension View {
     public func journalLockAlert(session: VaultSession) -> some View {
         alert(
             "The journal could not be locked",
-            isPresented: Binding(get: { session.journalNotClosed }, set: { if !$0 { session.journalNotClosed = false } })
+            isPresented: Binding(
+                get: { session.journalNotClosed }, set: { if !$0 { session.journalNotClosed = false } })
         ) {
             Button("OK", role: .cancel) {}
         } message: {

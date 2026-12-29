@@ -216,6 +216,13 @@ extension VaultSession {
         return !(open.isDirty && (open.conflict != nil || open.writeBlocked))
     }
 
+    /// Connects the lock model of the window with what the window has open.
+    func followLocks() {
+        locks.willLock = { [weak self] in self?.mayLockNotes() ?? true }
+        locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
+        locks.didLock = { [weak self] in self?.closeJournalsAfterLock() }
+    }
+
     func notesDidUnlock() {
         if case .locked(let path) = note { loadNote(path) }
         // A transition that could not be finished without the key (docs/16, journal).
