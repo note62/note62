@@ -62,6 +62,12 @@ import Testing
                 == "2026-12-29 4.md")
     }
 
+    @Test func theHighestPossibleNumberDoesNotGiveATakenName() throws {
+        let day = try date("2026-12-29")
+        let names = ["2026-12-29 \(Int.max).md", "2026-12-29 2.md"]
+        #expect(JournalEntryName.new(on: day, among: names, isProtected: false) == "2026-12-29 3.md")
+    }
+
     @Test func anotherDateKeepsATitleAndFindsAFreeName() throws {
         let day = try date("2027-01-02")
         let titled = try #require(JournalEntryName(fileName: "2026-12-29 Zoo.md"))

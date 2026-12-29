@@ -72,7 +72,9 @@ public struct JournalStore: Sendable {
         do {
             names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         } catch {
-            let isMissing = !FileManager.default.fileExists(atPath: folder.path)
+            // Only a confirmed absence: a folder that cannot be reached also looks as if it did not exist.
+            var status = stat()
+            let isMissing = lstat(folder.path, &status) != 0 && errno == ENOENT
             return JournalMarks(journals: [], isDamaged: !isMissing)
         }
         var journals: [JournalSettings] = []
