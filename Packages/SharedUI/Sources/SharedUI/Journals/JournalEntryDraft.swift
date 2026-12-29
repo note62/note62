@@ -81,9 +81,17 @@ public final class JournalEntryDraft: Identifiable {
 
     private var placeSource = PlaceSource.nothing
     @ObservationIgnored private weak var session: VaultSession?
-    @ObservationIgnored private let entry: NewJournalEntryModel
-    /// The links of the pictures that are stored already, when writing the entry has failed after them.
-    @ObservationIgnored private var links: [Pick.ID: String] = [:]
+    /// What ``finish()`` writes into; a new one after an attempt that failed.
+    @ObservationIgnored private var entry: NewJournalEntryModel
+    /// The pictures that the running ``finish()`` has stored.
+    @ObservationIgnored private var stored: [Pick.ID: StoredPhoto] = [:]
+
+    private struct StoredPhoto {
+        let link: String
+        /// The file as it is on the disk, encrypted in a protected journal.
+        let path: String
+        let data: Data?
+    }
 
     init(session: VaultSession, entry: NewJournalEntryModel) {
         self.session = session
@@ -165,8 +173,9 @@ public final class JournalEntryDraft: Identifiable {
 
     // MARK: - Writing
 
-    /// Writes the entry and returns its path. `nil`: it failed, ``notice`` says why and everything stays in the
-    /// draft. In a protected journal the entry and the pictures are encrypted before they are written.
+    /// Writes the entry and returns its path. `nil`: it failed, ``notice`` says why, everything stays in the draft and
+    /// nothing of it in the journal. In a protected journal the entry and the pictures are encrypted before they are
+    /// written.
     public func finish() async -> String? {
         guard canFinish, let session else { return nil }
         isWorking = true
@@ -174,6 +183,12 @@ public final class JournalEntryDraft: Identifiable {
         notice = nil
         // The journal may have stopped recording places meanwhile, also on another device.
         if let current = await session.journalSettings(of: journal) { settings = current }
+        if let path = await write(in: session) { return path }
+        await takeBack(in: session)
+        return nil
+    }
+
+    private func write(in session: VaultSession) async -> String? {
         if picks.contains(where: { $0.content.photo != nil }) {
             guard let path = await entry.makeForPicture() else { return fail() }
             guard storePhotos(for: path, in: session) else { return nil }
@@ -183,31 +198,47 @@ public final class JournalEntryDraft: Identifiable {
         return path
     }
 
-    /// The user left without saving: an entry that was made for a picture and stayed empty is removed.
+    /// Removes the pictures and the empty entry of an attempt that failed, so nothing is left when the user gives up,
+    /// and another attempt follows the day the user may have changed.
+    private func takeBack(in session: VaultSession) async {
+        for photo in stored.values {
+            guard let data = photo.data else { continue }
+            await session.removeFile(photo.path, ifItHolds: data)
+        }
+        stored = [:]
+        // The text stays here; in the entry it would keep the empty file from being removed.
+        entry.text = ""
+        await entry.discardIfEmpty()
+        // Still there: somebody wrote into it meanwhile, so it is theirs.
+        if entry.path != nil, let new = session.newJournalEntry(in: journal, on: date) { entry = new }
+    }
+
+    /// The user left without saving.
     public func discard() async {
         guard !isWorking else { return }
         await entry.discardIfEmpty()
     }
 
     private func fail() -> String? {
-        // The text stays here; in the entry it would keep an empty file from being removed.
-        entry.text = ""
         notice = .failed(entry.error ?? .busy)
         return nil
     }
 
     private func storePhotos(for path: String, in session: VaultSession) -> Bool {
-        for pick in picks where links[pick.id] == nil {
+        for pick in picks {
             guard let photo = pick.content.photo else { continue }
             let source = AttachmentSource.image(photo.data, fileExtension: photo.fileExtension)
-            guard let link = session.attachmentLinks(for: [source], inNote: path) else {
+            guard let plain = session.storeAttachments([source], forNote: path).first else {
                 // Said in New Entry, not by the window under it.
                 let failure = session.attachmentFailure
                 session.attachmentFailure = nil
                 notice = .photoNotStored(failure ?? AttachmentFailure(name: nil, message: ""))
                 return false
             }
-            links[pick.id] = link
+            let file = session.isProtectedNote(path) ? LockedAttachment.protectedName(for: plain) : plain
+            stored[pick.id] = StoredPhoto(
+                link: AttachmentLink.text(for: plain, from: path, style: session.attachmentLinkStyle), path: file,
+                data: try? Data(contentsOf: session.vault.rootURL.appendingPathComponent(file)))
         }
         return true
     }
@@ -216,7 +247,7 @@ public final class JournalEntryDraft: Identifiable {
     private var composed: String {
         var parts = [text.replacing(/\s+$/, with: "")]
         parts += picks.compactMap(\.content.text)
-        parts.append(picks.compactMap { links[$0.id] }.joined(separator: "\n"))
+        parts.append(picks.compactMap { stored[$0.id]?.link }.joined(separator: "\n"))
         let body = parts.filter { !$0.isEmpty }.joined(separator: "\n\n")
         let place = Self.line(place)
         guard recordsPlace, !place.isEmpty else { return body }

@@ -235,6 +235,39 @@ import VaultKit
         #expect(withoutNewID(try session.vault.readNote(at: "Diary/2026-12-30.md")).hasPrefix("Calm\n\n!["))
     }
 
+    /// The second picture has a name that no file can have.
+    @Test(arguments: [false, true]) func aFailedAttemptIsTakenBackAndTheNextOneFollowsTheDay(
+        isProtected: Bool
+    ) async throws {
+        let folder = try TempFolder()
+        let session = try await journalSession(folder)
+        defer { session.stop() }
+        if isProtected {
+            _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+            _ = try await session.lockFolder("Diary")
+        }
+        let suffix = isProtected ? ".n62lock" : ""
+        let draft = try await draft(session)
+        let files = { try everything(folder).filter { $0.hasPrefix("Diary/20") || $0.hasPrefix("Diary/attachments/") } }
+        let before = try files()
+        draft.text = "Calm"
+        let broken = JournalPhoto(data: Data("two".utf8), fileExtension: String(repeating: "x", count: 300))
+        draft.add(JournalSuggestion(title: "Morning", photos: [photo("one"), broken]))
+        #expect(await draft.finish() == nil)
+        guard case .photoNotStored = draft.notice else {
+            Issue.record("\(String(describing: draft.notice))")
+            return
+        }
+        #expect(try files() == before, "neither the first picture nor the empty entry stays")
+        #expect(draft.text == "Calm" && draft.picks.count == 2)
+
+        draft.date = try #require(JournalDate(year: 2026, month: 12, day: 24))
+        draft.remove(try #require(draft.picks.last).id)
+        #expect(await draft.finish() == "Diary/2026-12-24.md" + suffix)
+        #expect(try attachments(folder).count == 1)
+        #expect(try !everything(folder).contains("Diary/2026-12-30.md" + suffix))
+    }
+
     @Test func withoutTheKeysNothingIsWritten() async throws {
         let folder = try TempFolder()
         let session = try await journalSession(folder)
