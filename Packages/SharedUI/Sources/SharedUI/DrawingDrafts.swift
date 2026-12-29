@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import LockKit
 import VaultKit
@@ -41,6 +42,26 @@ public struct DrawingDrafts: Sendable {
 
     /// Where the protected note of an encrypted draft belongs (a path of the vault, no content).
     private func placeFile(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString + ".place") }
+
+    /// Where the draft is being stored right now (``StoringMark``).
+    private func markFile(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString + ".storing") }
+
+    /// Remembers that `data`, the content of the draft `id`, is about to be written beside a note of `folder`. When the
+    /// app ends before the draft is removed, the recovery finds the file there and does not store it again.
+    /// `isKept`: the caller has just read the draft.
+    func markStoring(_ data: Data, id: UUID, inFolder folder: String, isKept: Bool = false) {
+        let mark = StoringMark(folder: folder, digest: StoringMark.digest(of: data))
+        guard isKept || exists(id), let content = try? JSONEncoder().encode(mark) else { return }
+        _ = write(content, to: markFile(id))
+    }
+
+    private func storingMark(_ id: UUID) -> (mark: StoringMark, date: Date)? {
+        guard let data = try? Data(contentsOf: markFile(id)),
+            let mark = try? JSONDecoder().decode(StoringMark.self, from: data),
+            let date = try? markFile(id).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        else { return nil }
+        return (mark, date)
+    }
 
     private func file(_ id: UUID) -> URL {
         directory.appendingPathComponent(id.uuidString + "." + fileExtension)
@@ -94,43 +115,104 @@ public struct DrawingDrafts: Sendable {
         try? FileManager.default.removeItem(at: file(id))
         try? FileManager.default.removeItem(at: encryptedFile(id))
         try? FileManager.default.removeItem(at: placeFile(id))
+        try? FileManager.default.removeItem(at: markFile(id))
     }
 
     /// Stores the drafts that were left, each in a new note `name` of the Inbox. Returns the paths of the notes; a
     /// draft that cannot be stored stays for the next time.
     @MainActor
     public func recover(into session: VaultSession, name: String) async -> [String] {
-        await recover(while: session, name: name) { _, data in
+        await recover(while: session, name: name) { _, data, _ in
             guard DrawingFile.drawing(in: data) != nil else { return nil }
             return try? await session.captureSources([.drawing(data, base: name)], title: name).path
         }
     }
 
-    /// Hands every draft that nothing holds to `store`, which returns where it went; a stored draft is removed.
+    /// Hands every draft that nothing holds to `store` (with the extension of its file), which returns where it went;
+    /// a stored draft is removed. One that was stored before the app ended is only removed.
     @MainActor
-    func recover(while session: VaultSession, name: String, store: (UUID, Data) async -> String?) async -> [String] {
+    func recover(
+        while session: VaultSession, name: String, store: (UUID, Data, String) async -> String?
+    ) async -> [String] {
         let files =
             (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         var notes: [String] = []
         for url in files {
-            guard url.pathExtension != "place", !session.isStopped,
+            guard !["place", "storing"].contains(url.pathExtension), !session.isStopped,
                 let id = UUID(uuidString: url.lastPathComponent.prefix(36).description),
                 Self.held.insert(id).inserted
             else { continue }
             defer { Self.held.remove(id) }
+            if let stored = storingMark(id), await session.holdsStored(stored.mark, since: stored.date) {
+                discard(id: id)
+                try? FileManager.default.removeItem(at: url)
+                continue
+            }
             if url.pathExtension == LockedFile.pathExtension {
                 let place = (try? String(contentsOf: placeFile(id), encoding: .utf8)) ?? "/"
+                // It is not known where a protected note belongs: the draft waits.
+                session.refreshLockedFolders()
+                guard !session.isProtectionUnclear(of: VaultPath.parent(of: place + "x")) else { continue }
                 if let note = session.noteForKeptDrawing(ofProtected: url, beside: place, title: name) {
                     discard(id: id)
+                    try? FileManager.default.removeItem(at: url)
                     notes.append(note)
                 }
                 continue
             }
-            guard let data = try? Data(contentsOf: url), let note = await store(id, data) else { continue }
+            guard let data = try? Data(contentsOf: url) else { continue }
+            markStoring(data, id: id, inFolder: session.captureFolder, isKept: true)
+            guard let note = await store(id, data, url.pathExtension) else { continue }
+            discard(id: id)
             try? FileManager.default.removeItem(at: url)
             notes.append(note)
         }
         return notes
+    }
+}
+
+/// What tells that a draft was stored: the folder of the note it went to, and the content.
+struct StoringMark: Codable, Sendable {
+    var folder: String
+    /// SHA-256 of the readable file.
+    var digest: String
+
+    static func digest(of data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+extension VaultSession {
+    /// Whether the file of `mark` lies beside the notes of its folder, written since `date`, and one of them shows it. A
+    /// file without its note does not count: the app ended before the link was written.
+    func holdsStored(_ mark: StoringMark, since date: Date) async -> Bool {
+        let root = vault.rootURL
+        return await OffMain.job { () -> Bool in
+            let folder = root.appending(path: mark.folder, directoryHint: .isDirectory)
+            let since = date.addingTimeInterval(-5)
+            func written(in directory: URL) -> [URL] {
+                let files =
+                    (try? FileManager.default.contentsOfDirectory(
+                        at: directory, includingPropertiesForKeys: [.contentModificationDateKey],
+                        options: [.skipsHiddenFiles])) ?? []
+                return files.filter {
+                    let changed = try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+                    return changed.map { $0 >= since } ?? false
+                }
+            }
+            let attachments = folder.appending(path: AttachmentNaming.folderName, directoryHint: .isDirectory)
+            let stored = written(in: attachments).first { url in
+                (try? Data(contentsOf: url, options: .mappedIfSafe)).map(StoringMark.digest) == mark.digest
+            }
+            guard let name = stored?.lastPathComponent else { return false }
+            let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
+            return written(in: folder).contains { url in
+                guard url.pathExtension == "md", let text = try? String(contentsOf: url, encoding: .utf8) else {
+                    return false
+                }
+                return text.contains(name) || text.contains(encoded)
+            }
+        }.value
     }
 }
 

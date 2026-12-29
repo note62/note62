@@ -136,7 +136,8 @@ private struct AttachmentInsertionModifier: ViewModifier {
             session.reportUnreadableAttachment(name: nil)
             return
         }
-        await session.insertCapture(data, fileExtension: "jpg", into: target, title: String(localized: "Photo"))
+        await session.insertCapture(
+            data, fileExtension: "jpg", into: target, title: String(localized: "Photo"), keptIn: .ofDevice(session))
     }
 
     private func insert(pages: [UIImage], into target: String) async {
@@ -147,7 +148,9 @@ private struct AttachmentInsertionModifier: ViewModifier {
             return
         }
         guard case .image(let pdf, let fileExtension) = scan else { return }
-        await session.insertCapture(pdf, fileExtension: fileExtension, into: target, title: String(localized: "Scan"))
+        await session.insertCapture(
+            pdf, fileExtension: fileExtension, into: target, title: String(localized: "Scan"),
+            keptIn: .ofDevice(session))
     }
 
     private func insert(files urls: [URL], into target: String) async {

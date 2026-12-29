@@ -257,7 +257,10 @@ extension QuickCaptureHost {
                 locale: VoiceNote.locale(preferredLanguages: Locale.preferredLanguages))
             let drafts = CaptureDraftStore(applicationSupport: support, vaultID: session.vault.id)
             let scans = ScanDrafts(applicationSupport: support, vaultID: session.vault.id)
-            return (QuickCaptureModel(session: session, titles: titles, drafts: drafts, scans: scans), voice)
+            let model = QuickCaptureModel(
+                session: session, titles: titles, drafts: drafts, scans: scans,
+                photos: CaptureDrafts(applicationSupport: support, vaultID: session.vault.id))
+            return (model, voice)
         }
     }
 }
@@ -352,7 +355,7 @@ private struct QuickCapturePresentation: ViewModifier {
             model.report(String(localized: "The photo could not be read."))
             return
         }
-        await model.savePhoto(data, fileExtension: "jpg")
+        await model.savePhoto(data, fileExtension: "jpg", isOnlyCopy: true)
     }
 
     private func saveScan(_ pages: [UIImage]) async {

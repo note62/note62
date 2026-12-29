@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "It could not be saved now. It is kept on this device and becomes a note of the Inbox as soon as possible.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teď to nejde uložit. Zůstává to v tomto zařízení a stane se to poznámkou v Inboxu, jakmile to půjde."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It could not be saved now. It is kept on this device and becomes a note of the Inbox as soon as possible."
+          }
+        }
+      }
+    },
+    "“%@” waits: the folder “%@” is protected and takes no files. Remove the protection or choose another folder.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ čeká: složka „%2$@“ je chráněná a soubory nepřijímá. Zrušte ochranu, nebo zvolte jinou složku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” waits: the folder “%2$@” is protected and takes no files. Remove the protection or choose another folder."
+          }
+        }
+      }
+    },
     "%@ stops working until you give it the new token. Other clients are not affected.": {
       "localizations": {
         "cs": {

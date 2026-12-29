@@ -9,6 +9,8 @@ struct ProtectionReading {
     var marks = FolderProtection.Marks()
     /// It was said that what was shared waits until the marks can be read.
     var saidThatSharesWait = false
+    /// The shared items that wait because their folder is protected, and it was said.
+    var sharesSaidToWait: Set<String> = []
 }
 
 /// The marks of the protected folders that are not here or cannot be read (docs/16): until they can, nothing readable

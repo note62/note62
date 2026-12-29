@@ -43,11 +43,15 @@ extension VaultSession {
     /// Inserts a photo or a scan made for the note `path`. Unlike a file of the library or of Files it exists nowhere
     /// else: when that note was closed meanwhile, it is saved as quick capture saves it, into a new note `title` of
     /// the Inbox (``capturedElsewhere``). (Provisional, #1130: the owner decides what happens to a capture of a
-    /// closed note.) For a protected note see ``keepCapture(_:ofProtected:)``.
+    /// closed note.) For a protected note see ``keepCapture(_:ofProtected:)``. When it cannot be written at all, it is
+    /// kept in `drafts` and stored later.
     public func insertCapture(
-        _ data: Data, fileExtension: String, into path: String, title: String
+        _ data: Data, fileExtension: String, into path: String, title: String, keptIn drafts: CaptureDrafts? = nil
     ) async {
-        await insertCapture(.image(data, fileExtension: fileExtension), into: path, title: title)
+        let source = AttachmentSource.image(data, fileExtension: fileExtension)
+        guard await !insertCapture(source, into: path, title: title) else { return }
+        guard let drafts, drafts.keep(source, for: self, note: path) else { return }
+        attachmentFailure = AttachmentFailure(name: nil, message: Self.captureKeptMessage)
     }
 
     /// ``insertCapture(_:fileExtension:into:title:)`` for any source; says whether it was stored.
@@ -59,7 +63,7 @@ extension VaultSession {
             return keepCapture(source, ofProtected: path, title: title)
         }
         do {
-            capturedElsewhere = try await captureSources([source], title: title).path
+            capturedElsewhere = try await captureToInbox(source, title: title)
             return true
         } catch {
             let message =
