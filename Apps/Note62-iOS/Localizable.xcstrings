@@ -757,6 +757,22 @@
         }
       }
     },
+    "Journal": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journal"
+          }
+        }
+      }
+    },
     "It is not known yet which folders are protected. What you shared waits and is stored once it is known.": {
       "localizations": {
         "cs": {
@@ -911,6 +927,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Habit…"
+          }
+        }
+      }
+    },
+    "New Journal Entry": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový zápis do deníku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Journal Entry"
           }
         }
       }
@@ -1135,6 +1167,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saved. Note62 adds it after you unlock the device."
+          }
+        }
+      }
+    },
+    "Shortcuts and Siri": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkratky a Siri"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts and Siri"
+          }
+        }
+      }
+    },
+    "Shortcuts can offer this journal by name on the unlocked device and add entries to it. The journal stays locked and nothing in it is read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkratky můžou na odemčeném zařízení nabídnout tento deník jménem a přidávat do něj záznamy. Deník zůstane zamčený a nic se z něj nečte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcuts can offer this journal by name on the unlocked device and add entries to it. The journal stays locked and nothing in it is read."
           }
         }
       }
@@ -2133,6 +2197,22 @@
         }
       }
     },
+    "The entry was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Záznam je zapsaný."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The entry was written."
+          }
+        }
+      }
+    },
     "The first entry can be a single sentence.": {
       "localizations": {
         "cs": {
@@ -2203,6 +2283,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The journal could not be locked"
+          }
+        }
+      }
+    },
+    "The journal is not there any more, or Shortcuts may not use it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník už neexistuje, nebo ho Zkratky nesmějí použít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal is not there any more, or Shortcuts may not use it."
+          }
+        }
+      }
+    },
+    "The journal is protected and its key cannot be read. Nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník je chráněný a jeho klíč nejde přečíst. Nic se nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal is protected and its key cannot be read. Nothing was written."
           }
         }
       }
@@ -13961,6 +14073,22 @@
         }
       }
     },
+    "Write ${text} to ${journal}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapsat ${text} do deníku ${journal}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write ${text} to ${journal}"
+          }
+        }
+      }
+    },
     "Write these 24 words down in this order and keep them safe. They are not shown again.": {
       "localizations": {
         "cs": {
@@ -13973,6 +14101,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Write these 24 words down in this order and keep them safe. They are not shown again."
+          }
+        }
+      }
+    },
+    "Writes a new entry of today to a journal. A locked journal stays locked.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapíše do deníku nový záznam k dnešku. Zamčený deník zůstane zamčený."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writes a new entry of today to a journal. A locked journal stays locked."
           }
         }
       }

@@ -8,6 +8,8 @@ import SwiftUI
 struct SpotlightSettingsPage: View {
     let session: VaultSession
     @State private var settings = SpotlightSettingsStore.load()
+    /// The protected journals of the vault; the switch of each is read from the defaults.
+    @State private var journals: [Journal] = []
     @Environment(\.themePalette) private var palette
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -21,8 +23,12 @@ struct SpotlightSettingsPage: View {
                 )
             }
             if settings.isEnabled { foldersSection }
+            if !journals.isEmpty { journalsSection }
         }
         .settingsPage("Spotlight")
+        .task(id: session.indexRevision) {
+            journals = await session.journalList().journals.filter(\.isProtected)
+        }
         .onReceive(DefaultsChanges.shared.publisher) { _ in
             settings = SpotlightSettingsStore.load()
         }
@@ -32,6 +38,25 @@ struct SpotlightSettingsPage: View {
         Binding(
             get: { settings.isEnabled },
             set: { value in settings = SpotlightSettingsStore.update { $0.isEnabled = value } })
+    }
+
+    private var journalsSection: some View {
+        Section {
+            ForEach(journals) { journal in
+                JournalOfShortcuts(session: session, journal: journal)
+                    // An excluded folder wins over the switch.
+                    .disabled(settings.excludableFolders(among: [journal.path]).isEmpty)
+            }
+        } header: {
+            Text("Shortcuts and Siri")
+        } footer: {
+            Text(
+                """
+                Shortcuts can offer this journal by name on the unlocked device and add entries to it. The journal \
+                stays locked and nothing in it is read.
+                """
+            )
+        }
     }
 
     private var foldersSection: some View {
@@ -63,6 +88,29 @@ struct SpotlightSettingsPage: View {
         } footer: {
             Text("Notes in these folders and their subfolders are not in Spotlight. This applies to every vault.")
         }
+    }
+}
+
+/// The switch that lets Shortcuts offer a protected journal by name, on this device only.
+private struct JournalOfShortcuts: View {
+    let session: VaultSession
+    let journal: Journal
+    @State private var isOn = false
+
+    var body: some View {
+        Toggle(
+            isOn: Binding(
+                get: { isOn },
+                set: { value in
+                    session.setOffersInShortcuts(value, journal.path)
+                    isOn = session.offersInShortcuts(journal.path)
+                })
+        ) {
+            Text(verbatim: journal.name)
+        }
+        .onAppear { isOn = session.offersInShortcuts(journal.path) }
+        // A window beside this one (iPad).
+        .onReceive(DefaultsChanges.shared.publisher) { _ in isOn = session.offersInShortcuts(journal.path) }
     }
 }
 

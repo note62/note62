@@ -423,6 +423,7 @@ extension VaultSession {
         }
         await handle(changes)
         let unmarked = remapLockedFolders(moves)
+        moveJournalsOfShortcuts(moves)
         if !unmarked.isEmpty { unmarkedFolders = unmarked }
         let autoLock = await lockMovedNotes(moves)
         if !autoLock.failed.isEmpty { unprotectedMovedNotes = autoLock.failed }

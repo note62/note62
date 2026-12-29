@@ -23,6 +23,10 @@ public enum NoteIntentFailure: Error, Equatable, Sendable {
     case folderGone
     /// The template is not there, or an intent may not use it.
     case templateGone
+    /// The journal is not there, or an intent may not use it (excluded, or protected and not allowed on this device).
+    case journalGone
+    /// The journal is protected and its public key cannot be read here: nothing is written readable instead.
+    case journalKeysMissing
     /// The note is open and its text cannot be saved (a conflict nobody settled, a failed write).
     case notSaved
     /// The day has a record already, so the value given for it was not written.

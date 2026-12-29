@@ -81,6 +81,22 @@
         }
       }
     },
+    "New journal entry in ${applicationName}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový zápis do deníku v ${applicationName}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New journal entry in ${applicationName}"
+          }
+        }
+      }
+    },
     "New note in ${applicationName}": {
       "localizations": {
         "cs": {

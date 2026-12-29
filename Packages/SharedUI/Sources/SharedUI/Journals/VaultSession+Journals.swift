@@ -91,6 +91,8 @@ extension VaultSession {
         } catch {
             throw JournalError(error)
         }
+        // The choice for a journal of the same name that is gone does not count for the new one.
+        setOffersInShortcuts(false, path)
         await reload()
         return path
     }
