@@ -33,6 +33,9 @@
 	<!-- App Group of the mailbox of the Share extension (docs/10, docs/11). Empty = sharing is off. -->
 	<key>Note62AppGroup</key>
 	<string>$(NOTE62_IOS_APP_GROUP)</string>
+	<!-- YES when the app is signed with the Journaling Suggestions (docs/11). -->
+	<key>Note62JournalSuggestions</key>
+	<string>$(NOTE62_IOS_JOURNAL_SUGGESTIONS)</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.note62.app.sync-refresh</string>

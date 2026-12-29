@@ -179,11 +179,17 @@ struct JournalScreen: View {
     @State private var entries: [JournalEntry]?
     @State private var failure: String?
     @State private var settings: JournalSettingsModel?
+    @State private var draft: JournalEntryDraft?
     @Environment(\.locale) private var locale
     @Environment(\.themePalette) private var palette
 
     var body: some View {
         List {
+            if entries != nil {
+                ActionButton(title: "New Entry", kind: .primary) { draft = session.journalEntryDraft(in: path) }
+                    .padding(.vertical, 8)
+                    .journalRow(selected: false)
+            }
             ForEach(entries ?? []) { entry in
                 Button {
                     open(entry.path)
@@ -216,6 +222,7 @@ struct JournalScreen: View {
         .journalSettings($settings, session: session) { _, new in
             if new != path { moved(new) }
         }
+        .sheet(item: $draft) { NewEntrySheet(draft: $0).onPagePalette() }
     }
 
     @ViewBuilder private var placeholder: some View {

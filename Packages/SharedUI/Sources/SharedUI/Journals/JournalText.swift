@@ -11,7 +11,21 @@ public enum JournalText {
             String(localized: "“\(path)” is the folder of the archive, the templates or the daily notes.")
         case .notFound(let path): String(localized: "“\(path)” no longer exists.")
         case .busy: String(localized: "The journal is being changed right now. Try again in a moment.")
+        case .keysUnavailable:
+            String(localized: "The keys of the protected notes cannot be read, so nothing was written.")
+        case .entryChanged:
+            String(localized: "The entry was changed elsewhere meanwhile. Your text was not written into it.")
         case .other(let message): message
+        }
+    }
+
+    public static func message(_ notice: JournalEntryDraft.Notice) -> String {
+        switch notice {
+        case .failed(let error): message(error)
+        case .photoNotStored(let failure):
+            String(localized: "The picture could not be added, so the entry was not saved. \(failure.message)")
+        case .photoUnreadable: String(localized: "A picture could not be read, so it was not added.")
+        case .placeNotRecorded: String(localized: "This journal does not record places, so nothing was added.")
         }
     }
 
@@ -31,7 +45,7 @@ public enum JournalText {
     }
 
     /// The day in full. The date has no time zone, so none may move it.
-    static func day(_ date: JournalDate, locale: Locale) -> String {
+    public static func day(_ date: JournalDate, locale: Locale) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
         calendar.locale = locale

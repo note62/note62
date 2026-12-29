@@ -73,6 +73,16 @@
         }
       }
     },
+    "A picture could not be read, so it was not added.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obrázek nejde přečíst, takže se nepřidal."
+          }
+        }
+      }
+    },
     "before the start": {
       "localizations": {
         "cs": {
@@ -391,6 +401,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sync Needs Your Decision"
+          }
+        }
+      }
+    },
+    "The entry was changed elsewhere meanwhile. Your text was not written into it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zápis se mezitím změnil jinde. Váš text se do něj nezapsal."
           }
         }
       }
@@ -761,6 +781,16 @@
         }
       }
     },
+    "The keys of the protected notes cannot be read, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíče chráněných poznámek nejde přečíst, takže se nic nezapsalo."
+          }
+        }
+      }
+    },
     "The notes and files are decrypted and stored as readable files again.": {
       "localizations": {
         "cs": {
@@ -809,6 +839,16 @@
         }
       }
     },
+    "The picture could not be added, so the entry was not saved. %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obrázek se nepodařilo přidat, takže se zápis neuložil. %@"
+          }
+        }
+      }
+    },
     "The search index of this vault failed.": {
       "localizations": {
         "cs": {
@@ -847,6 +887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This agent runs on the server of your encrypted synchronization: the connection is encrypted with the key of the vault."
+          }
+        }
+      }
+    },
+    "This journal does not record places, so nothing was added.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento deník nezapisuje místa, takže se nic nepřidalo."
           }
         }
       }
