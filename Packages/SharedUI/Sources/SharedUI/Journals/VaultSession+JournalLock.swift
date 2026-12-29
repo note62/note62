@@ -44,7 +44,9 @@ extension VaultSession {
     /// saved (or a change of locked notes is running), so it stays open everywhere.
     @discardableResult
     public func closeJournal(containing path: String) -> Bool {
-        closeJournals(vault.protectedJournals(containing: path))
+        // Of the open ones, not of the marks: while the protection of a folder is removed, its mark is gone already.
+        let path = JournalGate.comparable(path)
+        return closeJournals(vault.journalGate.openJournals.filter { JournalGate.isWithin(path, $0) })
     }
 
     /// Saves what is typed in the journals in every window first; only when all of it is written the content goes.
@@ -80,8 +82,8 @@ extension VaultSession {
     /// The notes of this window were locked: its journals close with them. When only the window went away, a journal
     /// that another window shows stays open there.
     func closeJournalsAfterLock() {
-        let open = vault.protectedJournals().filter { vault.journalGate.isOpen($0) }
         let others = siblingSessions()
+        let open = vault.journalGate.openJournals
         for journal in open where !(items.windowIsClosing && others.contains { $0.shows(journal) }) {
             closeJournals([journal])
         }

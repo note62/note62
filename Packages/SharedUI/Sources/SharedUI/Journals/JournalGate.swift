@@ -31,6 +31,9 @@ final class JournalGate: @unchecked Sendable {
 
     func isOpen(_ journal: String) -> Bool { lock.withLock { opened.contains(Self.comparable(journal)) } }
 
+    /// The open journals, by their compared path.
+    var openJournals: [String] { lock.withLock { opened.sorted() } }
+
     func open(_ journals: [String]) {
         let journals = journals.map(Self.comparable)
         lock.withLock {
@@ -113,13 +116,26 @@ extension Vault {
         protectedJournals(containing: path).contains { !journalGate.isOpen($0) }
     }
 
+    /// The same for many paths; the marks are read once.
+    func isAnyInClosedJournal(_ paths: [String]) -> Bool {
+        let closed = closedJournals()
+        guard !closed.isEmpty else { return false }
+        return paths.map(JournalGate.comparable).contains { path in
+            closed.contains { JournalGate.isWithin(path, $0) }
+        }
+    }
+
+    /// The protected journals that `path` lies in, is, or holds.
+    func protectedJournals(touching path: String) -> [String] {
+        let path = JournalGate.comparable(path)
+        return protectedJournals().filter {
+            let journal = JournalGate.comparable($0)
+            return JournalGate.isWithin(path, journal) || JournalGate.isWithin(journal, path)
+        }
+    }
+
     /// Whether `path` lies in a closed journal or is a folder that holds one.
     func touchesClosedJournal(_ path: String) -> Bool {
-        let path = JournalGate.comparable(path)
-        return protectedJournals().contains {
-            let journal = JournalGate.comparable($0)
-            return (JournalGate.isWithin(path, journal) || JournalGate.isWithin(journal, path))
-                && !journalGate.isOpen($0)
-        }
+        protectedJournals(touching: path).contains { !journalGate.isOpen($0) }
     }
 }
