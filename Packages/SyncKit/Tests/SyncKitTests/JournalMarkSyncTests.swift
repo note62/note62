@@ -30,7 +30,8 @@ import VaultKit
         }
 
         func mark(_ change: (inout JournalSettings) -> Void) throws {
-            var settings = journals.settings(of: JournalMarkSyncTests.folder) ?? .init(path: JournalMarkSyncTests.folder)
+            let folder = JournalMarkSyncTests.folder
+            var settings = journals.settings(of: folder) ?? .init(path: folder)
             change(&settings)
             try journals.save(settings)
         }

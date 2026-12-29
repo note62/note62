@@ -156,7 +156,9 @@ public struct VaultLocalStore: SyncLocalStore {
         let file = url.appendingPathComponent(VaultPath.name(of: path))
         // A snippet or a mark that is a link could carry a file from outside the vault (the app skips it, too).
         let fileType = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.type] as? FileAttributeType
-        if SnippetPaths.isSnippet(path) || JournalPaths.isMark(path), fileType == .typeSymbolicLink { throw VaultError.symbolicLink(path) }
+        if SnippetPaths.isSnippet(path) || JournalPaths.isMark(path), fileType == .typeSymbolicLink {
+            throw VaultError.symbolicLink(path)
+        }
         return file
     }
 

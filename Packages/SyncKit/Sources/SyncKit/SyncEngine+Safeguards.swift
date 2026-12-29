@@ -47,6 +47,7 @@ extension SyncEngine {
     /// What the mass-deletion safeguards count: what this run synchronizes, and files that are not downloaded (they
     /// are present), never the lock records or the marks of journals.
     func isGuarded(_ path: String) -> Bool {
-        inScope(path) && (!skippedPaths.contains(path) || notDownloaded[path] != nil) && !SyncedMetadata.isConfiguration(path)
+        inScope(path) && (!skippedPaths.contains(path) || notDownloaded[path] != nil)
+            && !SyncedMetadata.isConfiguration(path)
     }
 }

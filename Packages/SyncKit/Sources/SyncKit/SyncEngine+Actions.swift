@@ -272,7 +272,8 @@ extension SyncEngine {
         }
         do {
             // Configuration goes nowhere (no trash): a removed marker, journal file or mark is no note.
-            if isConfiguration { try await local.erase(localName(path)) } else { try await local.trash(localName(path)) }
+            let name = localName(path)
+            if isConfiguration { try await local.erase(name) } else { try await local.trash(name) }
         } catch {
             if try await local.stat(localName(path)) == nil { return .retry }  // it vanished meanwhile
             throw error
