@@ -48,6 +48,8 @@ final class HabitDetailModel {
     /// Nil is the month of today, which it keeps following over midnight.
     private var chosenMonth: TaskDate?
     private(set) var figures: HabitDetailFigures?
+    /// The question before a day is removed.
+    var removal: HabitRemoval?
 
     init(session: VaultSession, path: String) {
         self.session = session
@@ -88,10 +90,10 @@ final class HabitDetailModel {
         if computed.request == self.request { figures = computed }
     }
 
-    /// Adds the day to the record or removes it; a day to come is left alone.
+    /// Adds the day to the record or asks to remove it; a day to come is left alone.
     func toggle(_ day: TaskDate) {
         guard let habit, let today, day <= today else { return }
-        session.setHabit(atPath: path, checked: !habit.days.contains(day), on: day)
+        removal = session.toggleHabit(atPath: path, checked: !habit.days.contains(day), on: day)
     }
 
     /// Why the last check was not written.

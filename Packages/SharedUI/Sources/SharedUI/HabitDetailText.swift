@@ -117,7 +117,7 @@ enum HabitDetailText {
         return parts.joined(separator: ", ")
     }
 
-    private static func date(_ day: TaskDate, _ style: Date.FormatStyle, locale: Locale) -> String {
+    static func date(_ day: TaskDate, _ style: Date.FormatStyle, locale: Locale) -> String {
         CalendarMonths.text(day, style, in: CalendarMonths.monday, locale: locale)
     }
 }

@@ -27,7 +27,8 @@ public struct HabitDetailView: View {
     private var palette: ThemePalette { environmentPalette.scoped(to: .page) }
 
     public var body: some View {
-        Group {
+        @Bindable var model = model
+        return Group {
             if let habit = model.habit {
                 detail(habit)
             } else if !model.session.habitsAreRead {
@@ -47,6 +48,7 @@ public struct HabitDetailView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.areaBackground)
         .foregroundStyle(palette.text)
+        .habitRemovalAlert($model.removal, session: model.session)
         .task(id: model.request) { await model.refresh() }
         .onAppear { model.session.dismissHabitFailure() }
         .onDisappear { model.session.dismissHabitFailure() }
