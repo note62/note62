@@ -1,4 +1,5 @@
-import Foundation
+import SwiftUI
+import ThemeKit
 
 /// When the app hides its screens in the app switcher (docs/16). The rule is deliberately plain: **while a vault is
 /// open, every scene is covered as soon as it stops being active**, whatever the state of the locks. A rule tied to
@@ -9,6 +10,12 @@ public final class PrivacyCoverPolicy {
     private var open: Set<ObjectIdentifier> = []
 
     public init() {}
+
+    /// The background of the cover: white in every light theme, the background of the theme in a dark one. Always
+    /// opaque, also for a user theme with a translucent background: nothing may show through.
+    public static func background(_ theme: ActiveTheme) -> Color {
+        theme.appearance == .dark ? ThemePalette(theme).areaBackground : .white
+    }
 
     /// A vault was shown in a scene.
     public func register(_ session: VaultSession) { open.insert(ObjectIdentifier(session)) }
