@@ -53,3 +53,22 @@ extension VaultSession {
         ).attachments
     }
 }
+
+extension VaultSession {
+    /// Tabs, favorites and the selection of the files that are readable again follow them to their names.
+    func followReleased(_ released: [String]) -> [(String, String)] {
+        let moves = released.compactMap { path -> (from: String, to: String)? in
+            guard root.item(at: path) == nil, let plain = LockedAttachment.plainPath(of: path),
+                root.item(at: plain) != nil
+            else { return nil }
+            return (path, plain)
+        }
+        for move in moves {
+            for index in tabs.indices { tabs[index].history.replacePath(move.from, with: move.to) }
+            if selection.map(VaultPath.normalized) == VaultPath.normalized(move.from) { selection = move.to }
+        }
+        remapFavorites(moves)
+        mergeDuplicateTabs()
+        return moves.map { ($0.from, $0.to) }
+    }
+}

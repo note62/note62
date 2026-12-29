@@ -414,13 +414,15 @@ extension VaultSession {
     /// disk and nothing is cached.
     public func protectedAttachmentContent(at path: String) async -> ProtectedAttachmentContent {
         guard LockedAttachment.isProtected(VaultPath.name(of: path)) else { return .failed }
-        guard let session = locks.currentSession else { return .locked }
+        guard let session = session(for: path) else { return .locked }
         let vault = vault
         let data = await OffMain.job { AttachmentProtection.decrypted(vault: vault, path: path, session: session) }
             .value
-        // The session may have been locked while the file was read: the text does not outlive it.
-        guard locks.currentSession != nil, let data else { return locks.currentSession == nil ? .locked : .failed }
-        return .data(data)
+        // The session may have been locked, or the journal closed, while the file was read: the text does not
+        // outlive it.
+        guard self.session(for: path) != nil else { return .locked }
+        if data != nil { items.shownAttachments.insert(JournalGate.comparable(path)) }
+        return data.map { .data($0) } ?? .failed
     }
 
     /// What a page of this vault loads protected files with; it holds no key and no session.

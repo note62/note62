@@ -55,7 +55,7 @@ extension VaultSession {
     /// (docs/16).
     public func canPrintFile(_ path: String) -> Bool {
         guard let item = root.item(at: path), item.isAttachment, PrintableFile(path: path) != nil else { return false }
-        return !item.isProtectedAttachment || locks.state == .unlocked
+        return !item.isProtectedAttachment || canRead(path)
     }
 
     /// A protected file is printed only after the person confirmed that the paper is not protected (docs/16).
@@ -73,7 +73,7 @@ extension VaultSession {
 
         // The page reads the image itself, a protected one through the loader of the preview.
         if file == .image, (name as NSString).pathExtension.lowercased() == "svg" {
-            if protected, locks.currentSession == nil { return .locked }
+            if protected, session(for: path) == nil { return .locked }
             let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
             let encoded = name.addingPercentEncoding(withAllowedCharacters: safe) ?? name
             return .content(.page(markdown: "![](<\(encoded)>)\n", notePath: plainPath))

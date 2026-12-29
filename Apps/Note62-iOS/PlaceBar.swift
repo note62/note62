@@ -13,6 +13,7 @@ extension AppPlace {
         case .today: "Today"
         case .notes: "Notes"
         case .tasks: "Tasks"
+        case .journals: "Journals"
         case .favorites: "Favorites"
         case .recent: "Recent"
         case .tags: "Tags"
@@ -26,6 +27,7 @@ extension AppPlace {
         case .today: .calendar
         case .notes: .note
         case .tasks: .tasks
+        case .journals: .journal
         case .favorites: .favorite
         case .recent: .history
         case .tags: .tag

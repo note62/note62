@@ -106,14 +106,14 @@ extension VaultSession {
         guard !isStopped, let path = PreviewHost.attachmentPath(path, in: root), let url = try? vault.url(for: path)
         else { return nil }
         let isProtected = LockedAttachment.isProtected(VaultPath.name(of: path))
-        let session = isProtected ? locks.currentSession : nil
+        let session = isProtected ? session(for: path) : nil
         guard isProtected ? session != nil : !isDrawingProtected(path) else { return nil }
         // Before the file is read: the note that shows the picture now.
         let note = openNote.flatMap { $0.isPlainText ? nil : $0 }
         let read = await Task.detached(priority: .userInitiated) { Self.readDrawing(url, decryptedBy: session) }
             .value
         // The notes may have been locked while the file was read.
-        guard let read, !isProtected || locks.currentSession != nil else { return nil }
+        guard let read, !isProtected || self.session(for: path) != nil else { return nil }
         return EditableDrawing(
             path: path, drawing: read.drawing, original: read.file,
             origin: note.map { drawingOrigin(of: path, in: $0, occurrence: occurrence) })

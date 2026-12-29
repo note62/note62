@@ -21,16 +21,35 @@ public final class UnlockPanelModel {
     public var showsRecovery: Bool
 
     @ObservationIgnored private let locks: VaultLockModel
+    @ObservationIgnored private weak var session: VaultSession?
+    /// What the person wants to read: its journal opens after the unlocking.
+    @ObservationIgnored private let path: String?
 
     public init(locks: VaultLockModel, startsWithRecovery: Bool = false) {
         self.locks = locks
         self.showsRecovery = startsWithRecovery
+        path = nil
+    }
+
+    /// The panel in place of the locked content at `path`. A closed journal asks also while the other notes are
+    /// unlocked, and only that journal opens.
+    public init(session: VaultSession, path: String?, startsWithRecovery: Bool = false) {
+        locks = session.locks
+        showsRecovery = startsWithRecovery
+        self.session = session
+        self.path = path
+    }
+
+    private var isLocked: Bool {
+        if locks.state == .locked { return true }
+        guard let path, let session else { return false }
+        return locks.state == .unlocked && session.isInClosedJournal(path)
     }
 
     /// The biometry may be asked for without a tap, when the screen comes up: the notes are locked, the device can
     /// do it, and the user did not choose the recovery key (an automatic unlock would close that flow).
     public var unlocksWithBiometricsOnShow: Bool {
-        !showsRecovery && !busy && locks.state == .locked && locks.problem == nil && locks.biometricsAvailable
+        !showsRecovery && !busy && isLocked && locks.problem == nil && locks.biometricsAvailable
             && !locks.deviceKeyStoreFailed
     }
 
@@ -69,6 +88,7 @@ public final class UnlockPanelModel {
         defer { busy = false }
         do {
             try await action()
+            if let path { session?.openJournal(containing: path) }
             error = nil
             hint = nil
         } catch LockModelError.biometricsUnavailable {
