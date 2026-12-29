@@ -92,15 +92,15 @@ public struct JournalPage<Unlock: View>: View {
     }
 
     @ViewBuilder private var content: some View {
-        if isClosed {
-            closed
-        } else if let draft = session.journalDraft(in: path) {
+        if let draft = session.shownJournalDraft(in: path, isClosed: isClosed) {
             JournalEntryForm(
                 session: session, draft: draft,
                 choosePhotos: { choosePhotos { files in Task { await session.addPhotos(files, to: draft) } } },
                 dayPicker: dayPicker
             )
             .padding(20)
+        } else if isClosed {
+            closed
         } else if let journal {
             VStack(alignment: .leading, spacing: 14) {
                 header(journal)

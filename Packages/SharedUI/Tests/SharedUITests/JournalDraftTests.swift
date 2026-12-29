@@ -88,6 +88,23 @@ import VaultKit
         #expect(stored.range(of: Data("Private words".utf8)) == nil)
     }
 
+    /// Otherwise the panel that unlocks the journal would hide that something was not saved.
+    @Test func aTextThatCannotBeWrittenStaysInFrontOfTheClosedJournal() async throws {
+        let fixture = try await JournalFixture()
+        let session = fixture.session
+        defer { session.stop() }
+        session.openJournal(containing: "Trip")
+        session.beginJournalEntry(in: "Trip")
+        let draft = try #require(session.journalDraft(in: "Trip"))
+        draft.text = "Private words"
+        #expect(session.shownJournalDraft(in: "Trip", isClosed: false) === draft)
+        #expect(session.shownJournalDraft(in: "Trip", isClosed: true) == nil)
+        try JournalStore(vault: session.vault).remove("Trip")
+        await session.finishJournalDraft(draft)
+        #expect(draft.error != nil)
+        #expect(session.shownJournalDraft(in: "Trip", isClosed: true) === draft)
+    }
+
     @Test func thePageCountsAsShowingItsJournal() async throws {
         let fixture = try await JournalFixture()
         defer { fixture.session.stop() }

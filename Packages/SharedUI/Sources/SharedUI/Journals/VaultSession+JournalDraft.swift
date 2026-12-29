@@ -10,6 +10,13 @@ extension VaultSession {
         items.journalDrafts.first { VaultPath.normalized($0.journal) == VaultPath.normalized(journal) }
     }
 
+    /// The entry that the page shows. While the journal is closed only one that could not be saved: it stays in front
+    /// and says why.
+    func shownJournalDraft(in journal: String, isClosed: Bool) -> NewJournalEntryModel? {
+        guard let draft = journalDraft(in: journal) else { return nil }
+        return isClosed && draft.error == nil ? nil : draft
+    }
+
     /// Opens the empty field, or the one that is open already.
     public func beginJournalEntry(in journal: String) {
         guard journalDraft(in: journal) == nil, let draft = newJournalEntry(in: journal) else { return }
