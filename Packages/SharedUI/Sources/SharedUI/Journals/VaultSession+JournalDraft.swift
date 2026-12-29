@@ -62,6 +62,7 @@ extension VaultSession {
             guard journal != draft.journal else { continue }
             let moved = NewJournalEntryModel(session: self, journal: journal, date: draft.date)
             moved.text = draft.text
+            moved.place = draft.place
             items.journalDrafts[index] = moved
         }
     }

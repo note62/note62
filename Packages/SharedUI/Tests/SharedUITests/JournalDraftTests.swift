@@ -63,6 +63,7 @@ import VaultKit
         session.beginJournalEntry(in: "Diary")
         let draft = try #require(session.journalDraft(in: "Diary"))
         draft.text = "Kept"
+        draft.place = "Harbour"
         try JournalStore(vault: session.vault).remove("Diary")
         await session.finishJournalDraft(draft)
         #expect(session.journalDraft(in: "Diary")?.text == "Kept" && draft.error == .notFound("Diary"))
@@ -70,6 +71,7 @@ import VaultKit
         session.remapPaths([(from: "Diary", to: "Life")])
         #expect(session.journalDraft(in: "Diary") == nil)
         #expect(session.journalDraft(in: "Life")?.text == "Kept")
+        #expect(session.journalDraft(in: "Life")?.place == "Harbour")
     }
 
     @Test func theTextIsStoredEncryptedWhenTheJournalClosed() async throws {

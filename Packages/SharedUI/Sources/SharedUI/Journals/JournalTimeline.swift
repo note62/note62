@@ -12,7 +12,7 @@ struct JournalTimeline: View {
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            if let past = model.earlierYears.first { yearsAgo(past) }
+            if let past = model.earlierYears.first, let entry = past.entries.first { yearsAgo(past.date, entry) }
             if model.days.isEmpty {
                 Text("Nothing here yet. The first entry can be a single sentence.")
                     .font(palette.font(13))
@@ -31,14 +31,14 @@ struct JournalTimeline: View {
         }
     }
 
-    /// The latest earlier year that has an entry of this day.
-    private func yearsAgo(_ day: JournalDay) -> some View {
-        let years = (model.today?.year ?? day.date.year) - day.date.year
+    /// The latest entry of this day in an earlier year.
+    private func yearsAgo(_ date: JournalDate, _ entry: JournalEntry) -> some View {
+        let years = (model.today?.year ?? date.year) - date.year
         return VStack(alignment: .leading, spacing: 6) {
             (years == 1 ? Text("A year ago") : Text("\(years) years ago"))
                 .font(palette.font(13, .semibold))
                 .accessibilityAddTraits(.isHeader)
-            ForEach(day.entries) { card(of: $0, lines: 3) }
+            card(of: entry, lines: 3)
         }
         .padding(.leading, 12)
         .padding(.vertical, 2)
@@ -68,7 +68,8 @@ struct JournalTimeline: View {
         Button {
             open(entry.path, false)
         } label: {
-            JournalCardView(entry: entry, state: model.cards[entry.path], lines: lines)
+            JournalCardView(
+                entry: entry, state: model.cards[entry.path], lines: lines, pictureLimit: model.pictureLimit)
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -85,6 +86,7 @@ private struct JournalCardView: View {
     let entry: JournalEntry
     let state: JournalCardState?
     let lines: Int
+    let pictureLimit: Int
     @Environment(\.themePalette) private var palette
 
     var body: some View {
@@ -111,6 +113,7 @@ private struct JournalCardView: View {
             word(Text("Empty entry"))
         }
         let images = card.pictures.compactMap { card.images[$0] }
+        let count = Text("\(card.pictures.count) photos")
         if !images.isEmpty {
             HStack(spacing: 6) {
                 ForEach(Array(images.enumerated()), id: \.offset) { _, image in
@@ -123,12 +126,11 @@ private struct JournalCardView: View {
                         }
                         .clipShape(RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous))
                 }
-                let more = card.pictures.count - images.count
-                if images.count >= 4, more > 0 { word(Text(verbatim: "+\(more)")) }
             }
             .padding(.top, 2)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("\(card.pictures.count) photos"))
+            .accessibilityLabel(count)
+            if card.pictures.count > pictureLimit { word(count).accessibilityHidden(true) }
         }
     }
 

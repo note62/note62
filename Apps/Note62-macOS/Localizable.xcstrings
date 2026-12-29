@@ -847,6 +847,22 @@
         }
       }
     },
+    "Place": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Místo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place"
+          }
+        }
+      }
+    },
     "Protect with a password": {
       "localizations": {
         "cs": {
@@ -1635,6 +1651,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The journal could not be locked"
+          }
+        }
+      }
+    },
+    "The journal is locked. Unlock it and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník je zamčený. Odemkněte ho a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal is locked. Unlock it and try again."
           }
         }
       }

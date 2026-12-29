@@ -96,7 +96,7 @@ public struct JournalPage<Unlock: View>: View {
             JournalEntryForm(
                 session: session, draft: draft,
                 choosePhotos: { choosePhotos { files in Task { await session.addPhotos(files, to: draft) } } },
-                dayPicker: dayPicker
+                dayPicker: dayPicker, recordsPlace: settings?.recordPlace == true
             )
             .padding(20)
         } else if isClosed {

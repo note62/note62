@@ -1313,6 +1313,22 @@
         }
       }
     },
+    "The journal is locked. Unlock it and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník je zamčený. Odemkněte ho a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal is locked. Unlock it and try again."
+          }
+        }
+      }
+    },
     "The journal is protected and its keys cannot be read, so nothing was written.": {
       "localizations": {
         "cs": {

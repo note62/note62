@@ -16,6 +16,8 @@ struct JournalEntryForm: View {
     /// Asks for the photos.
     let choosePhotos: () -> Void
     let dayPicker: JournalDayPicker
+    /// The journal records the place (``JournalSettings/recordPlace``).
+    var recordsPlace = false
     @State private var picksDay = false
     @State private var asksToDiscard = false
     @FocusState private var isFocused: Bool
@@ -51,6 +53,7 @@ struct JournalEntryForm: View {
                     .buttonStyle(AppButtonStyle(.primary, palette: palette))
             }
             field
+            if recordsPlace { place }
             if let error = draft.error {
                 Label(JournalText.message(error), icon: .alert)
                     .font(palette.font(12))
@@ -71,6 +74,17 @@ struct JournalEntryForm: View {
     }
 
     private func discard() { Task { await session.discardJournalDraft(draft) } }
+
+    /// Typed by hand; the Mac offers none.
+    private var place: some View {
+        TextField("Place", text: $draft.place)
+            .textFieldStyle(.plain)
+            .font(palette.font(13))
+            .foregroundStyle(palette.text)
+            .padding(.horizontal, 7)
+            .frame(maxWidth: 320, minHeight: AppButtonStyle.height)
+            .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(palette.border))
+    }
 
     private var field: some View {
         TextEditor(text: $draft.text)

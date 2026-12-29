@@ -158,7 +158,10 @@ import VaultKit
         try folder.write("Trip/2026-12-25 2.md", "One more thought before I sleep.\n")
         try folder.write("Trip/2026-12-24.md", "---\nplace: Old Town\n---\nWe got lost in the lanes.\n\n![[b.png]]\n")
         try folder.write("Trip/2025-12-25.md", "Snow up to our knees and all day only a book and tea.\n")
-        try JournalStore(vault: try Vault.open(at: folder.url)).save(JournalSettings(path: "Trip"))
+        let many = (1...7).map { "![[\($0).png]]" }.joined(separator: "\n")
+        for number in 1...7 { try folder.writeBytes("Trip/attachments/\(number).png", photo(sand, dusk)) }
+        try folder.write("Trip/2026-12-23.md", "The whole day with a camera.\n\n\(many)\n")
+        try JournalStore(vault: try Vault.open(at: folder.url)).save(JournalSettings(path: "Trip", recordPlace: true))
     }
 
     @Test func thePageShowsTheDaysAndAYearAgo() async throws {
@@ -187,9 +190,10 @@ import VaultKit
         let draft = try #require(session.journalDraft(in: "Trip"))
         draft.date = try #require(JournalDate("2026-12-25"))
         let writing = await page(session, "Trip", model, trip)
-        try renderHosted("new-entry", CGSize(width: 620, height: 230), writing)
+        try renderHosted("new-entry", CGSize(width: 620, height: 270), writing)
         draft.text = "We walked to the lighthouse."
-        try renderHosted("new-entry-text", CGSize(width: 620, height: 230), writing)
+        draft.place = "Harbour"
+        try renderHosted("new-entry-text", CGSize(width: 620, height: 270), writing)
     }
 
     @Test func aClosedJournalShowsOnlyHowToUnlockIt() async throws {
