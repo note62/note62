@@ -57,10 +57,11 @@ extension VaultSession {
         return path
     }
 
-    /// Stores `text` as a new note in the Inbox folder, named after its first line. The note is not opened.
+    /// Stores `text` as a new note in the Inbox folder, named after its first line, with `id` as its stable ID. The
+    /// note is not opened.
     /// - Returns: the path of the note.
     @discardableResult
-    public func intentAddToInbox(_ text: String) async throws -> String {
+    public func intentAddToInbox(_ text: String, id: UUID = UUID()) async throws -> String {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoteIntentFailure.empty }
         let folder = intentInboxFolder
         guard !isHeldByMove(folder) else { throw NoteIntentFailure.failed }
@@ -72,7 +73,7 @@ extension VaultSession {
         let title = NoteIntentPlanner.title(from: text, fallback: "Inbox")
         let vault = vault
         let path = await OffMain.job {
-            Self.writeNewNote(vault: vault, name: title, folder: folder, text: text, key: key)
+            Self.writeNewNote(vault: vault, name: title, folder: folder, text: text, key: key, id: id)
         }.value
         guard let path else { throw NoteIntentFailure.failed }
         await handle([.changed(path)])
@@ -92,8 +93,28 @@ extension VaultSession {
             throw NoteIntentFailure.failed
         }
         if let note { return try await intentAppend(line: line, to: note, settings) }
+        return try await intentAddTask(line: line)
+    }
+
+    private var intentTasksPath: String { VaultPath.join(intentInboxFolder, NoteIntentPlanner.tasksNote) }
+
+    /// How many times the note with the tasks of the Inbox has exactly this line.
+    /// - Throws: when the note is there and cannot be read: that is not "no such line".
+    func intentTaskCount(of line: String) throws -> Int {
+        let path = intentTasksPath
+        guard let text = currentText(ofNote: path) else {
+            let isThere = FileManager.default.fileExists(atPath: try vault.url(for: path).path)
+            if isThere { throw NoteIntentFailure.failed }
+            return 0
+        }
+        return text.split(whereSeparator: \.isNewline).count { $0 == line }
+    }
+
+    /// Adds the finished line of a task to `Tasks.md` in the Inbox folder.
+    @discardableResult
+    func intentAddTask(line: String) async throws -> String {
         let folder = intentInboxFolder
-        let path = VaultPath.join(folder, NoteIntentPlanner.tasksNote)
+        let path = intentTasksPath
         refreshLockedFolders()
         guard !isProtectionUnclear(of: folder) else { throw NoteIntentFailure.protectionUnclear }
         guard !isInLockedFolder(folder), !isLockedPath(path),

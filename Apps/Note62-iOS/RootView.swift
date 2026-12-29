@@ -151,6 +151,7 @@ struct RootView: View {
         .widgetSnapshot(for: model, hasStarted: hasStarted)
         .modifier(ShareTakeoverModifier(model: model))
         .modifier(TaskCheckTakeoverModifier(model: model))
+        .modifier(IntentTakeoverModifier(model: model))
     }
 
     private func createVaultIfAsked() {

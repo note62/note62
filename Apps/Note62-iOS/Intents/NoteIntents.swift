@@ -36,8 +36,9 @@ struct AddToInboxIntent: AppIntent {
     @Parameter(title: "Text") var text: String
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
-        _ = try await performInBackground(writes: true) { try await $0.intentAddToInbox(text) }
-        return .result(dialog: "Added to the Inbox.")
+        let waits = try await performOrLeave(.inbox, text) { _ = try await $0.intentAddToInbox(text) }
+        return .result(
+            dialog: waits ? "Saved. Note62 adds it after you unlock the device." : "Added to the Inbox.")
     }
 }
 
@@ -58,12 +59,20 @@ struct AddTaskIntent: AppIntent {
             guard let id = IntentNoteID(note.id) else { throw NoteIntentError(failure: .noteGone) }
             return id
         }
-        _ = try await performInBackground(vault: target?.vault, needsIndex: target != nil, writes: true) {
-            try await $0.intentAddTask(
+        let write: @MainActor (VaultSession) async throws -> Void = {
+            _ = try await $0.intentAddTask(
                 text, due: date, priority: priority?.value, tag: tag, note: target,
                 settings: SpotlightService.settings())
         }
-        return .result(dialog: "The task was added.")
+        var waits = false
+        let line = NoteIntentPlanner.taskLine(from: text, due: date, priority: priority?.value, tag: tag)
+        if target == nil, let line {
+            waits = try await performOrLeave(.task, line, write)
+        } else {
+            try await performInBackground(vault: target?.vault, needsIndex: target != nil, writes: true, write)
+        }
+        return .result(
+            dialog: waits ? "Saved. Note62 adds it after you unlock the device." : "The task was added.")
     }
 }
 
