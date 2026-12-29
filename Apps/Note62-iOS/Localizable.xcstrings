@@ -429,6 +429,22 @@
         }
       }
     },
+    "Adds a task to a note, or to the Inbox when you choose none.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidá úkol do poznámky, nebo do Inboxu, když žádnou nevyberete."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds a task to a note, or to the Inbox when you choose none."
+          }
+        }
+      }
+    },
     "Adds a text to the end of a note.": {
       "localizations": {
         "cs": {
@@ -739,6 +755,22 @@
         }
       }
     },
+    "Makes a note and opens it. Without a folder it goes to the Inbox, or where the template says.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvoří poznámku a otevře ji. Bez složky ji uloží do Inboxu, nebo tam, kam určí šablona."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Makes a note and opens it. Without a folder it goes to the Inbox, or where the template says."
+          }
+        }
+      }
+    },
     "New Habit": {
       "localizations": {
         "cs": {
@@ -859,6 +891,22 @@
         }
       }
     },
+    "Open Daily Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít denní poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Daily Note"
+          }
+        }
+      }
+    },
     "Opens a note.": {
       "localizations": {
         "cs": {
@@ -871,6 +919,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opens a note."
+          }
+        }
+      }
+    },
+    "Opens the daily note of a day, today when you choose none, and makes it when it does not exist.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevře denní poznámku vybraného dne, bez výběru dnešní. Když neexistuje, vytvoří ji."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the daily note of a day, today when you choose none, and makes it when it does not exist."
           }
         }
       }
@@ -1809,6 +1873,22 @@
         }
       }
     },
+    "Template": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šablona"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Template"
+          }
+        }
+      }
+    },
     "Templates folder": {
       "localizations": {
         "cs": {
@@ -1883,6 +1963,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "První zápis může mít klidně jednu větu."
+          }
+        }
+      }
+    },
+    "The folder is not there any more, or Shortcuts may not use it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka už neexistuje, nebo ji Zkratky nesmějí použít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder is not there any more, or Shortcuts may not use it."
           }
         }
       }
@@ -1983,6 +2079,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The server does not accept the settings of journals. Update Note62 on the server."
+          }
+        }
+      }
+    },
+    "The template is not there any more, or Shortcuts may not use it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šablona už neexistuje, nebo ji Zkratky nesmějí použít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The template is not there any more, or Shortcuts may not use it."
           }
         }
       }
@@ -5517,22 +5629,6 @@
         }
       }
     },
-    "Adds a task to the Inbox, with a due date if you give one.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Přidá úkol do Inboxu, případně s termínem."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adds a task to the Inbox, with a due date if you give one."
-          }
-        }
-      }
-    },
     "After this time without activity the key leaves the memory and protected notes are hidden.": {
       "localizations": {
         "cs": {
@@ -7765,22 +7861,6 @@
         }
       }
     },
-    "Makes a note in the Inbox and opens it.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vytvoří poznámku v Inboxu a otevře ji."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Makes a note in the Inbox and opens it."
-          }
-        }
-      }
-    },
     "Many files are missing on one side. That looks like a failure, not a deletion, so nothing was deleted.": {
       "localizations": {
         "cs": {
@@ -8961,22 +9041,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opening vault…"
-          }
-        }
-      }
-    },
-    "Opens the daily note of today and makes it when it does not exist.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otevře denní poznámku na dnešek a když neexistuje, vytvoří ji."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opens the daily note of today and makes it when it does not exist."
           }
         }
       }

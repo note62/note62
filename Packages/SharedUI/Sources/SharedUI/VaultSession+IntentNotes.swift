@@ -48,13 +48,13 @@ public struct IntentNote: Sendable, Equatable, Identifiable {
 extension VaultSession {
     /// The protected folders, or `nil` while it is not known which folders are protected (``isProtectionUnclear``):
     /// nothing is offered or written then. The journals with a lock are among them, open or closed.
-    private func foldersClosedToIntents() -> Set<String>? {
+    func foldersClosedToIntents() -> Set<String>? {
         refreshLockedFolders()
         return isProtectionUnclear ? nil : lockedFolders
     }
 
     /// The folders left out of Spotlight are left out here too; its main switch speaks only of Spotlight.
-    private nonisolated static func isOffered(
+    nonisolated static func isOffered(
         _ path: String, closed: Set<String>, settings: SpotlightSettings
     ) -> Bool {
         let folders = SpotlightSettings(excludedFolders: settings.excludedFolders)
@@ -145,6 +145,42 @@ extension VaultSession {
         return path
     }
 
+    // MARK: Folders and templates
+
+    /// The folders a shortcut may put a note into.
+    public func intentFolders(settings: SpotlightSettings = SpotlightSettings()) -> [String] {
+        guard let closed = foldersClosedToIntents() else { return [] }
+        return allFolders.filter { Self.isOffered(VaultPath.join($0, "a.md"), closed: closed, settings: settings) }
+    }
+
+    /// The templates a shortcut may use, by path.
+    public func intentTemplates(settings: SpotlightSettings = SpotlightSettings()) -> [String] {
+        guard let closed = foldersClosedToIntents() else { return [] }
+        return templates.map(\.path).filter { Self.isOffered($0, closed: closed, settings: settings) }
+    }
+
+    func usableFolder(_ folder: String, _ settings: SpotlightSettings) throws -> String {
+        guard foldersClosedToIntents() != nil else { throw NoteIntentFailure.protectionUnclear }
+        let key = VaultPath.folded(folder)
+        // The tree may not know yet that the folder went away, and a write would make it again.
+        var isFolder: ObjCBool = false
+        guard let known = intentFolders(settings: settings).first(where: { VaultPath.folded($0) == key }),
+            let url = try? vault.url(for: known),
+            FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue
+        else { throw NoteIntentFailure.folderGone }
+        return known
+    }
+
+    func usableTemplate(_ template: String, _ settings: SpotlightSettings) throws -> String {
+        guard foldersClosedToIntents() != nil else { throw NoteIntentFailure.protectionUnclear }
+        guard let known = resolveTemplate(template)?.path, isPlainOnDisk(known),
+            intentTemplates(settings: settings).contains(known)
+        else { throw NoteIntentFailure.templateGone }
+        return known
+    }
+
+    // MARK: Writing and opening
+
     /// Adds `text` as the last paragraph of a note, through the editor of the window that has it open.
     /// - Returns: the path of the note.
     @discardableResult
@@ -153,6 +189,13 @@ extension VaultSession {
     ) async throws -> String {
         let text = text.trimmingCharacters(in: .newlines)
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { throw NoteIntentFailure.empty }
+        return try await intentAppend(line: text, to: id, settings, asParagraph: true)
+    }
+
+    /// Adds `line` at the end of a note.
+    func intentAppend(
+        line: String, to id: IntentNoteID, _ settings: SpotlightSettings, asParagraph: Bool = false
+    ) async throws -> String {
         let path = try await usablePath(of: id, settings)
         let key = VaultPath.normalized(path)
         var writer = self
@@ -165,10 +208,10 @@ extension VaultSession {
         do {
             if let edited {
                 try await Self.savedChange(of: edited) {
-                    try await writer.appendLine(text, to: path, asParagraph: true)
+                    try await writer.appendLine(line, to: path, asParagraph: asParagraph)
                 }
             } else {
-                try await appendLine(text, to: path, asParagraph: true)
+                try await appendLine(line, to: path, asParagraph: asParagraph)
             }
         } catch let failure as NoteIntentFailure {
             throw failure
