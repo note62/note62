@@ -12,7 +12,7 @@ import katexPlugin from "@vscode/markdown-it-katex";
 
 import commentsPlugin from "./plugins/comments.js";
 import lineMarksPlugin from "./plugins/linemarks.js";
-import srcPosPlugin from "./plugins/srcpos.js";
+import srcPosPlugin, { replaceContent } from "./plugins/srcpos.js";
 import wikilinksPlugin from "./plugins/wikilinks.js";
 import calloutsPlugin from "./plugins/callouts.js";
 import tasksPlugin from "./plugins/tasks.js";
@@ -204,7 +204,7 @@ function recordHeading(md) {
       if (t[i].type !== "heading_open" || t[i + 1].type !== "inline") continue;
       const [text, ...rest] = (t[i + 1].children || []).filter((c) => c.type !== "text" || c.content !== "");
       if (rest.length || !text || text.type !== "text" || text.content.trim().toLowerCase() !== "!record") continue;
-      text.content = (state.env.labels && state.env.labels.habitRecord) || "Log";
+      replaceContent(text, (state.env.labels && state.env.labels.habitRecord) || "Log");
     }
   });
 }

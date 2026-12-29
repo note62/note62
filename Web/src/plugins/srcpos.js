@@ -56,6 +56,16 @@ export function inheritSegs(token, source, from, to) {
   if (source[SEGS]) token[SEGS] = sliceSegs(source[SEGS], from, to);
 }
 
+/** Shows other text than the source has: the whole of it stands for the whole of what the token came from. */
+export function replaceContent(token, content) {
+  const segs = liveSegs(token);
+  token.content = content;
+  if (!segs.length) return;
+  const first = segs[0];
+  const last = segs[segs.length - 1];
+  token[SEGS] = [{ c: 0, n: content.length, s: first.s, l: last.s + last.l - first.s, a: true }];
+}
+
 /** ` data-sp="line:column"` of a token that has a position, or nothing. */
 export function spAttr(token) {
   return token && token.note62Pos ? ` data-sp="${token.note62Pos}"` : "";
