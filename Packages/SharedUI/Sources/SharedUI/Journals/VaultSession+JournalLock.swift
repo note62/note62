@@ -133,12 +133,12 @@ extension VaultSession {
     }
 
     /// Whether this window shows content of the journal: an entry in the editor (also one that is just being read)
-    /// or a file of it.
+    /// or a file of it. An attachment takes the place of the note, which stays loaded under it.
     func shows(_ journal: String) -> Bool {
         guard locks.state == .unlocked else { return false }
         switch note {
         case .loading(let path), .loaded(let path, _):
-            if items.noteIsOnScreen && isIn(path, [journal]) { return true }
+            if items.noteIsOnScreen && openAttachmentPath == nil && isIn(path, [journal]) { return true }
         default: break
         }
         return (items.shownFiles.values + [openAttachmentPath].compactMap { $0 }).contains { isIn($0, [journal]) }
