@@ -11,6 +11,9 @@ public final class JournalsModel {
     /// How many entries the journals have, for those that were asked for.
     public private(set) var entryCounts: [Journal.ID: Int] = [:]
 
+    /// Counts the changes of the marks that ``follow(interval:)`` has seen.
+    public private(set) var marksRevision = 0
+
     @ObservationIgnored private weak var session: VaultSession?
     @ObservationIgnored private var generation = 0
 
@@ -31,6 +34,23 @@ public final class JournalsModel {
         if read != list { list = read }
         let known = Set(read.journals.map(\.id))
         if !entryCounts.keys.allSatisfy(known.contains) { entryCounts = entryCounts.filter { known.contains($0.key) } }
+    }
+
+    /// Reads the list again whenever the marks change on the disk (a synchronization, an agent, another window), until
+    /// the task is cancelled; for as long as the list or a journal is shown. The vault watcher never reports
+    /// `.note62/`, so the few small files are compared at an interval.
+    public func follow(interval: Duration = .seconds(2)) async {
+        guard let vault = session?.vault else { return }
+        var last: JournalMarks?
+        while !Task.isCancelled {
+            let marks = await Task.detached(priority: .utility) { JournalStore(vault: vault).marks() }.value
+            if marks != last {
+                if last != nil { marksRevision += 1 }
+                last = marks
+                await refresh()
+            }
+            try? await Task.sleep(for: interval)
+        }
     }
 
     /// Counts the entries of a journal by the names of its files; for the row that is on screen, and again when

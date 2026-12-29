@@ -1552,12 +1552,6 @@
             "state": "translated",
             "value": "Zápis se mezitím změnil jinde, proto se do něj text nezapsal."
           }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The entry was changed elsewhere meanwhile, so the text was not written into it."
-          }
         }
       }
     },
@@ -1587,22 +1581,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deník nejde přečíst"
-          }
-        }
-      }
-    },
-    "The journal could not be locked": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deník se nepodařilo zamknout"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The journal could not be locked"
           }
         }
       }
@@ -1639,12 +1617,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deník je chráněný a jeho klíče nejde přečíst, proto se nic nezapsalo."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The journal is protected and its keys cannot be read, so nothing was written."
           }
         }
       }
@@ -1697,22 +1669,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nastavení některého deníku nejde přečíst"
-          }
-        }
-      }
-    },
-    "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text záznamu se nepodařilo uložit, takže deník zůstává otevřený. Odstraňte problém a poznámky zamkněte znovu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again."
           }
         }
       }
@@ -1793,22 +1749,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The file was stored, but the note that should link it could not be made."
-          }
-        }
-      }
-    },
-    "This belongs to a protected journal. Open the journal first.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tohle patří do chráněného deníku. Nejdřív deník otevřete."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This belongs to a protected journal. Open the journal first."
           }
         }
       }
@@ -28489,6 +28429,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Habit"
+          }
+        }
+      }
+    },
+    "The journal could not be locked": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník se nepodařilo zamknout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal could not be locked"
+          }
+        }
+      }
+    },
+    "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text záznamu se nepodařilo uložit, takže deník zůstává otevřený. Odstraňte problém a poznámky zamkněte znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again."
+          }
+        }
+      }
+    },
+    "This belongs to a protected journal. Open the journal first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tohle patří do chráněného deníku. Nejdřív deník otevřete."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This belongs to a protected journal. Open the journal first."
           }
         }
       }

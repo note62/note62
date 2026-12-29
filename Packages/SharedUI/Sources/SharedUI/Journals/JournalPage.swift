@@ -66,7 +66,8 @@ public struct JournalPage<Unlock: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(palette.areaBackground)
             .foregroundStyle(palette.text)
-            .task(id: JournalPageKey(list: JournalListKey(session), isEditingSettings: isEditingSettings)) {
+            .task { await model.follow() }
+            .task(id: JournalPageKey(list: JournalListKey(session, model), isEditingSettings: isEditingSettings)) {
                 await model.refresh()
                 settings = await session.journalSettings(of: path)
             }

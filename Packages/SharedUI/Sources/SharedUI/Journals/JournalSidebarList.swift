@@ -5,18 +5,20 @@ import SwiftUI
 import ThemeKit
 
 /// What the list of journals depends on. The folders of the root are named too: an empty journal changes nothing in
-/// the index.
+/// the index, and the marks are not in it at all.
 struct JournalListKey: Equatable {
     let session: ObjectIdentifier
     let folders: [String]
     let protected: Set<String>
     let revision: Int
+    let marks: Int
 
-    @MainActor init(_ session: VaultSession) {
+    @MainActor init(_ session: VaultSession, _ model: JournalsModel) {
         self.session = ObjectIdentifier(session)
         folders = session.root.children.filter(\.isFolder).map(\.id)
         protected = session.lockedFolders
         revision = session.indexRevision
+        marks = model.marksRevision
     }
 }
 
@@ -42,7 +44,8 @@ public struct JournalSidebarList: View {
     public var body: some View {
         ScrollView { rows.padding(.horizontal, 6).padding(.vertical, 8) }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .task(id: JournalListKey(session)) {
+            .task { await model.follow() }
+            .task(id: JournalListKey(session, model)) {
                 await model.refresh()
                 // The word about the lock stands in place of the number at a protected journal.
                 for journal in model.journals where !journal.isProtected {
