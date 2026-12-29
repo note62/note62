@@ -38,6 +38,9 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
     /// Opens a protected attachment for a request whose plain file is not there (`photo.jpg` is stored as
     /// `photo.jpg.n62lock`). Without it such a request is "not found".
     var protectedResourceLoader: ProtectedResourceLoader?
+    /// Pictures of the vault wider than this many pixels are served as smaller copies (exports of many photos).
+    var maxPictureWidth: Int?
+    private let shrinker = PictureShrinker()
     /// Requests that wait for the loader; WebKit must not be answered after it stopped a task.
     private var waiting: Set<ObjectIdentifier> = []
 
@@ -206,19 +209,42 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
         case .protected(let path):
             respondProtected(to: task, url: url, path: path)
         case .file(let file):
-            guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else {
-                send(task, url: url, status: 404, body: Data("not found".utf8), mime: "text/plain")
-                return
+            if let maxPictureWidth, url.host == "vault", PictureShrinker.handles(file) {
+                respondShrunk(to: task, url: url, file: file, maxWidth: maxPictureWidth)
+            } else {
+                respond(to: task, url: url, file: file)
             }
-            var headers: [String: String] = [:]
-            var mime = Self.mimeType(for: file)
-            if url.host == "vault" {
-                (mime, headers) = Self.vaultResponse(for: file)
+        }
+    }
+
+    private func respond(to task: any WKURLSchemeTask, url: URL, file: URL) {
+        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else {
+            send(task, url: url, status: 404, body: Data("not found".utf8), mime: "text/plain")
+            return
+        }
+        var headers: [String: String] = [:]
+        var mime = Self.mimeType(for: file)
+        if url.host == "vault" {
+            (mime, headers) = Self.vaultResponse(for: file)
+        }
+        if url.host == "app", file.pathExtension == "html" {
+            headers["Content-Security-Policy"] = contentSecurityPolicy
+        }
+        send(task, url: url, status: 200, body: data, mime: mime, extra: headers)
+    }
+
+    private func respondShrunk(to task: any WKURLSchemeTask, url: URL, file: URL, maxWidth: Int) {
+        let key = ObjectIdentifier(task as AnyObject)
+        waiting.insert(key)
+        Task { @MainActor [weak self, shrinker] in
+            let picture = await shrinker.shrunk(file, maxWidth: maxWidth)
+            guard let self, self.waiting.remove(key) != nil else { return }
+            if let picture {
+                let headers = Self.vaultResponse(for: file).headers
+                self.send(task, url: url, status: 200, body: picture.data, mime: picture.mime, extra: headers)
+            } else {
+                self.respond(to: task, url: url, file: file)
             }
-            if url.host == "app", file.pathExtension == "html" {
-                headers["Content-Security-Policy"] = contentSecurityPolicy
-            }
-            send(task, url: url, status: 200, body: data, mime: mime, extra: headers)
         }
     }
 
