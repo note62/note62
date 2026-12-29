@@ -130,6 +130,55 @@ private typealias JSONValue = MCPKit.JSONValue
         #expect(again.clients.map(\.mayAddToJournals) == [false, true, true])
     }
 
+    /// The switch of a client reaches the tools that write, and nobody else has what it gives.
+    @Test func onlyAClientWithThePermissionAddsAnEntryToALockedJournal() async throws {
+        let (folder, support) = (try TempFolder(), try TempFolder())
+        let session = try await journalSession(folder)
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        _ = try await session.lockFolder("Diary")
+        session.locks.lock()
+        let model = try makeModel(support: support)
+        let raycast = try model.addClient(named: "Raycast", mayAddToJournals: true)
+        let other = try model.addClient(named: "Other")
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        model.attach(session: session, owner: folder)
+        var http = ACPAgentCapabilities()
+        http.mcpHTTP = true
+        guard case .http(_, _, let headers)? = model.acpServers(for: session, capabilities: http).first else {
+            Issue.record("the agent got no server")
+            return
+        }
+        let agent = headers["Authorization"]?.replacing("Bearer ", with: "")
+        func add(to journal: String, _ token: String?) async throws -> JSONValue? {
+            let arguments: [String: JSONValue] = [
+                "journal": .string(JournalStore.identifier(for: journal)), "text": .string(secret),
+                "date": "2026-12-29",
+            ]
+            return try await send(model, "add_journal_entry", arguments, token: token).result
+        }
+
+        let added = try #require(await add(to: "Diary", model.token(of: raycast)))
+        #expect(added["isError"]?.boolValue != true, "\(added)")
+        #expect(added["structuredContent"]?["state"]?.stringValue == "locked")
+        let answer = try #require(String(bytes: added.serialized(), encoding: .utf8))
+        for told in ["path", "link", "2026-12-29 2", Vault.lockedSuffix, secret] { #expect(!answer.contains(told)) }
+        let entry = try Data(contentsOf: folder.url.appendingPathComponent("Diary/2026-12-29 2.md.n62lock"))
+        #expect(entry.starts(with: Data("N62LOCK ".utf8)) && entry.range(of: Data(secret.utf8)) == nil)
+        #expect(session.locks.state == .locked)
+
+        // For everybody else, and for the client once the switch is off, the journal does not exist.
+        let before = try everything(folder)
+        model.setMayAddToJournals(false, for: raycast)
+        for token in [model.token(of: raycast), model.token(of: other), model.token, agent] {
+            let refused = try #require(await add(to: "Diary", token))
+            #expect(refused["isError"]?.boolValue == true)
+            #expect(try await add(to: "Nowhere", token) == refused)
+        }
+        #expect(try everything(folder) == before)
+    }
+
     @Test func aNameIsNeededAndIsUsedOnce() throws {
         let model = try makeModel()
         try model.addClient(named: "Raycast")
