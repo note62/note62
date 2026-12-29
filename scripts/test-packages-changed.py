@@ -126,6 +126,15 @@ class LightTests(unittest.TestCase):
         self.assertEqual(self.compiled("Apps/Note62-macOS/A.swift"), ([], "md"))
         self.assertEqual(self.compiled("project.yml"), ([], "mdi"))
 
+    def test_an_extension_builds_the_apps(self):
+        for target in set(packages.project_targets()) - set(packages.APP_TARGETS):
+            for source in packages.project_targets()[target]["sources"]:
+                path = source if source.endswith(".swift") else source + "/A.swift"
+                self.assertEqual(self.compiled(path)[1], "mdi", path)
+                full = self.plan([path], unless_light=False)
+                self.assertEqual([full[k] for k in ("build_macos", "build_macos_direct", "build_ios")],
+                                 ["true"] * 3, path)
+
     def test_compile_of_the_workflow_builds_everything(self):
         names, apps = self.compiled(".github/workflows/ci.yml")
         self.assertEqual((len(names), apps), (len(self.plan([])["macos_packages"].split()), "mdi"))
