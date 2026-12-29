@@ -63,6 +63,7 @@ public struct KeychainLockKeyStore: LockDeviceKeyStore {
             var result: CFTypeRef?
             let status = SecItemCopyMatching(request as CFDictionary, &result)
             if status == errSecItemNotFound { return nil }
+            if status == errSecUserCanceled { throw LockDeviceKeyCancelled() }
             guard status == errSecSuccess, let data = result as? Data else { throw Failure(status: status) }
             return data
         }
