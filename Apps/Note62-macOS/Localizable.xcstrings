@@ -117,6 +117,22 @@
         }
       }
     },
+    "Some files are not protected": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé soubory nejsou chráněné"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some files are not protected"
+          }
+        }
+      }
+    },
     "Synced %@": {
       "localizations": {
         "cs": {
@@ -601,6 +617,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vyhledávací index tohoto vaultu selhal."
+          }
+        }
+      }
+    },
+    "These were moved into a protected folder but are not encrypted (they could not be, or notes outside the folder use them): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toto bylo přesunuto do chráněné složky, ale není zašifrované (nešlo to, nebo to používají poznámky mimo složku): %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These were moved into a protected folder but are not encrypted (they could not be, or notes outside the folder use them): %@"
           }
         }
       }
@@ -19124,22 +19156,6 @@
         }
       }
     },
-    "Some notes are not protected": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Některé poznámky nejsou chráněné"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Some notes are not protected"
-          }
-        }
-      }
-    },
     "Some Notes Are Not Synchronized": {
       "localizations": {
         "cs": {
@@ -22144,22 +22160,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "These notes are skipped: a Mac treats names that differ only in letter case as one file. Rename all but one in each group."
-          }
-        }
-      }
-    },
-    "These notes were moved into a protected folder but could not be encrypted, so they are plain files: %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tyto poznámky se přesunuly do chráněné složky, ale nepodařilo se je zašifrovat, takže zůstaly prostými soubory: %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "These notes were moved into a protected folder but could not be encrypted, so they are plain files: %@"
           }
         }
       }

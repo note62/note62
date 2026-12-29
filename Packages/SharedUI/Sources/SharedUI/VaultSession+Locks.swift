@@ -244,29 +244,6 @@ extension VaultSession {
         return .some(key)
     }
 
-    /// Notes moved into a locked folder get locked (the plain file was moved, so it is still plain).
-    /// Returns what was locked and the notes that could not be (they stay plain, the user is told).
-    func lockMovedNotes(_ moves: [(from: String, to: String)]) async -> (locked: Int, failed: [String]) {
-        refreshLockedFolders()
-        guard !lockedFolders.isEmpty else { return (0, []) }
-        var paths: [String] = []
-        for move in moves {
-            guard let item = root.item(at: move.to) else { continue }
-            if item.isFolder {
-                paths += Self.plainNotePaths(in: item).filter { isInLockedFolder(VaultPath.parent(of: $0)) }
-            } else if item.kind == .note, !item.isLocked, isInLockedFolder(VaultPath.parent(of: move.to)) {
-                paths.append(move.to)
-            }
-        }
-        guard !paths.isEmpty else { return (0, []) }
-        do {
-            let result = try await lockNotes(at: paths, lockSession: false)
-            return (result.succeeded.count, result.failures.map(\.path))
-        } catch {
-            return (0, paths)
-        }
-    }
-
     /// The marks follow a renamed or moved folder.
     /// The new mark is written first and the old one removed after it; a folder whose mark could not be written
     /// keeps the old one and is returned (it is not protected at its new place).
@@ -362,7 +339,7 @@ extension VaultSession {
 
     /// `lockSession`: the whole session locks afterwards (docs/16), so the locked text does not stay on the screen.
     func lockNotes(
-        at paths: [String], lockSession: Bool = true, shared: SharedAttachmentChoice = .copy, folder: String? = nil
+        at paths: [String], lockSession: Bool = true, shared: SharedAttachmentChoice = .copy, files: [String] = []
     ) async throws -> FolderLockResult {
         for path in paths {
             guard let item = root.item(at: path), item.kind == .note, !item.isLocked else {
@@ -392,7 +369,7 @@ extension VaultSession {
         let unlocked = locks.currentSession
         // The attachments are looked at on the saved notes, off the main thread.
         let plan = await OffMain.job {
-            AttachmentProtection.planProtection(vault: vault, tree: tree, notes: paths, folder: folder)
+            AttachmentProtection.planProtection(vault: vault, tree: tree, notes: paths, files: files)
         }.value
         let names = shared == .copy ? copyNames(for: plan.shared) : [:]
         // An attachment that only these notes use is encrypted and removed: its editor (a diagram file) is settled

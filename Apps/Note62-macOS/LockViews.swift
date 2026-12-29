@@ -294,7 +294,7 @@ private struct LockLifecycle: ViewModifier {
                     """)
             }
             .alert(
-                "Some notes are not protected",
+                "Some files are not protected",
                 isPresented: Binding(
                     get: { !session.unprotectedMovedNotes.isEmpty },
                     set: { if !$0 { session.unprotectedMovedNotes = [] } })
@@ -304,8 +304,8 @@ private struct LockLifecycle: ViewModifier {
                 let names = session.unprotectedMovedNotes.joined(separator: ", ")
                 Text(
                     """
-                    These notes were moved into a protected folder but could not be encrypted, \
-                    so they are plain files: \(names)
+                    These were moved into a protected folder but are not encrypted (they could not be, or \
+                    notes outside the folder use them): \(names)
                     """)
             }
     }

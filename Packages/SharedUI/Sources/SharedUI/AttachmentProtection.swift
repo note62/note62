@@ -229,10 +229,10 @@ enum AttachmentProtection {
     // MARK: Planning
 
     /// What protecting `notes` does to the attachments they link to. Reads the notes (they are plain and saved) and
-    /// the other plain notes of the vault, never a protected one. When a whole `folder` is protected, every readable
-    /// file in it belongs to the plan too, whether a note links to it or not.
+    /// the other plain notes of the vault, never a protected one. `files` are protected for their own sake (all files of
+    /// a protected folder, a file that arrived in one), whether a note links to them or not.
     static func planProtection(
-        vault: Vault, tree: TreeItem, notes: [String], folder: String? = nil
+        vault: Vault, tree: TreeItem, notes: [String], files: [String] = []
     ) -> AttachmentProtectionPlan {
         var plan = AttachmentProtectionPlan()
         let index = NoteLinkIndex(root: tree)
@@ -249,7 +249,7 @@ enum AttachmentProtection {
             all.formUnion(found)
         }
         let linked = all
-        all.formUnion(readableFiles(in: folder, of: tree))
+        all.formUnion(files)
         guard !all.isEmpty else { return plan }
         var sharedWith: [String: [String]] = [:]
         let others = Self.notes(in: tree, where: { !$0.isLocked && !protecting.contains(VaultPath.normalized($0.id)) })
