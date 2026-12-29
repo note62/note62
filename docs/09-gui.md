@@ -139,7 +139,7 @@ The item **Recent** of the ribbon and of the rail of the iPad, right below Favor
 
 ### Journals (Mac, #1289)
 
-The item **Journals** of the ribbon opens the section with the journals of the vault ([ADR 0015](adr/0015-journals.md)).
+The item **Journals** of the ribbon (`book-heart`, after Today) opens the section with the journals of the vault ([ADR 0015](adr/0015-journals.md)).
 
 - **List** (`JournalSidebarList`): the journals by name with the number of entries at the right end; a protected one says “locked” or “unlocked” instead. The last row is **New Journal**. The context menu offers Open and Journal Settings…. When the settings of a journal cannot be read, the list says that a journal may be missing and that agents have no access.
 - **Page of a journal** (`JournalPage`): a click on a journal shows it in the middle column, in a tab like the detail of a habit: the tab of a journal takes the next journal, a journal that a tab shows already is activated, the tab is restored after a restart and follows a rename. It has the name, the button **Settings** and the number of entries. The left panel follows it to Journals.
@@ -373,7 +373,7 @@ Panel agenta (záložka Agent): hlavička (44 pt; `AgentHeader`, #1041) má vlev
 
 ## Journals on iPhone and iPad (#1289)
 
-Journals ([ADR 0015](adr/0015-journals.md)) is a place: an item in the menu of the iPhone, an icon in the rail of the iPad.
+Journals ([ADR 0015](adr/0015-journals.md)) is a place: an item in the menu of the iPhone, an icon (`book-heart`) in the rail of the iPad.
 
 - **List** (`JournalsColumn`, a screen of the iPhone, a column of the iPad): the journals by name with the number of entries; a protected one says “locked” or “unlocked” instead. The last row is **New Journal**. A long press offers Open and Journal Settings…. When the settings of a journal cannot be read, the list says that a journal may be missing and that agents have no access.
 - **Journal** (`JournalScreen`): the entries by their days, the newest first, from the names of the files only, and **Settings** in the bar. On the iPad it lies over the note, like the detail of a habit. A tap on an entry opens its note.
