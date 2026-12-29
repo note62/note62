@@ -150,7 +150,9 @@ extension AgentPanelModel {
                 id: id, address: agent.address, agentID: agent.agentID)
             acp.remote.freshness.copyMade()
             listenForConflicts(on: transport)
-            return ACPLaunchedAgent(transport: transport, isRemote: true, terminate: { await transport.close() })
+            return ACPLaunchedAgent(
+                transport: transport, isRemote: true, terminate: { await transport.close() },
+                hasServerNoteTools: transport.serverInfo.providesNoteTools)
         } catch {
             if acp.remote.link === link { acp.remote.link = nil }
             await link.close()

@@ -10,15 +10,19 @@ public struct ACPLaunchedAgent: Sendable {
     public let terminate: @Sendable () async -> Void
     /// The agent runs on a server over a connection (docs/08, "Vzdálení agenti"), not as a process of this Mac.
     public let isRemote: Bool
+    /// The server of a remote agent gives it the Note62 tools itself.
+    public let hasServerNoteTools: Bool
 
     public init(
         transport: any ACPTransport, errorTail: @escaping @Sendable () -> String = { "" }, isRemote: Bool = false,
-        terminate: @escaping @Sendable () async -> Void
+        terminate: @escaping @Sendable () async -> Void,
+        hasServerNoteTools: Bool = false
     ) {
         self.transport = transport
         self.errorTail = errorTail
         self.isRemote = isRemote
         self.terminate = terminate
+        self.hasServerNoteTools = hasServerNoteTools
     }
 }
 
