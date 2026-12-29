@@ -29,7 +29,7 @@ extension VaultSession {
     /// is tried again.
     func closeLeftJournals() {
         let gate = vault.journalGate
-        guard !isStopped, !gate.openJournals.isEmpty, items.entriesBeingLeft == 0 else { return }
+        guard !isStopped, !gate.openJournals.isEmpty else { return }
         noteWhichJournalsAreShown()
         let settings = JournalStore(vault: vault).marks().journals
         for journal in gate.openJournals {

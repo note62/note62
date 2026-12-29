@@ -129,7 +129,7 @@ public final class VaultSession {
         didSet { if showsAttachmentFolders != oldValue { attachmentFoldersDidChange() } }
     }
     @ObservationIgnored let preferences: UserDefaults?
-    public internal(set) var note: NoteState = .none { didSet { noteDidChange(from: oldValue) } }
+    public internal(set) var note: NoteState = .none { didSet { shownPlaceDidChange() } }
     /// The note in the editor (text, saving, conflicts); `nil` while no note is loaded.
     public internal(set) var openNote: OpenNote?
     /// Counts the notes opened by the person (a click, a link, a tab, a history step, a view that gave way to a

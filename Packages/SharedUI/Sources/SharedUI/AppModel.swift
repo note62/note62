@@ -279,9 +279,6 @@ public final class AppModel {
             session.startMode = start
             session.setEnrichment(enrichment)
             session.setReadsAttachments(readsAttachments)
-            #if os(macOS)
-            session.removesEntriesLeftEmpty = true
-            #endif
             session.rootDidDisappear = { [weak self, weak session] in
                 guard let self, let session else { return }
                 self.vaultRootDidDisappear(session)
