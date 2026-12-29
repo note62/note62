@@ -119,7 +119,8 @@ extension VaultSession {
         } catch JournalError.notFound {
             throw NoteIntentFailure.journalGone
         } catch JournalError.keysUnavailable, JournalError.locked {
-            throw NoteIntentFailure.journalKeysMissing
+            // Without the marks nothing says whether a key is needed.
+            throw isProtectionUnclear(of: path) ? NoteIntentFailure.protectionUnclear : .journalKeysMissing
         } catch {
             throw NoteIntentFailure.failed
         }

@@ -99,7 +99,8 @@ import VaultKit
     }
 
     @Test func nothingIsOfferedOrWrittenWhileAMarkIsNotDownloaded() async throws {
-        for mark in [".note62/journals/.a.json.icloud", ".note62/locked-folders/.a.json.icloud"] {
+        let gone = "." + JournalStore.identifier(for: "Gone") + ".json.icloud"
+        for mark in [".note62/journals/" + gone, ".note62/locked-folders/" + gone] {
             let folder = try TempFolder()
             let session = try await lockedSession(folder)
             defer { session.stop() }

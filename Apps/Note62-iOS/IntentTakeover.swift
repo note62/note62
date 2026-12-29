@@ -43,6 +43,10 @@ struct IntentTakeoverModifier: ViewModifier {
                     Task { await IntentTakeover.run() }
                 }
             }
+            // A record may have waited until it was known which folders are protected.
+            .onChange(of: model.session?.isProtectionUnclear) {
+                if model.session?.isProtectionUnclear == false { Task { await IntentTakeover.run() } }
+            }
             .onReceive(
                 NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)
             ) { _ in
