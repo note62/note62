@@ -76,6 +76,16 @@ import Testing
         #expect(fixture.session.cursor.column == 3)
     }
 
+    @Test func countsTheLinesOfATextChangedWithoutAView() {
+        let fixture = Fixture("one\ntwo")
+        fixture.select(5)
+        fixture.session.detach()
+        fixture.session.applyTextChange(to: "zero\n\none\ntwo")
+        // The caret keeps its offset: the empty second line of the new text.
+        #expect(fixture.session.cursor.line == 2)
+        #expect(fixture.session.cursor.column == 1)
+    }
+
     @Test func anIdleEditorReportsNothing() async throws {
         let fixture = Fixture("one\ntwo")
         fixture.select(5)

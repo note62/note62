@@ -72,7 +72,9 @@ extension AgentPanelModelTests {
         }
         #expect(!changes { note.editor.selection = NSRange(location: 3, length: 0) })
         #expect(note.cursor.selection.location == 3)
-        #expect(changes { note.editor.selection = NSRange(location: 2, length: 6) })
+        // The text of the editor starts with the hidden ID of the note.
+        let word = (note.text as NSString).range(of: "Garden")
+        #expect(changes { note.editor.selection = word })
         #expect(panel.currentContext.selection?.text == "Garden")
         panel.refreshContext()
         #expect(panel.context.selection?.text == "Garden")
