@@ -162,5 +162,9 @@ struct NoteShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: RecordHabitIntent(), phrases: ["Check a habit in \(.applicationName)"], shortTitle: "Check Habit",
             systemImageName: "checkmark.seal")
+        // The tenth and last: the system takes no more of one app.
+        AppShortcut(
+            intent: NewJournalEntryIntent(), phrases: ["New journal entry in \(.applicationName)"],
+            shortTitle: "New Journal Entry", systemImageName: "book.closed")
     }
 }

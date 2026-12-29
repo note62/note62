@@ -324,11 +324,12 @@ func everything(_ folder: TempFolder) throws -> Set<String> {
 
 /// A vault with the journals `Diary` and `Other` and the normal folder `Life`.
 @MainActor
-func journalSession(_ folder: TempFolder) async throws -> VaultSession {
+func journalSession(_ folder: TempFolder, preferences: UserDefaults? = nil) async throws -> VaultSession {
     try folder.write("Diary/2026-12-29.md", "# Day\n")
     try folder.write("Other/2026-12-29.md", "# Day\n")
     try folder.write("Life/Note.md")
-    let session = try await makeLockSession(folder, services: lockServices(), indexed: true)
+    let session = try await makeLockSession(
+        folder, services: lockServices(), indexed: true, preferences: preferences)
     let store = JournalStore(vault: session.vault)
     try store.save(JournalSettings(path: "Diary", lockAfter: 300, agents: true))
     try store.save(JournalSettings(path: "Other"))

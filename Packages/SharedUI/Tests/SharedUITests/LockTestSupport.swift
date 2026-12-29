@@ -96,7 +96,7 @@ func lockServices(
 @MainActor
 func makeLockSession(
     _ folder: TempFolder, services: LockServices, indexed: Bool = false, indexFolder: URL? = nil,
-    pollInterval: TimeInterval = 0.1, autosave: Duration = .milliseconds(50)
+    pollInterval: TimeInterval = 0.1, autosave: Duration = .milliseconds(50), preferences: UserDefaults? = nil
 ) async throws -> VaultSession {
     let vault = try Vault.open(at: folder.url)
     let indexFolder =
@@ -104,7 +104,7 @@ func makeLockSession(
         ?? folder.url.deletingLastPathComponent().appendingPathComponent("index-" + UUID().uuidString)
     let session = VaultSession(
         vault: vault, watcherBackend: .polling(interval: pollInterval), autosaveDelay: autosave,
-        indexLocation: indexed ? .directory(indexFolder) : .none, lockServices: services)
+        indexLocation: indexed ? .directory(indexFolder) : .none, lockServices: services, preferences: preferences)
     await session.start()
     if indexed { await session.waitForIndex() }
     return session

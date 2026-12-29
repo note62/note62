@@ -17,6 +17,8 @@ struct NoteIntentError: Error, CustomLocalizedStringResourceConvertible {
         case .noteGone: "The note is not there any more, or Shortcuts may not use it."
         case .folderGone: "The folder is not there any more, or Shortcuts may not use it."
         case .templateGone: "The template is not there any more, or Shortcuts may not use it."
+        case .journalGone: "The journal is not there any more, or Shortcuts may not use it."
+        case .journalKeysMissing: "The journal is protected and its key cannot be read. Nothing was written."
         case .notSaved: "The note is open and cannot be saved. Open it in Note62 and try again."
         case .habitHasRecord: "The habit is already checked for that day. The value was not written."
         case .deviceLocked: "Unlock the device and try again. Nothing was written."
