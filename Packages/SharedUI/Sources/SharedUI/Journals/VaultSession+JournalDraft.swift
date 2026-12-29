@@ -51,8 +51,12 @@ extension VaultSession {
         openCreated(path)
         await noteTask?.value
         guard !insertAttachments(files.map { .file($0) }, into: path, mode: .embed), !draft.hasText else { return }
+        // An entry that a window shows is not removed, so this window leaves it first. It comes back to one that stays:
+        // another window shows it, or somebody wrote into it.
+        if let note = openNote, note.path == path, note.isDirty { return }
         let journal = draft.journal
-        if await draft.discardIfEmpty() { showJournal(atPath: journal) }
+        showJournal(atPath: journal)
+        if await !draft.discardIfEmpty(), shownJournalPath == journal { open(path) }
     }
 
     /// The fields follow their journal to its new place.

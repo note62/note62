@@ -152,5 +152,24 @@ import VaultKit
         #expect(try await entries(session).count == 1)
         #expect(session.shownJournalPath == "Diary")
     }
+
+    @Test func anEntryMadeForAPhotoStaysWhileAnotherWindowShowsIt() async throws {
+        let folder = try TempFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        let window = VaultSession(
+            vault: try Vault.open(at: folder.url), watcherBackend: .polling(interval: 0.1), workspaceStore: nil)
+        defer { window.stop() }
+        await window.start()
+        session.beginJournalEntry(in: "Diary")
+        let draft = try #require(session.journalDraft(in: "Diary"))
+        let path = try #require(await draft.makeForPicture())
+        #expect(await eventually { window.root.item(at: path) != nil })
+        window.open(path)
+        #expect(await eventually { window.openNote?.path == path })
+        await session.addPhotos([folder.url.appendingPathComponent("gone.png")], to: draft)
+        #expect(folder.exists(path) && window.openNote?.path == path)
+        #expect(await eventually { session.openNote?.path == path })
+    }
 }
 #endif
