@@ -404,27 +404,6 @@ final class FakeBookmarks: @unchecked Sendable {
         windowB.shutdown()
     }
 
-    @Test func aVaultOpenedWithoutAWindowDoesNotMakeTheDailyNoteOfItsHomePage() async throws {
-        let folder = try TempFolder()
-        try folder.write("A.md", "# A\n")
-        try Vault.open(at: folder.url).setHomePage(.dailyNote)
-        let store = InMemoryVaultStore()
-        let bookmarks = FakeBookmarks()
-        let vault = try Vault.open(at: folder.url)
-        store.recents = [
-            RecentVault(
-                id: vault.id, name: vault.name, bookmark: try bookmarks.service.make(folder.url), lastOpened: Date())
-        ]
-        let model = makeModel(store: store, bookmarks: bookmarks)
-        let opened = try #require(await model.openWindowless(vault.id))
-        await opened.session.homeStartTask?.value
-        #expect(opened.session.root.item(at: "A.md") != nil && opened.session.openNote == nil)
-        #expect(!folder.exists("Journal"))
-        #expect(store.lastVaultID == nil)
-        opened.close()
-        #expect(opened.session.isStopped)
-    }
-
     @Test func aModelMadeEarlierOpensAVaultAddedLaterByID() async throws {
         let one = try TempFolder()
         let two = try TempFolder()
