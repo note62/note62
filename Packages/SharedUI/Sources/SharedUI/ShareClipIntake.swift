@@ -233,7 +233,14 @@ extension VaultSession {
         // An earlier run may have written the note and been interrupted before the record was marked or deleted.
         if let existing = await existingWebClip(id: id, in: folder, since: clip.captured) { return existing }
         // The attachments of a protected folder would lie next to its encrypted notes in plain form (docs/05).
-        if clip.files?.isEmpty == false { try requirePlainFolder(folder) }
+        if let first = clip.files?.first {
+            do { try requirePlainFolder(folder) } catch {
+                if case .locked? = error as? QuickCaptureError {
+                    sayThatShareWaits(id, file: (first.path as NSString).lastPathComponent, folder: folder)
+                }
+                throw error
+            }
+        }
         guard attachments.count == clip.files?.count ?? 0 else { throw QuickCaptureError.failed(message: "") }
         let name: String
         let text: String
@@ -260,6 +267,16 @@ extension VaultSession {
             text = WebClipNote.note(for: clip, text: extra.joined(separator: "\n\n"), id: id)
         }
         return try await writeCapturedNote(title: name, text: text, folder: folder)
+    }
+
+    /// The record waits and is tried at every run; what it waits for is said once.
+    private func sayThatShareWaits(_ id: String, file: String, folder: String) {
+        guard protection.sharesSaidToWait.insert(id).inserted else { return }
+        let message = String(
+            localized:
+                "“\(file)” waits: the folder “\(folder)” is protected and takes no files. Remove the protection or choose another folder."
+        )
+        writeRefusal = [writeRefusal, message].compactMap { $0 }.joined(separator: "\n\n")
     }
 
     private static var sharesWaitMessage: String {

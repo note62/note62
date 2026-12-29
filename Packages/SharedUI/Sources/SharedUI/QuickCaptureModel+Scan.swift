@@ -76,7 +76,10 @@ extension QuickCaptureModel {
         scanFailure = nil
         defer { isSaving = false }
         do {
-            let path = try await session.storeScan(scan.pdf, to: destination, title: titles.scan)
+            // The app may end between the note and the removal of the pages: they are not stored twice then.
+            let path = try await session.storeScan(scan.pdf, to: destination, title: titles.scan) { folder in
+                scans?.files.markStoring(scan.pdf, id: scan.id, inFolder: folder)
+            }
             scans?.files.discard(id: scan.id)
             scans?.files.release(scan.id)
             pendingScan = nil

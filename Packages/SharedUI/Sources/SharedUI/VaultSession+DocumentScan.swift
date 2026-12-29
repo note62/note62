@@ -37,12 +37,17 @@ extension VaultSession {
         }
     }
 
-    /// Stores the scan where the user chose. Returns the path of the note that shows it.
-    func storeScan(_ pdf: Data, to destination: ScanDestination, title: String) async throws -> String {
+    /// Stores the scan where the user chose. Returns the path of the note that shows it. `willStore` gets the folder of
+    /// that note right before anything is written.
+    func storeScan(
+        _ pdf: Data, to destination: ScanDestination, title: String, willStore: (String) -> Void = { _ in }
+    ) async throws -> String {
         switch destination {
         case .inbox:
+            willStore(captureFolder)
             return try await captureSources([.image(pdf, fileExtension: "pdf")], title: title).path
         case .note(let path):
+            willStore(VaultPath.parent(of: path))
             try await appendScan(pdf, toNote: path)
             return path
         case .dailyNote:
@@ -51,6 +56,7 @@ extension VaultSession {
             guard dailyNotesEnabled, !isDailyNoteProtected else { throw QuickCaptureError.locked }
             // The note is made by the usual rules when it does not exist yet, without being opened.
             guard let path = await openDailyNote(reveal: false) else { throw QuickCaptureError.failed(message: "") }
+            willStore(VaultPath.parent(of: path))
             try await appendScan(pdf, toNote: path)
             return path
         }

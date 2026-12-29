@@ -246,6 +246,25 @@ extension WidgetSnapshot {
         return copy
     }
 
+    /// This snapshot with the tasks of the notes at `paths` only counted, and without their habits: nothing of what the
+    /// notes say stays.
+    public func unlisting(paths: Set<String>) -> WidgetSnapshot {
+        guard !paths.isEmpty else { return self }
+        var copy = self
+        for item in items where paths.contains(item.path) {
+            let key = item.day < written ? Self.earlierKey : item.day
+            if let index = copy.unlisted.firstIndex(where: { $0.path == item.path }) {
+                copy.unlisted[index].days[key, default: 0] += 1
+            } else {
+                copy.unlisted.append(Unlisted(path: item.path, note: item.note, days: [key: 1]))
+            }
+        }
+        copy.items.removeAll { paths.contains($0.path) }
+        copy.unlisted.sort { $0.path < $1.path }
+        copy.habits?.removeAll { paths.contains($0.path) }
+        return copy
+    }
+
     /// This snapshot after notes or folders moved inside the vault.
     public func moving(_ moves: [(from: String, to: String)]) -> WidgetSnapshot {
         func moved(_ path: String) -> String {

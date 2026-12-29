@@ -64,8 +64,9 @@ struct ShareTakeoverModifier: ViewModifier {
                     ShareTakeover.writePlaces(model.session, isActive: false)
                 }
             }
+            // A shared file may have waited for a folder that is not protected any more.
             .onChange(of: model.session?.lockedFolders) {
-                ShareTakeover.writePlaces(model.session, isActive: scenePhase == .active)
+                Task { await ShareTakeover.run(model.session, isActive: scenePhase == .active) }
             }
             .onChange(of: model.session?.isProtectionUnclear) {
                 ShareTakeover.writePlaces(model.session, isActive: scenePhase == .active)

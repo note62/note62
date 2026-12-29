@@ -9,6 +9,8 @@ struct ProtectionReading {
     var marks = FolderProtection.Marks()
     /// It was said that what was shared waits until the marks can be read.
     var saidThatSharesWait = false
+    /// The shared items that wait because their folder is protected, and it was said.
+    var sharesSaidToWait: Set<String> = []
 }
 
 /// The marks of the protected folders that are not here or cannot be read (docs/16): until they can, nothing readable
@@ -75,5 +77,29 @@ extension VaultSession {
             try reader.removeUnread(folder)
         }
         try LockedFolderStorage(vaultRoot: vault.rootURL).unmark(path)
+    }
+}
+
+/// How a file that belongs to a note is written.
+enum FileProtection: Equatable {
+    case readable
+    case encrypted
+    /// It cannot be told: nothing is written into the vault, and what waits on the device is only written encrypted.
+    case unknown
+}
+
+extension VaultSession {
+    /// How the attachments of `note` (which need not exist) are written. The one decision for storing them and for
+    /// what waits on the device until it can be stored. Also a readable note that reached a protected folder from
+    /// outside, and a note whose folder of attachments is protected, have encrypted ones.
+    func protectionOfAttachments(of note: String) -> FileProtection {
+        let folder = VaultPath.join(VaultPath.parent(of: note), AttachmentNaming.folderName)
+        if isProtectedNote(note) || isInLockedFolder(folder) { return .encrypted }
+        return isProtectionUnclear(of: folder) ? .unknown : .readable
+    }
+
+    /// The same for a note that will be made in `folder`.
+    func protectionOfAttachments(inFolder folder: String) -> FileProtection {
+        protectionOfAttachments(of: VaultPath.join(folder, "New.md"))
     }
 }
