@@ -82,7 +82,7 @@ private actor RunCounter {
 struct NotifySyncTests {
     @Test func aChangeOnTheServerIsSynchronizedWithoutAnyPeriodicRun() async throws {
         let env = try await Env()
-        try await env.server.makeApplication().test(.live) { client in
+        try await env.server.makeApplication().testLive { client in
             let port = try #require(client.port)
             let mac = try await Device(port: port, name: "Mac")
             let phone = try await Device(port: port, name: "Phone")
@@ -116,7 +116,7 @@ struct NotifySyncTests {
 
     @Test func changesDuringAnOutageAreCaughtUpThroughTheCursor() async throws {
         let env = try await Env()
-        try await env.server.makeApplication().test(.live) { client in
+        try await env.server.makeApplication().testLive { client in
             let port = try #require(client.port)
             let mac = try await Device(port: port, name: "Mac")
             let phone = try await Device(port: port, name: "Phone")
@@ -144,7 +144,7 @@ struct NotifySyncTests {
 
     @Test func theCursorIsPolledWhileThereIsNoConnection() async throws {
         let env = try await Env()
-        try await env.server.makeApplication().test(.live) { client in
+        try await env.server.makeApplication().testLive { client in
             let port = try #require(client.port)
             let mac = try await Device(port: port, name: "Mac")
             let phone = try await Device(port: port, name: "Phone")
@@ -164,7 +164,7 @@ struct NotifySyncTests {
 
     @Test func aServerThatForgotItsLogMakesTheDeviceListEverything() async throws {
         let env = try await Env()
-        try await env.server.makeApplication().test(.live) { client in
+        try await env.server.makeApplication().testLive { client in
             let port = try #require(client.port)
             let mac = try await Device(port: port, name: "Mac")
             let phone = try await Device(port: port, name: "Phone")
@@ -187,7 +187,7 @@ struct NotifySyncTests {
 
     @Test func theCursorOfTheFirstRunIsTheOneOfTheServerAtTheTimeOfTheListing() async throws {
         let env = try await Env()
-        try await env.server.makeApplication().test(.live) { client in
+        try await env.server.makeApplication().testLive { client in
             let port = try #require(client.port)
             let mac = try await Device(port: port, name: "Mac")
             let phone = try await Device(port: port, name: "Phone")
@@ -206,7 +206,7 @@ struct NotifySyncTests {
 struct NotifyURLSessionTests {
     @Test func theAppSocketTalksToTheServer() async throws {
         let env = try await Env()
-        try await env.server.makeApplication().test(.live) { client in
+        try await env.server.makeApplication().testLive { client in
             let port = try #require(client.port)
             let phone = try await Device(port: port, name: "Phone")
             let endpoint = try #require(try await phone.adapter.notificationEndpoint())
@@ -224,7 +224,7 @@ struct NotifyURLSessionTests {
 
     @Test func aWrongTokenFailsOnTheFirstRead() async throws {
         let env = try await Env()
-        try await env.server.makeApplication().test(.live) { client in
+        try await env.server.makeApplication().testLive { client in
             let port = try #require(client.port)
             let url = try #require(URL(string: "ws://localhost:\(port)/dav/.note62d/notify"))
             let socket = try await URLSessionChangeSocketConnector().connect(

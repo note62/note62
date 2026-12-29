@@ -3,6 +3,7 @@ import HTTPTypes
 import Hummingbird
 import HummingbirdTesting
 import MCPKit
+import Testing
 import VaultKit
 
 @testable import Note62dKit
@@ -94,4 +95,21 @@ func json(_ response: TestResponse) -> JSONValue? {
 
 func body(_ response: TestResponse) -> String {
     String(buffer: response.body)
+}
+
+extension ApplicationProtocol {
+    /// `test(.live)` that does not hang unnoticed. A server that does not stop waits in a way that no cancellation
+    /// ends, so a time limit of the test cannot help: the whole run is ended and the test is named.
+    @discardableResult
+    func testLive<Value: Sendable>(
+        function: String = #function, _ body: @escaping @Sendable (any TestClientProtocol) async throws -> Value
+    ) async throws -> Value {
+        let name = Test.current?.name ?? function
+        let watchdog = Task.detached {
+            try await Task.sleep(for: .seconds(180))
+            preconditionFailure("the live server of the test '\(name)' did not stop within 3 minutes")
+        }
+        defer { watchdog.cancel() }
+        return try await test(.live, body)
+    }
 }

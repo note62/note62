@@ -570,6 +570,8 @@ Vše níže je ve výchozím stavu bez změny chování, kromě omezení počtu 
 - *Log:* zablokování se zapíše bez adresy klienta a bez tajemství, která klient poslal; počty jsou v metrikách.
 - Nevyřešeno: útočník s mnoha adresami (síť zombie) jednotlivým omezením neunikne, ale ani ho nezastaví; tajemství mají aspoň 20 znaků a při zachování doporučení (`openssl rand -hex 24`) je jejich hádání nereálné. Proti záplavě patří omezení i na proxy.
 
+**Slow and unused connections, stopping.** A new connection that has not sent the head of its first request within 30 seconds is closed, and at once when the server stops. Long uploads and open WebSockets are not cut, only the head is waited for. A stop that has not ended after 30 seconds is cut short: what still runs is cancelled.
+
 **Tokeny jako otisky a `note62d tokens`.**
 
 - Kdekoli v konfiguraci (`token = "…"` u tokenu, kanálu nebo monitoringu) lze místo tajemství napsat jeho otisk `sha256:<64 malých hex číslic>` (`printf %s "$TAJEMSTVI" | sha256sum`; pro náhodná tajemství stačí SHA-256, sůl ani pomalá funkce nejsou potřeba). Server porovná otisk poslaného tajemství s uloženým v konstantním čase; uniklá konfigurace pak nedá použitelné tokeny. Délka se u otisku nekontroluje (tajemství, ze kterého je, ano při vzniku).
