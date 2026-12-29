@@ -34,7 +34,7 @@ flowchart TB
 - **Převod** klasického páru na hybridní připravuje `LockKeyFile.upgradingToHybrid` (`LockKeyUpgrade.swift`): uloží hybridní pár, přepne `locked.json`, vyřadí starý pár (soukromý klíč zapečetěný na nástupce) a přebalí soubory (`LockSession.migrate` mění jen `kid`, `wrap`, `encKey`). Aplikace ani `n62` převod zatím nenabízejí (#307). Kopie souborů mimo zařízení (server, záloha, historie verzí) zůstávají se starým zabalením.
 - Na vault je jeden aktivní klíčový pár (`kid`, `primaryKid` v `locked.json`). Každý soubor má vlastní náhodný 32B datový klíč zabalený HPKE na veřejný klíč – **zamknout jde bez hesla**, odemknout jen se soukromým klíčem.
 - Soukromý klíč je ve `.note62/lock-keys/<kid>.json` zabalený heslem (`passwordWrap`) a volitelně klíčem pro obnovení (`recoveryWrap`).
-- `LockKit` umí i vyřazení páru s nástupcem (`retired`), přebalení a změnu hesla (`LockSession.migrate`, `retiring`, `adding`, `changingPassword`), ale **aplikace ani `n62` je nevolají**. V aplikaci jde heslo jen obnovit klíčem pro obnovení.
+- `LockKit` umí i vyřazení páru s nástupcem (`retired`) a přebalení (`LockSession.migrate`, `retiring`, `adding`), ale **aplikace ani `n62` je nevolají**. Heslo jde v aplikaci změnit (`changingPassword`, [16](../16-zamcene-poznamky.md#changing-the-password)) nebo obnovit klíčem pro obnovení.
 
 ### Formát `.n62lock`
 
@@ -76,7 +76,7 @@ Soubor `Note.md` se zamčením stane `Note.md.n62lock`. Chyby jsou typované (`L
 
 AAD zabalení: `"N62LOCK-KEY 1\n<účel>\n<kid>\n<veřejný klíč b64>\n<navíc>"`, kde účel je `password`, `recovery` nebo `retired`; u hesla „navíc“ = `"<alg>\n<iterations>\n<salt b64>"` a u Argon2id ještě `"\n<memoryKiB>\n<parallelism>"`, takže změna parametrů KDF v souboru zabalení rozbije.
 
-Další soubory: `.note62/locked.json` = `{"version":1,"primaryKid":"<kid>"}`, `.note62/locked-folders/<id>.json` = `{"version":1,"path":"<čitelná cesta>"}`. První nastavení serializuje `flock` na `.note62/locked.json.lock` (aplikace i `n62`). Zápis přes dočasný soubor `0600`, `fsync`, `rename` a `fsync` složky.
+Další soubory: `.note62/locked.json` = `{"version":1,"primaryKid":"<kid>"}`, `.note62/locked-folders/<id>.json` = `{"version":1,"path":"<čitelná cesta>"}`. První nastavení serializuje `flock` na `.note62/locked.json.lock` (aplikace i `n62`), stejně změnu hesla a zápis souboru s klíči synchronizací. Zápis přes dočasný soubor `0600`, `fsync`, `rename` a `fsync` složky.
 
 ### Heslo, KDF a klíč pro obnovení
 
@@ -266,6 +266,6 @@ sequenceDiagram
 - **Postkvantová odolnost (ADR 0009, #322, #307):** nové páry jsou hybridní (X-Wing) na Macu i iOS (minimum macOS 26, #601, a iOS 26, #1108) i na Linuxu (`n62`, `note62d`). Starší klasické páry X25519, zranitelné strategií „sesbírej teď, rozšifruj později“, se dál čtou a aplikace na to v nastavení upozorní. Vault s hybridním párem starší verze aplikace neotevřou. Převod stávajících klasických párů a souborů v aplikaci a v `n62` chybí. Staré kopie na serveru, v zálohách a v historii zůstávají se starým zabalením i po převodu. Šifrování vaultu je čistě symetrické (AES-256), tohoto se netýká.
 - **iCloud Keychain (#306):** klíč vaultu je v Keychainu zařízení; sdílení mezi zařízeními přes iCloud Keychain je volitelné a ve výchozím stavu vypnuté (`SharedUI/Sync/VaultKeySharing.swift`). Klíče zamčených poznámek se takto nesdílejí.
 - **KDF:** Argon2id pro zamčené poznámky i šifrování vaultu (ADR 0012, #621); PBKDF2 se nečte ani nezapisuje.
-- **Změna hesla k zamčeným poznámkám** v aplikaci není, jen obnova klíčem pro obnovení. Souběžné první nastavení na dvou zařízeních (dva páry) se neřeší migrací.
+- Souběžné první nastavení na dvou zařízeních (dva páry) se neřeší migrací.
 - **Nezávislý kryptografický audit** zatím neproběhl (`docs/16`).
 - **QR kód klíče pro obnovení** z návrhu není.

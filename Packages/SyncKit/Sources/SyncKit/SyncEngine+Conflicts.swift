@@ -234,7 +234,7 @@ extension SyncEngine {
 
     /// Runs `body` with the saved state loaded (the engine holds the state only while it synchronizes) and saves it
     /// afterwards. Refuses to run next to a synchronization.
-    private func withConflictState<T: Sendable>(save: Bool = true, _ body: () async throws -> T) async throws -> T {
+    func withConflictState<T: Sendable>(save: Bool = true, _ body: () async throws -> T) async throws -> T {
         guard !isRunning else { throw ConflictError.busy }
         isRunning = true
         defer { isRunning = false }

@@ -161,7 +161,7 @@ Co v ní na `main` vytváří kód:
 | `settings.json` | jen čte VaultKit (`VaultSettings.swift`); aplikace ho nezapisuje, upravuje se ručně | JSON, viz níže |
 | `lock-keys/<kid>.json` | LockKit při prvním zamčení | pár klíčů zamčených poznámek; verze 1 klasický (X25519), verze 2 hybridní (X-Wing, pole `suite`) ([04](04-sifrovani.md#soubory-klíčů)) |
 | `locked.json` | LockKit | `{"version":1,"primaryKid":"<kid>"}` |
-| `locked.json.lock` | aplikace a `n62` při prvním nastavení zámků (`KeySetupLock`, `Packages/SharedUI/Sources/SharedUI/VaultLockModel.swift`) | dočasný soubor `flock` |
+| `locked.json.lock` | aplikace a `n62` při prvním nastavení zámků, aplikace při změně hesla a synchronizace při zápisu souboru s klíči (`LockKeyStorage.withLock`, `Packages/LockKit/Sources/LockKit/LockStorage+Replace.swift`) | dočasný soubor `flock` |
 | `locked-folders/<id>.json` | LockKit (`LockedFolders.swift`) | `{"version":1,"path":"<čitelná cesta>"}`, `id` = prvních 16 B SHA-256 normalizované cesty hexadecimálně |
 | `journals/<id>.json` | VaultKit (`Journals/JournalStore.swift`) | nastavení deníku, viz [níže](#journalsidjson) |
 | `views/<název>.json` | ViewsKit (`SavedViews.swift`) | `{"formatVersion":1,"name":…,"definition":"<text definice>"}`; zápis atomicky, bez symbolických odkazů |

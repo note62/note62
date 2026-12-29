@@ -175,7 +175,62 @@ extension LockJournalSyncTests {
         #expect(await server.paths().filter { $0.hasPrefix(".note62/lock-keys/") } == [keyPath])
         #expect(await phone.history.records.isEmpty)
         #expect(await phone.storage.state?.conflicts.isEmpty == true)
+
+        // The phone lost its change and says so until the user was told, also after another run; the Mac lost nothing.
+        #expect(await phone.storage.state?.lockKeyReplaced == true)
+        try await phone.sync()
+        #expect(await phone.engine.lockKeyWasReplaced)
+        #expect(await mac.engine.lockKeyWasReplaced == false)
+        try await phone.engine.forgetReplacedLockKey()
+        try await phone.sync()
+        #expect(await phone.storage.state?.lockKeyReplaced == false)
     }
+
+    @Test func aKeyFileThatOnlyCameFromTheServerIsNoLostChange() async throws {
+        let mac = await keyedDevice("Mac")
+        let phone = await keyedDevice("Phone")
+        await mac.local.put(keyPath, "{\"password\":\"old\"}")
+        try await mac.sync()
+        try await phone.sync()
+        await mac.local.put(keyPath, "{\"password\":\"mac\"}")
+        try await mac.sync()
+        try await phone.sync()
+        #expect(await phone.local.text(keyPath) == "{\"password\":\"mac\"}")
+        #expect(await phone.engine.lockKeyWasReplaced == false)
+    }
+
+    /// The password is being changed while a run brings the file of another device: the run waits for the change and
+    /// then does not write over it.
+    @Test func aDownloadedKeyFileWaitsForAChangeOfThePassword() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("keys-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent(keyPath)
+        try FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: file)
+        let store = VaultLocalStore(vault: try Vault.open(at: root), syncsLockJournal: true)
+        let path = keyPath
+        let holdsLock = DispatchSemaphore(value: 0)
+        let changed = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            try? LockKeyStorage(vaultRoot: root).withLock {
+                holdsLock.signal()
+                Thread.sleep(forTimeInterval: 0.3)
+                try Data("changed here".utf8).write(to: file)
+            }
+            changed.signal()
+        }
+        let written = try await Task.detached {
+            Self.wait(holdsLock)
+            return try await store.write(
+                Data("from the server".utf8), to: path, expectedHash: ContentHash.sha256Hex(Data("old".utf8)))
+        }.value
+        await Task.detached { Self.wait(changed) }.value
+        #expect(!written)
+        #expect(try Data(contentsOf: file) == Data("changed here".utf8))
+    }
+
+    private static func wait(_ semaphore: DispatchSemaphore) { semaphore.wait() }
 
     @Test func aDeviceWithoutLockSupportLeavesTheLockStateAlone() async throws {
         let plain = TestDevice("Plain", server: server, clock: clock)

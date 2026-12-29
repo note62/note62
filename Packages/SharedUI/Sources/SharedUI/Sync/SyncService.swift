@@ -126,6 +126,8 @@ public final class SyncService {
     /// Lock metadata files (state, keys, journal) the last run could not transfer: the notes sync without them, but
     /// this Mac may hold stale or missing lock state.
     public internal(set) var lockMetadataFailures: [String] = []
+    /// A password changed here gave way to one changed on another device (``dismissLockKeyReplaced()``).
+    public internal(set) var lockKeyReplaced = false
     /// Files the last run left out because they are over the size limit, on this Mac or only on the server.
     public internal(set) var skippedFiles: [String] = []
     /// Files the last run did not synchronize as they are not on this device (``SyncReport/notDownloaded``).
@@ -423,6 +425,7 @@ public final class SyncService {
         } catch {
             outcome = .failure(error)
         }
+        await noteReplacedLockKey()
         // The service was stopped or reconfigured meanwhile: the outcome belongs to something that is gone.
         guard current == generation, !Task.isCancelled else { return }
         isRunning = false

@@ -51,6 +51,8 @@ public enum LockError: Error, Equatable, Sendable {
     case randomSourceFailure
 
     // Storage
+    /// The key file is not the one the change was made from: somebody changed it meanwhile. Nothing was written.
+    case keyFileChanged
     /// The file name does not end with `.n62lock` (or has no base name).
     case notALockedFileName
     /// A file system operation failed.
