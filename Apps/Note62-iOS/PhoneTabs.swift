@@ -191,6 +191,10 @@ struct PhoneTabs: View {
             PhoneTasksTab(
                 session: session, host: host, mode: $mode, isActive: tab == .tasks, memory: $memory,
                 newNote: newNotePlace, returned: returned)
+        case .journals:
+            PhoneJournalsTab(
+                session: session, host: host, mode: $mode, isActive: tab == .journals, memory: $memory,
+                returned: returned)
         case .search:
             PhoneSearchTab(
                 session: session, search: search, host: host, mode: $mode, isActive: tab == .search,

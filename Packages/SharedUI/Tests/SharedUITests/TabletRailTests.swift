@@ -9,10 +9,10 @@ import Testing
     @Test func homeAndTodayAreThereOnlyWithTheirNotes() {
         #expect(
             RailItem.places(hasHomePage: true, dailyNotes: true)
-                == [.home, .today, .notes, .tasks, .tags, .search, .favorites, .recent, .views])
+                == [.home, .today, .notes, .tasks, .journals, .tags, .search, .favorites, .recent, .views])
         #expect(
             RailItem.places(hasHomePage: false, dailyNotes: false)
-                == [.notes, .tasks, .tags, .search, .favorites, .recent, .views])
+                == [.notes, .tasks, .journals, .tags, .search, .favorites, .recent, .views])
     }
 
     @Test func syncIsThereOnlyForAVaultThatSynchronizes() {
@@ -34,7 +34,7 @@ import Testing
 
     @Test func onlyThePlacesWithAListHaveAColumn() {
         let withColumn = RailItem.allCases.filter { $0.column != nil }
-        #expect(withColumn == [.notes, .tasks, .tags, .search, .favorites, .recent, .views])
+        #expect(withColumn == [.notes, .tasks, .journals, .tags, .search, .favorites, .recent, .views])
     }
 
     @Test func theRailKeepsItsTouchTargets() {
@@ -86,6 +86,8 @@ import Testing
         #expect(TabletResize.place(for: .favorites, showsNote: false) == .favorites)
         #expect(TabletResize.place(for: .recent, showsNote: false) == .recent)
         #expect(TabletResize.place(for: .views, showsNote: false) == .notes)
+        #expect(TabletResize.place(for: .journals, showsNote: false) == .journals)
+        #expect(TabletResize.section(for: .journals) == .journals)
         #expect(TabletResize.section(for: .search) == .search)
         #expect(TabletResize.section(for: .today) == nil)
     }
