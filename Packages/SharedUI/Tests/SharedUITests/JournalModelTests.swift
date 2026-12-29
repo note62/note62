@@ -160,7 +160,7 @@ import VaultKit
         try await session.saveJournalSettings(JournalSettings(path: "Diary", agents: true))
         #expect(await session.journalSettings(of: "Diary")?.agents == false)
 
-        // The mark and the protection follow a rename, and come back from the trash.
+        // The mark and the protection follow a rename, and come back from the trash (a closed journal refuses both).
         try await session.locks.unlock(password: "pw")
         session.openJournal(containing: "Diary")
         let rename = try #require(session.renameModel(for: "Diary"))
