@@ -14,7 +14,7 @@ extension AppButtonColors {
 
 extension AppButtonStyle {
     /// The one style of the buttons of the app (`ThemeKit`), in the colors of the palette of the window.
-    public init(_ kind: Kind = .secondary, palette: ThemePalette) {
-        self.init(kind, colors: AppButtonColors(palette))
+    public init(_ kind: Kind = .secondary, palette: ThemePalette, isRoomy: Bool = false) {
+        self.init(kind, colors: AppButtonColors(palette), isRoomy: isRoomy)
     }
 }

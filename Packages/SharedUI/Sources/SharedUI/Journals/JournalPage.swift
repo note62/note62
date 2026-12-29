@@ -174,15 +174,18 @@ public struct JournalPage<Unlock: View>: View {
 
     private var closed: some View {
         VStack(spacing: 4) {
-            Text("\(VaultPath.name(of: path)) is locked")
-                .font(palette.font(17, .semibold))
-                .accessibilityAddTraits(.isHeader)
-            Text("The entries are encrypted on the disk. AI does not read them.")
-                .font(palette.font(12))
-                .foregroundStyle(palette.muted)
+            Group {
+                Text("\(VaultPath.name(of: path)) is locked")
+                    .font(palette.font(17, .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text("The entries are encrypted on the disk. AI does not read them.")
+                    .font(palette.font(12))
+                    .foregroundStyle(palette.muted)
+            }
+            // Not on the panel: its fields start at the left.
+            .multilineTextAlignment(.center)
             unlock.frame(maxWidth: 260).padding(.top, 12)
         }
-        .multilineTextAlignment(.center)
         .padding(.top, 90)
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity)
