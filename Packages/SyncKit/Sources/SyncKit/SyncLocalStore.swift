@@ -489,6 +489,9 @@ public struct VaultLocalStore: SyncLocalStore {
 
     public func erase(_ path: String) async throws {
         let url = isMetadata(path) ? try journalURL(path) : try vault.url(for: path)
+        if JournalPaths.isMark(path) {
+            try JournalStore(vault: vault).keepForTrash(markNamed: url.lastPathComponent)
+        }
         do {
             try FileManager.default.removeItem(at: url)
         } catch {

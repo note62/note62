@@ -1,5 +1,6 @@
 import Foundation
 import LockKit
+import SyncKit
 import Testing
 import VaultKit
 
@@ -268,6 +269,12 @@ import VaultKit
         try folder.write("Diary/Plain.md")
         await #expect(throws: ItemError.restoreTargetExists("Diary")) { try await session.restoreLastTrashed() }
         #expect(try marks(folder) == ["Other"])
+
+        // From the list of the trash the entry comes back into a journal beside it.
+        let trash = VaultTrash(vault: session.vault)
+        let item = try #require(try trash.items().first { $0.trashPath.contains("Diary") })
+        #expect(try trash.restore(item) == "Diary (obnoveno)/2026-12-29.md")
+        #expect(try marks(folder) == ["Diary (obnoveno)", "Other"])
     }
 
     @Test func aMarkLeftByADeletedFolderDoesNotTurnAnotherFolderIntoAJournal() async throws {
@@ -283,7 +290,8 @@ import VaultKit
         #expect(try marks(folder) == ["Diary", "Other"])
     }
 
-    @Test func aMarkThatCannotFollowIsReported() async throws {
+    @Test(.enabled(if: geteuid() != 0, "root ignores the permissions"))
+    func aMarkThatCannotFollowIsReported() async throws {
         let folder = try TempFolder()
         let session = try await journalSession(folder)
         defer { session.stop() }
@@ -299,9 +307,13 @@ import VaultKit
         chmod(marksFolder, 0o700)
         #expect(await session.moveItemsToTrash(["Other", "Life"]).failures.isEmpty)
         #expect(try marks(folder) == ["Diary"], "a selection takes the marks too")
+        // A journal never comes back as an ordinary folder: it stays in the trash and its undo stays on offer.
         chmod(marksFolder, 0o500)
+        await #expect(throws: ItemError.self) { try await session.restoreLastTrashed() }
+        #expect(folder.exists("Life/Note.md") && !folder.exists("Other"))
+        chmod(marksFolder, 0o700)
         try await session.restoreLastTrashed()
-        #expect(session.unmarkedJournals == ["Other"])
+        #expect(try marks(folder) == ["Diary", "Other"])
     }
 }
 

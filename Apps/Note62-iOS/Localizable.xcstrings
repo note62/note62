@@ -2067,6 +2067,22 @@
         }
       }
     },
+    "The settings of a journal cannot be read or saved, so nothing was moved. Check the access to the vault and that its files are downloaded, then try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení deníku nejde přečíst nebo uložit, proto se nic nepřesunulo. Zkontrolujte přístup k vaultu a jestli jsou jeho soubory stažené, potom to zkuste znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The settings of a journal cannot be read or saved, so nothing was moved. Check the access to the vault and that its files are downloaded, then try again."
+          }
+        }
+      }
+    },
     "The text of these notes could not be saved, not even as a copy beside the note: %@. If you continue, the text is discarded. Stay and copy the text first, or remove what blocks saving (a full disk, a disconnected drive, missing permission, a locked vault).": {
       "localizations": {
         "cs": {

@@ -42,7 +42,7 @@ public struct JournalAgentAccess: Sendable {
     public static let unreadableMessage =
         "The journals of this vault cannot be read, so agents have no access now. Tell the owner of the vault."
 
-    private let vault: Vault
+    let vault: Vault
     private let cache = Cache()
 
     public init(vault: Vault) {
@@ -55,7 +55,7 @@ public struct JournalAgentAccess: Sendable {
             if let known = cache.known, known.stamps.allSatisfy({ stamp($0.key) == $0.value }) { return known.closed }
             // Stamped before the marks are read: a change in between is seen by the next question.
             let stamps = currentStamps()
-            let closed = read()
+            let closed = read(JournalStore(vault: vault).marks())
             // Something changed a moment ago may change again within the same tick of its time: not remembered.
             let limit = Date().timeIntervalSince1970 - 2
             cache.known = stamps.values.allSatisfy { ($0?.changed ?? 0) < limit } ? (stamps, closed) : nil
@@ -70,8 +70,7 @@ public struct JournalAgentAccess: Sendable {
     private static let marks = Vault.metadataFolderName + "/journals"
     private static let protected = Vault.metadataFolderName + "/locked-folders"
 
-    private func read() -> Closed {
-        let marks = JournalStore(vault: vault).marks()
+    func read(_ marks: JournalMarks) -> Closed {
         guard !marks.isDamaged else { return Closed(folders: marks.journals.map(\.path), isWholeVault: true) }
         // Which folders are protected matters only for a journal that would be open.
         let protected = marks.journals.contains(where: \.agents) ? protectedFolders() : []
@@ -84,7 +83,7 @@ public struct JournalAgentAccess: Sendable {
 
     /// The folders protected with the password (docs/16), or `nil` when that cannot be told: every journal counts as
     /// protected then.
-    private func protectedFolders() -> [String]? {
+    func protectedFolders() -> [String]? {
         struct Mark: Decodable { var path: String }
         let folder = url(Self.protected)
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else {
@@ -103,7 +102,7 @@ public struct JournalAgentAccess: Sendable {
         return paths
     }
 
-    private static func isWithin(_ path: String, _ folder: String) -> Bool {
+    static func isWithin(_ path: String, _ folder: String) -> Bool {
         let parts = VaultPath.components(path).map(VaultPath.folded)
         let wanted = VaultPath.components(folder).map(VaultPath.folded)
         return !wanted.isEmpty && parts.starts(with: wanted)

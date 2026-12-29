@@ -36,6 +36,9 @@ public enum VaultError: Error, Equatable, Sendable {
     case unreadableSettings(String)
     /// `.note62/settings.json` is not a JSON object or its `ignore` is not a list of texts.
     case damagedSettings(String)
+    /// The settings of a journal, or the notes that tell where it was, cannot be read or written. Nothing was moved: the
+    /// journal would become an ordinary folder that agents read (ADR 0015).
+    case journalMarksUnavailable(String)
     /// Any other file system failure (the message holds the system description).
     case io(path: String, message: String)
 }
