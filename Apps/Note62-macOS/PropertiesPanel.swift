@@ -318,8 +318,9 @@ private struct DateField: View {
     }
 }
 
-/// The date picker of the due date of a task (`DatePickerPanel`), without time and without repeat.
-private struct PropertyDatePopover: View {
+/// The date picker of the due date of a task (`DatePickerPanel`), without time and without repeat: a property, the day
+/// of a journal entry.
+struct PropertyDatePopover: View {
     let apply: (TaskDate) -> Void
     @Environment(\.chrome) private var chrome
     @Environment(\.dismiss) private var dismiss

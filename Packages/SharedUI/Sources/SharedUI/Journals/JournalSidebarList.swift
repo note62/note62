@@ -79,7 +79,7 @@ public struct JournalSidebarList: View {
 
     @ViewBuilder private func detail(of journal: Journal) -> some View {
         if journal.isProtected {
-            if session.locks.state == .unlocked { Text("unlocked") } else { Text("locked") }
+            if session.canRead(journal.path) { Text("unlocked") } else { Text("locked") }
         } else if let count = model.entryCounts[journal.id] {
             Text(count, format: .number).monospacedDigit().accessibilityLabel(Text("\(count) entries"))
         }

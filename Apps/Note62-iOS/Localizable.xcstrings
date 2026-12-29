@@ -405,6 +405,22 @@
         }
       }
     },
+    "The entry was changed elsewhere meanwhile, so the text was not written into it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zápis se mezitím změnil jinde, proto se do něj text nezapsal."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The entry was changed elsewhere meanwhile, so the text was not written into it."
+          }
+        }
+      }
+    },
     "The first entry can be a single sentence.": {
       "localizations": {
         "cs": {
@@ -457,6 +473,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deník se právě mění. Zkuste to za chvíli znovu."
+          }
+        }
+      }
+    },
+    "The journal is protected and its keys cannot be read, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník je chráněný a jeho klíče nejde přečíst, proto se nic nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal is protected and its keys cannot be read, so nothing was written."
           }
         }
       }

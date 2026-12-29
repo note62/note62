@@ -125,6 +125,126 @@
         }
       }
     },
+    "%@ is locked": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ je zamčený"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is locked"
+          }
+        }
+      }
+    },
+    "%lld years ago": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Před rokem"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Před %lld lety"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Před %lld roku"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Před %lld lety"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "A year ago"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld years ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld photos": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fotka"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fotky"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fotky"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fotek"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "A journal lost its settings": {
       "localizations": {
         "cs": {
@@ -141,6 +261,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Některý deník tu může chybět. Dokud nastavení nepůjde přečíst, agenti nemají do vaultu přístup."
+          }
+        }
+      }
+    },
+    "A year ago": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Před rokem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A year ago"
+          }
+        }
+      }
+    },
+    "Add Photos…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat fotky…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Photos…"
           }
         }
       }
@@ -171,6 +323,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agenti smějí tento deník číst"
+          }
+        }
+      }
+    },
+    "Change Day…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Změnit den…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change Day…"
+          }
+        }
+      }
+    },
+    "Choose the photos for the entry": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte fotky do zápisu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the photos for the entry"
+          }
+        }
+      }
+    },
+    "Discard this entry?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahodit tento zápis?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard this entry?"
+          }
+        }
+      }
+    },
+    "Empty entry": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prázdný zápis"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty entry"
           }
         }
       }
@@ -241,6 +457,74 @@
         }
       }
     },
+    "Locks %lld minutes after you leave it": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zamkne se minutu po odchodu"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zamkne se %lld minuty po odchodu"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zamkne se %lld minuty po odchodu"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zamkne se %lld minut po odchodu"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Locks 1 minute after you leave it"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Locks %lld minutes after you leave it"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Locks right after you leave it": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamkne se hned po odchodu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locks right after you leave it"
+          }
+        }
+      }
+    },
     "New Entry": {
       "localizations": {
         "cs": {
@@ -267,6 +551,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Note62 nezabrání programu, který na Macu běží s vašimi právy, aby soubory četl. Pokud deník nesmí číst nikdo jiný, ochraňte ho heslem."
+          }
+        }
+      }
+    },
+    "Nothing here yet. The first entry can be a single sentence.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatím prázdný. První zápis může mít klidně jednu větu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing here yet. The first entry can be a single sentence."
           }
         }
       }
@@ -333,6 +633,54 @@
         }
       }
     },
+    "Text of the entry": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text zápisu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text of the entry"
+          }
+        }
+      }
+    },
+    "The entries are encrypted on the disk. AI does not read them.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zápisy jsou na disku zašifrované. AI je nečte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The entries are encrypted on the disk. AI does not read them."
+          }
+        }
+      }
+    },
+    "The entry was changed elsewhere meanwhile, so the text was not written into it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zápis se mezitím změnil jinde, proto se do něj text nezapsal."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The entry was changed elsewhere meanwhile, so the text was not written into it."
+          }
+        }
+      }
+    },
     "The folder of the journal has the same name.": {
       "localizations": {
         "cs": {
@@ -381,6 +729,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deník se právě mění. Zkuste to za chvíli znovu."
+          }
+        }
+      }
+    },
+    "The journal is protected and its keys cannot be read, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník je chráněný a jeho klíče nejde přečíst, proto se nic nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal is protected and its keys cannot be read, so nothing was written."
           }
         }
       }
@@ -1215,6 +1579,38 @@
         }
       }
     },
+    "This entry cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento zápis nejde přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This entry cannot be read."
+          }
+        }
+      }
+    },
+    "This entry is locked.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento zápis je zamčený."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This entry is locked."
+          }
+        }
+      }
+    },
     "This journal is not here any more": {
       "localizations": {
         "cs": {
@@ -1395,6 +1791,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "odemčený"
+          }
+        }
+      }
+    },
+    "What do you want to remember about this day?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Co si z tohoto dne chcete pamatovat?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What do you want to remember about this day?"
+          }
+        }
+      }
+    },
+    "What you have written is not saved yet.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Napsaný text zatím není uložený."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you have written is not saved yet."
           }
         }
       }

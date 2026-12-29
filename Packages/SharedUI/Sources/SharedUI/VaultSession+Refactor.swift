@@ -455,6 +455,7 @@ extension VaultSession {
         openAttachmentPath = openAttachmentPath.map(map)
         remapFavorites(moves)
         remapHomePage(moves)
+        remapJournalDrafts(moves)
         recordPathChange(moves: moves)
         if let path = note.path, map(path) != path {
             let newPath = map(path)
