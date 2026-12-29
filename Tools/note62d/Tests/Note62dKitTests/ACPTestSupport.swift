@@ -125,7 +125,7 @@ extension Env {
 
     /// Runs `body` with the server listening on a port.
     func live(_ body: @escaping @Sendable (Int) async throws -> Void) async throws {
-        try await server.makeApplication().test(.live) { client in
+        try await server.makeApplication().testLive { client in
             guard let port = client.port else { throw TestFailure("the server has no port") }
             try await body(port)
         }

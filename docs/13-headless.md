@@ -115,6 +115,8 @@ Zápisové nástroje (`noteWriteTools` v `MCPKit`) vidí a smí volat jen token 
 
 **Změny a sync.** Zápis agenta vidí `VaultWatcher` jako každou jinou změnu, takže se objeví v kanálu změn WebDAV (`changes`) a v indexu (otestováno).
 
+Plánované deníky (#1289, zatím neimplementováno): server bude muset přijmout `.note62/journals/` a držet zavřené deníky mimo MCP i vzdálené agenty; aktualizuje se před prvním použitím deníků, viz [ADR 0015](adr/0015-journals.md#agents).
+
 ## iCal export úkolů
 
 - `GET /ical/<token>/tasks.ics` – kalendář pro odběr (`webcal://`). Token v URL, protože klienti kalendáře autentizaci hlavičkami podporují špatně.
@@ -567,6 +569,8 @@ Vše níže je ve výchozím stavu bez změny chování, kromě omezení počtu 
 - *Paměť:* obě tabulky mají nejvýše 10 000 záznamů. Plná tabulka se čistí od prošlých záznamů nejvýš jednou za 5 s; mezitím se nový klient nesleduje zvlášť (záplava nových adres tak nezatěžuje server průchody tabulkou) a jeho špatná tajemství se počítají společně v jednom záznamu `overflow`, který se do 10 000 nepočítá. Útočník, který tabulku zaplní (třeba sítí IPv6 /48), tak nemá neomezené pokusy: všichni nesledovaní klienti dohromady mají stejný limit a po jeho překročení jsou uzamčeni společně (platné tajemství projde i tehdy). Čas se měří monotónními hodinami, změna času systému zamčení neovlivní. Počet záznamů ukazuje `note62d_rate_limit_entries`.
 - *Log:* zablokování se zapíše bez adresy klienta a bez tajemství, která klient poslal; počty jsou v metrikách.
 - Nevyřešeno: útočník s mnoha adresami (síť zombie) jednotlivým omezením neunikne, ale ani ho nezastaví; tajemství mají aspoň 20 znaků a při zachování doporučení (`openssl rand -hex 24`) je jejich hádání nereálné. Proti záplavě patří omezení i na proxy.
+
+**Slow and unused connections, stopping.** A new connection that has not sent the head of its first request within 30 seconds is closed, and at once when the server stops. Long uploads and open WebSockets are not cut, only the head is waited for. A stop that has not ended after 30 seconds is cut short: what still runs is cancelled.
 
 **Tokeny jako otisky a `note62d tokens`.**
 

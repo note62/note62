@@ -220,6 +220,8 @@ include: done
 - V editoru zůstává jako text, v náhledu interaktivní seznam.
 - **Implementace (PreviewKit, SharedUI):** `VaultSession.taskBlockViews(in:)` vyhodnotí každý blok nad indexem stejnou funkcí jako pohledy v panelu a výsledek předá náhledu pod klíčem bloku (neprázdné řádky bez odsazení, spojené `\n`). Řádek úkolu ukazuje termín (po termínu červeně), prioritu, opakování, počet podúkolů a odkaz na poznámku; seskupení Po termínu / Dnes / dny podle pohledu. Neplatný dotaz ukáže v bloku chybu. Kroužek úkolu v bloku změní stav ve zdrojové poznámce (`VaultSession.toggleTask(inNote:line:source:)`, stejně jako klik v poznámce včetně opakování); otevřená poznámka se mění v editoru, jiná zápisem přes `ViewEditor`. Změna na zastaralém řádku (poznámka se mezitím změnila a řádek nejde najít jednoznačně) se odmítne. Blok se v exportu HTML/PDF zatím nevykresluje (zůstane zástupný text).
 
+Plánované deníky (#1289, zatím neimplementováno): úkoly ze složek deníků se v přehledech, počtech ani notifikacích neukážou, stejně jako u role „Úkoly jen v poznámkách“, viz [ADR 0015](adr/0015-journals.md#tasks-counts-notifications).
+
 ## Rychlé zadání úkolu (Mac)
 
 The field of a new task is a permanent part of the window under the menu bar icon (#1303, `QuickTaskView`): one line for the text and under it a row of chips. Under the chips there is only what has something to say: a task that could not be added, the suggested tags, and in a window opened by the shortcut the hint about Return and ⌘Return. Where an added task went shows for a moment in the emptied field, so the window keeps its height. A click moves the caret into it; the global shortcut ⌥⌘T opens the window with the caret there, and with the window open only moves it.
@@ -269,6 +271,7 @@ A habit is one note with the key `habit` in its frontmatter. The logic is in `Ta
 
 - **Goal:** `every day`, `every mon,wed,fri` (or `every weekday`), `every week`, `3x week`, `10x month`. Anything else is an unreadable goal: the habit is still a habit.
 - **Record:** the list under the heading `## !record`, the same in every language (any level, without case; it ends at the next heading of the same or a higher level). Every list item that starts with `YYYY-MM-DD` is a day, what follows is its note; a date twice counts once. Other lines, nested items, code blocks and comments are ignored and never rewritten. With more such headings all are read and the first is written to; a note without one gets it at its end.
+- **The heading is shown translated** (#1432): in a note with the key `habit` a heading that is only `!record` reads **Log** (**Záznam** in Czech) in the preview, in the outline and in the editor. The file, the links and the anchors keep `!record`. In the editor the source shows on the line with the caret or the selection; a setext heading is not replaced there.
 - **Days:** a week starts on Monday, a month is the calendar month. A day is a date without a time zone; "today" is the date of the device.
 - **Statistics** count the whole history by the present goal.
 
@@ -279,18 +282,28 @@ A habit is one note with the key `habit` in its frontmatter. The logic is in `Ta
 ### Habits of the app
 
 - **Finding:** the index lists the notes with the key `habit` (`VaultIndex.habitPaths()`); their records are read off the main thread after every change of the index. The notes that the task overviews leave out (archive, trash, templates, `task_scope: local`, folders "Tasks only in notes") are no habits.
+- **Icon (#1434):** a habit has the Lucide icon `target` instead of the note icon in the tree, Favorites, Recent, Quick Open and the menu bar window, on every platform; the tab of the detail of a habit on the Mac has it too. The icon follows the key. Notes that are no habits (archive, trash, templates, `task_scope: local`, locked) keep their icon, as do agent files.
 - **Locked notes:** a locked file (`.n62lock`) is never a habit, also while the vault is unlocked, like the tasks of locked notes. The note is a habit again once its lock is removed.
 - **Order:** by name; a check never moves a habit. Today lists the habits planned for today, not checked today and not done: urgent, open, missed.
 - **Checking** writes the line of the day like a change of a task in a view: an open note in its editor (one edit that can be undone), any other note on disk only while it is still the text that was read. A day to come cannot be checked. A note that lost the key `habit` meanwhile is not written.
 - The states are judged again at midnight and after a change of the time zone or the clock.
+- **New Habit… (#1428):** in the menu for a new note (Mac: the File menu and the context menu of a folder; iPhone and iPad: the menu of New Note). It asks for the name and how often: every day (the default), chosen weekdays, every week, days per week or days per month, and writes an ordinary note with that goal in the key `habit`, without another format. The folder and the rules of the name are those of a new note from that menu, and an existing note is never replaced. Where a note cannot be a habit (a protected folder, the templates, the archive, a folder "Tasks only in notes") the sheet says why and Create is off. Afterwards the detail of the new habit is shown: the Mac opens it in a tab, the iPhone and the iPad show it in the same sheet.
 - **List:** the Mac has the section Habits under the task views; the iPhone and the iPad have the chip Habits after the chips of the task views, which shows the list of all habits. Both are hidden while there is no habit. A row has a square check box (a task has a round one), the name and the progress ("1 of 3"; "today" or "done today" for a daily habit and for chosen days; a hint for a goal that cannot be read). The box checks or unchecks today. A click or tap on the name opens the detail of the habit on every device. Every state has a mark: green check (done), green outline with a check (done today), empty (still time), yellow `!` (urgent), red `×` (missed).
 - **Today:** below the tasks, the habits still to do, with the goal and the progress. The folder, tag and priority filters of the view are about tasks and leave this list alone, on all devices.
+
+### Strip of a habit note
+
+An open note with the key `habit` has a strip above its text, in the editor and in the preview (the Mac, the iPad and the iPhone): the icon `target`, the word Habit, the goal as words and the state in the words of the detail, a box that checks today with the marks of the list (removing the day asks first) and the button “Show Overview”, which opens the detail.
+
+- The strip follows the text of the note: it appears and goes with the key, and the goal and the state change at once. A goal that cannot be read shows the hint of the detail.
+- A note the app does not count as a habit (a locked note, the archive, templates, folders with tasks only in notes, an external file) has no strip.
+- It is only on the screen: nothing is written into the note, and it is not in a copy, a print or an export.
 
 ### Detail of a habit
 
 One view for the Mac, the iPad and the iPhone (`HabitDetailView` in `SharedUI`, design `docs/design/habits.html` on the branch `design/1052-habits`). It gets the path of the habit and a way to open the note; the rows of the list open it; on the Mac also the rows of Today ([09](09-gui.md#habit-detail-1052)).
 
-- **Content:** the name, the goal as words (a week or a month goal with “now 1 of 3”; a met one says “Done, 2× this week”) and the state, a button that opens the note, the calendar of one month, the overview and the statistics: in a row, met of the finished periods, in total, in the unit of the goal.
+- **Content:** a small label with the icon `target` and the word Habit, the name, the goal as words (a week or a month goal with “now 1 of 3”; a met one says “Done, 2× this week”) and the state, a button that opens the note, the calendar of one month, the overview and the statistics: in a row, met of the finished periods, in total, in the unit of the goal.
 - **Overview:** one box is one period of the goal. A week goal shows the last 52 weeks, 13 in a row (a quarter of a year); a month goal the last 24 months, 12 in a row; a goal of days the last 12 weeks of days. The running period is the last box and has a ring. A box is met (dark), partly met (light), not met (gray with a dot) or before the start (a dashed outline, never looks missed); the start is the period of the first recorded day. Its date range and how often it was done show on hover on the Mac and after a tap on the iPhone and the iPad.
 - **Statistics:** “met” shows a dash until the first period is finished.
 - **Calendar:** Monday first. A click on today or a past day adds or removes it; a day to come cannot be chosen. One can go back without a limit and forward up to the month of today, which follows midnight.

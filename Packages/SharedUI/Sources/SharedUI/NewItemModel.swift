@@ -12,11 +12,13 @@ public enum NewItemKind: Sendable, Equatable {
     case newTemplate
     /// A template made of the note at this path ("Save as Template").
     case saveAsTemplate(String)
+    /// A note with a goal in the key `habit` (New Habit…).
+    case habit
 
     /// The extension the file gets (without the dot).
     var fileExtension: String {
         switch self {
-        case .note, .template, .newTemplate, .saveAsTemplate: "md"
+        case .note, .template, .newTemplate, .saveAsTemplate, .habit: "md"
         case .diagram(let language): language.defaultExtension
         }
     }
@@ -44,6 +46,8 @@ public final class NewItemModel: Identifiable {
     /// The user chose ``folder`` in its menu: a note from a template goes there, not to the `folder:` of the template.
     public let folderPicked: Bool
     public var name: String
+    /// How often, for New Habit….
+    public var habit = HabitDraft()
     public private(set) var isCreating = false
     /// Why the last ``create()`` of a note from a template made nothing.
     public private(set) var failure: TemplateNoteFailure?
@@ -74,7 +78,14 @@ public final class NewItemModel: Identifiable {
         return exists(base) ? .exists : nil
     }
 
-    public var canCreate: Bool { error == nil && !isCreating && session != nil }
+    /// Why New Habit… makes nothing in ``folder``.
+    public var habitRefusal: HabitFolderRefusal? {
+        kind == .habit ? session?.habitRefusal(inFolder: folder) : nil
+    }
+
+    public var canCreate: Bool {
+        error == nil && !isCreating && session != nil && habitRefusal == nil && (kind != .habit || habit.goal != nil)
+    }
 
     /// The message under the field; `nil` when there is nothing to say (an empty name is not scolded).
     public var message: String? {
@@ -87,7 +98,10 @@ public final class NewItemModel: Identifiable {
 
     /// Everything the dialog says under the field: what is wrong with the name and why the last ``create()`` made
     /// nothing.
-    public var messages: [String] { [message, failure?.message].compactMap { $0 } }
+    public var messages: [String] {
+        let noDay = kind == .habit && habit.goal == nil ? String(localized: "Choose at least one day.") : nil
+        return [habitRefusal?.message, message, noDay, failure?.message].compactMap { $0 }
+    }
 
     private func exists(_ base: String) -> Bool {
         guard let session else { return false }
@@ -122,6 +136,7 @@ public final class NewItemModel: Identifiable {
         case .diagram(let language): return await session.createDiagram(language, named: base, in: folder)
         case .newTemplate: return await session.createNote(named: base, in: folder)
         case .saveAsTemplate(let path): return await session.saveAsTemplate(path, named: base)
+        case .habit: return await session.createHabit(named: base, draft: habit, in: folder)
         }
     }
 }

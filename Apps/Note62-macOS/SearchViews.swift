@@ -47,7 +47,10 @@ struct QuickOpenView: View {
                     model.select(index)
                     submit(inNewTab: NSEvent.modifierFlags.contains(.option))
                 },
-                row: { index in QuickOpenRow(result: model.results[index]) })
+                row: { index in
+                    let result = model.results[index]
+                    QuickOpenRow(result: result, icon: session.noteIcon(.note, atPath: result.path))
+                })
         }
     }
 
@@ -74,10 +77,11 @@ struct QuickOpenView: View {
 
 private struct QuickOpenRow: View {
     let result: QuickOpenResult
+    let icon: AppIcon
 
     var body: some View {
         HStack(spacing: 10) {
-            AppIconView(.note)
+            AppIconView(icon)
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
                 .accessibilityHidden(true)

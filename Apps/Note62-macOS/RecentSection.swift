@@ -103,7 +103,7 @@ private struct RecentRow: View {
 
     private var rowLabel: some View {
         HStack(spacing: 6) {
-            AppIconView(item?.treeIcon ?? .note, size: 20)
+            AppIconView(session.noteIcon(item?.treeIcon ?? .note, atPath: note.path), size: 20)
                 .foregroundStyle(isSelected ? chrome.accentText : chrome.muted)
                 .frame(width: 22)
                 .accessibilityHidden(true)
