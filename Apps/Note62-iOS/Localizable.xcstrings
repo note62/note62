@@ -219,6 +219,22 @@
         }
       }
     },
+    "ribbon.label.journals": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deníky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journals"
+          }
+        }
+      }
+    },
     "Some files stay readable (they could not be encrypted, or notes outside the folder use them): %@": {
       "localizations": {
         "cs": {
@@ -1059,6 +1075,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The connection to a remote agent is protected by TLS only, unless it runs on the server of the encrypted synchronization of the vault. Whoever ends TLS on the way (a reverse proxy, the inspection of a network) can otherwise read the notes the agent works with."
+          }
+        }
+      }
+    },
+    "The journal is being changed right now. Try again in a moment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník se právě mění. Zkuste to za chvíli znovu."
           }
         }
       }
@@ -27815,6 +27841,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Habit"
+          }
+        }
+      }
+    },
+    "“%@” is the folder of the archive, the templates or the daily notes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ je složka archivu, šablon nebo denních poznámek."
           }
         }
       }

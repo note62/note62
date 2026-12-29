@@ -39,6 +39,15 @@ extension MainWindowView {
         EnvironmentAction { section in changeSidebar(restoresFocus: false) { $0.reveal(section) } }
     }
 
+    /// The item the middle column shows; it changes when a note, a view or an attachment is opened (not when only
+    /// the caret line of the note changes).
+    var contentKey: SidebarContentKey {
+        let tab = session.tabs.first { $0.id == session.activeTabID }
+        return SidebarContentKey(
+            tab: session.activeTabID, path: tab?.path, view: tab?.view, attachment: session.openAttachmentPath,
+            externalFile: session.externalFile?.id)
+    }
+
     static func modeTitle(_ mode: AppearanceMode) -> String {
         switch mode {
         case .system: String(localized: "Appearance: Follow System")
