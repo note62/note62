@@ -124,6 +124,13 @@ private func connect(
     return (frame.map { UInt16(webSocketErrorCode: $0.closeCode) }, frame?.reason ?? "")
 }
 
+/// `connect` for a connection that the server closes by itself soon after the upgrade.
+private func connectRefused(
+    port: Int, sealing: Bool = true, _ body: @escaping @Sendable (RawLink) async throws -> Void
+) async throws -> (code: UInt16?, reason: String) {
+    try await untilClosed { try await connect(port: port, sealing: sealing, body) }
+}
+
 private let configure = #"{"event":"configure"}"#
 
 @Suite struct ACPEncryptedTests {
@@ -220,12 +227,13 @@ private let configure = #"{"event":"configure"}"#
     @Test(.timeLimit(.minutes(1))) func aClientWithoutEncryptionIsToldToUpdate() async throws {
         let setup = try await EncryptedAgentEnv()
         try await setup.env.live { port in
-            let closed = try await connect(port: port, sealing: false) { link in
-                let hello = try await link.next()
-                #expect(hello == ACPWire.incompatibleHello)
+            let hellos = LineBox()
+            let closed = try await connectRefused(port: port, sealing: false) { link in
+                if let hello = try await link.next() { hellos.add(hello) }
                 try? await link.sendText(configure)
                 try await link.drain()
             }
+            #expect(hellos.lines.last == ACPWire.incompatibleHello)
             #expect(closed.code == 1008)
         }
         try await setup.env.sessionsEnded()
@@ -235,11 +243,12 @@ private let configure = #"{"event":"configure"}"#
     @Test(.timeLimit(.minutes(1))) func aClientThatExpectsEncryptionOfAPlainVaultIsRefused() async throws {
         let env = try await Env.withAgent()
         try await env.live { port in
-            let closed = try await connect(port: port) { link in
-                let hello = try await link.next()
-                #expect(hello == ACPWire.incompatibleHello)
+            let hellos = LineBox()
+            let closed = try await connectRefused(port: port) { link in
+                if let hello = try await link.next() { hellos.add(hello) }
                 try await link.drain()
             }
+            #expect(hellos.lines.last == ACPWire.incompatibleHello)
             #expect(closed.code == 1008)
         }
         try await env.sessionsEnded()
@@ -251,7 +260,7 @@ private let configure = #"{"event":"configure"}"#
         })
         try await setup.env.live { port in
             for sealing in [true, false] {
-                let closed = try await connect(port: port, sealing: sealing) { link in
+                let closed = try await connectRefused(port: port, sealing: sealing) { link in
                     let message = try await link.next()
                     #expect(message == nil)
                 }
