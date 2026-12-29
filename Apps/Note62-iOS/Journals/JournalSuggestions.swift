@@ -43,12 +43,10 @@ extension JournalSuggestion {
     fileprivate init(reading suggestion: JournalingSuggestion) async {
         self.init(title: suggestion.title)
         for item in suggestion.items {
-            if item.hasContent(ofType: JournalingSuggestion.Photo.self)
-                || item.hasContent(ofType: JournalingSuggestion.LivePhoto.self)
-            {
-                if let image = try? await item.content(forType: UIImage.self),
-                    let data = await JPEG.encode([image], quality: 0.9)?.first
-                {
+            let isPhoto = item.hasContent(ofType: JournalingSuggestion.Photo.self)
+            if isPhoto || item.hasContent(ofType: JournalingSuggestion.LivePhoto.self) {
+                let image = try? await item.content(forType: UIImage.self)
+                if let image, let data = await JPEG.encode([image], quality: 0.9)?.first {
                     photos.append(JournalPhoto(data: data, fileExtension: "jpg"))
                 } else {
                     hasUnreadablePhoto = true

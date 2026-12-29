@@ -109,8 +109,8 @@ import VaultKit
         let folder = try TempFolder()
         let session = try await journalSession(folder)
         defer { session.stop() }
-        for (text, name) in [("Calm", "Harbor: north"), ("---\nnot closed", "Harbor"), ("---\na: b\n---\nx", "Harbor")]
-        {
+        let cases = [("Calm", "Harbor: north"), ("---\nnot closed", "Harbor"), ("---\na: b\n---\nx", "Harbor")]
+        for (text, name) in cases {
             let draft = try await draft(session, recordPlace: true)
             draft.text = text
             draft.add(JournalSuggestion(title: "Visit", places: [name, name]))

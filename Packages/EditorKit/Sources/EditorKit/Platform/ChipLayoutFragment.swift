@@ -19,6 +19,14 @@ final class EditorChrome {
         self.style = style
     }
 
+    /// The heading of a habit record is shown as text while the caret is on its line.
+    func isLineRevealed(_ line: NSRange, endsWithNewline: Bool) -> Bool {
+        if selection.length > 0 { return NSIntersectionRange(selection, line).length > 0 }
+        let end = NSMaxRange(line)
+        guard selection.location >= line.location else { return false }
+        return selection.location < end || (selection.location == end && !endsWithNewline)
+    }
+
     /// A chip is shown as text while the caret is inside it or the selection overlaps it.
     func isRevealed(_ range: NSRange) -> Bool {
         if selection.length > 0 { return NSIntersectionRange(selection, range).length > 0 }
@@ -51,11 +59,66 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
         // Drawing happens on the main thread; the style and the selection live there.
         nonisolated(unsafe) let target = self
         nonisolated(unsafe) let canvas = context
-        MainActor.assumeIsolated {
+        let words = MainActor.assumeIsolated { () -> [RecordWord] in
             target.drawChips(at: point, in: canvas)
             target.drawTableHints(at: point, in: canvas)
+            return target.recordWords(at: point)
         }
+        guard !words.isEmpty else { return super.draw(at: point, in: context) }
+        // The characters of `!record` are left out of the drawing and the word is drawn in their place.
+        context.saveGState()
+        context.addRect(context.boundingBoxOfClipPath)
+        for word in words { context.addRect(word.rect) }
+        context.clip(using: .evenOdd)
         super.draw(at: point, in: context)
+        context.restoreGState()
+        MainActor.assumeIsolated { words.forEach { target.draw($0, in: canvas) } }
+    }
+
+    /// `!record` to be drawn as another word, with where and how.
+    private struct RecordWord: @unchecked Sendable {
+        let rect: CGRect
+        let text: String
+        let baseline: CGFloat
+        let font: PlatformFont
+        let color: PlatformColor
+    }
+
+    @MainActor
+    private func recordWords(at point: CGPoint) -> [RecordWord] {
+        guard let chrome else { return [] }
+        let base = elementStart
+        var words: [RecordWord] = []
+        forEachRun(.editorRecordHeading) { fragment, run, value in
+            guard let text = value as? String else { return }
+            let all = fragment.attributedString.string as NSString
+            let line = NSRange(location: base, length: all.length)
+            if chrome.isLineRevealed(line, endsWithNewline: all.hasSuffix("\n")) { return }
+            let attributes = fragment.attributedString.attributes(at: run.location, effectiveRange: nil)
+            words.append(
+                RecordWord(
+                    rect: Self.bounds(of: run, in: fragment, at: point), text: text,
+                    baseline: point.y + fragment.typographicBounds.minY + fragment.glyphOrigin.y,
+                    font: attributes[.font] as? PlatformFont ?? chrome.style.baseFont,
+                    color: attributes[.foregroundColor] as? PlatformColor ?? chrome.style.color(.text)))
+        }
+        return words
+    }
+
+    @MainActor
+    private func draw(_ word: RecordWord, in context: CGContext) {
+        let origin = CGPoint(x: word.rect.minX, y: word.baseline - word.font.ascender)
+        let attributes: [NSAttributedString.Key: Any] = [.font: word.font, .foregroundColor: word.color]
+        #if canImport(AppKit)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        (word.text as NSString).draw(at: origin, withAttributes: attributes)
+        NSGraphicsContext.restoreGraphicsState()
+        #else
+        UIGraphicsPushContext(context)
+        (word.text as NSString).draw(at: origin, withAttributes: attributes)
+        UIGraphicsPopContext()
+        #endif
     }
 
     /// The grey name of the column after the end of a directive line of a table (docs/22). It is drawn, not text:

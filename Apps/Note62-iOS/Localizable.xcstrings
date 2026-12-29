@@ -209,12 +209,76 @@
         }
       }
     },
+    "A note in a folder with tasks only in notes cannot be a habit.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka ve složce s úkoly jen v poznámkách nemůže být návykem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A note in a folder with tasks only in notes cannot be a habit."
+          }
+        }
+      }
+    },
+    "A note in a protected folder cannot be a habit.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka v chráněné složce nemůže být návykem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A note in a protected folder cannot be a habit."
+          }
+        }
+      }
+    },
+    "A note in the archive cannot be a habit.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka v archivu nemůže být návykem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A note in the archive cannot be a habit."
+          }
+        }
+      }
+    },
     "A picture could not be read, so it was not added.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
             "value": "Obrázek nejde přečíst, takže se nepřidal."
+          }
+        }
+      }
+    },
+    "A template cannot be a habit.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šablona nemůže být návykem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A template cannot be a habit."
           }
         }
       }
@@ -229,12 +293,92 @@
         }
       }
     },
+    "Choose at least one day.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vyberte aspoň jeden den."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose at least one day."
+          }
+        }
+      }
+    },
+    "Chosen days": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vybrané dny"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chosen days"
+          }
+        }
+      }
+    },
+    "Days per month": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Počet dnů v měsíci"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Days per month"
+          }
+        }
+      }
+    },
+    "Days per week": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Počet dnů v týdnu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Days per week"
+          }
+        }
+      }
+    },
     "Discard the entry?": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
             "value": "Zahodit zápis?"
+          }
+        }
+      }
+    },
+    "Every week": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Každý týden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every week"
           }
         }
       }
@@ -251,6 +395,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Files of this folder that are in the trash stay as they are."
+          }
+        }
+      }
+    },
+    "How often": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jak často"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How often"
+          }
+        }
+      }
+    },
+    "New Habit": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový návyk"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Habit"
+          }
+        }
+      }
+    },
+    "New Habit…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový návyk…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Habit…"
           }
         }
       }
@@ -573,6 +765,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove the entry of “%@” for %@?"
+          }
+        }
+      }
+    },
+    "Show Overview": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit přehled"
           }
         }
       }
@@ -945,6 +1147,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Loaded habits"
+          }
+        }
+      }
+    },
+    "Log": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Záznam"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log"
           }
         }
       }
@@ -3638,13 +3856,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vytvoří složky Inbox, Projekty, Oblasti, Zdroje, Archiv a Deník (podle jazyka aplikace) a přiřadí jim role. Existující složky se zachovají."
+            "value": "Vytvoří složky Inbox, Projekty, Oblasti, Zdroje, Archiv a Denní poznámky (podle jazyka aplikace) a přiřadí jim role. Existující složky se zachovají."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Creates the folders Inbox, Projects, Areas, Resources, Archive and Journal (named in the language of the app) and gives them their roles. Existing folders are kept."
+            "value": "Creates the folders Inbox, Projects, Areas, Resources, Archive and Daily Notes (named in the language of the app) and gives them their roles. Existing folders are kept."
           }
         }
       }

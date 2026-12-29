@@ -26,7 +26,10 @@ struct TemplateMenu: View {
 /// Cancel creates nothing.
 private struct TemplateNoteSheet: View {
     @Bindable var model: NewItemModel
+    let session: VaultSession
     let show: @MainActor (_ make: @MainActor () async -> String?) async -> Bool
+    /// The habit that was made: the sheet then shows its detail.
+    @State private var madeHabit: String?
     @State private var selection: TextSelection?
     @FocusState private var nameFocused: Bool
     @AppStorage("viewMode") private var mode = ViewMode.editor
@@ -34,6 +37,40 @@ private struct TemplateNoteSheet: View {
     @Environment(\.themePalette) private var palette
 
     var body: some View {
+        if let madeHabit {
+            habitDetail(madeHabit)
+        } else {
+            nameForm
+        }
+    }
+
+    private func habitDetail(_ path: String) -> some View {
+        NavigationStack {
+            HabitDetailView(session: session, path: path) { notePath in
+                Task {
+                    let open = await show {
+                        session.open(notePath)
+                        return notePath
+                    }
+                    if open { dismiss() }
+                }
+            }
+            .navigationTitle("Habit")
+            .navigationBarTitleDisplayMode(.inline)
+            .flatBar()
+            .toolbar {
+                FlatToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.large])
+        .flatSheet()
+    }
+
+    private var nameFormDetents: Set<PresentationDetent> { model.kind == .habit ? [.large] : [.medium] }
+
+    private var nameForm: some View {
         NavigationStack {
             Form {
                 Section {
@@ -45,6 +82,9 @@ private struct TemplateNoteSheet: View {
                         ForEach(model.messages, id: \.self) { Label($0, icon: .alert) }
                     }
                     .foregroundStyle(palette.danger)
+                }
+                if model.kind == .habit {
+                    Section { HabitGoalFields(draft: $model.habit) }
                 }
             }
             .flatForm()
@@ -61,7 +101,7 @@ private struct TemplateNoteSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents(nameFormDetents)
         .flatSheet()
         // The suggested name is selected, so typing replaces it.
         .task {
@@ -76,12 +116,17 @@ private struct TemplateNoteSheet: View {
         case .newTemplate: "New Template"
         case .saveAsTemplate: "Save as Template"
         case .note, .template: "New Note"
+        case .habit: "New Habit"
         }
     }
 
     private func create() {
         guard model.canCreate else { return }
         Task {
+            if model.kind == .habit {
+                madeHabit = await model.create()
+                return
+            }
             let made = await show {
                 let path = await model.create()
                 // The note is there to be written in, with the caret where the template puts it.
@@ -96,9 +141,9 @@ private struct TemplateNoteSheet: View {
 extension View {
     /// The name dialog of a note from a template while `model` is set; `show` shows the note that was made.
     func templateNoteSheet(
-        _ model: Binding<NewItemModel?>,
+        _ model: Binding<NewItemModel?>, session: VaultSession,
         show: @escaping @MainActor (_ make: @MainActor () async -> String?) async -> Bool
     ) -> some View {
-        sheet(item: model) { TemplateNoteSheet(model: $0, show: show) }
+        sheet(item: model) { TemplateNoteSheet(model: $0, session: session, show: show) }
     }
 }
