@@ -337,7 +337,8 @@ private struct FilesSidebar: View {
             boldFolder: folderStyle.isBold(isFolder: row.item.isFolder), dimmed: folderStyle.isDimmed(row.id),
             nameField: nameField(for: row),
             isLockedFolder: session.isInLockedFolder(row.id),
-            hasLocalTasks: row.item.isFolder && session.hasLocalTasks(row.id), gitMark: gitMark(for: row)
+            hasLocalTasks: row.item.isFolder && session.hasLocalTasks(row.id), gitMark: gitMark(for: row),
+            icon: session.noteIcon(row.item.treeIcon, atPath: row.id)
         ) {
             let modifiers = NSEvent.modifierFlags
             // The second click of a double-click renames; the first one has selected (and opened) the item already.
@@ -367,7 +368,8 @@ private struct FilesSidebar: View {
         .contextMenu { contextMenu(for: row) }
         .modifier(
             TreeRowDrag(
-                vault: session.vault.id, path: row.id, title: row.item.treeTitle, icon: row.item.treeIcon)
+                vault: session.vault.id, path: row.id, title: row.item.treeTitle,
+                icon: session.noteIcon(row.item.treeIcon, atPath: row.id))
         )
         .dropDestination(for: DraggedItem.self) { items, _ in
             _ = move(items, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
@@ -510,6 +512,8 @@ struct SidebarRow: View {
     var hasLocalTasks = false
     /// The state of the file in Git, or of the files below the folder (docs/09); nil when unchanged.
     var gitMark: GitFileState?
+    /// The icon when it is not the one of the kind (a habit).
+    var icon: AppIcon?
     let choose: () -> Void
     let toggle: () -> Void
     @Environment(\.chrome) private var chrome
@@ -541,7 +545,7 @@ struct SidebarRow: View {
             } else {
                 Color.clear.frame(width: 14, height: 20)
             }
-            AppIconView(row.item.treeIcon, size: 13)
+            AppIconView(icon ?? row.item.treeIcon, size: 13)
                 .foregroundStyle(isSelected ? chrome.accentText : (dimColor ?? chrome.parts.treeIcon))
                 .frame(width: 15)
             if let nameField {

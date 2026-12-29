@@ -43,7 +43,14 @@ public struct Habit: Identifiable, Hashable, Sendable {
 @MainActor
 @Observable
 final class HabitStore {
-    var habits: [Habit] = []
+    var habits: [Habit] = [] {
+        didSet {
+            let found = Set(habits.map(\.path))
+            // Set only on a change, so that the rows with note icons are not drawn again with every check.
+            if found != paths { paths = found }
+        }
+    }
+    private(set) var paths: Set<String> = []
     var isRead = false
     /// The last check that was not written.
     var failure: TaskEditFailure?

@@ -94,7 +94,7 @@ private struct NoteSelecting: ViewModifier {
     private func pickRow(_ note: TreeItem, depth: Int) -> some View {
         HStack(spacing: 8) {
             TreeIndent(depth: depth)
-            AppIconView(note.treeIcon)
+            AppIconView(session.noteIcon(note.treeIcon, atPath: note.id))
                 .foregroundStyle(palette.dimColor(folderStyle.isDimmed(note.id)) ?? palette.muted)
                 .iconColumn()
             Text(verbatim: note.displayName).lineLimitForTextSize()

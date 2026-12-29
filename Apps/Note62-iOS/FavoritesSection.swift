@@ -148,7 +148,7 @@ private struct FavoriteRow: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 8) {
-                AppIconView(item?.favoriteIcon ?? .note)
+                AppIconView(session.noteIcon(item?.favoriteIcon ?? .note, atPath: path))
                     .foregroundStyle(isSelected ? palette.accentText : palette.muted)
                     .iconColumn()
                     .accessibilityHidden(true)
@@ -176,7 +176,9 @@ private struct FavoriteRow: View {
         .listRowSeparator(.hidden)
         .listRowBackground(RowBackground(selected: isSelected))
         .swipeActions(edge: .trailing) { removeButton.tint(page.accent) }
-        .rowContextMenu(title: item?.displayName ?? VaultPath.name(of: path), icon: .note) {
+        .rowContextMenu(
+            title: item?.displayName ?? VaultPath.name(of: path), icon: session.noteIcon(.note, atPath: path)
+        ) {
             Button(action: open) {
                 Label("Open", icon: .note)
             }
