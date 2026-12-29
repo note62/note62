@@ -89,10 +89,11 @@ struct UnlockPanelView: View {
                 Button {
                     Task { await model.unlockWithBiometrics() }
                 } label: {
-                    Label(kind.unlockTitle, icon: kind.symbol).frame(maxWidth: .infinity)
+                    Label(kind.unlockTitle, icon: kind.symbol)
                 }
-                .buttonStyle(TouchButtonStyle(base: AppButtonStyle(.primary, palette: palette)))
+                .buttonStyle(TouchButtonStyle(base: AppButtonStyle(.primary, palette: palette, isRoomy: true)))
                 .disabled(model.busy)
+                .padding(.vertical, 10)
             }
             SecureField("Password", text: $model.password)
                 .textFieldStyle(.roundedBorder)

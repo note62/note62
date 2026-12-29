@@ -179,6 +179,7 @@ public final class JournalEntryDraft: Identifiable {
             guard storePhotos(for: path, in: session) else { return nil }
         }
         entry.text = composed
+        entry.place = recordsPlace ? place : ""
         guard let path = await entry.save() else { return fail() }
         return path
     }
@@ -201,6 +202,7 @@ public final class JournalEntryDraft: Identifiable {
     private func fail() -> String? {
         // The text stays here; in the entry it would keep an empty file from being removed.
         entry.text = ""
+        entry.place = ""
         notice = .failed(entry.error ?? .busy)
         return nil
     }
@@ -221,18 +223,12 @@ public final class JournalEntryDraft: Identifiable {
         return true
     }
 
-    /// The text of the note: what the user wrote, the picked texts, the pictures, and the place as a property.
+    /// The text of the note: what the user wrote, the picked texts and the pictures.
     private var composed: String {
         var parts = [text.replacing(/\s+$/, with: "")]
         parts += picks.compactMap(\.content.text)
         parts.append(picks.compactMap { links[$0.id] }.joined(separator: "\n"))
-        let body = parts.filter { !$0.isEmpty }.joined(separator: "\n\n")
-        let place = Self.line(place)
-        guard recordsPlace, !place.isEmpty else { return body }
-        // Text that only looks like the start of properties stays text, below the properties.
-        return FrontmatterEditing.setting(.text(place), for: "place", in: body)
-            ?? (["---"] + FrontmatterEditing.yamlLines(key: "place", value: .text(place)) + ["---", body])
-            .joined(separator: "\n")
+        return parts.filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 }
 

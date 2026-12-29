@@ -6,7 +6,8 @@ import VaultKit
 /// An entry in the timeline: the day beside the first entry of it, then the place, the text and the photos. The entry
 /// is read only while its row is on screen.
 struct EntryRow: View {
-    static let pictureLimit = 4
+    /// One row of photos; the iPhone has no room for more.
+    static var pictureLimit: Int { UIDevice.current.userInterfaceIdiom == .pad ? 4 : 3 }
 
     let model: JournalTimelineModel
     let entry: JournalEntry
@@ -93,9 +94,7 @@ private struct EntryContent: View {
             Text("Empty entry").foregroundStyle(palette.muted)
         }
         if !card.pictures.isEmpty {
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 92, maximum: 92), spacing: 6)], alignment: .leading, spacing: 6
-            ) {
+            HStack(spacing: 6) {
                 ForEach(card.pictures.prefix(EntryRow.pictureLimit), id: \.self) { path in
                     photo(card.images[path])
                 }
@@ -107,12 +106,14 @@ private struct EntryContent: View {
         }
     }
 
+    /// Smaller only where the row would not fit.
     private func photo(_ image: CGImage?) -> some View {
         palette.chrome
+            .aspectRatio(92 / 62, contentMode: .fit)
+            .frame(maxWidth: 92)
             .overlay {
                 if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() }
             }
-            .frame(width: 92, height: 62)
             .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 }
