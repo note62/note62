@@ -138,6 +138,56 @@ import VaultKit
         #expect(folder.exists(kept))
     }
 
+    /// The place of the note at `path`, as the properties show it.
+    private func place(_ session: VaultSession, _ path: String) throws -> PropertyValue? {
+        FrontmatterEditing.state(of: try session.vault.readNote(at: path)).properties.first { $0.key == "place" }?.value
+    }
+
+    @Test func thePlaceIsAPropertyOfTheEntry() async throws {
+        let folder = try TempFolder()
+        let session = try await journalSession(folder)
+        defer { session.stop() }
+        // Text that only looks like the start of properties stays text.
+        for (text, name) in [
+            ("Calm", "Harbor: north"), ("---\nnot closed", "Pier #4"), ("---\na: b\n---\nx", "Harbor"),
+        ] {
+            let model = try #require(session.newJournalEntry(in: "Diary", on: day))
+            model.text = text
+            model.place = " \(name)\n"
+            let path = try #require(await model.save())
+            #expect(try place(session, path) == .text(name))
+            let note = try session.vault.readNote(at: path)
+            #expect(note.hasSuffix(text.replacing("---\na: b\n---\n", with: "") + "\n"))
+            #expect(JournalCard(note) { _ in nil }.place == name)
+        }
+        let without = try #require(session.newJournalEntry(in: "Diary", on: day))
+        without.text = "Calm"
+        without.place = " "
+        let path = try #require(await without.save())
+        #expect(withoutNewID(try session.vault.readNote(at: path)) == "Calm\n")
+    }
+
+    @Test func aPlaceAloneIsNoEntryAndDoesNotKeepAnEmptyOne() async throws {
+        let folder = try TempFolder()
+        let session = try await journalSession(folder)
+        defer { session.stop() }
+        let model = try #require(session.newJournalEntry(in: "Diary", on: day))
+        model.place = "Harbor"
+        let before = try everything(folder)
+        #expect(await model.save() == nil)
+        #expect(model.error == nil && !model.hasText)
+        #expect(try everything(folder) == before)
+
+        // It is in the note that is made for a picture, and a later one replaces it.
+        let path = try #require(await model.makeForPicture())
+        #expect(try place(session, path) == .text("Harbor"))
+        model.place = "Lake"
+        #expect(await model.save() == path)
+        #expect(try place(session, path) == .text("Lake"))
+        #expect(await model.discardIfEmpty())
+        #expect(!folder.exists(path))
+    }
+
     @Test func aProtectedJournalTakesAnEntryWhileItIsLocked() async throws {
         let folder = try TempFolder()
         let session = try await journalSession(folder)
@@ -148,6 +198,7 @@ import VaultKit
 
         let model = try #require(session.newJournalEntry(in: "Diary", on: day))
         model.text = secret
+        model.place = secret
         #expect(await model.save() == "Diary/2026-12-29 2.md.n62lock")
         let bytes = try fileBytes(folder, "Diary/2026-12-29 2.md.n62lock")
         #expect(bytes.starts(with: Data("N62LOCK 1".utf8)))
