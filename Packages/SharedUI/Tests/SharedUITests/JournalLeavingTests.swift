@@ -60,7 +60,9 @@ import VaultKit
         #expect(journal.folder.exists(entry))
     }
 
-    enum LeavingATab: CaseIterable, Sendable { case toItsJournal, toAnotherTab, toAnotherNote, byClosingTheTab, byLocking }
+    enum LeavingATab: CaseIterable, Sendable {
+        case toItsJournal, toAnotherTab, toAnotherNote, byClosingTheTab, byLocking
+    }
 
     /// The Mac: the entry has a tab, and leaving it shows something in another one or in its place.
     @Test(arguments: LeavingATab.allCases)

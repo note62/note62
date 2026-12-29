@@ -148,7 +148,7 @@ public struct JournalPage<Unlock: View>: View {
                     Button("Lock") {
                         Task { [session, path] in await session.leaveAndCloseJournal(containing: path) }
                     }
-                        .buttonStyle(AppButtonStyle(.secondary, palette: palette))
+                    .buttonStyle(AppButtonStyle(.secondary, palette: palette))
                 }
                 Button("Settings") { editSettings(path) }
                     .buttonStyle(AppButtonStyle(.secondary, palette: palette))
