@@ -28525,6 +28525,22 @@
         }
       }
     },
+    "The journal is locked. Unlock it and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník je zamčený. Odemkněte ho a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal is locked. Unlock it and try again."
+          }
+        }
+      }
+    },
     "ribbon.label.journals": {
       "localizations": {
         "cs": {
