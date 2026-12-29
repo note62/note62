@@ -6,9 +6,10 @@ import VaultKit
 
 extension VaultSession {
     /// The window shows something else now: remembers since when an open journal is not shown anywhere. One without a
-    /// delay closes right after this change is done.
+    /// delay closes right after this change is done, and coming back counts only then too: on the way from an image to
+    /// another note the entry under the image is not shown.
     func shownPlaceDidChange() {
-        guard noteWhichJournalsAreShown() else { return }
+        guard noteWhichJournalsAreShown(whileChanging: true) else { return }
         Task { [weak self] in self?.closeLeftJournals() }
     }
 
@@ -56,18 +57,22 @@ extension VaultSession {
         shownPlaceDidChange()
     }
 
-    /// `true`: a journal was left just now.
+    /// `whileChanging`: one that is shown again is not noted yet. `true`: a journal was left or is shown again.
     @discardableResult
-    private func noteWhichJournalsAreShown() -> Bool {
+    private func noteWhichJournalsAreShown(whileChanging: Bool = false) -> Bool {
         let gate = vault.journalGate
         let journals = gate.openJournals
         guard !journals.isEmpty else { return false }
         let (windows, now) = (windowsOfVault, locks.services.now())
-        var isLeft = false
+        var isChanged = false
         for journal in journals {
             let shown = windows.contains { $0.shows(journal) }
-            if gate.setShown(shown, journal, at: now) { isLeft = true }
+            if shown, whileChanging {
+                if gate.leftSince(journal) != nil { isChanged = true }
+            } else if gate.setShown(shown, journal, at: now) {
+                isChanged = true
+            }
         }
-        return isLeft
+        return isChanged
     }
 }

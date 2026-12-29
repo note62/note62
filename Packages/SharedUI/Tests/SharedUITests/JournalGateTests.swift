@@ -214,6 +214,94 @@ private enum PageImage {
         #expect(open.shownRewrite(of: try #require(open.plan.edits.first { $0.path == edit.path })) != nil)
     }
 
+    /// Another window closes the journal while the operation waits (for the index, for another transition).
+    @Test(.timeLimit(.minutes(1)))
+    func aJournalThatClosesDuringTheWaitStopsARename() async throws {
+        let journal = try await JournalFixture(indexed: true)
+        let session = journal.session
+        defer { session.stop() }
+        let rename = RefactorRequest.rename(path: JournalFixture.entry, name: "2026-12-28")
+        let renamed = "Trip/2026-12-28.md.n62lock"
+        func closingMeanwhile(_ work: @escaping @MainActor () async throws -> Void) async {
+            let task = Task { try await work() }
+            await Task.yield()
+            #expect(session.closeJournal(containing: JournalFixture.entry))
+            await #expect(throws: RefactorError.closedJournal) { try await task.value }
+        }
+
+        session.openJournal(containing: JournalFixture.entry)
+        await closingMeanwhile { _ = try await session.planRefactor(rename) }
+        session.openJournal(containing: JournalFixture.entry)
+        let plan = try await session.planRefactor(rename)
+        await closingMeanwhile { try await session.applyRefactor(plan) }
+        #expect(journal.folder.exists(JournalFixture.entry) && !journal.folder.exists(renamed))
+
+        // No note links to this one: its rename can be undone.
+        session.openJournal(containing: JournalFixture.entry)
+        let other = RefactorRequest.rename(path: JournalFixture.other, name: "2026-12-31")
+        try await session.applyRefactor(try await session.planRefactor(other))
+        #expect(session.lastRefactor != nil)
+        await closingMeanwhile { try await session.undoLastRefactor() }
+        #expect(!journal.folder.exists(JournalFixture.other) && session.lastRefactor != nil)
+    }
+
+    /// Nothing of the journal may be written readable once it is closed, and the protection stays as it was.
+    @Test(arguments: [true, false])
+    func aJournalThatClosesDuringTheWaitKeepsItsProtection(wholeFolder: Bool) async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        // The folder above the journal is protected on its own, so its mark is the one that is removed.
+        try journal.folder.write("Area/Plain.md", secret)
+        try journal.folder.write("Area/Log/2026-12-29.md", secret)
+        await session.reload()
+        try JournalStore(vault: session.vault).create(JournalSettings(path: "Area/Log"), forbidding: [])
+        _ = try await session.lockFolder("Area/Log")
+        _ = try await session.lockFolder("Area")
+        try await session.locks.unlock(password: "pw")
+        let entry = "Area/Log/2026-12-29.md.n62lock"
+        session.openJournal(containing: entry)
+
+        let task = Task { @MainActor in
+            if wholeFolder {
+                _ = try await session.unlockFolderPermanently("Area")
+            } else {
+                _ = try await session.unlockNotePermanently(entry)
+            }
+        }
+        await Task.yield()
+        #expect(session.closeJournal(containing: entry))
+        await #expect(throws: NoteLockFailure.notUnlocked) { try await task.value }
+        #expect(journal.folder.exists(entry) && !journal.folder.exists("Area/Log/2026-12-29.md"))
+        #expect(!journal.folder.exists("Area/Plain.md") && session.isInLockedFolder("Area"))
+    }
+
+    /// Another window closes the journal while its files are being written readable: it closes when that is done, so
+    /// nothing becomes readable after a journal says it is closed.
+    @Test(.timeLimit(.minutes(1)))
+    func aJournalClosesAfterTheRemovalOfItsProtectionThatRuns() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        let names = (10..<40).map { "Log/2026-12-\($0).md" }
+        for name in names { try journal.folder.write(name, secret) }
+        await session.reload()
+        try JournalStore(vault: session.vault).create(JournalSettings(path: "Log"), forbidding: [])
+        _ = try await session.lockFolder("Log")
+        try await session.locks.unlock(password: "pw")
+        session.openJournal(containing: "Log")
+        let gate = session.vault.journalGate
+        #expect(gate.isOpen("Log"))
+
+        let task = Task { @MainActor in _ = try await session.unlockFolderPermanently("Log") }
+        while !names.contains(where: journal.folder.exists) { await Task.yield() }
+        let closed = session.closeJournal(containing: "Log")
+        #expect(!closed || names.allSatisfy(journal.folder.exists))
+        try await task.value
+        #expect(names.allSatisfy(journal.folder.exists))
+        #expect(await eventually { !gate.isOpen("Log") })
+    }
+
     /// Which folder an unreadable mark names is not known: every protected folder asks.
     @Test func aDamagedMarkClosesEveryProtectedFolder() async throws {
         let journal = try await JournalFixture()
@@ -408,6 +496,24 @@ private enum PageImage {
         let key = try #require(session.locks.currentSession)
         #expect(dataContains(try key.decrypt(try fileBytes(journal.folder, note)), "just-typed"))
         withExtendedLifetime(buffer) {}
+    }
+
+    /// Another journal opens or closes between the arrival of the mark and the next tick.
+    @Test(arguments: [true, false])
+    func aMarkThatArrivesIsNotForgottenWhenAnotherJournalChanges(opens: Bool) async throws {
+        let (journal, note) = try await noteInAProtectedFolder()
+        let session = journal.session
+        defer { session.stop() }
+        if !opens { session.openJournal(containing: JournalFixture.entry) }
+        try JournalStore(vault: session.vault).create(JournalSettings(path: "Private"), forbidding: [])
+        if opens {
+            session.openJournal(containing: JournalFixture.entry)
+        } else {
+            #expect(session.closeJournal(containing: JournalFixture.entry))
+        }
+        session.locks.tick()
+        #expect(session.note == .locked(path: note) && session.openNote == nil)
+        #expect(session.canRead(JournalFixture.entry) == opens)
     }
 
     @Test func aMarkThatArrivesKeepsTheNoteThatCannotBeSaved() async throws {

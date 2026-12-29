@@ -649,6 +649,16 @@
         }
       }
     },
+    "No entries yet": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatím žádný zápis"
+          }
+        }
+      }
+    },
     "Notes to encrypt: %lld. Other files to encrypt: %lld.": {
       "localizations": {
         "cs": {
@@ -1611,6 +1621,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zápis se mezitím změnil jinde, proto se do něj text nezapsal."
+          }
+        }
+      }
+    },
+    "The first entry can be a single sentence.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "První zápis může mít klidně jednu větu."
           }
         }
       }
