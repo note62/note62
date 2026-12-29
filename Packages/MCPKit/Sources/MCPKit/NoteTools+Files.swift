@@ -69,6 +69,7 @@ func outlineNoteTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> 
         let indexed = try await config.index.note(atPath: requested)
         let path = indexed?.path ?? requested
         if access.isHidden(path) { throw notFound }
+        if access.hasLockedTwin(path) { throw ToolError(lockedMessage) }
         let text = try readText(path, indexed?.size, config, notFound: notFound)
         let lines = splitLines(NoteText.normalized(text))
         let headings = headingLines(of: lines)
@@ -122,6 +123,7 @@ private func readNote(_ arguments: ToolArguments, _ config: Config, _ access: Ac
     let indexed = try await config.index.note(atPath: requested)
     let path = indexed?.path ?? requested
     if access.isHidden(path) { throw notFound }
+    if access.hasLockedTwin(path) { throw ToolError(lockedMessage) }
 
     let text = try readText(path, indexed?.size, config, notFound: notFound)
     try Task.checkCancellation()

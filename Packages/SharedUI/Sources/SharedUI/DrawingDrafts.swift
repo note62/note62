@@ -71,7 +71,9 @@ public struct DrawingDrafts: Sendable {
             return true
         }
         // The place first: a draft is never without it.
-        guard let key, let encrypted = try? LockedFile.encrypt(png, to: key),
+        // Over the limit nothing is encrypted: it takes several copies of the file in memory.
+        guard png.count <= LockedAttachment.maximumPlainSize, let key,
+            let encrypted = try? LockedFile.encrypt(png, to: key),
             write(Data(beside.utf8), to: placeFile(id)), write(encrypted, to: encryptedFile(id))
         else { return false }
         try? FileManager.default.removeItem(at: file(id))

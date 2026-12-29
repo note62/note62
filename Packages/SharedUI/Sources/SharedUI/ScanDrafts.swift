@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 
 /// The PDF of a scan that waits for the answer where it goes, kept on the device like an unfinished drawing
 /// (``DrawingDrafts``, docs/05): when the system ends the app or the vault cannot be written, it becomes a new note
@@ -39,6 +40,10 @@ extension VaultSession {
     @discardableResult
     func sealKeptScan(_ pdf: Data, id: UUID, in drafts: ScanDrafts) -> Bool {
         guard sealsKeptScans else { return drafts.files.keep(pdf, id: id) }
+        guard pdf.count <= LockedAttachment.maximumPlainSize else {
+            reportOversizedAttachment(name: "Scan.pdf")
+            return false
+        }
         locks.refresh()
         return drafts.files.keepEncrypted(pdf, id: id, beside: captureFolder + "/", to: try? locks.publicKey())
     }
