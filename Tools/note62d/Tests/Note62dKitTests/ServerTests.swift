@@ -136,7 +136,7 @@ struct MCPPermissionTests {
                 read == [
                     "search_notes", "read_note", "list_notes", "get_backlinks", "list_tasks", "list_tags",
                     "get_outline", "list_recent_notes", "list_favorites", "count_tasks", "list_journals",
-                    "list_habits", "get_habit",
+                    "get_daily_note", "list_habits", "get_habit",
                 ])
             let write = toolNames(try await post(client, rpc("tools/list"), secret: writeSecret))
             #expect(
@@ -147,8 +147,8 @@ struct MCPPermissionTests {
                         "write_note", "insert_into_note", "set_properties", "add_tag", "remove_tag", "rename_tag",
                         "create_folder",
                         "delete_folder", "move_folder", "move_file", "write_attachment",
-                        "list_versions", "read_version", "restore_version", "get_daily_note", "complete_task",
-                        "log_habit", "unlog_habit", "request_upload",
+                        "list_versions", "read_version", "restore_version", "complete_task",
+                        "capture", "add_journal_entry", "log_habit", "unlog_habit", "request_upload",
                     ])
         }
     }
@@ -163,8 +163,8 @@ struct MCPPermissionTests {
                 "write_note", "insert_into_note", "set_properties", "add_tag", "remove_tag", "rename_tag",
                 "create_folder",
                 "delete_folder", "move_folder", "move_file", "write_attachment",
-                "list_versions", "read_version", "restore_version", "get_daily_note", "complete_task",
-                "log_habit", "unlog_habit",
+                "list_versions", "read_version", "restore_version", "complete_task",
+                "capture", "add_journal_entry", "log_habit", "unlog_habit",
             ] {
                 let call = rpc("tools/call", ["name": .string(tool), "arguments": arguments])
                 let refused = try await post(client, call, secret: readSecret)
@@ -179,6 +179,22 @@ struct MCPPermissionTests {
             #expect(allowed.status == .ok)
             #expect(json(allowed)?["result"]?["isError"] == false)
             #expect(FileManager.default.fileExists(atPath: env.root.appendingPathComponent("Nová poznámka.md").path))
+        }
+    }
+
+    @Test func aReadTokenAsksForTheDailyNoteButDoesNotCreateIt() async throws {
+        let env = try await Env()
+        try await env.run { client in
+            func daily(_ arguments: JSONValue, _ secret: String) async throws -> JSONValue? {
+                let call = rpc("tools/call", ["name": "get_daily_note", "arguments": arguments])
+                return json(try await post(client, call, secret: secret))?["result"]
+            }
+            let asked = try await daily([:], readSecret)
+            #expect(asked?["structuredContent"]?["exists"] == false)
+            #expect(try await daily(["create": true], readSecret)?["isError"] == true)
+            #expect(try await daily([:], writeSecret)?["structuredContent"]?["exists"] == false)
+            let created = try await daily(["create": true], writeSecret)?["structuredContent"]
+            #expect(created?["created"] == true && created?["link"] == nil)
         }
     }
 

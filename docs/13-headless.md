@@ -86,7 +86,9 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `write_attachment` | write | uložení souboru z base64 (`name`, `data_base64`, `note`, nejvýš 700 000 bajtů) do `attachments/` vedle poznámky, s unikátním názvem `<název>-YYYY-MM-DD-HHMM.<přípona>`; nic nepřepíše |
 | `request_upload` | write (jen `note62d`) | jednorázová adresa, na kterou se soubor pošle přes HTTP `PUT` místo base64 (`name`, `note` nebo `folder`, volitelně `size`, `sha256`); viz „Upload links“ v [13](13-headless.md#upload-links) |
 | `list_versions` / `read_version` / `restore_version` | write | historie verzí poznámky (`path`, `version`): výpis, text jedné verze a obnovení (zápis s uložením současného textu do historie), viz 08 |
-| `get_daily_note` | write | denní poznámka dnešního nebo zadaného dne (`date`), s `create: true` ji vytvoří ze šablony denních poznámek |
+| `get_daily_note` | read, write | denní poznámka dnešního nebo zadaného dne (`date`), s `create: true` ji vytvoří ze šablony denních poznámek; s právem `read` jen řekne, zda existuje, a nic nevytvoří |
+| `capture` | write | adds a paragraph to the quick note chosen in the app (`text`) |
+| `add_journal_entry` | write | a new entry of a journal open to agents (`journal`, `text`, `date`); never into a protected one, the server has no keys |
 | `complete_task` | write | zkratka za `update_task` se stavem `done` |
 
 `list_habits`, `get_habit` (both `read`), `log_habit` and `unlog_habit` (both `write`) are the tools for habits ([07](07-ukoly.md), described in [08](08-agent.md)); they follow the rules of the other tools above, and "today" is the day of the configured time zone of the server (`timezone`, default UTC), as for the daily note and tasks. `note62-mcp` does not offer them.

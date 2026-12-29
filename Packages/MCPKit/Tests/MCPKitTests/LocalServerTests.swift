@@ -91,7 +91,7 @@ private final class LocalEnv: @unchecked Sendable {
             names == [
                 "search_notes", "read_note", "list_notes", "get_backlinks", "list_tasks", "list_tags", "get_outline",
                 "list_recent_notes", "list_favorites", "count_tasks",
-                "list_journals",
+                "list_journals", "get_daily_note",
                 "get_vault_instructions", "list_habits", "get_habit",
             ])
 
@@ -139,7 +139,7 @@ private final class LocalEnv: @unchecked Sendable {
 
         let list = try await local.post(
             ["jsonrpc": "2.0", "id": 2, "method": "tools/list"], session: sessionA)
-        #expect(list.json?["result"]?["tools"]?.arrayValue?.count == 14)
+        #expect(list.json?["result"]?["tools"]?.arrayValue?.count == 15)
         let call = try await local.post(
             [
                 "jsonrpc": "2.0", "id": 3, "method": "tools/call",

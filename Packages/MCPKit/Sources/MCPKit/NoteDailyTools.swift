@@ -7,6 +7,35 @@ import VaultKit
 // note come from the settings of the vault (the role Journal, `dailyFormat`, `dailyTemplate`), so they are the same as
 // in the app. A note that is created goes through the same checks, history and audit log as `create_note`.
 
+/// The tool of a caller that may only read: whether the note exists. It tells no more than `read_note` does.
+func readDailyNoteTool(_ configuration: NoteToolsConfiguration, _ access: NoteAccess) -> MCPTool {
+    MCPTool(
+        name: "get_daily_note", title: "Get the daily note",
+        description:
+            "The 'path' of the daily note of today or of the day 'date' ('YYYY-MM-DD') and whether it 'exists'; "
+            + "read_note gives its text. It cannot be created without the write permission.",
+        inputSchema: objectSchema(
+            [
+                "date": ["type": "string", "description": "The day, 'YYYY-MM-DD'. Default: today."],
+                "create": ["type": "boolean", "description": "Refused here: it needs the write permission."],
+            ].merging(TextWindow.properties(configuration)) { first, _ in first }),
+        outputSchema: OutputSchema.dailyNote
+    ) { arguments in
+        // The window of the text is allowed, so that a call is the same with and without the permission.
+        try arguments.requireOnly(["date", "create", "start_character", "max_characters"])
+        if try arguments.bool("create") == true {
+            throw ToolError("Creating the daily note needs the write permission. Nothing was created.")
+        }
+        let path = try access.notePath(try DailyPlan(arguments, configuration).path)
+        guard !access.isHidden(path) else { throw ToolError(WritePolicy.unavailable) }
+        if access.hasLockedTwin(path) { throw ToolError(lockedMessage) }
+        let file = try configuration.vault.url(for: path)
+        let exists = FileManager.default.fileExists(atPath: file.path)
+        if exists, !access.canReveal(path) { throw ToolError(lockedMessage) }
+        return ToolOutput(["path": .string(path), "exists": .bool(exists)]).linked(to: path, configuration, access)
+    }
+}
+
 func getDailyNoteTool(_ writer: NoteWriter) -> MCPTool {
     MCPTool(
         name: "get_daily_note", title: "Get the daily note",
@@ -55,21 +84,16 @@ struct DailyPlan {
     var date: Date
     var title: String
     var settings: VaultSettings
-}
+    var calendar: Calendar
 
-extension NoteWriter {
-    fileprivate var dailyCalendar: Calendar {
-        var calendar = NoteDates.calendar
-        calendar.timeZone = configuration.notes.timeZone
-        return calendar
-    }
-
-    fileprivate func dailyPlan(_ arguments: ToolArguments) throws -> DailyPlan {
+    init(_ arguments: ToolArguments, _ configuration: NoteToolsConfiguration) throws {
+        let vault = configuration.vault
         vault.refreshFolderRoles(replayingMoves: false)
         guard !vault.folderRoles.isUnused(.journal) else {
             throw ToolError("Daily notes are switched off in this vault.")
         }
-        let calendar = dailyCalendar
+        calendar = NoteDates.calendar
+        calendar.timeZone = configuration.timeZone
         let day: Date
         if let text = try arguments.string("date") {
             let parts = text.split(separator: "-", omittingEmptySubsequences: false)
@@ -81,14 +105,21 @@ extension NoteWriter {
             else { throw ToolError("'date' must be a real day as 'YYYY-MM-DD'.") }
             day = date
         } else {
-            day = configuration.notes.clock()
+            day = configuration.clock()
         }
-        let settings = vault.resolvingFolderRoles(VaultSettings.load(from: vault))
-        let path = try policy.notePath(DailyNote.path(for: day, settings: settings, calendar: calendar))
-        try policy.allowed(path, writing: false)
-        return DailyPlan(
-            path: path, date: day, title: DailyNote.title(for: day, settings: settings, calendar: calendar),
-            settings: settings)
+        settings = vault.resolvingFolderRoles(VaultSettings.load(from: vault))
+        date = day
+        path = DailyNote.path(for: day, settings: settings, calendar: calendar)
+        title = DailyNote.title(for: day, settings: settings, calendar: calendar)
+    }
+}
+
+extension NoteWriter {
+    fileprivate func dailyPlan(_ arguments: ToolArguments) throws -> DailyPlan {
+        var plan = try DailyPlan(arguments, configuration.notes)
+        plan.path = try policy.notePath(plan.path)
+        try policy.allowed(plan.path, writing: false)
+        return plan
     }
 
     /// The answer for a note that exists, or that does not and is not asked to be created.
@@ -115,7 +146,7 @@ extension NoteWriter {
         if let template, let source = try? read(template) {
             let now = configuration.notes.clock()
             let rendered = NoteTemplate.render(
-                source, title: plan.title, date: plan.date, now: now, settings: settings, calendar: dailyCalendar)
+                source, title: plan.title, date: plan.date, now: now, settings: settings, calendar: plan.calendar)
             // The note never takes the stable ID of its template (docs/02, "New notes").
             return NoteText.normalized(NoteIdentity.visibleText(rendered.text))
         }

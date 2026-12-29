@@ -41,6 +41,7 @@ final class MCPEndpoint: Sendable {
         self.log = log
         let probe = AccessToken(name: "probe", secret: "", permission: .write)
         writeToolNames = Set((tools + writeTools(probe, "")).filter { !$0.readOnly }.map(\.name))
+            .subtracting(tools.filter(\.readOnly).map(\.name))
     }
 
     /// - Parameter address: the address of the vault as this client reaches it (for links in answers).

@@ -23,7 +23,7 @@ public func habitTools(_ configuration: NoteToolsConfiguration) -> [MCPTool] {
 /// `log_habit` and `unlog_habit`, under the rules of the write tools.
 public func habitWriteTools(_ configuration: NoteWriteConfiguration, actor: WriteActor) -> [MCPTool] {
     let writer = NoteWriter(configuration, actor: actor)
-    return [logHabitTool(writer), unlogHabitTool(writer)]
+    return [logHabitTool(writer), unlogHabitTool(writer)].map { $0.forPrograms(writer) }
 }
 
 // MARK: - Reading
@@ -211,7 +211,7 @@ private func setDay(
 
 // MARK: - Shared
 
-private func currentDay(_ configuration: NoteToolsConfiguration) throws -> TaskDate {
+func currentDay(_ configuration: NoteToolsConfiguration) throws -> TaskDate {
     guard let today = TaskDate(configuration.clock(), in: configuration.timeZone) else {
         throw ToolError("The current date is out of range.")
     }

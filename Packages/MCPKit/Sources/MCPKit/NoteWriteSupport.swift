@@ -264,6 +264,14 @@ public struct NoteWriteConfiguration: Sendable {
     /// Called with every path a tool is about to change (a folder stands for what is below it). A host that holds
     /// changes of its own to that path throws a `ToolError` to refuse the call.
     public var changing: (@Sendable (String) throws -> Void)?
+    /// The name of the quick note `capture` makes in the inbox when the vault has none. Nil: it is chosen in the app.
+    public var quickNoteName: String?
+    /// Writes a new entry of a journal, encrypted in a protected one, and returns its path. The app has it: it has the
+    /// key and the journals it may write to without reading them. Without it only journals open to agents take one.
+    public var addJournalEntry: (@Sendable (_ journal: String, JournalDate, _ text: String) async throws -> String)?
+    /// What a caller is told when the entry of a journal cannot be written from outside the app.
+    public static let entryNeedsApp =
+        "An entry of this journal can only be written in the Note62 app. Nothing was written: open New Entry there."
     /// Told about what goes wrong that the caller cannot be told (a failed log of an already made change).
     public var log: @Sendable (String) -> Void = { _ in }
 
