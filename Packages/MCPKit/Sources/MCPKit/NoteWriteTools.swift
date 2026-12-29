@@ -128,7 +128,7 @@ private func renderTemplate(_ name: String, for path: String, _ writer: NoteWrit
     }
     file = VaultPath.join(TemplatesFolder(settings.templatesFolder, in: writer.vault).path, file)
     do {
-        try writer.policy.existing(file)
+        try writer.policy.existing(file, writing: false)
     } catch {
         throw ToolError("Template not found: \(name)")
     }

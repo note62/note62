@@ -44,6 +44,8 @@ final class ACPToolChanges: @unchecked Sendable {
         var wrapped = tool
         let handler = tool.handler
         wrapped.handler = { [self] arguments in
+            // Also for the tools that change nothing a path stands for (`empty_trash`).
+            guard authorized() else { throw ToolError("The token is no longer valid. Nothing was changed.") }
             do {
                 let output = try await handler(arguments)
                 await refresh()
@@ -100,7 +102,7 @@ extension ACPWorkingCopy {
 
     /// Brings what is at and below `paths` in the copy up to what the vault has now. A file the agent changed meanwhile
     /// stays: the end of the turn finds the conflict.
-    func refresh(_ paths: Set<String>, maxFileBytes: Int) {
+    func refresh(_ paths: Set<String>, maxFileBytes: Int, beforeReplacing: (String) -> Void = { _ in }) {
         var files: Set<String> = []
         var folders: Set<String> = []
         for path in paths {
@@ -116,7 +118,8 @@ extension ACPWorkingCopy {
         }.sorted()
         // Removals first: a move that only changes the case of a name is one file on some volumes.
         for path in untouched where !isShown(path, maxFileBytes: maxFileBytes) && base(of: path) != nil {
-            try? FileManager.default.removeItem(at: url(of: path))
+            beforeReplacing(path)
+            guard takeAway(path) else { continue }
             dropBase(path)
             clearConflict(path)
         }
@@ -124,10 +127,47 @@ extension ACPWorkingCopy {
         for folder in folders.sorted() { _ = makeFolders(VaultPath.components(folder)) }
         for path in untouched where isShown(path, maxFileBytes: maxFileBytes) {
             guard makeFolders(VaultPath.components(path).dropLast()) else { continue }
-            try? FileManager.default.removeItem(at: url(of: path))
-            dropBase(path)
-            _ = try? copyFile(policy.vault.rootURL.appendingPathComponent(path), to: path, limit: maxFileBytes)
+            beforeReplacing(path)
+            install(path, maxFileBytes: maxFileBytes)
         }
+    }
+
+    // The agent goes on working while the copy is brought up to date, so nothing is decided by an earlier look: a file
+    // is moved away first and then looked at, and a new one is put only where there is none.
+
+    /// Takes the file of `path` out of the copy when it is still what the vault gave; false when the agent has changed
+    /// or removed it (its change stays).
+    private func takeAway(_ path: String) -> Bool {
+        guard let base = base(of: path) else { return false }
+        let target = url(of: path).path
+        let aside = directory.appendingPathComponent("aside-" + UUID().uuidString)
+        guard rename(target, aside.path) == 0 else { return false }
+        defer { unlink(aside.path) }
+        if Self.contents(of: aside, limit: base.size).map(ContentHash.sha256Hex) == base.hash { return true }
+        // The agent's: back where it was, unless it has made a newer file there meanwhile.
+        _ = link(aside.path, target)
+        return false
+    }
+
+    /// Puts the file of the vault at `path` into the copy, in place of what the vault gave before. A file the agent
+    /// has written there stays, with what it was given as its base, so the end of the turn finds the conflict.
+    private func install(_ path: String, maxFileBytes: Int) {
+        let source = policy.vault.rootURL.appendingPathComponent(path)
+        guard let data = Self.contents(of: source, limit: maxFileBytes), !Self.looksLocked(data) else { return }
+        let new = directory.appendingPathComponent("new-" + UUID().uuidString)
+        guard
+            FileManager.default.createFile(atPath: new.path, contents: data, attributes: [.posixPermissions: 0o600])
+        else { return }
+        defer { unlink(new.path) }
+        if base(of: path) != nil, !takeAway(path) { return }
+        let target = url(of: path)
+        guard link(new.path, target.path) == 0 else {
+            // The agent made a file there in between: it is a change to the text of the vault it has not seen.
+            dropBase(path)
+            return
+        }
+        unlink(new.path)
+        if let file = Self.fileInfo(target) { setBase(path, hash: ContentHash.sha256Hex(data), of: file) }
     }
 
     /// The visible files and folders of the vault at and below `path`.

@@ -1,7 +1,9 @@
 import Foundation
 import MCPKit
 import NIOCore
+import SyncKit
 import Testing
+import VaultKit
 
 @testable import Note62dKit
 
@@ -161,6 +163,7 @@ struct ACPSessionToolsTests {
         let env = try await Self.server(record: record)
         try Env.write(env.root, "Kept.md", "first line #old\n")
         try Env.write(env.root, "Folder/Other.md", "other #old\n")
+        try Env.write(env.root, "Templates/Base.md", "template\n")
         try await env.server.synchronize()
 
         try await env.live { port in
@@ -199,6 +202,8 @@ struct ACPSessionToolsTests {
                 #expect(try await !use("rename_tag", ["from": "old", "to": "new"]))
                 #expect(text(env.root, "Kept.md") == before)
                 #expect(text(env.root, "Folder/Other.md")?.contains("#old") == true)
+                try Env.write(copy, "Templates/Base.md", "edited template\n")
+                #expect(try await use("create_note", ["path": "Fresh.md", "template": "Base"]))
                 // Reading and other files still work.
                 #expect(try await use("list_versions", ["path": "Kept.md"]))
                 #expect(try await use("append_to_note", ["path": "Folder/Other.md", "text": "more"]))
@@ -211,6 +216,49 @@ struct ACPSessionToolsTests {
         #expect(kept == "the agent's own\n")
         let other = try String(contentsOf: env.root.appendingPathComponent("Folder/Other.md"), encoding: .utf8)
         #expect(other.contains("more"))
+    }
+
+    @Test("an edit the agent makes while the copy is brought up to date stays")
+    func editDuringRefresh() async throws {
+        let env = try await Env()
+        try Env.write(env.root, "Edited.md", "given\n")
+        try Env.write(env.root, "Gone.md", "given\n")
+        let work = Self.temporaryFile()
+        let policy = try ACPViewPolicy(vault: try Vault.open(at: env.root), serverExclusions: [])
+        let copy = try ACPWorkingCopy(policy: policy, limits: ACPConfiguration(), workDirectory: work)
+        defer { copy.remove() }
+        try Env.write(env.root, "Edited.md", "from a tool\n")
+        try Env.write(env.root, "Made.md", "from a tool\n")
+
+        copy.refresh(["Edited.md", "Made.md"], maxFileBytes: 1_000) { path in
+            try? Env.write(copy.workspace, path, "the agent's\n")
+        }
+
+        for path in ["Edited.md", "Made.md"] {
+            #expect(try String(contentsOf: copy.url(of: path), encoding: .utf8) == "the agent's\n")
+            // Still a change of the agent, which the end of the turn compares with what it was given.
+            #expect(copy.pendingChange(at: path) == path)
+        }
+        #expect(copy.base(of: "Edited.md")?.hash == ContentHash.sha256Hex(Data("given\n".utf8)))
+    }
+
+    @Test("a revoked token stops every write tool")
+    func revoked() async throws {
+        let env = try await Env()
+        let policy = try ACPViewPolicy(vault: try Vault.open(at: env.root), serverExclusions: [])
+        let copy = try ACPWorkingCopy(
+            policy: policy, limits: ACPConfiguration(), workDirectory: Self.temporaryFile())
+        defer { copy.remove() }
+        let calls = LineBox()
+        let tool = MCPTool(
+            name: "empty_trash", title: "", description: "", inputSchema: [:], readOnly: false
+        ) { _ in
+            calls.add("called")
+            return ToolOutput([:])
+        }
+        let wrapped = ACPToolChanges(copy: copy, maxFileBytes: 1_000, authorized: { false }).wrap(tool)
+        await #expect(throws: ToolError.self) { try await wrapped.handler(ToolArguments([:])) }
+        #expect(calls.lines.isEmpty)
     }
 
     @Test("with the tools switched off the session gets none and the hello does not announce them")
