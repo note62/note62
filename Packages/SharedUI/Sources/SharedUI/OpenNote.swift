@@ -32,6 +32,8 @@ public final class OpenNote {
     public private(set) var status: SaveStatus = .saved
     /// The caret of the editor, as it reports it: views follow it without asking again and again.
     public private(set) var cursor = EditorCursor()
+    /// The selected range, `nil` while there is only a caret: what follows the selection is not woken by a move.
+    public private(set) var selectedRange: NSRange?
     /// Set while the file on disk and the editor disagree and the user has to choose.
     public private(set) var conflict: ExternalConflict?
 
@@ -155,7 +157,10 @@ public final class OpenNote {
         editor = EditorSession(
             text: text, autosaveDelay: autosaveDelay, maxDelay: maxDelay, prepare: stableID.map { $0.prepare })
         self.text = editor.text
-        editor.onCursorChange = { [weak self] in self?.cursor = $0 }
+        editor.onCursorChange = { [weak self] cursor in
+            self?.cursor = cursor
+            self?.selectedRange = cursor.selection.length > 0 ? cursor.selection : nil
+        }
         editor.onEvent = { [weak self] event in self?.handle(event) }
         editor.onTextChange = { [weak self] in
             guard let self else { return }
@@ -182,8 +187,7 @@ public final class OpenNote {
 
     /// The text that is selected in the editor, `nil` when nothing is.
     public var selectedText: String? {
-        let selection = cursor.selection
-        guard selection.length > 0, selection.location >= 0 else { return nil }
+        guard let selection = selectedRange, selection.location >= 0 else { return nil }
         let ns = text as NSString
         guard NSMaxRange(selection) <= ns.length else { return nil }
         return ns.substring(with: selection)

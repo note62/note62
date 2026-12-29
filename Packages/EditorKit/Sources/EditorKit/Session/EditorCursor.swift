@@ -30,6 +30,8 @@ extension EditorSession {
     }
 
     func textChanged() {
+        // Without a view no storage reports its edits.
+        if buffer == nil { lines = LineIndex(text as NSString) }
         updateCursor()
         onTextChange?()
     }

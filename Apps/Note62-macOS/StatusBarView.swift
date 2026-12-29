@@ -214,30 +214,36 @@ private struct AgentStatusButton: View {
     let action: () -> Void
 
     var body: some View {
-        // The text and the age in the tooltip move on with the time, also when nothing else changes.
-        TimelineView(.periodic(from: .now, by: 30)) { context in
-            let now = context.date
-            let summary = model.quotaSummary(at: now)
-            let activity = Self.help(model.activity)
-            HStack(spacing: 0) {
-                StatusItemButton(helpText: Self.tooltip(activity, summary, now, model), action: action) {
-                    HStack(spacing: 6) {
-                        AppIconView(Self.symbol(model.activity), size: 12.5).frame(width: 14)
-                        if let text = summary.flatMap({ AgentQuotaText.compact($0, now: now) }) {
-                            Text(verbatim: text)
-                        }
+        // The text and the age in the tooltip move on with the time, also when nothing else changes. An agent that
+        // reported no limits has neither, so nothing ticks.
+        if model.quota == nil {
+            content(at: .now)
+        } else {
+            TimelineView(.periodic(from: .now, by: 30)) { content(at: $0.date) }
+        }
+    }
+
+    private func content(at now: Date) -> some View {
+        let summary = model.quotaSummary(at: now)
+        let activity = Self.help(model.activity)
+        return HStack(spacing: 0) {
+            StatusItemButton(helpText: Self.tooltip(activity, summary, now, model), action: action) {
+                HStack(spacing: 6) {
+                    AppIconView(Self.symbol(model.activity), size: 12.5).frame(width: 14)
+                    if let text = summary.flatMap({ AgentQuotaText.compact($0, now: now) }) {
+                        Text(verbatim: text)
                     }
                 }
-                .accessibilityLabel(Self.tooltip(activity, summary, now, model))
-                if let summary {
-                    StatusItemButton(
-                        helpText: Text(
-                            verbatim: AgentQuotaText.refreshHelp(summary, now: now, canRefresh: model.canRefreshQuota)),
-                        action: { model.refreshQuota() },
-                        label: { AppIconView(.refresh, size: 11.5).frame(width: 12) }
-                    )
-                    .disabled(!model.canRefreshQuota)
-                }
+            }
+            .accessibilityLabel(Self.tooltip(activity, summary, now, model))
+            if let summary {
+                StatusItemButton(
+                    helpText: Text(
+                        verbatim: AgentQuotaText.refreshHelp(summary, now: now, canRefresh: model.canRefreshQuota)),
+                    action: { model.refreshQuota() },
+                    label: { AppIconView(.refresh, size: 11.5).frame(width: 12) }
+                )
+                .disabled(!model.canRefreshQuota)
             }
         }
     }

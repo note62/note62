@@ -67,6 +67,15 @@ import Testing
         #expect(fixture.position == [2, 2])
     }
 
+    @Test func aViewMadeAgainShowsTheSamePlace() {
+        let fixture = Fixture("one\ntwo\nthree")
+        fixture.select(6)
+        let again = EditorController(session: fixture.session, configuration: EditorConfiguration(), appearance: .light)
+        again.textView.setSelectedRange(NSRange(location: 10, length: 0))
+        #expect(fixture.session.cursor.line == 3)
+        #expect(fixture.session.cursor.column == 3)
+    }
+
     @Test func anIdleEditorReportsNothing() async throws {
         let fixture = Fixture("one\ntwo")
         fixture.select(5)
