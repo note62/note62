@@ -29,6 +29,28 @@ import Testing
         #expect(!holdsOnly("a line without a property"))
     }
 
+    @Test func aSlashAtTheEndMattersExceptAfterTheHost() {
+        func same(_ address: String, _ card: String) -> Bool {
+            ShareClipCard.holdsOnly(
+                address: URL(string: address)!, names: [], card: Data("BEGIN:VCARD\nURL:\(card)\nEND:VCARD".utf8))
+        }
+        #expect(same("https://example.com", "https://example.com/"))
+        #expect(same("https://example.com/?a=1", "https://example.com?a=1"))
+        #expect(!same("https://example.com/place", "https://example.com/place/"))
+        #expect(!same("https://example.com/?a=1", "https://example.com/?a=1/"))
+    }
+
+    /// A record of an older build has the text that came with an address and a card in `text`.
+    @Test func theTextOfAnOlderRecordStaysInTheWebClip() {
+        func note(selection: String?, text: String?) -> String {
+            let clip = ShareClip(url: address.absoluteString, selection: selection, text: text, captured: .now)
+            return WebClipNote.text(for: clip, url: address)
+        }
+        #expect(note(selection: nil, text: "Open today").contains("\n\n> Open today\n"))
+        #expect(note(selection: "One", text: "Two").contains("\n\n> One\n\n> Two\n"))
+        #expect(note(selection: "One", text: "One").components(separatedBy: "> One").count == 2)
+    }
+
     @Test func aCardThatCannotBeReadCountsAsMore() {
         func check(_ data: Data) -> Bool { ShareClipCard.holdsOnly(address: address, names: [], card: data) }
         #expect(!check(Data()))

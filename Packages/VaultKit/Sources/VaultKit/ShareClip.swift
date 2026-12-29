@@ -153,7 +153,9 @@ public enum WebClipNote {
             lines.append("")
             lines.append(comment)
         }
-        if let quote = quote(clip.selection) {
+        // Older records have the text that came with an address and a card in `text`.
+        for part in [clip.selection, clip.text == clip.selection ? nil : clip.text] {
+            guard let quote = quote(part) else { continue }
             lines.append("")
             lines.append(quote)
         }

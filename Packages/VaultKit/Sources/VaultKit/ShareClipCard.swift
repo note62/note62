@@ -48,7 +48,14 @@ enum ShareClipCard {
     }
 
     private static func isSame(_ value: String, _ address: URL) -> Bool {
-        func key(_ text: String) -> Substring { text.hasSuffix("/") ? text.dropLast() : text[...] }
+        /// Only the slash right after the host means nothing.
+        func key(_ text: String) -> String {
+            guard var parts = URLComponents(string: text), parts.host != nil, parts.percentEncodedPath.isEmpty else {
+                return text
+            }
+            parts.percentEncodedPath = "/"
+            return parts.string ?? text
+        }
         return key(value) == key(address.absoluteString)
     }
 }
