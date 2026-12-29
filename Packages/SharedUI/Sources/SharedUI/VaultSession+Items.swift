@@ -73,6 +73,8 @@ public enum ItemError: Error, Equatable, Sendable {
     case notFound(String)
     /// The item is, or holds, a locked note (or a locked folder) and the session is locked: unlock it first.
     case lockedNote
+    /// The item is, holds or lies in a protected journal that is closed: open the journal first.
+    case closedJournal
     /// The note is being encrypted right now (in this window or another one).
     case beingLocked
     /// The item is already on its way to the trash.
@@ -94,6 +96,12 @@ public enum ItemError: Error, Equatable, Sendable {
 @MainActor
 @Observable
 final class ItemTracking {
+    /// A journal stayed open because its text could not be saved (``VaultSession/journalNotClosed``).
+    var journalNotClosed = false
+    /// The closed journals this window knows of; a new one means that a mark arrived (a synchronization).
+    @ObservationIgnored var closedJournals: Set<String> = []
+    /// The notes lock because the window goes away, not because the person locked them.
+    @ObservationIgnored var windowIsClosing = false
     /// Plans, applies and undos that hold the key of the locked notes right now: the locking of the notes waits for
     /// them, so that nothing decrypts or writes locked notes after the lock.
     @ObservationIgnored var lockedRefactorsRunning = 0
@@ -434,6 +442,7 @@ extension VaultSession {
         // Locked notes are encrypted files that the trash keeps as they are, but what only they use goes with them,
         // which is read from their text: in an unlocked session only.
         if lockedNotesAccess() == nil { throw ItemError.lockedNote }
+        if vault.touchesClosedJournal(path) { throw ItemError.closedJournal }
     }
 
     /// A note that is being encrypted still has its plain name, and a window that does not run the locking does not

@@ -109,6 +109,8 @@ public final class VaultLockModel {
     public private(set) var problem: String?
     /// The last locking was postponed because the open note could not be saved.
     public private(set) var lockBlocked = false
+    /// Grows when a protected journal opened or closed (ADR 0015); what shows protected content follows it.
+    public internal(set) var journalRevision = 0
     /// Counts the requests to lock. An unlock that started before one of them must not unlock afterwards.
     private var lockRequests = 0
     /// The unlocked key could not be stored in the Keychain (for example an unsigned build): Touch ID is not
@@ -136,6 +138,10 @@ public final class VaultLockModel {
     /// postpones the locking.
     @ObservationIgnored var willLock: (@MainActor () -> Bool)?
     @ObservationIgnored var didUnlock: (@MainActor () -> Void)?
+    /// Called when the key has left the memory: the journals close.
+    @ObservationIgnored var didLock: (@MainActor () -> Void)?
+    /// Called with every tick.
+    @ObservationIgnored var didTick: (@MainActor () -> Void)?
     @ObservationIgnored private var lockObservers: [(id: UUID, handler: @MainActor () -> Void)] = []
     @ObservationIgnored private var unlockObservers: [@MainActor () -> Void] = []
 
@@ -152,7 +158,11 @@ public final class VaultLockModel {
         return { [weak self] in self?.lockObservers.removeAll { $0.id == id } }
     }
 
-    private func notifyLocked() { for observer in lockObservers { observer.handler() } }
+    /// Tells the observers that protected content must go; also when only a journal closed.
+    func notifyLocked() { for observer in lockObservers { observer.handler() } }
+
+    /// Tells the observers that protected content can be read again; also when only a journal opened.
+    func notifyUnlocked() { for handler in unlockObservers { handler() } }
 
     public init(vaultRoot: URL, services: LockServices = LockServices()) {
         self.services = services
@@ -169,7 +179,12 @@ public final class VaultLockModel {
     /// Reads the key files again (another device, `n62` or another window may have changed them).
     public func refresh() {
         let wasUnlocked = state == .unlocked
-        defer { if wasUnlocked && state != .unlocked { notifyLocked() } }
+        defer {
+            if wasUnlocked && state != .unlocked {
+                notifyLocked()
+                didLock?()
+            }
+        }
         do {
             guard let index = try storage.loadIndex() else {
                 state = .notConfigured
@@ -372,7 +387,7 @@ public final class VaultLockModel {
         lockBlocked = false
         lastActivity = services.now()
         didUnlock?()
-        for handler in unlockObservers { handler() }
+        notifyUnlocked()
     }
 
     private func rememberOnDevice(_ key: UnlockedKey) async {
@@ -403,6 +418,7 @@ public final class VaultLockModel {
         state = .locked
         lockBlocked = false
         notifyLocked()
+        didLock?()
         return true
     }
 
@@ -417,6 +433,7 @@ public final class VaultLockModel {
     /// Locks when nothing happened for ``idleTimeout`` seconds. The app calls it every few seconds.
     @discardableResult
     public func tick() -> Bool {
+        defer { didTick?() }
         guard state == .unlocked, idleTimeout > 0 else { return false }
         guard services.now().timeIntervalSince(lastActivity) >= idleTimeout else { return false }
         return lock()

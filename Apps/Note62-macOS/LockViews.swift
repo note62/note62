@@ -255,7 +255,7 @@ private struct LockLifecycle: ViewModifier {
             .onAppear { monitor.start { session.locks.noteActivity() } }
             .onDisappear {
                 monitor.stop()
-                session.lockNotes()
+                session.lockNotesOfClosingWindow()
             }
             .onChange(of: idleMinutes, initial: true) {
                 session.locks.idleTimeout = TimeInterval(max(0, idleMinutes) * 60)
@@ -269,6 +269,7 @@ private struct LockLifecycle: ViewModifier {
             .onReceive(Self.notifications(NSWorkspace.willSleepNotification)) { _ in session.lockNotes() }
             .onReceive(Self.notifications(NSWorkspace.screensDidSleepNotification)) { _ in session.lockNotes() }
             .onReceive(Self.screenLocked) { _ in session.lockNotes() }
+            .journalLockAlert(session: session)
             .alert(
                 "The notes could not be locked",
                 isPresented: Binding(
