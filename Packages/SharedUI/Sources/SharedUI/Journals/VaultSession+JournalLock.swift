@@ -53,7 +53,10 @@ extension VaultSession {
         let journals = journals.filter { vault.journalGate.isOpen($0) }
         guard !journals.isEmpty else { return true }
         let windows = windowsOfVault
-        guard windows.allSatisfy({ $0.items.lockedRefactorsRunning == 0 }) else { return false }
+        guard windows.allSatisfy({ $0.items.lockedRefactorsRunning == 0 }) else {
+            vault.journalGate.closeLater(journals)
+            return false
+        }
         for window in windows where !window.saveText(of: journals) {
             window.journalNotClosed = true
             return false
@@ -82,6 +85,27 @@ extension VaultSession {
         for journal in open where !(items.windowIsClosing && others.contains { $0.shows(journal) }) {
             closeJournals([journal])
         }
+    }
+
+    /// A rename or a move in this window is done: closes the journals that waited for it.
+    func closeWaitingJournals() { closeJournals(vault.journalGate.takeWaiting()) }
+
+    /// The marks may have changed on the disk (a synchronization, another program), so a folder whose content this
+    /// window shows can be a closed journal now: what is typed is saved and the content goes. When it cannot be saved,
+    /// the journal counts as open and the window says so, like when closing one. Runs with every tick of the lock.
+    func followJournalMarks() {
+        guard !isStopped, locks.state == .unlocked, items.lockedRefactorsRunning == 0 else { return }
+        let closed = vault.closedJournals()
+        let arrived = closed.subtracting(items.closedJournals).sorted()
+        items.closedJournals = closed
+        guard !arrived.isEmpty else { return }
+        guard saveText(of: arrived) else {
+            vault.journalGate.open(arrived)
+            journalNotClosed = true
+            return
+        }
+        dropContent(of: arrived)
+        journalsDidChange(opened: false)
     }
 
     // MARK: - One window
@@ -127,6 +151,7 @@ extension VaultSession {
     /// What was made from protected content goes (the page of the preview, a plan of a rename), and what can be read
     /// now is read again.
     private func journalsDidChange(opened: Bool) {
+        items.closedJournals = vault.closedJournals()
         locks.journalRevision += 1
         attachmentGeneration += 1
         if opened {

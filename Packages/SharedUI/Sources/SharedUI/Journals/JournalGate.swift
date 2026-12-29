@@ -12,6 +12,8 @@ final class JournalGate: @unchecked Sendable {
     private let lock = NSLock()
     /// The open journals, by their compared path.
     private var opened: Set<String> = []
+    /// Open journals that close as soon as no window works with the key any more (a rename, a move).
+    private var waiting: Set<String> = []
 
     private static let registryLock = NSLock()
     nonisolated(unsafe) private static var registry: [String: JournalGate] = [:]
@@ -29,16 +31,40 @@ final class JournalGate: @unchecked Sendable {
 
     func isOpen(_ journal: String) -> Bool { lock.withLock { opened.contains(Self.comparable(journal)) } }
 
-    func open(_ journals: [String]) { lock.withLock { opened.formUnion(journals.map(Self.comparable)) } }
+    func open(_ journals: [String]) {
+        let journals = journals.map(Self.comparable)
+        lock.withLock {
+            opened.formUnion(journals)
+            waiting.subtract(journals)
+        }
+    }
 
-    func close(_ journals: [String]) { lock.withLock { opened.subtract(journals.map(Self.comparable)) } }
+    func close(_ journals: [String]) {
+        let journals = journals.map(Self.comparable)
+        lock.withLock {
+            opened.subtract(journals)
+            waiting.subtract(journals)
+        }
+    }
+
+    /// Remembers that the open journals are to be closed when the work with the key is done.
+    func closeLater(_ journals: [String]) { lock.withLock { waiting.formUnion(journals.map(Self.comparable)) } }
+
+    func takeWaiting() -> [String] {
+        lock.withLock {
+            defer { waiting = [] }
+            return waiting.sorted()
+        }
+    }
 
     /// An open journal stays open when its folder, or one above it, is renamed or moved.
     func move(_ moves: [(from: String, to: String)]) {
         lock.withLock {
             for move in moves {
                 let (from, to) = (Self.comparable(move.from), Self.comparable(move.to))
-                opened = Set(opened.map { Self.isWithin($0, from) ? to + $0.dropFirst(from.count) : $0 })
+                let moved = { (path: String) in Self.isWithin(path, from) ? to + path.dropFirst(from.count) : path }
+                opened = Set(opened.map(moved))
+                waiting = Set(waiting.map(moved))
             }
         }
     }
@@ -74,6 +100,11 @@ extension Vault {
     func protectedJournals(containing path: String) -> [String] {
         let path = JournalGate.comparable(path)
         return protectedJournals().filter { JournalGate.isWithin(path, JournalGate.comparable($0)) }
+    }
+
+    /// The protected journals that are closed, by their compared path.
+    func closedJournals() -> Set<String> {
+        Set(protectedJournals().filter { !journalGate.isOpen($0) }.map(JournalGate.comparable))
     }
 
     /// Whether `path` lies in a protected journal that is closed: its content is not shown, whatever the state of the

@@ -226,9 +226,11 @@ extension VaultSession {
         locks.willLock = { [weak self] in self?.mayLockNotes() ?? true }
         locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
         locks.didLock = { [weak self] in self?.closeJournalsAfterLock() }
+        locks.didTick = { [weak self] in self?.followJournalMarks() }
     }
 
     func notesDidUnlock() {
+        items.closedJournals = vault.closedJournals()
         if case .locked(let path) = note { loadNote(path) }
         // A transition that could not be finished without the key (docs/16, journal).
         if !lockJournal.pending().isEmpty { Task { await recoverLockTransitions() } }
