@@ -18,6 +18,12 @@ extension VaultSession {
         shownPlaceDidChange()
     }
 
+    /// Every few seconds: the marks on the disk first, then the time.
+    func lockDidTick() {
+        followJournalMarks()
+        closeLeftJournals()
+    }
+
     /// Closes the journals whose time ran out. Runs with every tick of the lock, so one whose text could not be saved
     /// is tried again.
     func closeLeftJournals() {

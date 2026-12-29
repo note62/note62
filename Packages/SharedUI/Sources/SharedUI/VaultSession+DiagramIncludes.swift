@@ -18,8 +18,9 @@ extension VaultSession {
             if unlocked == nil, LockedFolderStorage.isLocked(folder: VaultPath.parent(of: path), among: folders) {
                 return .locked
             }
-            if vault.isInClosedJournal(path) { return .locked }
-            return Self.includedFile(path, vault: vault, session: unlocked)
+            // A closed journal gives its protected files no key; a file that stayed readable is read (docs/16).
+            let session = vault.isInClosedJournal(path) ? nil : unlocked
+            return Self.includedFile(path, vault: vault, session: session)
         }
     }
 

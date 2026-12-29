@@ -140,7 +140,7 @@ public final class VaultLockModel {
     @ObservationIgnored var didUnlock: (@MainActor () -> Void)?
     /// Called when the key has left the memory: the journals close.
     @ObservationIgnored var didLock: (@MainActor () -> Void)?
-    /// Called with every tick: the journals that were left close after their time.
+    /// Called with every tick.
     @ObservationIgnored var didTick: (@MainActor () -> Void)?
     @ObservationIgnored private var lockObservers: [(id: UUID, handler: @MainActor () -> Void)] = []
     @ObservationIgnored private var unlockObservers: [@MainActor () -> Void] = []

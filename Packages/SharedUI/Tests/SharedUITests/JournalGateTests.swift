@@ -123,6 +123,18 @@ private enum PageImage {
         #expect(open[line: line]?.text?.contains(secret) == true)
     }
 
+    /// A file that stayed readable in the folder (docs/16) is not behind the gate.
+    @Test func aReadableIncludeInAClosedJournalIsRead() async throws {
+        let journal = try await JournalFixture()
+        let session = journal.session
+        defer { session.stop() }
+        try journal.folder.write("Trip/attachments/plain.puml", "title readable\n")
+        let line = "!include Trip/attachments/plain.puml"
+        let text = "```plantuml\n\(line)\nA -> B\n```\n"
+        let answers = await session.diagramIncludes(in: text, notePath: "Public.md")
+        #expect(answers[line: line]?.text?.contains("readable") == true)
+    }
+
     @Test func aDrawingOfAClosedJournalIsNotOpened() async throws {
         let journal = try await JournalFixture()
         let session = journal.session
@@ -355,6 +367,72 @@ private enum PageImage {
         }
         await session.noteTask?.value
         #expect(session.openNote == nil && session.note == .locked(path: JournalFixture.entry))
+    }
+
+    /// A rename in the other window holds the key when this one locks: the journal closes when it is done.
+    @Test func aJournalThatHadToWaitForARenameClosesAfterIt() async throws {
+        let journal = try await JournalFixture()
+        let first = journal.session
+        defer { first.stop() }
+        let second = try await journal.secondWindow()
+        defer { second.stop() }
+        first.openJournal(containing: JournalFixture.entry)
+        await journal.show(JournalFixture.entry, in: second)
+        second.holdLockedKey()
+        #expect(first.lockNotes() && second.canRead(JournalFixture.entry))
+        second.releaseLockedKey()
+        #expect(await eventually { !second.canRead(JournalFixture.entry) && second.openNote == nil })
+    }
+
+    /// A synchronization brings the mark of a journal while a note of its folder is open.
+    @Test(arguments: [true, false])
+    func aMarkThatArrivesClosesTheNoteThatIsOpen(isDamaged: Bool) async throws {
+        let (journal, note) = try await noteInAProtectedFolder()
+        let session = journal.session
+        defer { session.stop() }
+        let buffer = FakeBuffer()
+        try type("just-typed", in: session, buffer)
+        let revision = session.locks.journalRevision
+        session.locks.tick()
+        #expect(session.openNote?.path == note && session.locks.journalRevision == revision)
+
+        if isDamaged {
+            try journal.folder.write(".note62/journals/0123456789abcdef0123456789abcdef.json", "{ damaged")
+        } else {
+            try JournalStore(vault: session.vault).create(JournalSettings(path: "Private"), forbidding: [])
+        }
+        session.locks.tick()
+
+        #expect(session.note == .locked(path: note) && session.openNote == nil)
+        #expect(session.locks.journalRevision > revision)
+        let key = try #require(session.locks.currentSession)
+        #expect(dataContains(try key.decrypt(try fileBytes(journal.folder, note)), "just-typed"))
+        withExtendedLifetime(buffer) {}
+    }
+
+    @Test func aMarkThatArrivesKeepsTheNoteThatCannotBeSaved() async throws {
+        let (journal, note) = try await noteInAProtectedFolder()
+        let session = journal.session
+        defer { session.stop() }
+        let buffer = FakeBuffer()
+        try journal.folder.remove(note)
+        try FileManager.default.createDirectory(
+            at: journal.folder.url.appendingPathComponent(note), withIntermediateDirectories: true)
+        try type("unsaved", in: session, buffer)
+        try JournalStore(vault: session.vault).create(JournalSettings(path: "Private"), forbidding: [])
+        session.locks.tick()
+        #expect(session.journalNotClosed && session.openNote?.text.contains("unsaved") == true)
+        withExtendedLifetime(buffer) {}
+    }
+
+    private func noteInAProtectedFolder() async throws -> (JournalFixture, String) {
+        let journal = try await JournalFixture()
+        try journal.folder.write("Private/One.md", secret)
+        await journal.session.reload()
+        _ = try await journal.session.lockFolder("Private")
+        try await journal.session.locks.unlock(password: "pw")
+        await journal.show("Private/One.md.n62lock")
+        return (journal, "Private/One.md.n62lock")
     }
 
     @Test func aWindowThatGoesAwayLeavesTheJournalOpenWhereItIsShown() async throws {
