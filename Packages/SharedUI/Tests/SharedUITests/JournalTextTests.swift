@@ -31,6 +31,7 @@ import VaultKit
         #expect(JournalText.month(today, today: today, locale: locale) == "Dec")
         #expect(JournalText.month(earlier, today: today, locale: locale) == "Jan 2025")
         #expect(JournalText.month(earlier, today: nil, locale: locale) == "Jan 2025")
+        #expect(JournalText.month(earlier, today: today, locale: Locale(identifier: "cs_CZ")) == "led 2025")
         #expect(JournalText.day(today, today: today, locale: locale) == "Tuesday, December 29")
         #expect(JournalText.day(earlier, today: today, locale: locale) == "Wednesday, January 1, 2025")
     }

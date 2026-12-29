@@ -54,9 +54,10 @@ public enum JournalText {
 
     /// The month under the number of a day in the timeline, with the year when it is not the one of `today`.
     public static func month(_ date: JournalDate, today: JournalDate?, locale: Locale) -> String {
-        text(of: date, locale: locale) {
-            date.year == today?.year ? $0.month(.abbreviated) : $0.month(.abbreviated).year()
-        }
+        // Asked for together, Czech writes the month in full, which does not fit there.
+        let month = text(of: date, locale: locale) { $0.month(.abbreviated) }
+        guard date.year != today?.year else { return month }
+        return month + " " + text(of: date, locale: locale) { $0.year() }
     }
 
     /// The date has no time zone, so none may move it.
