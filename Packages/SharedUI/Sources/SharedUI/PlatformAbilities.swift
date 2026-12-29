@@ -33,7 +33,7 @@ public struct PlatformAbilities: Sendable, Equatable {
 
     @MainActor public static var current: PlatformAbilities {
         #if os(macOS)
-        PlatformAbilities(showsViews: true, previewsFiles: false)
+        PlatformAbilities(showsViews: true, previewsFiles: false, removesEmptiedEntries: true)
         #else
         PlatformAbilities(
             showsViews: true, previewsFiles: true, showsTabs: false,

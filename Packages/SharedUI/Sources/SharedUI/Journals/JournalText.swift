@@ -62,6 +62,12 @@ public enum JournalText {
         }
     }
 
+    /// The day as the title of the page: with a capital letter also where the names of days have none.
+    static func heading(_ date: JournalDate, locale: Locale = .current) -> String {
+        let day = day(date, locale: locale)
+        return day.prefix(1).uppercased(with: locale) + day.dropFirst()
+    }
+
     /// The month under the number of a day in the timeline, with the year when it is not the one of `today`.
     public static func month(_ date: JournalDate, today: JournalDate?, locale: Locale) -> String {
         // Asked for together, Czech writes the month in full, which does not fit there.

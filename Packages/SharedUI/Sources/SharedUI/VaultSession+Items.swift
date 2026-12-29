@@ -102,6 +102,8 @@ final class ItemTracking {
     @ObservationIgnored var noteIsOnScreen = true
     /// Files that views over the window show now (``VaultSession/beginShowingFile(_:)``).
     @ObservationIgnored var shownFiles: [UUID: String] = [:]
+    /// Entries that were left and may be removed as empty: until that is known, their journals stay open.
+    @ObservationIgnored var entriesBeingLeft: [UUID: String] = [:]
     /// The closed journals whose content this window has dropped; a new one means that a mark arrived (a
     /// synchronization). `nil` while the notes are locked: nothing is shown then.
     @ObservationIgnored var closedJournals: Set<String>?
@@ -117,6 +119,8 @@ final class ItemTracking {
     var pathChange = PathChange()
     /// ``VaultSession/unmarkedJournals``.
     var unmarkedJournals: [String] = []
+    /// The entries that are being written in the pages of the journals (``VaultSession/journalDraft(in:)``).
+    var journalDrafts: [NewJournalEntryModel] = []
     /// The selected items of the tree (``VaultSession/selectedPaths``).
     var treeSelection = TreeSelection()
     /// Items (normalized paths) that are being moved to the trash right now, in every window of the vault: nothing

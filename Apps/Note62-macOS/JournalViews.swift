@@ -1,5 +1,8 @@
+import AppKit
 import SharedUI
 import SwiftUI
+import TasksKit
+import UniformTypeIdentifiers
 import VaultKit
 
 extension EnvironmentValues {
@@ -43,7 +46,31 @@ struct JournalDetail: View {
     }
 
     var body: some View {
-        JournalPage(session: session, path: path, model: model) { editJournal($0, in: session, settings) }
+        JournalPage(
+            session: session, path: path, model: model, isEditingSettings: settings?.wrappedValue != nil,
+            editSettings: { editJournal($0, in: session, settings) }, choosePhotos: Self.choosePhotos,
+            dayPicker: Self.dayPicker, unlock: { UnlockPanel(session: session, path: path) })
+    }
+
+    private static func choosePhotos(_ use: @escaping ([URL]) -> Void) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.image]
+        panel.message = String(localized: "Choose the photos for the entry")
+        panel.begin { response in
+            let files = panel.urls
+            guard response == .OK, !files.isEmpty else { return }
+            Task { @MainActor in use(files) }
+        }
+    }
+
+    private static func dayPicker(_ day: JournalDate, _ use: @escaping (JournalDate) -> Void) -> AnyView {
+        AnyView(
+            PropertyDatePopover(date: TaskDate(year: day.year, month: day.month, day: day.day)) { picked in
+                JournalDate(year: picked.year, month: picked.month, day: picked.day).map(use)
+            }
+            .solidPopover())
     }
 }
 

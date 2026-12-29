@@ -146,7 +146,7 @@ public final class EditorSession {
     }
     public var onMergeConflictsChange: (([MergeConflict]) -> Void)?
     private var pendingRevealLine: EditorLine?
-    private var pendingCaret: CaretTarget?
+    private(set) var pendingCaret: CaretTarget?
     var pendingJump: (@MainActor (any EditorBuffer) -> Void)?
 
     weak var buffer: (any EditorBuffer)?
@@ -258,11 +258,7 @@ public final class EditorSession {
             pendingCaret = target
             return
         }
-        let text = buffer.text as NSString
-        switch target {
-        case .line(let line): buffer.beginWriting(at: CaretTarget.offset(ofLine: editorLine(line).value, in: text))
-        case .end: buffer.beginWriting(at: text.length)
-        }
+        buffer.beginWriting(at: caretOffset(target, in: buffer.text as NSString))
     }
 
     /// The text of the note now: the buffer's, or the retained one while no view is attached.

@@ -87,6 +87,40 @@ import VaultKit
     /// Only the page still holds a journal: what left the editor is dealt with.
     private func isDealtWith(_ session: VaultSession) -> Bool { session.items.shownFiles.count == 1 }
 
+    enum LeavingATab: CaseIterable, Sendable {
+        case toItsJournal, toAnotherTab, toAnotherNote, byClosingTheTab, byLocking
+    }
+
+    /// The Mac: the entry has a tab, and leaving it shows something in another one or in its place.
+    @Test(arguments: LeavingATab.allCases)
+    func withTabsAnEmptiedEntryGoesBeforeItsJournalCloses(_ leaving: LeavingATab) async throws {
+        let journal = try await JournalFixture(clock: TestClock(), lockAfter: 0)
+        let session = journal.session
+        defer { session.stop() }
+        #expect(session.abilities.showsTabs && session.abilities.removesEmptiedEntries)
+        await journal.show("Public.md")
+        let publicTab = try #require(session.activeTabID)
+        session.keepTab(publicTab)
+        session.openJournal(containing: entry)
+        let buffer = try await empty(entry, in: session)
+        let entryTab = try #require(session.activeTabID)
+        #expect(entryTab != publicTab)
+        switch leaving {
+        case .toItsJournal: session.showJournal(atPath: "Trip")
+        case .toAnotherTab: session.activateTab(publicTab)
+        case .toAnotherNote: session.open("Secret.md.n62lock")
+        case .byClosingTheTab: session.closeTab(entryTab)
+        case .byLocking: await session.leaveAndCloseJournal(containing: "Trip")
+        }
+        #expect(await eventually { !journal.folder.exists(entry) })
+        // The page of the journal keeps it open.
+        if leaving != .toItsJournal { #expect(await eventually { !session.canRead(JournalFixture.other) }) }
+        #expect(session.openNotePath != entry)
+        #expect(session.tabShowing(entry) == nil, "no tab is left for it")
+        #expect(journal.folder.exists(JournalFixture.other))
+        withExtendedLifetime(buffer) {}
+    }
+
     /// On the iPhone the note stays in the editor behind a list: only an entry without text is closed there.
     @Test func behindAListOnlyAnEmptiedEntryIsClosed() async throws {
         let folder = try TempFolder()
@@ -138,7 +172,7 @@ extension VaultSession {
     /// Leaves the note for a list and waits until everything that belongs to it is done; then it is on screen again.
     fileprivate func leaveAndWait() async {
         noteIsOnScreen = false
-        #expect(await eventually { self.items.shownFiles.isEmpty })
+        #expect(await eventually { self.items.entriesBeingLeft.isEmpty })
         noteIsOnScreen = true
     }
 }
