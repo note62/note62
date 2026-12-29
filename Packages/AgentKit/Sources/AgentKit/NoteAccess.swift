@@ -5,7 +5,8 @@ import VaultKit
 /// note and every proposal asks before a path or a text reaches the model or the disk.
 ///
 /// Invisible to the agent, and not distinguishable from "does not exist": the ignored paths of the vault
-/// (`IgnoreRules`), `.note62/`, the trash and the folders the user excluded from agents. Locked notes
+/// (`IgnoreRules`), `.note62/`, the trash, the folders the user excluded from agents and the journals closed to them
+/// (`JournalAgentAccess`; a mark that cannot be read closes the whole vault). Locked notes
 /// (`*.md.n62lock`) are invisible as well: their name is not listed and their content is never read. Locked notes
 /// are not in the index either, so search and tasks never contain them.
 public struct AgentNoteAccess: Sendable {
@@ -13,12 +14,25 @@ public struct AgentNoteAccess: Sendable {
     /// Vault-relative folders excluded from agents.
     public let excludedFolders: [String]
     private let foldedExcluded: [[String]]
+    private let journals: JournalAgentAccess?
 
-    public init(vault: Vault, excludedFolders: [String] = []) {
+    /// - Parameter closesJournals: off for the parts of the app that only borrow the rule what a plain note is and hand
+    ///   nothing to an agent (widgets, badges).
+    public init(vault: Vault, excludedFolders: [String] = [], closesJournals: Bool = true) {
         self.vault = vault
+        journals = closesJournals ? JournalAgentAccess(vault: vault) : nil
         self.excludedFolders = excludedFolders.map { VaultPath.components($0).joined(separator: "/") }
             .filter { !$0.isEmpty }
         foldedExcluded = self.excludedFolders.map(Self.folded)
+    }
+
+    /// The journals closed to agents now.
+    public var closedJournals: [String] { journals?.closed().folders ?? [] }
+
+    /// Throws what the model is told while the marks of the journals cannot be read: an answer such as "nothing found"
+    /// would say that the vault is empty.
+    func requireReadableJournals() throws {
+        if journals?.closed().isWholeVault == true { throw ToolError(JournalAgentAccess.unreadableMessage) }
     }
 
     public static func isLocked(_ path: String) -> Bool {
@@ -31,7 +45,7 @@ public struct AgentNoteAccess: Sendable {
 
     /// Ignored, internal or excluded from agents.
     public func isHidden(_ path: String, isDirectory: Bool = false) -> Bool {
-        if vault.isExcluded(path, isDirectory: isDirectory) { return true }
+        if vault.isExcluded(path, isDirectory: isDirectory) || journals?.isClosed(path) == true { return true }
         // Case-insensitive volumes open `secret/` and `Secret/` as one folder, so the comparison folds the case
         // (and the Unicode form) on every platform. Stricter than needed on a case-sensitive volume, never looser.
         let parts = Self.folded(path)

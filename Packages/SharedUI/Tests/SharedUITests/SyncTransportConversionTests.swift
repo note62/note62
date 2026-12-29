@@ -96,6 +96,7 @@ import VaultKit
         await client.service.syncNow()
         client.model.encryptionPassword = testVaultPassword
         await client.model.unlock()
+        #expect(client.model.setupError == nil)
         await client.service.syncNow()
         #expect(client.service.failure == nil)
         #expect(client.traffic.paths("read") == [])
@@ -112,6 +113,7 @@ import VaultKit
         await client.service.syncNow()
         client.model.encryptionPassword = testVaultPassword
         await client.model.unlock()
+        #expect(client.model.setupError == nil)
         await client.service.syncNow()
         #expect(client.service.failure == nil)
         // The recorded state is not trusted when the server lacks a file it knows (it may be another store): the
@@ -129,6 +131,7 @@ import VaultKit
         await client.service.syncNow()
         client.model.encryptionPassword = testVaultPassword
         await client.model.unlock()
+        #expect(client.model.setupError == nil)
         await client.service.syncNow()
         #expect(client.service.isEncrypted && client.service.failure == nil)
 

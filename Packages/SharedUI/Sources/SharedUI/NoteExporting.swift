@@ -74,7 +74,7 @@ public enum NoteExportFormat: CaseIterable, Sendable {
 
     @MainActor
     public func write(text: String, path: String, to url: URL, using exporter: PreviewExporter) async throws {
-        try await exporter.load(text: text, notePath: path)
+        try await exporter.load(text: text, notePath: path, forPaper: self == .pdf)
         let title = Self.noteTitle(path)
         switch self {
         case .html:

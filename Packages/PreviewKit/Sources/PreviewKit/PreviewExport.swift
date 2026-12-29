@@ -37,7 +37,7 @@ public final class PreviewExporter {
     /// The hard limits of the Word export (`docx(title:)`).
     var docxLimits = DocxLimits()
     #if os(macOS)
-    var window: NSWindow?
+    var window: ExportWindow?
     #endif
 
     /// - Parameters:
@@ -53,7 +53,7 @@ public final class PreviewExporter {
         #if os(macOS)
         // the page is laid out only in a view of some size that sits in a window
         let size = NSSize(width: 595, height: 842)
-        let window = NSWindow(
+        let window = ExportWindow(
             contentRect: NSRect(origin: .zero, size: size), styleMask: [], backing: .buffered, defer: false)
         window.contentView = controller.webView
         controller.webView.frame = NSRect(origin: .zero, size: size)
@@ -70,10 +70,14 @@ public final class PreviewExporter {
     #endif
 
     /// Renders `text` as the note `notePath` and waits until the page is finished (diagrams and formulas too).
-    public func load(text: String, notePath: String) async throws {
+    ///
+    /// - Parameter forPaper: the page becomes a PDF or is printed; its pictures are not shown on the screen.
+    public func load(text: String, notePath: String, forPaper: Bool = false) async throws {
+        if forPaper { try await preparePicturesForPaper() }
         try await controller.renderNow(text: text, notePath: notePath)
         _ = try await controller.callJS(
             "await Promise.race([window.note62.whenIdle(), new Promise((r) => setTimeout(r, 15000))]); return true")
+        if forPaper { try await settlePictures() }
     }
 
     // MARK: HTML
@@ -331,6 +335,7 @@ public final class PreviewExporter {
     public func printOperation(title: String) -> NSPrintOperation {
         let info = printInfo()
         sizeWebView(for: info)
+        stopDrawing()
         let operation = controller.webView.printOperation(with: info)
         operation.jobTitle = title
         operation.showsPrintPanel = true
@@ -345,12 +350,19 @@ public final class PreviewExporter {
         controller.webView.frame = NSRect(x: 0, y: 0, width: width, height: height)
     }
 
+    /// See ``ExportWindow``.
+    private func stopDrawing() {
+        window?.isPrinting = true
+        (controller.webView as? PreviewWebView)?.isPrinting = true
+    }
+
     /// Writes the loaded note as a paginated PDF file at `url`.
     public func writePDF(to url: URL, title: String) async throws {
         let info = printInfo()
         info.jobDisposition = .save
         info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = url
         sizeWebView(for: info)
+        stopDrawing()
         let operation = controller.webView.printOperation(with: info)
         operation.jobTitle = title
         operation.showsPrintPanel = false
@@ -363,6 +375,18 @@ public final class PreviewExporter {
 }
 
 #if os(macOS)
+/// The window of an exporter, never on the screen. AppKit prints on a thread of its own; there and in a timer on the
+/// main thread `WKPrintingView` draws the web view, and AppKit draws the window. All of them count the views they go
+/// through in the same place, and AppKit ends the app when the count is wrong. Nobody sees the window, so neither it nor
+/// the web view (``PreviewWebView``) is drawn from the first print on.
+final class ExportWindow: NSWindow {
+    var isPrinting = false
+
+    override func displayIfNeeded() {
+        if !isPrinting { super.displayIfNeeded() }
+    }
+}
+
 /// Runs a print operation without panels and reports when it is done (the web view prints asynchronously, so
 /// a plain `run()` would block the page that has to produce the pages). AppKit calls back on the thread that
 /// prints, so the class is not bound to the main actor; it only resumes the continuation, once.

@@ -128,7 +128,7 @@ private func renderTemplate(_ name: String, for path: String, _ writer: NoteWrit
     }
     file = VaultPath.join(TemplatesFolder(settings.templatesFolder, in: writer.vault).path, file)
     do {
-        try writer.policy.existing(file)
+        try writer.policy.existing(file, writing: false)
     } catch {
         throw ToolError("Template not found: \(name)")
     }
@@ -448,7 +448,7 @@ extension NoteWriter {
         }
         var skipped = false
         plan.edits = plan.edits.filter { edit in
-            let allowed = (try? policy.allowed(edit.path)) != nil
+            let allowed = (try? policy.allowed(edit.path, writing: false)) != nil
             if !allowed { skipped = true }
             return allowed
         }
@@ -549,7 +549,7 @@ extension NoteWriter {
                 }
                 for edit in planned.edits { try policy.allowed(edit.path) }
                 try verify?()
-                return try refactor.apply(planned)
+                return try Self.withJournals(of: planned, in: notes.vault) { try refactor.apply(planned) }
             }
         } catch let error as LinkRefactorError {
             throw Self.describe(error)

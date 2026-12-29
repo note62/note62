@@ -47,6 +47,24 @@ final class PreviewWebView: WKWebView {
         "WKMenuItemIdentifierDownloadImage", "WKMenuItemIdentifierOpenImageInNewWindow",
     ]
 
+    /// An exporter prints the page (``ExportWindow``); set before the print and never taken back.
+    nonisolated(unsafe) var isPrinting = false
+    #if DEBUG
+    /// How many times a print wanted to draw the view on the main thread (for tests).
+    nonisolated(unsafe) private(set) var skippedDraws = 0
+    #endif
+
+    /// `WKPrintingView` calls this on the thread that prints too.
+    nonisolated override func displayIfNeeded() {
+        guard !isPrinting, Thread.isMainThread else {
+            #if DEBUG
+            if Thread.isMainThread { skippedDraws += 1 }
+            #endif
+            return
+        }
+        MainActor.assumeIsolated { super.displayIfNeeded() }
+    }
+
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
         for item in menu.items where Self.unwantedItems.contains(item.identifier?.rawValue ?? "") {

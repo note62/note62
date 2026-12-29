@@ -224,7 +224,7 @@ public final class WidgetSnapshotWriter {
     /// (`AgentNoteAccess`): the name, a `.n62lock` twin and the content of the file.
     private static func isPlain(_ path: String, in session: VaultSession) -> Bool {
         !session.vault.lockGate.isLocking(path)
-            && AgentNoteAccess(vault: session.vault, excludedFolders: []).canUseNow(path)
+            && AgentNoteAccess(vault: session.vault, closesJournals: false).canUseNow(path)
     }
 
     private static func item(_ task: IndexedTask, vaultID: UUID) -> WidgetSnapshot.Item? {

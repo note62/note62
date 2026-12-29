@@ -61,6 +61,24 @@ struct LockMetadataTests {
         }
     }
 
+    @Test func theMarksOfTheJournalsAreWrittenReadListedAndDeleted() async throws {
+        let env = try await Env()
+        try await env.run { client in
+            try await prepareFolders(client)
+            #expect(try await status(client, mkcol, ".note62/journals").code < 300)
+            let file = ".note62/journals/0123456789abcdef.json"
+            #expect(try await put(client, file, "{}") == .created)
+            let names = try await listing(client, ".note62/journals/")
+            #expect(names.contains("/dav/" + file), "\\(names)")
+            #expect(try await status(client, .delete, file).code < 300)
+            #expect(try await status(client, .get, file) == .notFound)
+            for path in [".note62/journals/a.txt", ".note62/journals/.hidden.json", ".note62/journals/sub/a.json"] {
+                #expect(try await put(client, path) == .forbidden, "\\(path)")
+            }
+            #expect(try await status(client, .delete, ".note62/journals") == .forbidden)
+        }
+    }
+
     @Test func theCSSSnippetsAreWrittenReadListedAndDeletedAndNothingElseInTheirFolder() async throws {
         let env = try await Env()
         try await env.run { client in
