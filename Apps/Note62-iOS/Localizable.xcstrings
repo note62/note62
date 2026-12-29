@@ -1049,6 +1049,22 @@
         }
       }
     },
+    "Log": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Záznam"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log"
+          }
+        }
+      }
+    },
     "Loading habits": {
       "localizations": {
         "cs": {

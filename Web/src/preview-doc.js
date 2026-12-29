@@ -19,7 +19,7 @@
 // blocks in the browser) makes the document "whole": rendered and sanitised as one piece, as before.
 // The result is the same DOM as a full render (test/incremental.test.js compares them for random edits).
 
-import { frontmatterHTML, parseBody, prepare, renderTokens } from "./render.js";
+import { frontmatterHTML, isHabit, parseBody, prepare, renderTokens } from "./render.js";
 import { groupBlocks, separable } from "./segments.js";
 
 /**
@@ -124,6 +124,11 @@ export class PreviewDocument {
    */
   update(text, env, { envChanged = false, around = (fn) => fn() } = {}) {
     const { body, frontmatter } = prepare(text);
+    // The heading of the record depends on the key `habit`: all headings are rendered again when it comes or goes.
+    const habit = isHabit(frontmatter);
+    if (habit !== this.habit) envChanged = true;
+    this.habit = habit;
+    env = { ...env, habit };
     if (this.blocks && !envChanged && this.body !== null) {
       let result = null;
       try {

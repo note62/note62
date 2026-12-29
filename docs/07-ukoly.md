@@ -271,6 +271,7 @@ A habit is one note with the key `habit` in its frontmatter. The logic is in `Ta
 
 - **Goal:** `every day`, `every mon,wed,fri` (or `every weekday`), `every week`, `3x week`, `10x month`. Anything else is an unreadable goal: the habit is still a habit.
 - **Record:** the list under the heading `## !record`, the same in every language (any level, without case; it ends at the next heading of the same or a higher level). Every list item that starts with `YYYY-MM-DD` is a day, what follows is its note; a date twice counts once. Other lines, nested items, code blocks and comments are ignored and never rewritten. With more such headings all are read and the first is written to; a note without one gets it at its end.
+- **The heading is shown translated** (#1432): in a note with the key `habit` a heading that is only `!record` reads **Log** (**Záznam** in Czech) in the preview, in the outline and in the editor. The file, the links and the anchors keep `!record`. In the editor the source shows on the line with the caret or the selection; a setext heading is not replaced there.
 - **Days:** a week starts on Monday, a month is the calendar month. A day is a date without a time zone; "today" is the date of the device.
 - **Statistics** count the whole history by the present goal.
 
