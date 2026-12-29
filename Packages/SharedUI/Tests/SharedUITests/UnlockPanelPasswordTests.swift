@@ -9,9 +9,13 @@ import Testing
 @Suite struct UnlockPanelPasswordTests {
     private let unavailable = LockText.message(LockModelError.biometricsUnavailable)
 
+    /// The files have to stay as long as the test.
+    private let folder: TempFolder
+
+    init() throws { folder = try lockNotesFolder() }
+
     /// Locked notes whose key is stored for the biometry.
     private func locked(_ store: MemoryKeyStore, biometrics: Bool = true) async throws -> VaultLockModel {
-        let folder = try lockNotesFolder()
         let locks = VaultLockModel(vaultRoot: folder.url, services: lockServices(store: store, biometrics: biometrics))
         _ = try await locks.setUp(password: "pw", withRecovery: true)
         locks.lock()
