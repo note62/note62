@@ -182,6 +182,15 @@ public final class JournalEntryDraft: Identifiable {
         await entry.discardIfEmpty()
     }
 
+    /// The protected journal has closed: what is written is saved, encrypted, and an empty entry leaves nothing behind.
+    /// Returns whether New Entry may go away; `false` when saving failed, then ``notice`` says why and everything stays.
+    public func journalClosed() async -> Bool {
+        if canFinish { return await finish() != nil }
+        guard !isWorking else { return false }
+        await discard()
+        return true
+    }
+
     private func fail() -> String? {
         // The text stays here; in the entry it would keep an empty file from being removed.
         entry.text = ""

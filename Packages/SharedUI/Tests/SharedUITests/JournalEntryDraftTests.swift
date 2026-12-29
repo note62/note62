@@ -222,4 +222,63 @@ import VaultKit
         #expect(draft.notice == .failed(.keysUnavailable) && draft.picks.count == 1)
         #expect(try everything(folder) == before)
     }
+
+    // MARK: - The journal closes while New Entry is open
+
+    /// An open protected journal with New Entry over it.
+    private func openDraft(_ folder: TempFolder) async throws -> (VaultSession, JournalEntryDraft) {
+        let session = try await journalSession(folder)
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        _ = try await session.lockFolder("Diary")
+        let draft = try await draft(session, recordPlace: true)
+        try await session.locks.unlock(password: "pw")
+        session.openJournal(containing: "Diary")
+        #expect(session.canRead("Diary"))
+        return (session, draft)
+    }
+
+    @Test func whatIsWrittenIsSavedEncryptedWhenTheJournalCloses() async throws {
+        let folder = try TempFolder()
+        let (session, draft) = try await openDraft(folder)
+        defer { session.stop() }
+        draft.text = secret
+        draft.add(JournalSuggestion(title: "Morning", photos: [photo(secret)]))
+        session.closeJournal(containing: "Diary")
+        #expect(!session.canRead("Diary"))
+        #expect(await draft.journalClosed())
+        #expect(try everything(folder).contains("Diary/2026-12-30.md.n62lock"))
+        #expect(try attachments(folder).count == 1)
+        #expect(filesContaining(secret, below: folder.url).isEmpty)
+        #expect(!session.canRead("Diary"), "saving does not open the journal again")
+    }
+
+    @Test func anEmptyEntryLeavesNothingWhenTheJournalCloses() async throws {
+        let folder = try TempFolder()
+        let (session, draft) = try await openDraft(folder)
+        defer { session.stop() }
+        let before = try everything(folder)
+        draft.writePlace("Harbor")
+        session.closeJournal(containing: "Diary")
+        #expect(await draft.journalClosed())
+        #expect(try everything(folder) == before)
+    }
+
+    @Test func anEntryThatCannotBeSavedStaysWhenTheJournalCloses() async throws {
+        let folder = try TempFolder()
+        let (session, draft) = try await openDraft(folder)
+        defer { session.stop() }
+        draft.text = secret
+        draft.writePlace("Harbor")
+        draft.add(JournalSuggestion(title: "Morning", photos: [photo(secret)]))
+        try folder.remove(".note62/lock-keys")
+        let before = try everything(folder)
+        session.closeJournal(containing: "Diary")
+        #expect(!(await draft.journalClosed()), "New Entry stays")
+        #expect(!session.canRead("Diary"), "the journal is closed all the same")
+        #expect(draft.notice == .failed(.keysUnavailable))
+        #expect(draft.text == secret && draft.place == "Harbor" && draft.picks.count == 1)
+        #expect(draft.canFinish, "it can be tried again")
+        #expect(try everything(folder) == before)
+        #expect(filesContaining(secret, below: folder.url).isEmpty)
+    }
 }

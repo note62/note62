@@ -56,7 +56,10 @@ struct NewEntrySheet: View {
         .journalSuggestions(isPresented: $picksSuggestion) { draft.add($0) }
         .task { await draft.load() }
         .onAppear { textFocused = true }
-        .onChange(of: isClosed) { if isClosed { close() } }
+        .onChange(of: isClosed) {
+            guard isClosed else { return }
+            Task { if await draft.journalClosed() { dismiss() } }
+        }
     }
 
     private var text: some View {
@@ -106,12 +109,6 @@ struct NewEntrySheet: View {
         Task {
             if await draft.finish() != nil { dismiss() }
         }
-    }
-
-    /// The journal has closed: what is written is saved first, encrypted, as in an entry that is open. When it cannot be
-    /// saved, the sheet stays and says why.
-    private func close() {
-        if draft.canFinish { finish() } else if !draft.isWorking { discard() }
     }
 
     private func discard() {
