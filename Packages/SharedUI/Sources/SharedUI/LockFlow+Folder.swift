@@ -22,6 +22,14 @@ extension LockFlowModel {
         var lines = [
             String(localized: "Notes to encrypt: \(scope.notes). Other files to encrypt: \(scope.files).")
         ]
+        if !plan.moving.isEmpty {
+            let names = Self.names(plan.moving)
+            lines.append(
+                String(
+                    localized:
+                        "Files that only entries of a journal use move into its folder (\(plan.moving.count)): \(names)"
+                ))
+        }
         if !plan.usedOutside.isEmpty {
             let names = Self.names(plan.usedOutside)
             lines.append(

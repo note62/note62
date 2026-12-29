@@ -254,6 +254,7 @@ Nastavení je uložené ve vaultu a synchronizuje se. Když ho změníte na dvou
 
 Ochrana deníku je [ochrana složky heslem](#zamčené-poznámky). Zašifrují se všechny zápisy i ostatní soubory ve složce, nové zápisy se šifrují hned.
 
+- **Přílohy se přestěhují do deníku.** Obrázky a soubory, které leží jinde ve vaultu a používají je jen zápisy deníku, se při zapnutí ochrany přesunou do jeho složky `attachments` a zavírají se s ním. Odkazy v zápisech Note62 upraví a dialog ochrany soubory vyjmenuje. Přílohu, kterou používá i poznámka mimo deník, nechá na místě a deník dostane její zašifrovanou kopii. Když nejde zjistit, kdo přílohu používá, například protože jsou jiné zamčené poznámky zrovna zamčené, jen se zašifruje tam, kde je. Zrušení ochrany nic zpátky nepřesouvá.
 - **Jedno heslo pro celý vault.** Deník nemá vlastní heslo ani vlastní klíč pro obnovení. Platí pro něj stejné jako pro ostatní zamčené poznámky.
 - **Deník se zeptá pokaždé, když je zavřený**, i když už máte zamčené poznámky odemčené. Místo zápisů ukáže jen, že je zamčený, a tlačítko „Odemknout přes Touch ID“; heslo zadáte po kliknutí na „Odemknout heslem“. Odemknou se tím i ostatní zamčené poznámky, jiné chráněné deníky zůstanou zavřené.
 - **Zavře se sám** po době z nastavení „Zamknout“. Počítá se od chvíle, kdy deník ani žádný jeho zápis neukazuje žádné okno. Dokud ho máte otevřený, platí obecné zamykání: nečinnost, ⌘L, uspání nebo zamčení obrazovky. Hned ho zavřete tlačítkem „Zamknout“ na jeho stránce.

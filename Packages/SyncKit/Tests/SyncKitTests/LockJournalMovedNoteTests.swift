@@ -47,6 +47,44 @@ extension LockJournalSyncTests {
         await phone.local.remove(path + ".n62lock")
     }
 
+    /// An attachment that moved into the folder of a journal (docs/16): its encrypted original is gone, the record names
+    /// the copy in the journal. The other device does not wait for the original.
+    @Test(arguments: [false, true])
+    func anAttachmentThatMovedIsRemovedReadableRightAway(isEdited: Bool) async throws {
+        let (mac, phone) = try await twoDevices("Pictures/pic.svg")
+        let copy = "Trip/attachments/pic.svg.n62lock"
+        let moving = try LockJournalRecord.transition(
+            .lock,
+            items: [
+                .init(from: "Pictures/pic.svg", to: copy, mode: .copy, isAttachment: true),
+                .init(from: "Pictures/pic.svg", to: "Pictures/pic.svg.n62lock", isAttachment: true),
+            ], device: "phone", time: Date(timeIntervalSince1970: 1_800_000_000))
+        await phone.local.put(moving.relativePath, try encoded(moving))
+        clock.advance(by: 10)
+        await phone.local.put(copy, cipher)
+        await phone.local.remove("Pictures/pic.svg")
+        try await phone.sync()
+        if isEdited { await mac.edit("Pictures/pic.svg", "edited on the Mac\n") }
+
+        let report = try await mac.sync()
+        #expect(report.lockDeferred.isEmpty && report.lockErased == (isEdited ? [] : ["Pictures/pic.svg"]))
+        #expect(await mac.local.text("Pictures/pic.svg") == nil)
+        #expect(await mac.local.data(copy) == cipher)
+        #expect(await mac.local.trashed.isEmpty)
+        #expect(await mac.history.records.allSatisfy { $0.path != "Pictures/pic.svg" })
+        #expect(await phone.history.records.allSatisfy { $0.path != "Pictures/pic.svg" })
+        await expectNoReadableCopy(of: "edited on the Mac")
+
+        // An older app uploads the readable file late: neither device takes it, its content is kept encrypted.
+        await server.put("Pictures/pic.svg", "late upload\n")
+        try await phone.sync()
+        try await mac.sync()
+        #expect(await phone.local.text("Pictures/pic.svg") == nil)
+        #expect(await mac.local.text("Pictures/pic.svg") == nil)
+        #expect(await server.data("Pictures/pic.svg") == nil)
+        await expectNoReadableCopy(of: "late upload")
+    }
+
     @Test func aMovedLockedNoteIsNotUploadedReadableWhileTheRecordIsYoung() async throws {
         let (mac, phone) = try await twoDevices("Secret.md")
         try await lockAndMove(phone, "Secret.md", to: "Archive/Secret.md.n62lock")

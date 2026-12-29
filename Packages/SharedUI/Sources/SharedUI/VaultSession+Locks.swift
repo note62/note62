@@ -391,9 +391,9 @@ extension VaultSession {
         let unlocked = locks.currentSession
         // The attachments are looked at on the saved notes, off the main thread.
         let plan = await OffMain.job {
-            AttachmentProtection.planProtection(vault: vault, tree: tree, notes: paths, files: files)
+            AttachmentProtection.planLocking(vault: vault, tree: tree, notes: paths, files: files, session: unlocked)
         }.value
-        let names = shared == .copy ? copyNames(for: plan.shared) : [:]
+        let names = shared == .copy ? copyNames(for: plan) : [:]
         // An attachment that only these notes use is encrypted and removed: its editor (a diagram file) is settled
         // first, as the editor of a note is, so that its text is not written as a readable copy afterwards.
         let attachmentEditor: String?
@@ -575,7 +575,7 @@ extension VaultSession {
         if let reopen {
             // The note that was open: its new file (or the old one when it failed) is shown again. An attachment
             // that was encrypted is shown as the protected file it is now.
-            let protected = reopen + Vault.lockedSuffix
+            let protected = attachments.moved[reopen] ?? reopen + Vault.lockedSuffix
             if attachments.protected.contains(protected) {
                 select(protected)
             } else {

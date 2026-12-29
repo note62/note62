@@ -111,7 +111,7 @@ extension SyncEngine {
                 complete = false
                 continue
             }
-            if try await applyLock(item, recent: recent, support: support) == false { complete = false }
+            if try await applyLock(item, of: record, recent: recent, support: support) == false { complete = false }
         }
         return complete
     }
@@ -150,8 +150,8 @@ extension SyncEngine {
                     holdLocalFile(VaultPath.normalized(item.from))
                     continue
                 }
-                if record.device == support.deviceID { await sealOwnLock(item, support: support) }
-                try await applyOwnLock(item, support: support)
+                if record.device == support.deviceID { await sealOwnLock(item, of: record, support: support) }
+                try await applyOwnLock(item, of: record, support: support)
             }
         }
     }
@@ -341,12 +341,12 @@ extension SyncEngine {
     /// wait for a later run (the record is then not acknowledged). `recent` says whether the record is young enough
     /// to keep the readable file out of the ordinary decision (which would upload or trash it).
     private func applyLock(
-        _ item: LockJournalRecord.Item, recent: Bool, support: SyncLockSupport
+        _ item: LockJournalRecord.Item, of record: LockJournalRecord, recent: Bool, support: SyncLockSupport
     ) async throws -> Bool {
         let from = VaultPath.normalized(item.from)
-        let to = VaultPath.normalized(item.to)
+        let to = lockedTwin(of: item, in: record)
         // Only what the app writes (`X` to `X.n62lock`); anything else is not a lock of this file.
-        guard to == from + "." + LockedFile.pathExtension, inScope(from) else { return true }
+        guard item.to == item.from + "." + LockedFile.pathExtension, inScope(from) else { return true }
         guard !skippedPaths.contains(from) else { return wait(for: from, recent) }
         guard case .present(let hash) = try await localState(from, fresh: true).state else {
             // Not here yet (a first sync, or deleted here) while the other device is still in the middle of the
