@@ -94,7 +94,7 @@ extension VaultSession {
         do { try storage.mark(path) } catch { throw NoteLockFailure.failed("the folder cannot be marked as locked") }
         refreshLockedFolders()
         do {
-            return try await lockNotes(at: notes, shared: shared)
+            return try await lockNotes(at: notes, shared: shared, folder: path)
         } catch NoteLockFailure.cancelled {
             // Nothing is changed: the mark added above goes again (one that was there before stays).
             if !wasMarked { try? storage.unmark(path) }

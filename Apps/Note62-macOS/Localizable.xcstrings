@@ -53,6 +53,70 @@
         }
       }
     },
+    "Files of this folder that are in the trash stay as they are.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory z této složky, které jsou v koši, zůstanou, jak jsou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files of this folder that are in the trash stay as they are."
+          }
+        }
+      }
+    },
+    "Notes to encrypt: %lld. Other files to encrypt: %lld.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámek k zašifrování: %1$lld. Dalších souborů k zašifrování: %2$lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes to encrypt: %1$lld. Other files to encrypt: %2$lld."
+          }
+        }
+      }
+    },
+    "Files that notes outside the folder use stay readable (%lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory, které používají poznámky mimo složku, zůstanou čitelné (%1$lld): %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files that notes outside the folder use stay readable (%1$lld): %2$@"
+          }
+        }
+      }
+    },
+    "Files over 50 MB stay readable (%lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory nad 50 MB zůstanou čitelné (%1$lld): %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files over 50 MB stay readable (%1$lld): %2$@"
+          }
+        }
+      }
+    },
     "Synced %@": {
       "localizations": {
         "cs": {
@@ -479,6 +543,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Still time"
+          }
+        }
+      }
+    },
+    "The notes and files are decrypted and stored as readable files again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky a soubory se dešifrují a znovu uloží jako čitelné soubory."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes and files are decrypted and stored as readable files again."
           }
         }
       }

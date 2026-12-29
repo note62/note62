@@ -123,7 +123,11 @@ struct LockFlowSheet: View {
     /// What happens to the attachments: encrypted with the note, shared ones asked about, too big ones named.
     @ViewBuilder private var attachmentSection: some View {
         @Bindable var model = model
-        if !model.plan.exclusive.isEmpty {
+        // A folder says how much is encrypted and which files are not; a note says it about its attachments.
+        ForEach(model.folderNotices, id: \.self) { notice in
+            Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
+        if model.folderScope == nil, !model.plan.exclusive.isEmpty {
             Text(
                 "Attachments used only by these notes (\(model.plan.exclusive.count)) are encrypted together with them."
             )
@@ -144,7 +148,7 @@ struct LockFlowSheet: View {
                 .accessibilityLabel("Shared attachments")
             }
         }
-        if !model.plan.tooLarge.isEmpty {
+        if model.folderScope == nil, !model.plan.tooLarge.isEmpty {
             Text("These attachments are over 50 MB and stay readable: \(Self.names(model.plan.tooLarge))")
                 .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
         }
