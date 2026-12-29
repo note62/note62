@@ -373,7 +373,7 @@ Panel agenta (záložka Agent): hlavička (44 pt; `AgentHeader`, #1041) má vlev
 
 ## Journals on iPhone and iPad (#1289)
 
-Journals ([ADR 0015](adr/0015-journals.md)) is a place: an item in the menu of the iPhone, an icon in the rail of the iPad.
+Journals ([ADR 0015](adr/0015-journals.md)) is a place: an item in the menu of the iPhone, an icon (`book-heart`) in the rail of the iPad.
 
 - **List** (`JournalsColumn`, a screen of the iPhone, a column of the iPad): the journals by name with the number of entries; a protected one says “locked” or “unlocked” instead. The last row is **New Journal**. A long press offers Open and Journal Settings…. When the settings of a journal cannot be read, the list says that a journal may be missing and that agents have no access.
 - **Journal** (`JournalScreen`): the entries by their days, the newest first, from the names of the files only, and **Settings** in the bar. On the iPad it lies over the note, like the detail of a habit. A tap on an entry opens its note.
