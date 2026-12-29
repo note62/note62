@@ -115,6 +115,8 @@ Zápisové nástroje (`noteWriteTools` v `MCPKit`) vidí a smí volat jen token 
 
 **Změny a sync.** Zápis agenta vidí `VaultWatcher` jako každou jinou změnu, takže se objeví v kanálu změn WebDAV (`changes`) a v indexu (otestováno).
 
+Plánované deníky (#1289, zatím neimplementováno): server bude muset přijmout `.note62/journals/` a držet zavřené deníky mimo MCP i vzdálené agenty; aktualizuje se před prvním použitím deníků, viz [ADR 0015](adr/0015-journals.md#agents).
+
 ## iCal export úkolů
 
 - `GET /ical/<token>/tasks.ics` – kalendář pro odběr (`webcal://`). Token v URL, protože klienti kalendáře autentizaci hlavičkami podporují špatně.

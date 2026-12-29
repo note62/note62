@@ -219,6 +219,8 @@ include: done
 - V editoru zůstává jako text, v náhledu interaktivní seznam.
 - **Implementace (PreviewKit, SharedUI):** `VaultSession.taskBlockViews(in:)` vyhodnotí každý blok nad indexem stejnou funkcí jako pohledy v panelu a výsledek předá náhledu pod klíčem bloku (neprázdné řádky bez odsazení, spojené `\n`). Řádek úkolu ukazuje termín (po termínu červeně), prioritu, opakování, počet podúkolů a odkaz na poznámku; seskupení Po termínu / Dnes / dny podle pohledu. Neplatný dotaz ukáže v bloku chybu. Kroužek úkolu v bloku změní stav ve zdrojové poznámce (`VaultSession.toggleTask(inNote:line:source:)`, stejně jako klik v poznámce včetně opakování); otevřená poznámka se mění v editoru, jiná zápisem přes `ViewEditor`. Změna na zastaralém řádku (poznámka se mezitím změnila a řádek nejde najít jednoznačně) se odmítne. Blok se v exportu HTML/PDF zatím nevykresluje (zůstane zástupný text).
 
+Plánované deníky (#1289, zatím neimplementováno): úkoly ze složek deníků se v přehledech, počtech ani notifikacích neukážou, stejně jako u role „Úkoly jen v poznámkách“, viz [ADR 0015](adr/0015-journals.md#tasks-counts-notifications).
+
 ## Rychlé zadání úkolu (Mac)
 
 The field of a new task is a permanent part of the window under the menu bar icon (#1303, `QuickTaskView`): one line for the text and under it a row of chips. Under the chips there is only what has something to say: a task that could not be added, the suggested tags, and in a window opened by the shortcut the hint about Return and ⌘Return. Where an added task went shows for a moment in the emptied field, so the window keeps its height. A click moves the caret into it; the global shortcut ⌥⌘T opens the window with the caret there, and with the window open only moves it.

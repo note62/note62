@@ -27,6 +27,8 @@ Mimo záznamy stav drží `remoteIdentifier` (jiný server = reset stavu), `remo
 
 U Markdown souborů se navíc ukládá **obsah base verze** (`base/<hash>` vedle stavu; zatím bez komprese). Umožňuje třícestné sloučení textu a je to zároveň základ historie verzí.
 
+Plánované deníky (#1289, zatím neimplementováno): nastavení deníků `.note62/journals/` se bude synchronizovat jako stav zámků, viz [ADR 0015](adr/0015-journals.md#settings-of-a-journal).
+
 ## Algoritmus
 
 1. **Lokální změny:** sledování souborů (viz 01) označí změněné cesty. Při startu se porovnají mtime a velikost se stavem a u rozdílu se spočítá hash.

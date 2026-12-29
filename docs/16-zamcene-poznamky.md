@@ -17,6 +17,8 @@ Jednotlivá poznámka nebo celá složka může být zamčená: obsah je na disk
 - **Odemknout trvale:** poznámku jde vrátit do běžného stavu (dešifrovat).
 - V seznamech a stromu je u zamčené poznámky ikona zámku. Název souboru zůstává viditelný (návrh), obsah ne.
 
+Plánované deníky (#1289, zatím neimplementováno): chráněný deník používá stejný klíč a relaci, před nimi má v aplikaci vlastní zámek s vlastním časem, viz [ADR 0015](adr/0015-journals.md).
+
 ## Formát souboru
 
 - Zamčená poznámka má příponu `.md.n62lock` (např. `Hesla k Wi-Fi.md.n62lock`), aby ji jiný editor neotevřel jako text a nepoškodil.
