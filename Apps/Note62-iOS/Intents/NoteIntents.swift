@@ -153,5 +153,11 @@ struct NoteShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: AppendToNoteIntent(), phrases: ["Append to a note in \(.applicationName)"],
             shortTitle: "Append to Note", systemImageName: "text.append")
+        AppShortcut(
+            intent: FindNotesIntent(), phrases: ["Find notes in \(.applicationName)"], shortTitle: "Find Notes",
+            systemImageName: "magnifyingglass")
+        AppShortcut(
+            intent: TasksForTodayIntent(), phrases: ["Tasks for today in \(.applicationName)"],
+            shortTitle: "Tasks for Today", systemImageName: "checklist")
     }
 }

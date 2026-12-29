@@ -98,7 +98,7 @@ extension VaultSession {
         return notes
     }
 
-    private func described(_ notes: [(path: String, title: String)]) async -> [IntentNote] {
+    func described(_ notes: [(path: String, title: String)]) async -> [IntentNote] {
         var result: [IntentNote] = []
         for note in notes where isPlainOnDisk(note.path) {
             var id = IntentNoteID.path(vault: vault.id, path: note.path)
@@ -126,7 +126,9 @@ extension VaultSession {
 
     /// Whether the note is a plain file now. The tree may not know yet that it was locked: its title would be offered,
     /// and a write would make a plain note again.
-    private func isPlainOnDisk(_ path: String) -> Bool {
+    func isPlainOnDisk(_ path: String) -> Bool { Self.isPlainOnDisk(path, in: vault) }
+
+    nonisolated static func isPlainOnDisk(_ path: String, in vault: Vault) -> Bool {
         guard let url = try? vault.url(for: path) else { return false }
         let files = FileManager.default
         return files.fileExists(atPath: url.path)
