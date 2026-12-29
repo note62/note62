@@ -26527,18 +26527,18 @@
         }
       }
     },
-    "Today's daily note is protected, and a protected note takes no attachments here.": {
+    "Today's daily note is protected. Open it to scan into it.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dnešní denní poznámka je chráněná a chráněná poznámka tady nepřijímá přílohy."
+            "value": "Dnešní denní poznámka je chráněná. Otevřete ji a skenujte přímo do ní."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Today's daily note is protected, and a protected note takes no attachments here."
+            "value": "Today's daily note is protected. Open it to scan into it."
           }
         }
       }
