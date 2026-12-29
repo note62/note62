@@ -84,6 +84,8 @@ public enum AppIcon: String, CaseIterable, Sendable {
     case welcome = "notebook-text"
     case favorite = "star"
     case favoriteFilled = "star-filled"
+    /// A contribution to the development (docs/23).
+    case heart = "heart"
     case lock = "lock"
     case unlock = "lock-open"
     case key = "key-round"

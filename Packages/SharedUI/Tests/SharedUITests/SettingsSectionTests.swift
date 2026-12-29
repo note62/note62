@@ -5,7 +5,10 @@ import Testing
 
 @Suite struct SettingsSectionTests {
     @Test func theSectionsAreGroupedInTheOrderOfTheList() {
-        #expect(SettingsSection.Group.application.sections == [.general, .appearance, .editor, .tasks, .menuBar])
+        #expect(
+            SettingsSection.Group.application.sections == [
+                .general, .appearance, .editor, .tasks, .menuBar, .support,
+            ])
         #expect(SettingsSection.Group.vault.sections == [.folders, .homePage, .search, .attachments, .security, .sync])
         #expect(SettingsSection.Group.agent.sections == [.agents, .agentRules, .mcp, .agentHistory])
         #expect(SettingsSection.Group.advanced.sections == [.diagnostics])

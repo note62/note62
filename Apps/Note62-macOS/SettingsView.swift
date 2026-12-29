@@ -139,6 +139,7 @@ struct SettingsView: View {
         case .editor: EditorSettingsView()
         case .tasks: TaskSettingsView()
         case .menuBar: MenuBarSettingsView()
+        case .support: SupportSettingsView()
         case .folders: FolderRolesSettingsView()
         case .homePage: HomePageSettingsView()
         case .search: SearchSettingsForm()
@@ -175,6 +176,7 @@ extension SettingsSection {
         case .editor: "Editor"
         case .tasks: "Tasks and Notifications"
         case .menuBar: "Menu Bar"
+        case .support: "Support"
         case .folders: "Folders and Roles"
         case .homePage: "Home Page"
         case .search: "Search"
@@ -197,6 +199,7 @@ extension SettingsSection {
         case .editor: .alignLeft
         case .tasks: .tasks
         case .menuBar: .openWindow
+        case .support: .heart
         case .folders: .folder
         case .homePage: .welcome
         case .search: .search

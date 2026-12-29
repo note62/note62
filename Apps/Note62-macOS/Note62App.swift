@@ -24,6 +24,7 @@ struct Note62App: App {
     @State private var taskNotifications = TaskNotifications.service
     @State private var agentSettings = AgentSetup.makeSettings()
     @State private var updater = AppUpdater()
+    @State private var support = SupportSetup.makeModel()
 
     var body: some Scene {
         WindowGroup(id: WindowID.main) {
@@ -36,7 +37,9 @@ struct Note62App: App {
                 .environment(activeSync)
                 .environment(taskNotifications)
                 .environment(agentSettings)
+                .environment(support)
                 .task {
+                    support.noteLaunch()
                     WindowAppearanceController.shared.start(model: appearance)
                     DockIconController.shared.start(model: appearance)
                     MenuBarController.shared.start(appearance: appearance)
@@ -50,6 +53,7 @@ struct Note62App: App {
         .commands {
             Note62Commands(appearance: appearance, activeSync: activeSync)
             AboutCommands()
+            SupportCommands(model: support)
             UpdateCommands(updater: updater)
         }
         Window("Sync Conflicts", id: WindowID.conflicts) {
@@ -59,7 +63,7 @@ struct Note62App: App {
         }
         .defaultSize(width: 1020, height: 640)
         Window("About Note62", id: WindowID.about) {
-            AboutWindowView().environment(appearance)
+            AboutWindowView().environment(appearance).environment(support)
         }
         .windowStyle(.hiddenTitleBar)
         .windowBackgroundDragBehavior(.enabled)
@@ -75,6 +79,7 @@ struct Note62App: App {
                 .environment(activeSync)
                 .environment(taskNotifications)
                 .environment(agentSettings)
+                .environment(support)
         }
         .windowResizability(.contentSize)
     }
