@@ -21,6 +21,8 @@ public enum LockText {
                 """)
     }
 
+    // One text for every case, no decisions.
+    // swiftlint:disable:next cyclomatic_complexity
     private static func message(_ error: LockModelError) -> String {
         switch error {
         case .notConfigured: String(localized: "This vault has no keys for locked notes yet.")
