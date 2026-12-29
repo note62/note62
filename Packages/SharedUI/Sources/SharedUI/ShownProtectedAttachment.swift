@@ -15,6 +15,7 @@ public final class ShownProtectedAttachment {
     public private(set) var generation = 0
     @ObservationIgnored let session: VaultSession
     @ObservationIgnored private var observer: UUID?
+    @ObservationIgnored private var showing: UUID?
 
     public init(session: VaultSession, path: String) {
         self.session = session
@@ -37,12 +38,15 @@ public final class ShownProtectedAttachment {
         if let observer { session.observers.files[observer] = nil }
         observer = nil
         content = nil
+        if let showing { session.endShowingFile(showing) }
+        showing = nil
     }
 
     private func observe() {
         guard observer == nil else { return }
         let id = UUID()
         observer = id
+        showing = session.beginShowingFile(path)
         session.observers.files[id] = { [weak self] changes in
             guard let self else { return }
             self.check(changed: changes(self.path))

@@ -421,6 +421,7 @@ extension VaultSession {
         // The session may have been locked, or the journal closed, while the file was read: the text does not
         // outlive it.
         guard self.session(for: path) != nil else { return .locked }
+        if data != nil { items.shownAttachments.insert(JournalGate.comparable(path)) }
         return data.map { .data($0) } ?? .failed
     }
 

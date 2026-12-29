@@ -12,6 +12,10 @@ final class JournalGate: @unchecked Sendable {
     private let lock = NSLock()
     /// The open journals, by their compared path.
     private var opened: Set<String> = []
+    /// Since when no window shows an open journal.
+    private var left: [String: Date] = [:]
+    /// Journals that could not be closed after their time, and the person was told.
+    private var reported: Set<String> = []
     /// Open journals that close as soon as no window works with the key any more (a rename, a move).
     private var waiting: Set<String> = []
 
@@ -39,6 +43,7 @@ final class JournalGate: @unchecked Sendable {
         lock.withLock {
             opened.formUnion(journals)
             waiting.subtract(journals)
+            forget(journals)
         }
     }
 
@@ -47,6 +52,36 @@ final class JournalGate: @unchecked Sendable {
         lock.withLock {
             opened.subtract(journals)
             waiting.subtract(journals)
+            forget(journals)
+        }
+    }
+
+    private func forget(_ journals: [String]) {
+        for journal in journals { left[journal] = nil }
+        reported.subtract(journals)
+    }
+
+    /// Since when no window shows the open journal; `nil` while one does.
+    func leftSince(_ journal: String) -> Date? { lock.withLock { left[Self.comparable(journal)] } }
+
+    /// Remembers whether a window shows the open journal. `true`: it was left just now.
+    func setShown(_ shown: Bool, _ journal: String, at now: Date) -> Bool {
+        let journal = Self.comparable(journal)
+        return lock.withLock {
+            guard opened.contains(journal) else { return false }
+            if shown { forget([journal]) }
+            guard !shown, left[journal] == nil else { return false }
+            left[journal] = now
+            return true
+        }
+    }
+
+    /// The person is told once that a journal could not be closed. `true`: not told yet about one of them.
+    func report(_ journals: [String]) -> Bool {
+        lock.withLock {
+            let new = Set(journals.map(Self.comparable)).subtracting(reported)
+            reported.formUnion(new)
+            return !new.isEmpty
         }
     }
 
@@ -67,6 +102,8 @@ final class JournalGate: @unchecked Sendable {
                 let (from, to) = (Self.comparable(move.from), Self.comparable(move.to))
                 let moved = { (path: String) in Self.isWithin(path, from) ? to + path.dropFirst(from.count) : path }
                 opened = Set(opened.map(moved))
+                reported = Set(reported.map(moved))
+                left = Dictionary(left.map { (moved($0.key), $0.value) }, uniquingKeysWith: max)
                 waiting = Set(waiting.map(moved))
             }
         }
