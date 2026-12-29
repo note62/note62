@@ -283,6 +283,41 @@ def flag(value):
     return "true" if value else "false"
 
 
+def concerns_compile(path):
+    """A file whose change the quick compile of a pull request looks at: Swift code for Apple platforms, the project
+    and the workflow itself. The tools are built on Linux only."""
+    return path in ("project.yml", ".github/workflows/ci.yml") or (
+        path.endswith(".swift") and path.startswith(("Apps/", "Packages/")))
+
+
+def compile_plan(args, files, deps, targets, ios_only_of):
+    """What the job "Compile (macOS)" of a pull request builds, a subset of the full run: the changed packages and
+    those that depend on them, and the apps only when their own files, SharedUI or iOS-only code changed. A change
+    deeper down reaches the apps in the full run; building them each time would take too long here."""
+    out = {"compile_packages": "", "compile_macos": False, "compile_macos_direct": False, "compile_ios": False}
+    if files is not None:
+        files = [f for f in files if concerns_compile(f)]
+    everything = files is None or ".github/workflows/ci.yml" in files
+    files = files or []
+    touched = {"/".join(f.split("/")[:2]) for f in files if f.startswith("Packages/")}
+    if not touched <= set(deps):  # a deleted package: its consumers are unknown
+        everything = True
+    ios_only = ios_only_of(touched)
+    chosen = set(deps) if everything else closure_up(touched - ios_only, deps)
+    out["compile_packages"] = " ".join(p for p in platform_packages("macos", deps) if p in chosen)
+
+    all_sources = tuple(s.rstrip("/") + "/" for t in targets.values() for s in t["sources"])
+    all_apps = everything or "project.yml" in files or "Packages/SharedUI" in touched - ios_only or any(
+        f.startswith("Apps/") and not f.startswith(all_sources) for f in files)
+    for key, target in (("compile_macos", "Note62-macOS"), ("compile_macos_direct", "Note62-macOS-Direct"),
+                        ("compile_ios", "Note62-iOS")):
+        folders = tuple(s.rstrip("/") + "/" for s in targets[target]["sources"])
+        out[key] = all_apps or not folders or any(f.startswith(folders) for f in files)
+    out["compile_ios"] = (out["compile_ios"] or bool(ios_only)) and not args.skip_ios
+    out["compile"] = any(out.values())
+    return {k: v if isinstance(v, str) else flag(v) for k, v in out.items()}
+
+
 def plan(args):
     deps = graph()
     mac_all = platform_packages("macos", deps)
@@ -296,6 +331,7 @@ def plan(args):
         files = [] if files and all(light(f) for f in files) else None
         if files == []:
             print("only light files changed: nothing to run", file=sys.stderr)
+    changed = None if args.all else files  # for the quick compile
     if args.all or files is None:
         files, everything = [], True
     else:
@@ -321,8 +357,11 @@ def plan(args):
         return closure_down({package_paths.get(n, f"Packages/{n}") for n in names}, deps)
 
     # Packages of the iOS app where only iOS-only code changed: they concern the iOS build and lint, nothing else.
-    ios_only = {p for p in touched & used_by("Note62-iOS")
+    def ios_only_of(candidates):
+        return {p for p in candidates & used_by("Note62-iOS")
                 if all(ios_only_file(f, args) for f in files if f.startswith(p + "/"))}
+
+    ios_only = ios_only_of(touched)
     touched -= ios_only
     if any(f.startswith("Web/") for f in files) and "Packages/PreviewKit" in deps:
         touched.add("Packages/PreviewKit")  # the preview bundle is built from Web/ and tested in PreviewKit
@@ -375,6 +414,7 @@ def plan(args):
         "linux_packages": " ".join(linux_packages),
         "run_sync_integration": flag(sync),
         "build_note62d_image": flag(image),
+        **compile_plan(args, changed, deps, targets, ios_only_of),
     }
     for k, v in out.items():
         print(f"{k}={v}")

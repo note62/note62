@@ -52,6 +52,12 @@ jobs:
       linux_packages: ${{ steps.plan.outputs.linux_packages }}
       run_sync_integration: ${{ steps.plan.outputs.run_sync_integration }}
       build_note62d_image: ${{ steps.plan.outputs.build_note62d_image }}
+      compile: ${{ steps.plan.outputs.compile }}
+      compile_packages: ${{ steps.plan.outputs.compile_packages }}
+      compile_macos: ${{ steps.plan.outputs.compile_macos }}
+      compile_macos_direct: ${{ steps.plan.outputs.compile_macos_direct }}
+      compile_ios: ${{ steps.plan.outputs.compile_ios }}
+      compile_slot: ${{ steps.plan.outputs.compile_slot }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,6 +77,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           REF: ${{ github.ref }}
           FULL: ${{ inputs.full }}
+          PR: ${{ github.event.pull_request.number || 0 }}
         run: |
           set -eu
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-packages-changed.py
@@ -90,6 +97,8 @@ jobs:
           fi
           cat plan.txt
           grep -q '^run_macos=' plan.txt
+          # Two places for the quick macOS compile of pull requests, see the job `compile`.
+          echo "compile_slot=$((PR % 2))" >> plan.txt
           cat plan.txt >> "$GITHUB_OUTPUT"
 
       # Here because this job always runs: a change of an app catalog alone runs no package job (issue #1241).
@@ -101,8 +110,8 @@ jobs:
   macos:
     name: macOS (build, test, lint)
     needs: changes
-    # Pull requests run only the Linux job (the macOS runners are scarce); the full macOS build, tests and lint run
-    # on main after the merge and on demand (workflow_dispatch: the changed packages and their dependants, with
+    # Pull requests run the Linux job and only compile on macOS (job `compile`), because the macOS runners are
+    # scarce; the full macOS build, tests and lint run on main after the merge and on demand (workflow_dispatch: the changed packages and their dependants, with
     # `full` everything). A break on main is fixed right away.
     if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.run_macos == 'true') }}
     runs-on: macos-latest
@@ -114,9 +123,11 @@ jobs:
           echo "::error::The plan (job 'changes') failed, so nothing can be decided; failing instead of skipping."
           exit 1
 
-      - uses: actions/checkout@v4
+      - &checkout
+        uses: actions/checkout@v4
 
-      - name: Select Xcode
+      - &select-xcode
+        name: Select Xcode
         id: xcode
         run: |
           echo "Available Xcode:"; ls -d /Applications/Xcode*.app
@@ -127,7 +138,8 @@ jobs:
           echo "name=$(basename "$XCODE" .app)" >> "$GITHUB_OUTPUT"
           echo "Selected: $XCODE"
 
-      - name: Tool versions
+      - &tool-versions
+        name: Tool versions
         run: |
           xcodebuild -version
           swift --version
@@ -136,7 +148,8 @@ jobs:
       # Compiled code of our own packages
       # is rebuilt anyway (a fresh checkout changes file times), so the cache is keyed by the manifests and by the
       # compiler only. Pull requests only read it; a push to main writes it when the key is new.
-      - name: Restore cache
+      - &restore-cache
+        name: Restore cache
         id: cache
         uses: actions/cache/restore@v4
         with:
@@ -224,6 +237,61 @@ jobs:
             .build/libgit2
             Packages/GitKit/Vendor
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # Swift code of a pull request compiled by the compiler of the runner, which is older than the one of the developers:
+  # no tests, no lint. Not a required check: a red one is fixed, a cancelled one (no free runner, or a newer pull
+  # request took its place in the queue) means nothing, the full run of the train decides (docs/20). The collecting
+  # pull requests of a train are left out, their train has the full run.
+  compile:
+    name: Compile (macOS)
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.compile == 'true' && !startsWith(github.head_ref, 'infra/merge-train-') }}
+    # At most two of these at a time over all pull requests, so they never take the runners of a train and of main
+    # (GitHub Free runs five macOS jobs). Of the waiting ones in a place only the newest stays. A new push to the same
+    # pull request cancels the whole older run (`concurrency` at the top).
+    concurrency:
+      group: ci-compile-macos-${{ needs.changes.outputs.compile_slot }}
+      cancel-in-progress: false
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      # The same steps as in the full job. The cache is only read.
+      - *checkout
+      - *select-xcode
+      - *tool-versions
+      - *restore-cache
+
+      - name: Install tools
+        env:
+          NEED_XCODEGEN: ${{ needs.changes.outputs.compile_macos == 'true' || needs.changes.outputs.compile_macos_direct == 'true' || needs.changes.outputs.compile_ios == 'true' }}
+        run: |
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
+          tools=""
+          [ "$NEED_XCODEGEN" = true ] && tools="$tools xcodegen"
+          command -v cmake >/dev/null || tools="$tools cmake"
+          for t in $tools; do command -v "$t" >/dev/null || brew install "$t"; done
+
+      - name: Compile packages and their tests
+        if: needs.changes.outputs.compile_packages != ''
+        env:
+          TEST_PACKAGES: ${{ needs.changes.outputs.compile_packages }}
+        run: make compile TEST_PACKAGES="$TEST_PACKAGES"
+
+      - name: Generate project
+        if: needs.changes.outputs.compile_macos == 'true' || needs.changes.outputs.compile_macos_direct == 'true' || needs.changes.outputs.compile_ios == 'true'
+        run: make generate
+
+      - name: Build macOS
+        if: needs.changes.outputs.compile_macos == 'true'
+        run: make build-macos
+
+      - name: Build macOS (direct version)
+        if: needs.changes.outputs.compile_macos_direct == 'true'
+        run: make build-macos-direct
+
+      - name: Build iOS (simulator)
+        if: needs.changes.outputs.compile_ios == 'true'
+        run: make build-ios
 
   linux:
     name: Linux (core)

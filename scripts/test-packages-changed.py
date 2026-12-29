@@ -103,6 +103,38 @@ class LightTests(unittest.TestCase):
         for path in [".github/workflows/ci.yml", "scripts/packages.py", "Makefile"]:
             self.assertEqual(len(self.plan([path], unless_light=False)["macos_packages"].split()), every, path)
 
+    def compiled(self, *files, skip_ios=False):
+        """What the quick compile of a pull request builds: the packages, and the apps (macOS, direct, iOS)."""
+        result = self.plan(files, unless_light=False, skip_ios=skip_ios)
+        apps = "".join(k for k, v in (("m", "compile_macos"), ("d", "compile_macos_direct"), ("i", "compile_ios"))
+                       if result[v] == "true")
+        packages_ = [p.split("/")[1] for p in result["compile_packages"].split()]
+        self.assertEqual(result["compile"], "true" if apps or packages_ else "false")
+        return packages_, apps
+
+    def test_compile_of_a_base_package_leaves_the_apps_out(self):
+        names, apps = self.compiled("Packages/VaultKit/Sources/VaultKit/A.swift")
+        self.assertEqual((names[0], names[-1], apps), ("VaultKit", "SharedUI", ""))
+        self.assertNotIn("ThemeKit", names)
+
+    def test_compile_of_shared_ui_builds_the_apps(self):
+        self.assertEqual(self.compiled("Packages/SharedUI/Tests/SharedUITests/A.swift"), (["SharedUI"], "mdi"))
+
+    def test_compile_of_an_app(self):
+        self.assertEqual(self.compiled("Apps/Note62-iOS/A.swift"), ([], "i"))
+        self.assertEqual(self.compiled("Apps/Note62-iOS/A.swift", skip_ios=True), ([], ""))
+        self.assertEqual(self.compiled("Apps/Note62-macOS/A.swift"), ([], "md"))
+        self.assertEqual(self.compiled("project.yml"), ([], "mdi"))
+
+    def test_compile_of_the_workflow_builds_everything(self):
+        names, apps = self.compiled(".github/workflows/ci.yml")
+        self.assertEqual((len(names), apps), (len(self.plan([])["macos_packages"].split()), "mdi"))
+
+    def test_compile_ignores_what_is_not_swift_for_apple_platforms(self):
+        for path in ["docs/README.md", "Tools/note62d/Sources/note62d/A.swift", "Web/a.ts", "scripts/packages.py",
+                     "Fixtures/SampleVault/a.md", "Packages/SharedUI/Sources/SharedUI/Localizable.xcstrings"]:
+            self.assertEqual(self.compiled(path), ([], ""), path)
+
     def test_no_files_run_everything(self):
         self.assertEqual(self.plan([])["build_macos"], "true")
 
@@ -183,7 +215,9 @@ class IOSOnlyTests(unittest.TestCase):
     def assert_ios_only(self, result):
         expected = {"run_macos": "true", "build_ios": "true", "lint": "true", "build_macos": "false",
                     "build_macos_direct": "false", "macos_packages": "", "run_linux": "false", "linux_packages": "",
-                    "web": "false", "run_sync_integration": "false", "build_note62d_image": "false"}
+                    "web": "false", "run_sync_integration": "false", "build_note62d_image": "false",
+                    "compile": "true", "compile_packages": "", "compile_macos": "false",
+                    "compile_macos_direct": "false", "compile_ios": "true"}
         self.assertEqual(result, expected)
 
     def assert_mac_too(self, result):
