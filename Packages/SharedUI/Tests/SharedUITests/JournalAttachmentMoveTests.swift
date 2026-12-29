@@ -48,7 +48,7 @@ import VaultKit
             await session.protectedAttachmentContent(at: Self.moved) == .data(Data(imageBytes(Self.source))))
         #expect(
             try text(Self.entry, in: folder, session).contains(
-                "![](attachments/pic.png) ![[pic.png]] ![[pic.png|200]]"))
+                "![](attachments/pic.png) ![[pic.png]] ![[Trip/attachments/pic.png|200]]"))
         #expect(session.lockJournal.pending().isEmpty)
     }
 
@@ -97,7 +97,8 @@ import VaultKit
         #expect(folder.exists(Self.moved) && folder.exists("Trip/attachments/pic-2.png.n62lock"))
         #expect(!folder.exists(Self.source) && !folder.exists(Self.source + ".n62lock"))
         let text = try text("Trip/2025/2025-06-01.md", in: folder, session)
-        #expect(text.contains("[p]: ../attachments/pic-2.png \"x\"") && text.contains("![[pic-2.png]]"))
+        #expect(text.contains("[p]: ../attachments/pic-2.png \"x\""))
+        #expect(text.contains("![[Trip/attachments/pic-2.png]]"))
     }
 
     /// An include is not a link that can be changed: the file stays where the diagram looks for it.
@@ -125,6 +126,35 @@ import VaultKit
         _ = try await session.lockFolder("Trip")
         #expect(!folder.exists("Trip/attachments") && folder.exists("Pictures/flow.puml") == isShared)
         #expect(folder.exists(isShared ? "Pictures/flow-2.puml.n62lock" : "Pictures/flow.puml.n62lock"))
+    }
+
+    /// `![[pic.png]]` is the note `pic.png.md` when there is one: a link with a path keeps a path, and a new name is not
+    /// that of a note.
+    @Test func aLinkDoesNotTurnIntoOneToANote() async throws {
+        let (folder, session) = try await vault(
+            [
+                Self.entry: "![[Pictures/pic.png]] ![[Pictures/b.png]] ![[b.png]]\n", "pic.png.md": "a note\n",
+                "b-2.png.md": "a note\n",
+            ], pictures: [Self.source, "Pictures/b.png", "Other/x/b.png"])
+        defer { session.stop() }
+        _ = try await session.lockFolder("Trip")
+        try await session.locks.unlock(password: "pw")
+        let text = try text(Self.entry, in: folder, session)
+        #expect(text.contains("![[Trip/attachments/pic.png]] ![[Trip/attachments/b-3.png]] ![[b-3.png]]"))
+        #expect(folder.exists(Self.moved) && folder.exists("Trip/attachments/b-3.png.n62lock"))
+    }
+
+    /// A wikilink cannot hold the path of this journal: the picture stays where the link finds it.
+    @Test func aLinkThatCannotHoldThePathLeavesThePictureInPlace() async throws {
+        let folder = try TempFolder()
+        try folder.write("Trip #1/2026-12-29.md", "![[Pictures/pic.png]]\n")
+        try folder.writeBytes(Self.source, imageBytes(Self.source))
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { session.stop() }
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        try JournalStore(vault: session.vault).create(JournalSettings(path: "Trip #1"), forbidding: [])
+        _ = try await session.lockFolder("Trip #1")
+        #expect(folder.exists(Self.source + ".n62lock") && !folder.exists("Trip #1/attachments"))
     }
 
     @Test func aFolderThatIsNoJournalMovesNothing() async throws {

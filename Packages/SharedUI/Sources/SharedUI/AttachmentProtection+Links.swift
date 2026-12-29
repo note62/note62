@@ -73,12 +73,8 @@ extension AttachmentProtection {
                 continue
             }
             if newName.contains("/") {
-                let fragment = written[fragmentSeparator(in: written)...]
-                let parts = VaultPath.components(AttachmentLink.relativePath(from: note, to: newName))
-                edits[range] =
-                    (link.isWikilink
-                        ? VaultPath.name(of: newName)
-                        : parts.map(AttachmentLink.encodedSegment).joined(separator: "/")) + fragment
+                guard let moved = movedDestination(link, to: newName, from: note) else { return .invalid }
+                edits[range] = moved + written[fragmentSeparator(in: written)...]
                 continue
             }
             edits[range] = replacingFileName(
@@ -90,6 +86,18 @@ extension AttachmentProtection {
             result.replaceCharacters(in: NSRange(location: range.lowerBound, length: range.count), with: replacement)
         }
         return .rewritten(result as String)
+    }
+
+    /// What `link` of `note` says for the attachment that moved to `place`: a wikilink with a bare name the new name, one
+    /// with a path the new path (the bare name may be that of a note), any other link the relative path. `nil` when a
+    /// wikilink cannot hold the path.
+    private static func movedDestination(_ link: FileLink, to place: String, from note: String) -> String? {
+        guard link.isWikilink else {
+            return VaultPath.components(AttachmentLink.relativePath(from: note, to: place))
+                .map(AttachmentLink.encodedSegment).joined(separator: "/")
+        }
+        guard link.target.contains("/") else { return VaultPath.name(of: place) }
+        return place.contains { "[]#^|".contains($0) } ? nil : place
     }
 
     /// `attachments/photo.jpg#page=2` with `photo-2.jpg` gives `attachments/photo-2.jpg#page=2`.

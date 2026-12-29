@@ -158,13 +158,18 @@ extension AttachmentProtection {
 /// How many files of the vault have a name (a protected one counts under its plain name).
 private struct NamesInUse {
     private var counts: [String: Int] = [:]
+    /// The names links find notes by: `![[pic.png]]` is the note `pic.png.md`.
+    private var notes: Set<String> = []
 
     init(_ tree: TreeItem) {
         for child in tree.children {
             if child.isFolder {
-                counts.merge(NamesInUse(child).counts, uniquingKeysWith: +)
+                let below = NamesInUse(child)
+                counts.merge(below.counts, uniquingKeysWith: +)
+                notes.formUnion(below.notes)
             } else {
                 take(LockedAttachment.plainName(of: child.name) ?? child.name)
+                if child.kind == .note { notes.insert(VaultPath.folded(LockedNoteName.stem(child.name))) }
             }
         }
     }
@@ -178,6 +183,6 @@ private struct NamesInUse {
         if own != nil, counts[VaultPath.folded(name), default: 0] <= 1 { return name }
         return AttachmentNaming.firstFree(
             stem: (name as NSString).deletingPathExtension, fileExtension: (name as NSString).pathExtension
-        ) { counts[$0] != nil }
+        ) { counts[$0] != nil || notes.contains($0) }
     }
 }
