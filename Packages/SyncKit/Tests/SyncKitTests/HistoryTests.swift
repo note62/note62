@@ -185,6 +185,26 @@ import VaultKit
         #expect(try await second.versions(of: "a.md").map(\.client) == ["Raycast", nil])
     }
 
+    /// The text a client replaces is often a version of the editor already: who replaced it is still kept.
+    @Test func theClientIsKeptAlsoWhenTheTextIsAVersionAlready() async throws {
+        let clock = TestClock(start: Self.start)
+        let history = history(InMemoryVersionHistoryStorage(), clock: clock)
+        let text = Data("one".utf8)
+        try await history.recordSave(path: "a.md", data: text)
+        for client in ["Raycast", "Raycast", "Other", nil] {
+            clock.advance(by: 60)
+            try await history.preserve(path: "a.md", data: text, reason: .replacedByAgent, client: client)
+        }
+        let versions = try await history.versions(of: "a.md")
+        #expect(versions.map(\.client) == [nil, "Other", "Raycast", nil])
+        #expect(versions.map(\.reason) == [.replacedByAgent, .replacedByAgent, .replacedByAgent, .saved])
+        // Any other reason, and the agent after the editor, do not add the same text again.
+        clock.advance(by: 60)
+        try await history.preserve(path: "a.md", data: text, reason: .replacedByRemote)
+        try await history.preserve(path: "a.md", data: text, reason: .replacedByAgent)
+        #expect(try await history.versions(of: "a.md").count == 4)
+    }
+
     @Test func aNewerOrDamagedIndexIsAnErrorAndIsNeverReplaced() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

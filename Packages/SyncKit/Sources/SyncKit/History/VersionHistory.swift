@@ -443,7 +443,9 @@ public actor StoredVersionHistory: VersionHistory {
         // that is being replaced must stay recoverable, so a fresh version is made (and the old one pruned).
         let latestIsSame = latest.map { $0.hash == hash } ?? false
         let latestStays = latest.map { !retention.kept([$0], now: clock(), calendar: calendar).isEmpty } ?? false
-        if skipIfSameAsLatest && latestIsSame && latestStays { return nil }
+        // Who replaced the text is kept also when the text is a version already (of the editor, of another client).
+        let sameReplacer = reason != .replacedByAgent || latest?.client == client
+        if skipIfSameAsLatest && latestIsSame && latestStays && sameReplacer { return nil }
         try await storage.saveBlob(data, hash: hash)  // the content first, so an index entry never points nowhere
         let version = HistoryVersion(
             id: UUID().uuidString.lowercased(), path: path, hash: hash, size: Int64(data.count),
