@@ -43,6 +43,10 @@ public enum JournalError: Error, Equatable, Sendable {
     case notFound(String)
     /// The journal is being protected or moved to the trash.
     case busy
+    /// The journal is protected and the keys cannot be read here: nothing is written readable instead.
+    case keysUnavailable
+    /// The entry was changed elsewhere since it was made: the text of the field was not written into it.
+    case entryChanged
     case other(String)
 
     init(_ error: any Error) {
