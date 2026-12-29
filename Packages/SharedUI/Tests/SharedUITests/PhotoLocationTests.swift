@@ -152,6 +152,15 @@ import VaultKit
         #expect(!PhotoLocation.isStoredCopy(stored, of: still + Data("other video".utf8)))
     }
 
+    /// Only the first picture of a file is compared, so one with more of them is never taken for a stored one.
+    @Test func anAnimationWithOtherLaterFramesIsNotTheStoredOne() throws {
+        let first = try animation(second: 0.2)
+        let other = try animation(second: 0.8)
+        let stored = try PhotoLocation.removed(from: first)
+        #expect(stored != first)
+        #expect(!PhotoLocation.isStoredCopy(stored, of: other))
+    }
+
     @Test func theSwitchIsSeenByTheOtherWindowsOfTheVault() async throws {
         let (folder, session) = try await start()
         defer { session.stop() }
@@ -291,6 +300,30 @@ import VaultKit
         try staging.add(url, photo: false)
         _ = try box.submit(ShareClip(captured: Date()), staging: staging)
         return url
+    }
+
+    /// An animated PNG of two frames with coordinates; `second` is the gray of the second one.
+    private func animation(second: CGFloat) throws -> Data {
+        let output = NSMutableData()
+        let destination = try #require(
+            CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 2, nil))
+        for gray in [0.5, second] {
+            let context = try #require(
+                CGContext(
+                    data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.setFillColor(CGColor(red: gray, green: gray, blue: gray, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+            let properties: [CFString: Any] = [
+                kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGDelayTime: 0.1],
+                kCGImagePropertyGPSDictionary: [
+                    kCGImagePropertyGPSLatitude: 12.5, kCGImagePropertyGPSLatitudeRef: "N",
+                ],
+            ]
+            CGImageDestinationAddImage(destination, try #require(context.makeImage()), properties as CFDictionary)
+        }
+        #expect(CGImageDestinationFinalize(destination))
+        return output as Data
     }
 
     /// A PNG without a location, with `chunks` before its end.

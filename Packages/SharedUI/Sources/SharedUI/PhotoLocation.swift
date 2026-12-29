@@ -44,7 +44,9 @@ enum PhotoLocation {
     /// bytes cannot be compared).
     static func isStoredCopy(_ stored: Data, of original: Data) -> Bool {
         if stored == original { return true }
-        guard hasLocation(original), let cleaned = try? removed(from: original),
+        // Of several pictures only the first would be compared: such a file counts only when its bytes are equal.
+        guard picture(original).map(CGImageSourceGetCount) == 1, hasLocation(original),
+            let cleaned = try? removed(from: original),
             let first = properties(stored), first == properties(cleaned), let picture = pixels(stored)
         else { return false }
         // A video behind a JPEG is no part of the pixels.
