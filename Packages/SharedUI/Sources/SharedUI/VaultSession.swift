@@ -430,9 +430,9 @@ public final class VaultSession {
 
     func setRoot(_ newRoot: TreeItem) {
         guard newRoot != root else { return }
+        linkIndexCache = nil  // first: the observers of the root resolve names
         root = newRoot
         linkRevision += 1
-        linkIndexCache = nil
         suggestionNamesCache = nil
         rebuildRows()
         openNote?.editor.linkStatesDidChange()
