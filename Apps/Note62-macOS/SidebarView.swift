@@ -336,8 +336,7 @@ private struct FilesSidebar: View {
         SidebarRow(
             row: row, isSelected: session.isSelected(row.id),
             boldFolder: folderStyle.isBold(isFolder: row.item.isFolder), dimmed: folderStyle.isDimmed(row.id),
-            nameField: nameField(for: row),
-            isLockedFolder: session.isInLockedFolder(row.id),
+            nameField: nameField(for: row), isLockedFolder: session.isInLockedFolder(row.id),
             isReadable: session.isReadableInProtected(row.item), icon: session.noteIcon(of: row.item),
             hasLocalTasks: row.item.isFolder && session.hasLocalTasks(row.id), gitMark: gitMark(for: row)
         ) {
