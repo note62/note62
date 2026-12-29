@@ -137,6 +137,7 @@ struct VaultView: View {
             .onChange(of: strictLineBreaks, initial: true) { host.strictLineBreaks = strictLineBreaks }
             .environment(metrics)
             .environment(dialogs)
+            .modifier(JournalExportSupport(session: session, host: host))
             .environment(noteRequests)
             .environment(agent)
             .environment(

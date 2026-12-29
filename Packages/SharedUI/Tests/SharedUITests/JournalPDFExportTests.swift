@@ -40,7 +40,7 @@ import UniformTypeIdentifiers
     private let theme = ActiveTheme(theme: .note62, appearance: .light, accent: nil, options: [:])
 
     /// A photo of `hue` as a camera of 12 megapixels gives it: a JPEG with some grain.
-    private static func photo(hue: Double) throws -> [UInt8] {
+    static func photo(hue: Double) throws -> [UInt8] {
         let (width, height, block) = (4032, 3024, 6)
         let context = try #require(
             CGContext(
@@ -75,7 +75,7 @@ import UniformTypeIdentifiers
     }
 
     /// The photos on a page: the average hue of its colorful points and their share of the page; nil without a photo.
-    private static func photos(on page: PDFPage) throws -> (hue: Double, share: Double)? {
+    static func photos(on page: PDFPage) throws -> (hue: Double, share: Double)? {
         let image = page.thumbnail(of: CGSize(width: 120, height: 170), for: .mediaBox)
         let bitmap = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
         var sums = (red: 0.0, green: 0.0, blue: 0.0, count: 0.0)

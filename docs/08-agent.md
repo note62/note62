@@ -192,11 +192,11 @@ Lokální ACP agent (Claude Code a další) běží v Note62 **s plnými právy,
 - **Stará historie:** záznamy konverzací se dají načíst dál. Hlášky a karty, které zmizely (odmítnutý zápis, režim, změny mimo ACP, karta oprávnění), se do historie nikdy neukládaly, a kdyby je záznam nesl, dekódování je zahodí (`Lossy`) a zbytek konverzace se načte; upozornění „Úroveň oprávnění se změnila“ ze starších záznamů se zobrazí dál.
 - **Vzdálený agent (`note62d`, #499):** má také plná práva. Klient odpovídá na žádosti o oprávnění stejně jako u lokálního agenta (povolí), server úroveň oprávnění ani vyloučené složky nevynucuje a kontrolu příkazů nemá; vyloučené složky se vzdálenému agentovi jen neposílají jako kontext. Agent na serveru běží s právy uživatele, pod kterým běží server (viz „Vzdálení agenti“ a [13](13-headless.md#vzdálení-acp-agenti)).
 
-## MCP server Note62 (návrh)
+## MCP server Note62
 
 Rozhodnuto: MCP server je **jen lokální** (v aplikaci a v `note62d`), bez cloudového či vzdáleného prostředníka.
 
-Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, lokální HTTP s tokenem, viz „MCP server v aplikaci“ níže). Dává agentovi nástroje, které Markdown soubory samy neumí. Server v aplikaci nabízí nástroje pro čtení (prvních šest řádků tabulky), `get_vault_instructions` a – dokud to vlastník nevypne v Nastavení › Agent – i zápisové (`create_note` a dál, #681); `note62d` je nabízí tokenu s právem zápisu:
+Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, lokální HTTP s tokenem, viz „MCP server v aplikaci“ níže). Dává agentovi nástroje, které Markdown soubory samy neumí. Server v aplikaci nabízí nástroje pro čtení (prvních jedenáct řádků tabulky), `get_vault_instructions` a – dokud to vlastník nevypne v Nastavení › Agent – i zápisové (`create_note` a dál, #681); `note62d` je nabízí tokenu s právem zápisu:
 
 | Nástroj | Co dělá |
 | --- | --- |
@@ -207,6 +207,10 @@ Agentům se při `session/new` předá MCP server Note62 (běží v aplikaci, lo
 | `list_tasks` | úkoly podle pohledu (`view`: today, overdue, upcoming, in-progress, no-date, tag, done; filtry `folder`, `tag`, `priority`, `include`) |
 | `list_tags` | tagy vaultu s počty poznámek |
 | `get_outline` | osnova poznámky (`path`): nadpisy s `level`, `title`, `line` a `endLine` (1 = první řádek souboru), `totalLines`, `frontmatterEndLine` a `version`; podklad pro přesné vkládání (#681, část 3) |
+| `list_recent_notes` | the notes edited last, the newest first, by the rules of Recent (`limit`, 15 by default) |
+| `list_favorites` | the favorites in the order of the app; `kind` says whether one is a note or another file |
+| `count_tasks` | the counts of the day: `dueToday` (without the overdue ones), `overdue` and `doneToday`, only of tasks the caller sees |
+| `list_journals` | the journals open to agents; with the permission of a named client also the names of the others ([ADR 0015](adr/0015-journals.md)) |
 | `create_note` | nová poznámka (`path`, `content` nebo `template`) |
 | `append_to_note` | připojení textu na konec poznámky nebo do sekce |
 | `edit_note` | nahrazení přesného úseku textu |
@@ -277,6 +281,7 @@ A program that is not an agent, such as the extension for Raycast ([10](10-integ
 
 - **Reach:** what the shared token of the external agents reaches and nothing more: the same served vault, the same tools, the same switch for writing. Locked notes, protected and closed journals and excluded folders stay out by the same code. A client works only while “Enable MCP Server for External Agents” is on.
 - **Token:** made by the app, shown, copied, replaced or removed for each client alone. The shared token, the agents of the app and the sessions of the other clients are not touched. A removed or replaced token answers 401 at once. The names are in the settings of the app, the tokens only in the Keychain (`com.note62.mcp`, account `client-<id>`, this device only), never in a log.
+- **Permission "Journals: Names and New Entries"** ([ADR 0015](adr/0015-journals.md)): a switch of each client, off by default, when it is added and later in its row. With it the client learns the names of all journals, also of closed and locked ones, and may add entries to them; it never reads them. A change counts at once: the client connects again and gets its tools with the new permission, its token stays (`McpClient.mayAddToJournals`, `MCPNamedClient.mayAddToJournals`, `NoteToolsConfiguration.mayAddToJournals`).
 - **Name:** needed, one line, used once (also not `mcp-client` or `app-agent`). It is the `token` of an entry of the audit log, it has its own limit of writes, and it is kept with the version of the text it replaced (`HistoryVersion.client`, `client` in `list_versions`, “Replaced by Raycast” in the history of a note). The reason of the version stays `replacedByAgent`, so locking a note forgets these versions like those of agents.
 
 ### Without a window
@@ -286,6 +291,17 @@ With the icon in the menu bar the app runs without windows. While no window is o
 - **Closing a window** is not closing the vault: the vault opened last is served a moment later. **A vault the user closed** (Close Vault) or removed from the list is not opened, the server answers 503 “No vault is open”.
 - **A window that comes up** ends it at once, also a window without a vault: from then on the rule of the windows holds (the one in front last). Until its vault has an index, the server answers 503. The session without a window stops when the window has a vault, so no vault is synchronized twice.
 - With the switch off nothing is opened, and without the icon the app ends with its last window.
+
+### Interface for programs (#1046)
+
+Programs that are not agents, such as the Raycast extension ([10](10-integrace.md#raycast-mac)), use the same server. They read `structuredContent`; the text of a result is for agents.
+
+- **Tools of the interface** have an `outputSchema`: `search_notes`, `read_note`, `list_recent_notes`, `list_favorites`, `list_tasks`, `count_tasks`, `list_habits` and `list_journals`. The other tools return structured content as well, but its shape may change.
+- **Fields only for programs** are in `structuredContent` and not in the text, so agents do not pay for them: `link` (`note62://open`, [10](10-integrace.md#url-schéma-a-handoff)) with every note, missing when the note has no `id`, and `noteTitle` with a task.
+- **Version:** `serverInfo.interfaceVersion`, an integer, in `initialize` and in `_meta` of every answer of a stateless request. A new tool, argument or field does not change it, so a client ignores fields and values it does not know. Removing or renaming one, or giving it another type or meaning, raises it. `ToolInterfaceTests` hold the shape of the input and the output and check real answers against the schemas.
+- **What an agent does not see, a program does not see:** locked notes, protected journals, journals with the switch for agents off and excluded folders are in no list and in no count.
+- **Journals:** `list_journals` gives `id`, `name` and `state`, and `path` only for an open one. Without the permission "Journals: names and new entries" (`NoteToolsConfiguration.mayAddToJournals`, off by default) only journals open to agents are there, and nothing tells that others exist. With it the others are there by name, as `closed` (the switch for agents is off) or `locked` (protected with the password). Only a named client can get the permission; the shared token, the agent in the app, `note62-mcp` and `note62d` never have it.
+- **`note62d` and `note62-mcp`** offer the same reading tools and schemas (`note62-mcp` without the habits). `note62d` gives no `link`, because the ID of its copy of the vault can differ from the one the devices know. Neither knows how the user sorts the favorites, so they come in the order of `.note62/favorites.json`.
 
 ## Pravidla vaultu: `AGENTS.md` (#683)
 

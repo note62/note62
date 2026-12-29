@@ -49,7 +49,7 @@ There is one password, one key and one `LockSession` per vault; a journal does n
 
 - The app keeps, per vault and shared by all windows (like `LockActivity`), which protected journals are **open**. A path in a protected journal is readable only when the session is unlocked **and** that journal is open: `session(for: path)` answers instead of `currentSession` wherever content is read to be shown, searched, exported or printed. It covers every way in: timeline, tree, search, quick switcher, links, embeds, preview.
 - A protected journal asks for Face ID, Touch ID or the password every time it is closed, also when the notes are already unlocked. It unlocks the session if needed and opens only that journal: the other locked notes unlock with it (one session), other protected journals stay closed.
-- A journal closes `lockAfter` seconds after it is left, that is after no window shows it or one of its entries (the 1 and 5 minutes count from then); with 0 at once. While it is shown, the general lock of the notes (5 minutes without activity, background, screen lock, ⌘L) applies, and locking the session closes all journals.
+- A journal closes `lockAfter` seconds after it is left, that is after no window shows it or one of its entries (the 1 and 5 minutes count from then); with 0 at once. An entry that stays in the editor under a list of the iPhone, or under the page of a journal or the detail of a habit on the iPad, is not shown. While it is shown, the general lock of the notes (5 minutes without activity, background, screen lock, ⌘L) applies, and locking the session closes all journals.
 - Closing follows the lock of the session: open text of the journal is saved in every window first, then its editors, previews and caches are dropped. When a save fails, the journal stays open and says so.
 - Writing a new entry never needs the key: the public key is enough (docs/16), but the timeline of a locked journal shows nothing and offers to unlock.
 
@@ -76,6 +76,8 @@ One function in VaultKit answers which folders are **closed to agents**: every p
 Closed means like an excluded folder: not listed, searched, read or written, including its `attachments/`.
 
 **Limit:** an agent or a program that runs with the rights of the user (local ACP agents, `n62`, any editor) reads the files of an unprotected journal directly; Note62 cannot prevent that (docs/08). Only protection keeps a journal from them. The switch stays; its description says that it cannot stop programs with the rights of the user and recommends protection.
+
+**A client with the permission "Journals: names and new entries" (#1046).** A person who adds a program of their own as a named client (docs/08), such as the Raycast extension, can allow it this permission; it is off by default. The client then learns the names of all journals and whether each is open to agents, closed or locked, and can add entries to them. It still cannot list, search, read, change or delete anything in a closed or locked journal. Without the permission, and always for the shared token of external agents, the agent in the app and note62d, everything above holds: a closed journal does not appear, takes no entry, and no answer tells that it exists.
 
 Synchronization and WebDAV tokens are not agents: they carry the whole journal (ciphertext when protected).
 

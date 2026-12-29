@@ -110,6 +110,8 @@ extension EditorSession {
         guard let buffer else {
             // The view is gone for a moment (another tab of the phone): the text is changed at the last selection.
             let current = self.text as NSString
+            // A caret that waits for the view (a note that opens to be written in) is where the text goes.
+            if let pendingCaret { selection = NSRange(location: caretOffset(pendingCaret, in: current), length: 0) }
             let location = min(selection.location, current.length)
             let range = NSRange(location: location, length: min(selection.length, current.length - location))
             applyTextChange(to: current.replacingCharacters(in: range, with: text))
@@ -198,5 +200,12 @@ extension EditorSession {
     public func removeBadge(_ span: BadgeSpan) {
         guard let buffer else { return }
         buffer.applyCommand(BadgeCommands.remove(span, in: buffer.text as NSString))
+    }
+
+    func caretOffset(_ target: CaretTarget, in text: NSString) -> Int {
+        switch target {
+        case .line(let line): CaretTarget.offset(ofLine: editorLine(line).value, in: text)
+        case .end: text.length
+        }
     }
 }

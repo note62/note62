@@ -94,6 +94,27 @@ import UniformTypeIdentifiers
         }
     }
 
+    /// A protected photo comes from the memory; it gets smaller like a file.
+    @Test func aProtectedPhotoGetsSmallerToo() async throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let photo = folder.appendingPathComponent("photo.jpg")
+        try write(3000, 1000, to: photo, type: .jpeg)
+        let data = try Data(contentsOf: photo)
+        try FileManager.default.moveItem(at: photo, to: folder.appendingPathComponent("photo.jpg.n62lock"))
+        for (limit, expected) in [(nil, 3000), (1600, 1600)] as [(Int?, Int)] {
+            let exporter = PreviewExporter(
+                vaultRoot: folder, environment: PreviewEnvironment(), theme: PreviewTheme(), colorScheme: .light)
+            exporter.maxPictureWidth = limit
+            exporter.controller.protectedResourceLoader = { _ in .data(data) }
+            try await exporter.loadForPrinting(text: "![](photo.jpg)\n", notePath: "N.md")
+            let width =
+                try await exporter.controller.callJS("return document.querySelector('#content img').naturalWidth")
+                as? Int
+            #expect(width == expected)
+        }
+    }
+
     @Test func aFileThatIsNoPDFIsNotJoined() throws {
         let folder = try folder()
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -80,7 +80,7 @@ public enum RailItem: String, CaseIterable, Sendable {
         case .today: RibbonItem.dailyNote.label
         case .notes: String(localized: "ribbon.label.notes", defaultValue: "Notes")
         case .tasks: RibbonItem.tasks.label
-        case .journals: String(localized: "ribbon.label.journals", defaultValue: "Journals")
+        case .journals: RibbonItem.journals.label
         case .tags: RibbonItem.tags.label
         case .search: RibbonItem.search.label
         case .favorites: RibbonItem.favorites.label

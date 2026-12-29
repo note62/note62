@@ -37,6 +37,7 @@ struct SidebarView: View {
                 case .recent: RecentSection(session: session)
                 case .tasks: TaskViewsSection(session: session)
                 case .views: SavedViewsSection(session: session)
+                case .journals: JournalsSection(session: session).id(ObjectIdentifier(session))
                 // Another session is another view, so that it counts as a panel that appeared.
                 case .tags: TagsSection(session: session, openTag: openTag).id(ObjectIdentifier(session))
                 }
@@ -51,8 +52,7 @@ struct SidebarView: View {
     }
 }
 
-/// The bottom of the panel under every section: the trash and, under it, the vault switcher, both as wide as the
-/// panel.
+/// The bottom of the panel under every section: the trash and the vault switcher under it, as wide as the panel.
 private struct SidebarFooter: View {
     let session: VaultSession
     let model: AppModel

@@ -18,7 +18,7 @@ extension VaultSession {
         commitPendingForms()
         return ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
             .filter { $0.textWouldBeLostOnQuit() }
-            .map { VaultPath.name(of: $0.path) }
+            .map { VaultPath.name(of: $0.path) } + journalsWithDraftText
     }
 
     /// The app stays open after ``notesAtRiskOnQuit()``: the copies it wrote go, the text is still in the editors.

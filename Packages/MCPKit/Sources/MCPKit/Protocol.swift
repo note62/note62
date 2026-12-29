@@ -70,6 +70,10 @@ public enum RequestID: Sendable, Hashable {
 
 /// Name and version the server reports about itself.
 public struct MCPServerInfo: Sendable, Hashable {
+    /// The version of the tools as an interface for programs (docs/08, "Interface for programs"). It goes up when a
+    /// change would break a client: a field or an argument is removed, renamed or gets another type or meaning.
+    public static let interfaceVersion = 1
+
     public var name: String
     public var title: String?
     public var version: String
@@ -81,7 +85,9 @@ public struct MCPServerInfo: Sendable, Hashable {
     }
 
     var json: JSONValue {
-        var object: [String: JSONValue] = ["name": .string(name), "version": .string(version)]
+        var object: [String: JSONValue] = [
+            "name": .string(name), "version": .string(version), "interfaceVersion": .int(Self.interfaceVersion),
+        ]
         if let title { object["title"] = .string(title) }
         return .object(object)
     }

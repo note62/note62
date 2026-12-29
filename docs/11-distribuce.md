@@ -151,6 +151,16 @@ The Share extension (`com.note62.app.share`, [docs/10](10-integrace.md#iphone-an
 
 Without step 3 the builds are signed as before, and the window of the extension says that sharing is not set up.
 
+### Journaling Suggestions (owner, once)
+
+New Entry of a journal can offer the suggestions of the system ([docs/09](09-gui.md#journals-on-iphone-and-ipad-1289)). They need the entitlement `com.apple.developer.journal.allow`, which is off until you do this:
+
+1. Certificates, Identifiers & Profiles › Identifiers › `com.note62.app` › Capabilities: switch on **Journaling Suggestions**, Save. The documentation of Apple does not say whether the capability has to be approved first.
+2. In `Config/Local.xcconfig` set `NOTE62_IOS_JOURNAL_SUGGESTIONS = YES`. It signs the app with the entitlement and tells the app so in its `Info.plist` (`Note62JournalSuggestions`). It is independent of `NOTE62_IOS_SHARING`.
+3. Archive or run as usual, on a device: the simulator has no suggestions. On the iPhone they need iOS 17.2, on the iPad iPadOS 26, where they come from the iPhone over iCloud.
+
+Without step 2 the builds are signed as before and the app does not mention the suggestions. An app without the entitlement cannot find out that the window of the system does not open, so the build has to say it.
+
 ### Every upload
 
 1. `git checkout main && git pull`, a clean working tree.

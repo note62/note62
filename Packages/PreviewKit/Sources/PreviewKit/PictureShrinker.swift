@@ -14,9 +14,18 @@ actor PictureShrinker {
     /// The picture at `file`, upright and `maxWidth` pixels wide; `nil` when it is not wider or cannot be read, and the
     /// file is served as it is. The width decides, not the longer side: a tall screenshot stays readable.
     func shrunk(_ file: URL, maxWidth: Int) -> (data: Data, mime: String)? {
+        shrunk(maxWidth) { CGImageSourceCreateWithURL(file as CFURL, $0) }
+    }
+
+    /// The same for a picture that is only in memory (a protected one).
+    func shrunk(_ data: Data, maxWidth: Int) -> (data: Data, mime: String)? {
+        shrunk(maxWidth) { CGImageSourceCreateWithData(data as CFData, $0) }
+    }
+
+    private func shrunk(_ maxWidth: Int, source: (CFDictionary) -> CGImageSource?) -> (data: Data, mime: String)? {
         autoreleasepool {
             let uncached = [kCGImageSourceShouldCache: false] as CFDictionary
-            guard let source = CGImageSourceCreateWithURL(file as CFURL, uncached),
+            guard let source = source(uncached),
                 let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, uncached) as? [CFString: Any],
                 let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
                 let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue, width > 0, height > 0

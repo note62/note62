@@ -49,6 +49,22 @@
         }
       }
     },
+    "NSLocationWhenInUseUsageDescription": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 při psaní zápisu do deníku zjistí polohu, aby k němu přidal název místa. Uloží se jen název, polohu dostane Apple, který ho vrátí."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 reads your position when you write a journal entry, to add the name of the place. Only the name is saved; the position goes to Apple, which returns the name."
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription": {
       "localizations": {
         "cs": {

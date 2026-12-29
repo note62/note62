@@ -174,7 +174,7 @@ import VaultKit
         session.noteIsOnScreen = false
         clock.advance(60)
         session.locks.tick()
-        #expect(session.note == .locked(path: entry) && session.openNote == nil)
+        #expect(await eventually { session.note == .locked(path: entry) && session.openNote == nil })
     }
 
     /// The Mac shows an image in place of the note and keeps the note: the entry under it is left. Going from the
@@ -197,7 +197,7 @@ import VaultKit
         if goingOn { await journal.show("Public.md") }
         clock.advance(1)
         session.locks.tick()
-        #expect(!session.canRead(entry))
+        #expect(await eventually { !session.canRead(entry) })
     }
 
     @Test func closingTheImageOverAnEntryComesBackToIt() async throws {

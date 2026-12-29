@@ -9,6 +9,9 @@ public enum JournalPDFError: Error, Equatable {
     case notAnEntry(String)
     /// An encrypted entry: a protected journal is exported only through its lock and a confirmation (ADR 0015).
     case protectedEntry(String)
+    case unreadable(String)
+    /// The journal closed before the file was complete.
+    case journalClosed
 }
 
 /// What goes into the PDF of a journal.
@@ -16,13 +19,32 @@ public struct JournalPDFContent {
     public let title: String
     /// The entries, in any order.
     public let paths: [String]
+    /// Takes encrypted entries, and what is protected inside the entries as far as the journals of it are open. Only
+    /// after the person confirmed that the PDF is readable by everybody who gets it.
+    let opensProtected: Bool
+    /// Asked before every step, the last time right before the file is put in its place; `false` stops the export.
+    let mayExport: @Sendable () -> Bool
     /// The text of an entry, asked for just before it is rendered.
     public let read: (String) async throws -> String
 
     public init(title: String, paths: [String], read: @escaping (String) async throws -> String) {
+        self.init(title: title, paths: paths, opensProtected: false, mayExport: { true }, read: read)
+    }
+
+    init(
+        title: String, paths: [String], opensProtected: Bool, mayExport: @escaping @Sendable () -> Bool,
+        read: @escaping (String) async throws -> String
+    ) {
         self.title = title
         self.paths = paths
+        self.opensProtected = opensProtected
+        self.mayExport = mayExport
         self.read = read
+    }
+
+    func check() throws {
+        try Task.checkCancellation()
+        guard mayExport() else { throw JournalPDFError.journalClosed }
     }
 }
 
@@ -40,16 +62,22 @@ public struct JournalPDFExport: Sendable {
     }
 
     /// The entries by date, those of one day by their number.
-    public static func ordered(_ paths: [String]) throws -> [String] {
+    public static func ordered(_ paths: [String], opensProtected: Bool = false) throws -> [String] {
+        try entries(paths, opensProtected: opensProtected).map(\.path)
+    }
+
+    private static func entries(
+        _ paths: [String], opensProtected: Bool
+    ) throws -> [(name: JournalEntryName, path: String)] {
         guard !paths.isEmpty else { throw JournalPDFError.noEntries }
         let named = try paths.map { path -> (name: JournalEntryName, path: String) in
             guard let name = JournalEntryName.entry(at: path) else {
                 throw JournalPDFError.notAnEntry(path)
             }
-            guard !name.isProtected else { throw JournalPDFError.protectedEntry(path) }
+            guard opensProtected || !name.isProtected else { throw JournalPDFError.protectedEntry(path) }
             return (name, path)
         }
-        return named.sorted { ($0.name, $0.path) < ($1.name, $1.path) }.map(\.path)
+        return named.sorted { ($0.name, $0.path) < ($1.name, $1.path) }
     }
 
     /// Writes the entries to `url`; a failure or a cancelled task leaves what was there before.
@@ -62,17 +90,19 @@ public struct JournalPDFExport: Sendable {
         _ content: JournalPDFContent, to url: URL,
         makeExporter: (_ path: String, _ text: String) throws -> PreviewExporter, progress: (Int) -> Void = { _ in }
     ) async throws {
-        let entries = try Self.ordered(content.paths)
+        let entries = try Self.entries(content.paths, opensProtected: content.opensProtected)
         // The pages hold the text of the entries: they lie in a protected folder that goes when the export ends.
         let joined = try await temporary.make(named: "joined.pdf") { joined in
             let joiner = try PDFFileJoiner(url: joined, title: content.title)
-            for (index, path) in entries.enumerated() {
-                try Task.checkCancellation()
+            for (index, (name, path)) in entries.enumerated() {
+                try content.check()
                 let part = joined.deletingLastPathComponent().appendingPathComponent("\(index).pdf")
-                let text = try await content.read(path)
+                let text = JournalEntryHeading.added(to: try await content.read(path), of: name)
+                try content.check()
                 let exporter = try makeExporter(path, text)
                 exporter.maxPictureWidth = Self.pictureWidth
                 try await exporter.loadForPrinting(text: text, notePath: path)
+                try content.check()
                 try await exporter.writePDF(to: part, title: content.title)
                 try joiner.append(part)
                 progress(index + 1)
@@ -80,19 +110,21 @@ public struct JournalPDFExport: Sendable {
             try joiner.finish()
         }
         defer { temporary.remove(joined) }
-        try Task.checkCancellation()
-        try await OffMain.job { try Self.place(joined, at: url) }.value
+        try content.check()
+        let mayExport = content.mayExport
+        try await OffMain.job { try Self.place(joined, at: url, mayExport: mayExport) }.value
     }
 
     /// Puts the finished file to `url`, which may be on another disk: it is copied there first, then it replaces what
-    /// was there at once.
-    nonisolated static func place(_ file: URL, at url: URL) throws {
+    /// was there at once. `mayExport` decides after the copying, which may take long.
+    nonisolated static func place(_ file: URL, at url: URL, mayExport: () -> Bool = { true }) throws {
         let manager = FileManager.default
         let folder = try manager.url(
             for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
         defer { try? manager.removeItem(at: folder) }
         let ready = folder.appendingPathComponent(url.lastPathComponent)
         try manager.moveItem(at: file, to: ready)
+        guard mayExport() else { throw JournalPDFError.journalClosed }
         if manager.fileExists(atPath: url.path) {
             _ = try manager.replaceItemAt(url, withItemAt: ready)
         } else {
@@ -102,19 +134,20 @@ public struct JournalPDFExport: Sendable {
 }
 
 extension PreviewHost {
-    /// Exports readable entries of a journal of `session` as one PDF. Nothing encrypted is opened: a protected picture
-    /// in an entry gives the placeholder of a locked session.
+    /// Exports entries of a journal of `session` as one PDF. Without ``JournalPDFContent/opensProtected`` nothing
+    /// encrypted is opened: a protected picture in an entry gives the placeholder of a locked session.
     public func writeJournalPDF(
         _ content: JournalPDFContent, to url: URL, session: VaultSession, theme: ActiveTheme,
-        progress: (Int) -> Void = { _ in }
+        temporary: TemporaryExports = TemporaryExports(), progress: (Int) -> Void = { _ in }
     ) async throws {
         let index = NoteLinkIndex(root: session.root)
-        try await JournalPDFExport().write(
+        try await JournalPDFExport(temporary: temporary).write(
             content, to: url,
             makeExporter: { path, text in
                 guard
                     let exporter = makeExporter(
-                        session: session, note: path, text: text, theme: theme, index: index, opensProtected: false)
+                        session: session, note: path, text: text, theme: theme, index: index,
+                        opensProtected: content.opensProtected)
                 else { throw PreviewExportError.noContent }
                 return exporter
             }, progress: progress)

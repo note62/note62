@@ -9,6 +9,7 @@ class KeyboardCornersTextView: UITextView {
         didSet { keyboardCorners.refresh() }
     }
 
+    @discardableResult
     override func becomeFirstResponder() -> Bool {
         defer { keyboardCorners.refresh() }
         return super.becomeFirstResponder()

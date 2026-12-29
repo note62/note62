@@ -1,23 +1,17 @@
 # 08 – Rozpory návrhu a kódu
 
-Místa, kde číslovaný dokument v `docs/` (návrh) říká něco jiného než kód na `main`. Seznam vznikl při psaní této příručky (#318). Zastaralá místa v číslovaných dokumentech a ADR byly srovnány s kódem v #335: u neimplementovaného je v dokumentu zřetelně napsáno „zatím není“. Vyřízené body jsou ze seznamu odstraněné. Zůstává to, co se opravuje v kódu nebo v konfiguraci (mimo `docs/`), a to, co se nepodařilo ověřit.
+Místa, kde číslovaný dokument v `docs/` (návrh) říká něco jiného než kód na `main`. Seznam vznikl při psaní této příručky (#318). Zastaralá místa v číslovaných dokumentech a ADR byly srovnány s kódem v #335: u neimplementovaného je v dokumentu zřetelně napsáno „zatím není“. Vyřízené body jsou ze seznamu odstraněné. Zůstává to, co se opravuje v kódu nebo v konfiguraci (mimo `docs/`), to, co je v návrhu a v kódu není, a to, co se nepodařilo ověřit. Co je jen v návrhu, shrnuje [07 – Stav](07-stav.md#jen-v-návrhu-v-kódu-nic). Naposledy srovnáno 29. 12. 2026 (commit `05cd56ab`).
 
 Značení: **V** = vnitřní rozpor kódu nebo konfigurace, **?** = neověřeno.
 
 ## Kód a konfigurace
 
-1. ~~Výchozí velikost písma v `EditorStyle`~~ – opraveno v #334.
-2. ~~Zastaralý komentář v `WriteProposals.swift`~~ – opraveno v #334.
-3. ~~Komentář `exclude` a nápověda `NOTE62D_TOKENS` v `note62d`~~ – opraveno v #334.
-4. ~~Zastaralá hlavička `ThemeLoader.swift`~~ – opraveno v #334.
-5. **V** `LockKit/README.md` doporučuje ověřit otisk veřejného klíče; aplikace to nedělá (otisk je jen v testech).
-6. ~~Název složky vaultu v `Application Support/Note62/`~~ – opraveno v #334.
-7. ~~Hlášky `Tools/gen-vault` česky~~ – opraveno v #334.
-8. ~~Slovo „trezor“ v lokalizaci~~ – opraveno v #334.
-9. ~~Limit úkolů při převodu na úkoly~~ – opraveno v #334.
+1. **V** `LockKit/README.md` doporučuje ověřit otisk veřejného klíče; aplikace to nedělá (`n62` otisk jen vypisuje).
+
+## Návrh, který v kódu není
+
+2. Hledání v odemčených poznámkách přes dočasný index v paměti ([16](../16-zamcene-poznamky.md)): v kódu není, obsah zamčených poznámek se nehledá.
 
 ## Neověřeno
 
-11. **?** Hledání v poznámce (⌘F): kód systémový find bar nezapíná (`usesFindBar`, `isFindInteractionEnabled` se nikde nenastavují); spuštěním neověřeno. Dokument 03 to uvádí jako „zatím není“.
-12. **?** „Hledání v odemčených poznámkách přes dočasný index v paměti“ (16): v kódu nenalezeno, spuštěním neověřeno.
-13. **?** Odemknutí zamčených poznámek hodinkami Apple Watch: položka Keychainu má `.biometryCurrentSet`, což ho nejspíš vylučuje (neověřeno).
+3. **?** Odemknutí zamčených poznámek hodinkami Apple Watch: položka Keychainu má `.biometryCurrentSet`, což ho nejspíš vylučuje.

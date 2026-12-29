@@ -10,7 +10,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// "Merge All Windows" is offered, and a window opened by Finder does not join the one that is open (#801).
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
+        // Readable pages of a journal whose export did not end with the app (docs/04).
+        TemporaryExports().removeLeftovers()
     }
+
+    func applicationWillTerminate(_ notification: Notification) { TemporaryExports().removeLeftovers() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NoteLinkOpener.shared.needsWindow = { Self.openMainWindowIfNoneComesUp() }

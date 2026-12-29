@@ -30,10 +30,19 @@ public struct NoteToolsConfiguration: Sendable {
     /// The current time, for the "today" of the task views.
     public var clock: @Sendable () -> Date = { Date() }
     public var timeZone: TimeZone = .current
+    /// Whether the results give programs a `link` that opens the note in the app. Not where the ID of the vault is not
+    /// the one the devices know (`note62d`).
+    public var linksNotes: Bool
+    /// How the user sorts the favorites.
+    public var favoriteOrder: @Sendable () -> FavoriteOrder = { .custom }
+    /// The permission "Journals: names and new entries" of the caller (ADR 0015): it may list the journals closed to
+    /// agents by name and add entries to them, never read them. Only a client the user allowed it to has it.
+    public var mayAddToJournals = false
 
-    public init(vault: Vault, index: VaultIndex, excludedFolders: [String] = []) {
+    public init(vault: Vault, index: VaultIndex, excludedFolders: [String] = [], linksNotes: Bool = true) {
         self.vault = vault
         self.index = index
+        self.linksNotes = linksNotes
         self.excludedFolders = excludedFolders
     }
 }
@@ -105,7 +114,12 @@ public struct NoteAccess: Sendable {
     }
 
     func isHidden(_ path: String, isDirectory: Bool = false) -> Bool {
-        if vault.isExcluded(path, isDirectory: isDirectory) || journals.isClosed(path) { return true }
+        journals.isClosed(path) || isExcluded(path, isDirectory: isDirectory)
+    }
+
+    /// Hidden for another reason than a journal.
+    func isExcluded(_ path: String, isDirectory: Bool = false) -> Bool {
+        if vault.isExcluded(path, isDirectory: isDirectory) { return true }
         // macOS volumes are usually case-insensitive and treat canonically equivalent names as one, so
         // `resources/x.md` opens a file in an excluded `Resources`. Compare in a spelling-free form.
         let comparable = Self.key(path)
@@ -256,9 +270,13 @@ extension Date {
     var isoString: String { ISO8601Format() }
 }
 
-func pageResult(_ items: [JSONValue], next: String?, extra: [String: JSONValue] = [:]) -> ToolOutput {
+func pageResult(
+    _ items: [JSONValue], next: String?, extra: [String: JSONValue] = [:], structuredOnly: Set<String> = []
+) -> ToolOutput {
     var result = extra
     result["items"] = .array(items)
     if let next { result["nextCursor"] = .string(next) }
-    return ToolOutput(.object(result))
+    var output = ToolOutput(.object(result))
+    output.structuredOnly = structuredOnly
+    return output
 }

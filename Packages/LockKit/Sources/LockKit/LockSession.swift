@@ -114,9 +114,22 @@ public struct LockedIndex: Codable, Sendable, Equatable {
 public protocol LockDeviceKeyStore: Sendable {
     /// Stores the raw private key of `kid`, replacing any existing value.
     func store(rawPrivateKey: Data, kid: String) async throws
-    /// Returns the cached key or `nil` (also after the biometry set changed and the item was invalidated).
+    /// Returns the cached key or `nil` (also after the biometry set changed and the item was invalidated). Throws
+    /// ``LockDeviceKeyCancelled`` when the person cancelled.
     func load(kid: String) async throws -> Data?
     func remove(kid: String) async throws
+    /// Whether a key of `kid` is stored; never asks the person for anything.
+    func holds(kid: String) async -> Bool
+}
+
+/// The person cancelled the question for the biometry.
+public struct LockDeviceKeyCancelled: Error {
+    public init() {}
+}
+
+extension LockDeviceKeyStore {
+    /// A store that cannot tell: loading finds out.
+    public func holds(kid: String) async -> Bool { true }
 }
 
 /// Biometric (Face ID / Touch ID / Apple Watch) gate, implemented by the app with LocalAuthentication.

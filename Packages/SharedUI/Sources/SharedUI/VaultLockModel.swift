@@ -65,8 +65,11 @@ public enum LockModelError: Error, Equatable, Sendable {
     /// The notes were locked (the screen locked, the Mac went to sleep) while the key was being derived: nothing was
     /// unlocked.
     case interrupted
-    /// Touch ID is not available, nothing is stored for it (or the biometry set changed), or it was cancelled.
+    /// Nothing is stored for the biometry on this device (or its set changed): the password is needed once.
     case biometricsUnavailable
+    /// The person was not recognized, or the biometry is locked out.
+    case biometricsFailed
+    case biometricsCancelled
     /// The vault (or a file) uses the hybrid post-quantum protection and this device or system cannot do it.
     case hybridUnsupported
     /// The action would move a hybrid key to a classical one, which is never done.
@@ -116,6 +119,8 @@ public final class VaultLockModel {
     /// The unlocked key could not be stored in the Keychain (for example an unsigned build): Touch ID is not
     /// offered, the password still works.
     public private(set) var deviceKeyStoreFailed = false
+    /// Whether the key for the biometry is stored on this device; `nil` until ``checkDeviceKey()`` or an unlock knows.
+    public private(set) var hasDeviceKey: Bool?
     /// Seconds of inactivity until the notes lock (`0`: never).
     public var idleTimeout: TimeInterval
     /// Whether an unlock with the password also stores the key for Touch ID.
@@ -173,6 +178,18 @@ public final class VaultLockModel {
     }
 
     public var biometricsAvailable: Bool { services.keyStore != nil && services.biometrics?.isAvailable == true }
+
+    /// Whether the biometry can unlock now, as far as it is known without asking for it.
+    public var canUnlockWithBiometrics: Bool {
+        biometricsAvailable && !deviceKeyStoreFailed && hasDeviceKey != false
+    }
+
+    /// Finds out whether the key for the biometry is stored; nobody is asked for anything.
+    func checkDeviceKey() async {
+        guard biometricsAvailable, let store = services.keyStore, let kid = try? storage.loadIndex()?.primaryKid
+        else { return }
+        hasDeviceKey = await store.holds(kid: kid)
+    }
 
     // MARK: - State
 
@@ -281,14 +298,24 @@ public final class VaultLockModel {
 
     /// Touch ID: the key comes from the device key store, whose access control asks for the biometry.
     public func unlockWithBiometrics() async throws {
-        guard biometricsAvailable, let store = services.keyStore else { throw LockModelError.biometricsUnavailable }
+        guard let store = services.keyStore else { throw LockModelError.biometricsUnavailable }
+        guard biometricsAvailable else { throw await biometricsFailure(store) }
         let (file, files) = try loadForUnlock()
         // Before the cached key is touched: a pair this system cannot use is not a stale item to forget.
         guard file.suite.isSupportedHere else { throw LockModelError.hybridUnsupported }
         let requests = lockRequests
         let raw: Data?
-        do { raw = try await store.load(kid: file.kid) } catch { throw LockModelError.biometricsUnavailable }
-        guard let raw else { throw LockModelError.biometricsUnavailable }  // never stored or invalidated
+        do {
+            raw = try await store.load(kid: file.kid)
+        } catch is LockDeviceKeyCancelled {
+            throw LockModelError.biometricsCancelled
+        } catch {
+            throw await biometricsFailure(store)
+        }
+        guard let raw else {  // never stored or invalidated
+            hasDeviceKey = false
+            throw LockModelError.biometricsUnavailable
+        }
         try ensureNotLocked(since: requests)
         do {
             let key = try UnlockedKey(kid: file.kid, rawPrivateKey: raw, matching: file)
@@ -296,8 +323,17 @@ public final class VaultLockModel {
         } catch {
             // A stale item (another key pair): forget it, the password is needed.
             try? await store.remove(kid: file.kid)
+            hasDeviceKey = false
             throw LockModelError.biometricsUnavailable
         }
+    }
+
+    /// Why the biometry did not unlock: there is no key for it, or it failed.
+    private func biometricsFailure(_ store: any LockDeviceKeyStore) async -> LockModelError {
+        guard let kid = try? storage.loadIndex()?.primaryKid else { return .biometricsUnavailable }
+        let isStored = await store.holds(kid: kid)
+        hasDeviceKey = isStored
+        return isStored ? .biometricsFailed : .biometricsUnavailable
     }
 
     /// Unlocks with the 24 words of the recovery key.
@@ -395,6 +431,7 @@ public final class VaultLockModel {
         do {
             try await store.store(rawPrivateKey: key.rawPrivateKey, kid: key.kid)
             deviceKeyStoreFailed = false
+            hasDeviceKey = true
         } catch {
             deviceKeyStoreFailed = true
         }

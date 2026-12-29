@@ -32,11 +32,14 @@ extension VaultSession {
         set { items.journalNotClosed = newValue }
     }
 
-    /// Whether the note of the editor is on screen. The iPhone keeps the note when the person goes back to a list.
+    /// Whether the note of the editor is on screen. The iPhone keeps the note when the person goes back to a list, the
+    /// iPad under the page of a journal and the detail of a habit.
     public var noteIsOnScreen: Bool {
         get { items.noteIsOnScreen }
         set {
+            let wasOnScreen = items.noteIsOnScreen
             items.noteIsOnScreen = newValue
+            if wasOnScreen, !newValue { openNoteWasLeft() }
             shownPlaceDidChange()
         }
     }
@@ -157,7 +160,7 @@ extension VaultSession {
 
     var windowsOfVault: [VaultSession] { (isStopped ? [] : [self]) + siblingSessions() }
 
-    private func isIn(_ path: String, _ journals: [String]) -> Bool {
+    func isIn(_ path: String, _ journals: [String]) -> Bool {
         let path = JournalGate.comparable(path)
         return journals.contains { JournalGate.isWithin(path, JournalGate.comparable($0)) }
     }

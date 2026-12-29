@@ -9,7 +9,7 @@ import VaultKit
 struct NoteToolsTests {
     // MARK: Listing
 
-    @Test func allSixToolsAreReadOnlyWithObjectSchemas() async throws {
+    @Test func allToolsAreReadOnlyWithObjectSchemas() async throws {
         let env = try await Env()
         let response = await env.request("tools/list")
         let tools = try #require(response?["result"]?["tools"]?.arrayValue)
@@ -17,6 +17,8 @@ struct NoteToolsTests {
         #expect(
             names == [
                 "search_notes", "read_note", "list_notes", "get_backlinks", "list_tasks", "list_tags", "get_outline",
+                "list_recent_notes", "list_favorites", "count_tasks",
+                "list_journals",
             ])
         for tool in tools {
             #expect(tool["inputSchema"]?["type"] == "object")

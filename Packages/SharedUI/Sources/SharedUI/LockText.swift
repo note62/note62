@@ -37,6 +37,8 @@ public enum LockText {
         case .interrupted: String(localized: "The notes were locked while they were being unlocked. Try again.")
         case .biometricsUnavailable:
             String(localized: "Touch ID is not available for this vault yet. Unlock with the password once.")
+        case .biometricsFailed: String(localized: "Unlocking failed. Try again, or use the password.")
+        case .biometricsCancelled: String(localized: "Unlocking was cancelled.")
         case .hybridUnsupported: LockText.hybridUnsupported
         case .downgradeRefused:
             String(localized: "The action would move a key to a weaker protection, so it was refused.")
