@@ -114,6 +114,42 @@ import FoundationNetworking
         #expect(try await local.send("tools/list", token: local.other.token, session: kept).status == 200)
     }
 
+    /// Only the client that has it learns the names of the closed journals; a change counts for an open session too.
+    @Test func thePermissionForJournalsIsOfOneClient() async throws {
+        let journals = try await OverviewEnv()
+        let raycast = MCPNamedClient(name: "Raycast", token: MCPToken.generate(), mayAddToJournals: true)
+        let other = MCPNamedClient(name: "Other", token: MCPToken.generate())
+        let shared = MCPToken.generate()
+        let agent = MCPToken.generate()
+        let local = try await Local()
+        local.server.setToken(shared)
+        local.server.setClients([raycast, other])
+        let writes = NoteWriteConfiguration(
+            notes: journals.configuration, history: local.history, audit: local.audit)
+        local.server.setVault(journals.configuration, writes: writes)
+        local.server.setScopedVault(token: agent, journals.configuration, writes: writes)
+
+        func states(_ token: String) async throws -> Set<String> {
+            let result = try await local.call("list_journals", [:], token: token)
+            let items = result?["structuredContent"]?["items"]?.arrayValue ?? []
+            return Set(items.compactMap { $0["state"]?.stringValue })
+        }
+        #expect(try await states(raycast.token) == ["open", "closed", "locked"])
+        for token in [other.token, shared, agent] { #expect(try await states(token) == ["open"]) }
+
+        let session = try await local.open(raycast.token)
+        var without = raycast
+        without.mayAddToJournals = false
+        local.server.setClients([without, other])
+        #expect(try await local.send("tools/list", token: raycast.token, session: session).status == 404)
+        #expect(try await states(raycast.token) == ["open"])
+        // Also after the vault is served again.
+        local.server.setClients([raycast, other])
+        local.server.setVault(journals.configuration)
+        #expect(try await states(raycast.token) == ["open", "closed", "locked"])
+        #expect(try await states(other.token) == ["open"])
+    }
+
     @Test func aNewTokenOfAClientLocksOutTheOldOne() async throws {
         let local = try await Local()
         local.serve()

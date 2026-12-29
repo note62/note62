@@ -633,18 +633,18 @@
         }
       }
     },
-    "For a program such as Raycast. It reaches the same notes as the external agents, nothing more, and can be removed alone. Its name is in the log of changes and in the version history. The tokens are only in the Keychain of this Mac.": {
+    "For a program such as Raycast. It reads the same notes as the external agents, nothing more, and can be removed alone. Its name is in the log of changes and in the version history. The tokens are only in the Keychain of this Mac.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pro program, jako je Raycast. Dostane se ke stejným poznámkám jako externí agenti, k ničemu navíc, a jde odebrat samostatně. Jeho název je v záznamu změn a v historii verzí. Tokeny jsou jen v Klíčence tohoto Macu."
+            "value": "Pro program, jako je Raycast. Čte stejné poznámky jako externí agenti, nic navíc, a jde odebrat samostatně. Jeho název je v záznamu změn a v historii verzí. Tokeny jsou jen v Klíčence tohoto Macu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "For a program such as Raycast. It reaches the same notes as the external agents, nothing more, and can be removed alone. Its name is in the log of changes and in the version history. The tokens are only in the Keychain of this Mac."
+            "value": "For a program such as Raycast. It reads the same notes as the external agents, nothing more, and can be removed alone. Its name is in the log of changes and in the version history. The tokens are only in the Keychain of this Mac."
           }
         }
       }
