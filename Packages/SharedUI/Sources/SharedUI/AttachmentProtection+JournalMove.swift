@@ -26,7 +26,7 @@ extension AttachmentProtection {
         var names = NamesInUse(tree)
         for (path, journal) in wanted.sorted(by: { $0.key < $1.key }) {
             let moves = exclusive.contains(path)
-            guard !moves || free.contains(path) else { continue }
+            guard !moves || free.contains(path), !dependsOnItsFolder(path, in: vault) else { continue }
             let name = names.free(for: path, leaving: moves)
             let place = VaultPath.join(VaultPath.join(journal, AttachmentNaming.folderName), name)
             guard !vault.isExcluded(place, isDirectory: false),
@@ -91,11 +91,13 @@ extension AttachmentProtection {
             used.formUnion(linked)
         }
         guard let included = diagramFilesUsing(paths, vault: vault, tree: tree, session: session) else { return [] }
-        return paths.subtracting(used).subtracting(included).filter { path in
-            // Its own includes are relative to its folder.
-            guard DiagramFile.isDiagram(VaultPath.name(of: path)) else { return true }
-            return plainText(vault, path).map { !PlantUMLIncludeResolver.mayContainInclude($0) } ?? false
-        }
+        return paths.subtracting(used).subtracting(included)
+    }
+
+    /// A diagram file that includes others finds them from its own folder.
+    private static func dependsOnItsFolder(_ path: String, in vault: Vault) -> Bool {
+        guard DiagramFile.isDiagram(VaultPath.name(of: path)) else { return false }
+        return plainText(vault, path).map(PlantUMLIncludeResolver.mayContainInclude) ?? true
     }
 
     /// Whether every link of `note` to `path` can be written so that it leads to `place`.

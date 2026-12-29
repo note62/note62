@@ -112,6 +112,21 @@ import VaultKit
         #expect(folder.exists("Pictures/common.puml.n62lock") && !folder.exists("Trip/attachments"))
     }
 
+    /// A diagram file finds its includes from its own folder, also the encrypted copy of a shared one.
+    @Test(arguments: [false, true])
+    func aDiagramFileThatIncludesAnotherStaysInItsFolder(isShared: Bool) async throws {
+        var files = [
+            Self.entry: "![[flow.puml]]\n", "Pictures/common.puml": "title x\n",
+            "Pictures/flow.puml": "@startuml\n!include common.puml\n@enduml\n",
+        ]
+        if isShared { files["Public.md"] = "![[flow.puml]]\n" }
+        let (folder, session) = try await vault(files, pictures: [])
+        defer { session.stop() }
+        _ = try await session.lockFolder("Trip")
+        #expect(!folder.exists("Trip/attachments") && folder.exists("Pictures/flow.puml") == isShared)
+        #expect(folder.exists(isShared ? "Pictures/flow-2.puml.n62lock" : "Pictures/flow.puml.n62lock"))
+    }
+
     @Test func aFolderThatIsNoJournalMovesNothing() async throws {
         let (folder, session) = try await vault(["Private/A.md": "![](../Pictures/pic.png)\n"])
         defer { session.stop() }

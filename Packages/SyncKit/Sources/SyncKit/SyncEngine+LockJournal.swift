@@ -151,7 +151,7 @@ extension SyncEngine {
                     continue
                 }
                 if record.device == support.deviceID { await sealOwnLock(item, of: record, support: support) }
-                try await applyOwnLock(item, support: support)
+                try await applyOwnLock(item, of: record, support: support)
             }
         }
     }

@@ -74,6 +74,15 @@ extension LockJournalSyncTests {
         #expect(await mac.history.records.allSatisfy { $0.path != "Pictures/pic.svg" })
         #expect(await phone.history.records.allSatisfy { $0.path != "Pictures/pic.svg" })
         await expectNoReadableCopy(of: "edited on the Mac")
+
+        // An older app uploads the readable file late: neither device takes it, its content is kept encrypted.
+        await server.put("Pictures/pic.svg", "late upload\n")
+        try await phone.sync()
+        try await mac.sync()
+        #expect(await phone.local.text("Pictures/pic.svg") == nil)
+        #expect(await mac.local.text("Pictures/pic.svg") == nil)
+        #expect(await server.data("Pictures/pic.svg") == nil)
+        await expectNoReadableCopy(of: "late upload")
     }
 
     @Test func aMovedLockedNoteIsNotUploadedReadableWhileTheRecordIsYoung() async throws {
