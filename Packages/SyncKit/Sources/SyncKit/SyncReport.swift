@@ -69,6 +69,8 @@ public struct SyncReport: Sendable, Equatable {
     /// Marks of journals (`.note62/journals/`) that could not be transferred, mostly by a server that does not accept
     /// them yet: the journals are not synchronized. They never fail the run.
     public var journalFailures: [Failure] = []
+    /// The server refused a mark it does not have, as a `note62d` from before the journals does: it needs an update.
+    public var journalsRefused = false
     /// What the remote listings left out, as the state knows it after this run (see ``ListingIssue``): a complete
     /// listing replaces it, an incremental one only adds to it.
     public var listingIssues: [ListingIssue] = []
