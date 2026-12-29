@@ -69,15 +69,15 @@ import VaultKit
         let session = journal.session
         defer { session.stop() }
         #expect(session.abilities.showsTabs && session.abilities.removesEmptiedEntries)
-        session.openJournal(containing: entry)
         await journal.show("Public.md")
         let publicTab = try #require(session.activeTabID)
         session.keepTab(publicTab)
+        session.openJournal(containing: entry)
         let buffer = try await empty(entry, in: session)
         let entryTab = try #require(session.activeTabID)
         #expect(entryTab != publicTab)
         switch leaving {
-        case .toItsJournal: session.openJournalPage("Trip")
+        case .toItsJournal: session.showJournal(atPath: "Trip")
         case .toAnotherTab: session.activateTab(publicTab)
         case .toAnotherNote: session.open("Secret.md.n62lock")
         case .byClosingTheTab: session.closeTab(entryTab)

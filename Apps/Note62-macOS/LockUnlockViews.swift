@@ -91,6 +91,8 @@ struct UnlockPanel: View {
                 // A link, by the wish of the owner (docs/09): Touch ID stays the one button of the screen.
                 Button(UnlockPanelModel.passwordLinkTitle) { model.showPassword() }
                     .buttonStyle(.link)
+                    // The colour of the text around it would win otherwise.
+                    .foregroundStyle(chrome.accentText)
                     .disabled(model.busy)
             }
         }
