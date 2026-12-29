@@ -91,6 +91,7 @@ struct McpSettingsSection: View {
         }
         if case .running = mcp.state {
             configurationSection
+            McpClientsSection()
         }
     }
 

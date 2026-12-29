@@ -10,7 +10,8 @@ import VaultKit
 /// server works on. The server itself and its rules are in MCPKit; this is the state the settings show.
 ///
 /// The server follows the vault of a window: the window whose vault has an index and was in front last. It reads
-/// through the index that window keeps current, so the answers follow the notes without a copy of their own.
+/// through the index that window keeps current, so the answers follow the notes without a copy of their own. While no
+/// window is open, it serves the vault opened last (``modelWithoutWindow``).
 @MainActor
 @Observable
 public final class McpServerModel {
@@ -58,6 +59,17 @@ public final class McpServerModel {
     public private(set) var servedVaultName: String?
     /// The token, `nil` until the server was turned on for the first time.
     public private(set) var token: String?
+    /// The programs with a token of their own (`McpClients.swift`).
+    public internal(set) var clients: [McpClient]
+    /// Their tokens, as far as they were read from the Keychain.
+    var clientTokens: [UUID: String] = [:]
+    @ObservationIgnored let clientStores: any McpClientTokenStores
+
+    /// Opens (or gives, when it is open already) the vault opened last for a run without a window; `nil` while a window
+    /// is open and when there is no such vault. The host sets it (the icon in the menu bar on the Mac).
+    @ObservationIgnored public var modelWithoutWindow: (@MainActor () async -> AppModel?)?
+    /// The latest request for that vault; a window that comes up ends it.
+    @ObservationIgnored var windowlessRequest: UUID?
 
     /// Folders the user excluded from agents; the server does not return them (docs/08, "Soukromí"). The app
     /// follows the agent settings with ``follow(_:)``; tests set this directly.
@@ -78,9 +90,11 @@ public final class McpServerModel {
     @ObservationIgnored private var lockObserved: [ObjectIdentifier: WeakSession] = [:]
 
     @ObservationIgnored private let store: any MCPTokenStore
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored let defaults: UserDefaults
     @ObservationIgnored private var server: LocalMCPServer?
-    @ObservationIgnored private var attached: (owner: ObjectIdentifier, session: WeakSession)?
+    @ObservationIgnored var attached: (owner: ObjectIdentifier, session: WeakSession)?
+    /// The vault served now is the one of ``modelWithoutWindow``: any window ends that.
+    @ObservationIgnored var servesWithoutWindow = false
     /// What the server was given last, so that the same vault is not handed over again (that would end the
     /// sessions of the clients every time a window comes to the front).
     @ObservationIgnored private var applied: AppliedVault?
@@ -111,13 +125,18 @@ public final class McpServerModel {
 
     @ObservationIgnored private var scopes: [ObjectIdentifier: Scope] = [:]
 
-    private struct WeakSession {
+    struct WeakSession {
         weak var value: VaultSession?
     }
 
-    public init(store: any MCPTokenStore, defaults: UserDefaults = .standard) {
+    public init(
+        store: any MCPTokenStore, clientStores: any McpClientTokenStores = InMemoryMcpClientTokenStores(),
+        defaults: UserDefaults = .standard
+    ) {
         self.store = store
+        self.clientStores = clientStores
         self.defaults = defaults
+        clients = Self.storedClients(defaults)
         isEnabled = defaults.bool(forKey: Self.enabledKey)
         let saved = defaults.integer(forKey: Self.portKey)
         port = UInt16(exactly: saved).flatMap { $0 >= Self.minimumPort ? $0 : nil } ?? LocalMCPServer.defaultPort
@@ -191,7 +210,12 @@ public final class McpServerModel {
         guard enabled != isEnabled || (enabled && !servesExternalPrograms) else { return }
         isEnabled = enabled
         defaults.set(enabled, forKey: Self.enabledKey)
-        if enabled { start() } else { stop() }
+        if enabled {
+            start()
+            windowsDidChange()
+        } else {
+            stop()
+        }
     }
 
     /// Changes the port; a running server moves to it (the agents of the app get new tokens in a new conversation).
@@ -226,10 +250,13 @@ public final class McpServerModel {
     }
 
     /// Whether the programs outside the app are let in now (the switch is on and the server runs).
-    private var servesExternalPrograms: Bool {
+    var servesExternalPrograms: Bool {
         if case .running = state { return true }
         return false
     }
+
+    /// The server as the clients see it (`McpClients.swift`).
+    var externalServer: LocalMCPServer? { server }
 
     /// Opens the server to the programs outside the app: the shared token from the store (a new one the first time).
     private func start() {
@@ -250,6 +277,8 @@ public final class McpServerModel {
         server.setToken(current)
         applied = nil
         state = .running(port: server.port ?? port)
+        loadClientTokens()
+        applyClients()
         applyVault()
     }
 
@@ -260,6 +289,8 @@ public final class McpServerModel {
         server?.setVault(nil)
         applied = nil
         state = .off
+        applyClients()
+        endServingWithoutWindow()
         servedVaultName = nil
         applyVault()
     }
@@ -294,7 +325,7 @@ public final class McpServerModel {
         servedVaultName = nil
     }
 
-    private static func message(_ error: Error) -> String {
+    static func message(_ error: Error) -> String {
         (error as? MCPTokenStoreError)?.message ?? (error as NSError).localizedDescription
     }
 
@@ -308,6 +339,7 @@ public final class McpServerModel {
     /// server from another window; it attaches only when nothing is served or it is the served window already.
     public func attach(session: VaultSession?, owner: AnyObject, isForeground: Bool = true) {
         let id = ObjectIdentifier(owner)
+        endServingWithoutWindow()
         if let session, session.index != nil {
             if isForeground || attached == nil || attached?.owner == id {
                 attached = (id, WeakSession(value: session))
@@ -331,9 +363,10 @@ public final class McpServerModel {
         if attached?.owner == ObjectIdentifier(owner) { attached = nil }
         // The window may have served an agent without serving the endpoint: its vault is gone with it.
         applyVault()
+        windowsDidChange()
     }
 
-    private func applyVault() {
+    func applyVault() {
         guard let server else { return }
         applyScopes(to: server)
         // With the switch off nobody gets the vault in front; the server lives only as long as an agent of the app.

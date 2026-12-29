@@ -169,6 +169,22 @@ import VaultKit
         #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent("blobs/\(version.hash)").path))
     }
 
+    /// The name of a client is kept with the version; an index without it (an older app) reads as before.
+    @Test func theClientOfAVersionSurvivesARestart() async throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let clock = TestClock(start: Self.start)
+        let first = history(FileVersionHistoryStorage(directory: directory), clock: clock)
+        try await first.preserve(path: "a.md", data: Data("one".utf8), reason: .replacedByAgent)
+        let index = directory.appendingPathComponent("index.json")
+        #expect(try String(contentsOf: index, encoding: .utf8).contains("client") == false)
+        clock.advance(by: 60)
+        try await first.preserve(
+            path: "a.md", data: Data("two".utf8), reason: .replacedByAgent, client: "Raycast")
+        let second = history(FileVersionHistoryStorage(directory: directory), clock: clock)
+        #expect(try await second.versions(of: "a.md").map(\.client) == ["Raycast", nil])
+    }
+
     @Test func aNewerOrDamagedIndexIsAnErrorAndIsNeverReplaced() async throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

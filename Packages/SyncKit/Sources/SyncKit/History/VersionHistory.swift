@@ -13,11 +13,15 @@ public struct HistoryVersion: Codable, Sendable, Equatable, Identifiable {
     public var reason: SyncHistoryReason
     /// Name of the device that saved the version.
     public var device: String
+    /// The program whose write replaced this text (``SyncHistoryReason/replacedByAgent``), when it has a name of its own
+    /// (docs/08); `nil` for an agent. An older app ignores it.
+    public var client: String?
 
     public var time: Date { Date(timeIntervalSince1970: date) }
 
     public init(
-        id: String, path: String, hash: String, size: Int64, date: Double, reason: SyncHistoryReason, device: String
+        id: String, path: String, hash: String, size: Int64, date: Double, reason: SyncHistoryReason, device: String,
+        client: String? = nil
     ) {
         self.id = id
         self.path = path
@@ -26,6 +30,7 @@ public struct HistoryVersion: Codable, Sendable, Equatable, Identifiable {
         self.date = date
         self.reason = reason
         self.device = device
+        self.client = client
     }
 }
 
@@ -153,8 +158,13 @@ public actor StoredVersionHistory: VersionHistory {
     }
 
     public func preserve(path: String, data: Data, reason: SyncHistoryReason) async throws {
+        try await preserve(path: path, data: data, reason: reason, client: nil)
+    }
+
+    /// `client`: the named program whose write replaces the text (``HistoryVersion/client``).
+    public func preserve(path: String, data: Data, reason: SyncHistoryReason, client: String?) async throws {
         try await exclusively {
-            _ = try await add(path: path, data: data, reason: reason, skipIfSameAsLatest: true)
+            _ = try await add(path: path, data: data, reason: reason, client: client, skipIfSameAsLatest: true)
             try await pruneIfDue()
         }
     }
@@ -424,7 +434,7 @@ public actor StoredVersionHistory: VersionHistory {
     }
 
     private func add(
-        path: String, data: Data, reason: SyncHistoryReason, skipIfSameAsLatest: Bool
+        path: String, data: Data, reason: SyncHistoryReason, client: String? = nil, skipIfSameAsLatest: Bool
     ) async throws -> HistoryVersion? {
         var current = try await loadedIndex()
         let hash = ContentHash.sha256Hex(data)
@@ -437,7 +447,8 @@ public actor StoredVersionHistory: VersionHistory {
         try await storage.saveBlob(data, hash: hash)  // the content first, so an index entry never points nowhere
         let version = HistoryVersion(
             id: UUID().uuidString.lowercased(), path: path, hash: hash, size: Int64(data.count),
-            date: clock().timeIntervalSince1970, reason: reason, device: deviceName)
+            date: clock().timeIntervalSince1970, reason: reason, device: deviceName,
+            client: client)
         current.versions.append(version)
         try await storage.saveIndex(current)
         index = current

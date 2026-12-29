@@ -189,7 +189,8 @@ extension NoteWriter {
             let saved: String?
             do {
                 saved = try await configuration.history.preserve(
-                    path: note, data: Data((prefix + text).utf8), tool: "delete_folder", protecting: versions)
+                    path: note, data: Data((prefix + text).utf8), tool: "delete_folder", client: actor.client,
+                    protecting: versions)
             } catch {
                 configuration.log("history failed for delete_folder: \(error)")
                 throw ToolError("The version history is not available, so the folder was not deleted.")
