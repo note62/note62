@@ -617,18 +617,18 @@
         }
       }
     },
-    "For a program such as Raycast. It reaches the same notes as the external agents, nothing more, and can be removed alone. Its name is in the log of changes and in the version history. The tokens are only in the Keychain of this Mac.": {
+    "For a program such as Raycast. It reads the same notes as the external agents, nothing more, and can be removed alone. Its name is in the log of changes and in the version history. The tokens are only in the Keychain of this Mac.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pro program, jako je Raycast. Dostane se ke stejným poznámkám jako externí agenti, k ničemu navíc, a jde odebrat samostatně. Jeho název je v záznamu změn a v historii verzí. Tokeny jsou jen v Klíčence tohoto Macu."
+            "value": "Pro program, jako je Raycast. Čte stejné poznámky jako externí agenti, nic navíc, a jde odebrat samostatně. Jeho název je v záznamu změn a v historii verzí. Tokeny jsou jen v Klíčence tohoto Macu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "For a program such as Raycast. It reaches the same notes as the external agents, nothing more, and can be removed alone. Its name is in the log of changes and in the version history. The tokens are only in the Keychain of this Mac."
+            "value": "For a program such as Raycast. It reads the same notes as the external agents, nothing more, and can be removed alone. Its name is in the log of changes and in the version history. The tokens are only in the Keychain of this Mac."
           }
         }
       }
@@ -739,6 +739,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deníky"
+          }
+        }
+      }
+    },
+    "Journals: Names and New Entries": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deníky: názvy a nové zápisy"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journals: Names and New Entries"
           }
         }
       }
@@ -1851,6 +1867,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Obrázek se nepodařilo přidat, takže se zápis neuložil. %@"
+          }
+        }
+      }
+    },
+    "The program can learn the names of all journals, also of closed and locked ones, and add entries to them, but never read them.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Program se dozví názvy všech deníků, i zavřených a zamčených, a může do nich přidávat zápisy, ale nikdy je nečte."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The program can learn the names of all journals, also of closed and locked ones, and add entries to them, but never read them."
           }
         }
       }

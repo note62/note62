@@ -9,6 +9,7 @@ struct McpClientsSection: View {
     @Environment(McpServerModel.self) private var mcp
     @Environment(\.chrome) private var chrome
     @State private var name = ""
+    @State private var mayAddToJournals = false
     @State private var problem: McpClientError?
     /// The client that was just added: its row is open, so the token can be copied.
     @State private var added: UUID?
@@ -28,13 +29,14 @@ struct McpClientsSection: View {
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
+            McpJournalsToggle(isOn: $mayAddToJournals)
             if let problem { McpClientProblem(problem: problem) }
         } header: {
             Text("Clients with Their Own Token")
         } footer: {
             Text(
                 """
-                For a program such as Raycast. It reaches the same notes as the external agents, nothing more, and \
+                For a program such as Raycast. It reads the same notes as the external agents, nothing more, and \
                 can be removed alone. Its name is in the log of changes and in the version history. The tokens are \
                 only in the Keychain of this Mac.
                 """)
@@ -43,11 +45,28 @@ struct McpClientsSection: View {
 
     private func add() {
         do {
-            added = try mcp.addClient(named: name).id
+            added = try mcp.addClient(named: name, mayAddToJournals: mayAddToJournals).id
             name = ""
+            mayAddToJournals = false
             problem = nil
         } catch {
             problem = error
+        }
+    }
+}
+
+/// The permission of one client for journals, with what it means.
+private struct McpJournalsToggle: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            Text("Journals: Names and New Entries")
+            Text(
+                """
+                The program can learn the names of all journals, also of closed and locked ones, and add entries to \
+                them, but never read them.
+                """)
         }
     }
 }
@@ -99,6 +118,9 @@ private struct McpClientRow: View {
                         .chromeFont(11.5).foregroundStyle(chrome.danger)
                 }
             }
+            McpJournalsToggle(
+                isOn: Binding(
+                    get: { client.mayAddToJournals }, set: { mcp.setMayAddToJournals($0, for: client) }))
             HStack {
                 Button(action: copy) {
                     if copied { Text("Copied") } else { Text("Copy Token") }

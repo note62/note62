@@ -110,6 +110,26 @@ private typealias JSONValue = MCPKit.JSONValue
         #expect(again.token(of: client) == token)
     }
 
+    @Test func thePermissionForJournalsIsOffUntilItIsAllowedAndIsKept() throws {
+        // Stored before there was the permission.
+        let old = "[{\"id\":\"\(UUID().uuidString)\",\"name\":\"Old\"}]"
+        scratch.defaults.set(Data(old.utf8), forKey: McpServerModel.clientsKey)
+        let model = try makeModel()
+        #expect(model.clients.map(\.name) == ["Old"])
+        let raycast = try model.addClient(named: "Raycast")
+        try model.addClient(named: "Allowed", mayAddToJournals: true)
+        #expect(model.clients.map(\.mayAddToJournals) == [false, false, true])
+
+        let token = model.token(of: raycast)
+        model.setMayAddToJournals(true, for: raycast)
+        #expect(model.token(of: raycast) == token)
+        // The value a view still holds is of the client before the change: it stands for the same client.
+        try model.regenerateToken(of: raycast)
+        #expect(model.token(of: raycast) != token)
+        let again = McpServerModel(store: InMemoryMCPTokenStore(), clientStores: tokens, defaults: scratch.defaults)
+        #expect(again.clients.map(\.mayAddToJournals) == [false, true, true])
+    }
+
     @Test func aNameIsNeededAndIsUsedOnce() throws {
         let model = try makeModel()
         try model.addClient(named: "Raycast")

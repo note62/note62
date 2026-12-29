@@ -66,10 +66,13 @@ public struct MCPServerDescription: Sendable, Hashable {
 public struct MCPNamedClient: Sendable, Equatable {
     public var name: String
     public var token: String
+    /// The permission "Journals: names and new entries" (``NoteToolsConfiguration/mayAddToJournals``).
+    public var mayAddToJournals: Bool
 
-    public init(name: String, token: String) {
+    public init(name: String, token: String, mayAddToJournals: Bool = false) {
         self.name = name
         self.token = token
+        self.mayAddToJournals = mayAddToJournals
     }
 }
 
@@ -159,7 +162,13 @@ public final class LocalMCPServer: @unchecked Sendable {
 
     private func serve(_ client: MCPNamedClient) {
         let actor = WriteActor(name: client.name, isNamedClient: true)
-        let served = lock.withLock { self.served }
+        // The only place that gives the permission for journals: a named client the user allowed it to.
+        let served = lock.withLock { self.served }.map { shared in
+            var own = shared
+            own.notes.mayAddToJournals = client.mayAddToJournals
+            own.writes?.notes.mayAddToJournals = client.mayAddToJournals
+            return own
+        }
         endpoint.setClient(
             token: client.token, factory: served.map { factory(for: $0.notes, writes: $0.writes, actor: actor) })
     }
