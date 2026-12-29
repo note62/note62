@@ -210,7 +210,8 @@ public struct JournalStore: Sendable {
 
         var written: [MovedMark] = []
         func takeBack() {
-            for mark in written {
+            // Two marks may have been written to one path: the state before the first of them is the right one.
+            for mark in written.reversed() {
                 if mark.before.isEmpty { try? delete(mark.path) } else { try? write(mark.before, for: mark.path) }
             }
         }

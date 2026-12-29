@@ -225,6 +225,18 @@ import Testing
         }
     }
 
+    /// Both marks are written to one new path; the state before the first of them comes back.
+    @Test func aFailedMoveOfMarksThatDifferOnlyInCaseLeavesNoneBehind() throws {
+        try withVault { vault, folder in
+            let store = JournalStore(vault: vault)
+            try folder.write("Trips/A/2026-12-29.md", "x")
+            try store.save(JournalSettings(path: "Trips/A"))
+            try store.save(JournalSettings(path: "trips/A"))
+            #expect(throws: Failure.self) { try store.moving(from: "Trips", to: "Travel") { throw Failure() } }
+            #expect(store.marks().journals.map(\.path) == ["Trips/A", "trips/A"])
+        }
+    }
+
     @Test func nothingIsMovedWhenTheMarksCannotFollow() throws {
         try withVault { vault, folder in
             let store = JournalStore(vault: vault)
