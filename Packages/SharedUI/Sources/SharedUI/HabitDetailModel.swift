@@ -18,6 +18,8 @@ struct HabitDetailFigures: Equatable, Sendable {
     let statistics: HabitStatistics
     /// The overview of the last weeks, the oldest first.
     let weeks: [[HabitOverviewDay]]
+    /// The boxes of a goal counted in weeks or months; empty for a goal of days.
+    let periods: [HabitOverviewPeriod]
     /// The weeks of the shown month from Monday; nil is a day of a neighbouring month.
     let month: [[HabitOverviewDay?]]
 
@@ -26,6 +28,7 @@ struct HabitDetailFigures: Equatable, Sendable {
         let (goal, days, today) = (request.goal, request.days, request.today)
         statistics = HabitStatistics(goal: goal, days: days, today: today)
         weeks = HabitOverviewDay.weeks(goal: goal, days: days, today: today)
+        periods = HabitOverviewPeriod.last(goal: goal, days: days, today: today)
         let grid = MonthGrid.weeks(of: request.month, firstWeekday: 2).filter { $0.contains(where: \.inMonth) }
         let inMonth = grid.joined().filter(\.inMonth).map(\.date)
         let marked =
