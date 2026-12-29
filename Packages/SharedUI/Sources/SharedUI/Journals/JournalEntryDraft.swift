@@ -216,7 +216,7 @@ public final class JournalEntryDraft: Identifiable {
         // The journal may have stopped recording places meanwhile, also on another device.
         if let current = await session.journalSettings(of: journal) { settings = current }
         if let path = await write(in: session) {
-            forgetKept()
+            forgetKept(isSaved: true)
             return path
         }
         await takeBack(in: session)
