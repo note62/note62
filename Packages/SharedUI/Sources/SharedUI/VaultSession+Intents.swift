@@ -72,8 +72,10 @@ extension VaultSession {
         let editor = ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
             .first { VaultPath.normalized($0.path) == key }
         if let editor {
-            let updated = NoteIntentPlanner.appending(line, to: editor.editor.text)
-            guard editor.editor.applyTextChange(to: updated) else { throw NoteIntentFailure.failed }
+            try await Self.savedChange(of: editor) {
+                let updated = NoteIntentPlanner.appending(line, to: editor.editor.text)
+                guard editor.editor.applyTextChange(to: updated) else { throw NoteIntentFailure.failed }
+            }
             return path
         }
         let vault = vault

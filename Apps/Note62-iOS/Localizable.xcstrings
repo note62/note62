@@ -1805,6 +1805,22 @@
         }
       }
     },
+    "The note is open and cannot be saved. Open it in Note62 and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka je otevřená a nejde uložit. Otevřete ji v Note62 a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is open and cannot be saved. Open it in Note62 and try again."
+          }
+        }
+      }
+    },
     "The picture could not be added, so the entry was not saved. %@": {
       "localizations": {
         "cs": {

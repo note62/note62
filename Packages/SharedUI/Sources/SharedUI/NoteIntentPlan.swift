@@ -19,6 +19,8 @@ public enum NoteIntentFailure: Error, Equatable, Sendable {
     case dailyNotesOff
     /// The note a shortcut remembers is not there, or an intent may not use it (protected, in an excluded folder).
     case noteGone
+    /// The note is open and its text cannot be saved (a conflict nobody settled, a failed write).
+    case notSaved
     /// The notes are still being indexed, so a name cannot be looked up yet.
     case indexNotReady
     /// The data could not be written.
