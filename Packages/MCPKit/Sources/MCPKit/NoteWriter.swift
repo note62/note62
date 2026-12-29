@@ -72,7 +72,9 @@ struct NoteWriter: Sendable {
         self.configuration = configuration
         self.actor = actor
         access = NoteAccess(configuration: configuration.notes)
-        policy = WritePolicy(access: access, vault: configuration.notes.vault, maxDepth: configuration.maxDepth)
+        policy = WritePolicy(
+            access: access, vault: configuration.notes.vault, maxDepth: configuration.maxDepth,
+            changing: configuration.changing)
     }
 
     // MARK: Audit around a call

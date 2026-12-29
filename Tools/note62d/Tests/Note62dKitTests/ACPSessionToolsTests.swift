@@ -90,7 +90,7 @@ struct ACPSessionToolsTests {
         message("tools/call", ["name": .string(name), "arguments": .object(arguments)])
     }
 
-    @Test("a session gets the read tools and a token that ends with it")
+    @Test("a session that may only read gets the read tools and a token that ends with it")
     func readToolsForTheSession() async throws {
         let record = Self.temporaryFile()
         let env = try await Self.server(record: record)
@@ -105,7 +105,7 @@ struct ACPSessionToolsTests {
 
         try await env.live { port in
             let used = LineBox()
-            try await connectAgent(port: port) { link in
+            try await connectAgent(port: port, token: acpReadSecret) { link in
                 let hello = try await link.next()
                 #expect(hello == ACPSession.helloWithTools)
                 try await link.send(#"{"event":"configure"}"#)
@@ -153,6 +153,64 @@ struct ACPSessionToolsTests {
             let (status, _) = try await Self.call(given, Self.message("tools/list"))
             #expect(status == 401)
         }
+    }
+
+    @Test("write tools change the vault and the copy, and leave alone what the agent changed itself")
+    func writeTools() async throws {
+        let record = Self.temporaryFile()
+        let env = try await Self.server(record: record)
+        try Env.write(env.root, "Kept.md", "first line #old\n")
+        try Env.write(env.root, "Folder/Other.md", "other #old\n")
+        try await env.server.synchronize()
+
+        try await env.live { port in
+            try await connectAgent(port: port) { link in
+                _ = try await link.next()
+                try await link.send(#"{"event":"configure"}"#)
+                try await link.open()
+                let given = try Self.given(record)
+                let name = try #require(env.workingCopies.first)
+                let copy = env.workFolder.appendingPathComponent(name).appendingPathComponent("workspace")
+                func text(_ root: URL, _ path: String) -> String? {
+                    try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+                }
+                func use(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Bool {
+                    let (_, reply) = try await Self.call(given, Self.tool(tool, arguments))
+                    return reply.contains("\"isError\":false")
+                }
+
+                let (_, tools) = try await Self.call(given, Self.message("tools/list"))
+                #expect(tools.contains("create_note") && tools.contains("delete_note"))
+
+                #expect(try await use("append_to_note", ["path": "Kept.md", "text": "from the tool"]))
+                #expect(text(copy, "Kept.md")?.contains("from the tool") == true)
+                #expect(text(copy, "Kept.md") == text(env.root, "Kept.md"))
+                #expect(try await use("create_note", ["path": "New/Made.md", "content": "made"]))
+                #expect(text(copy, "New/Made.md") == text(env.root, "New/Made.md"))
+                #expect(try await use("move_note", ["from": "New/Made.md", "to": "New/Moved.md"]))
+                #expect(text(copy, "New/Made.md") == nil && text(copy, "New/Moved.md") != nil)
+                #expect(try await use("delete_note", ["path": "New/Moved.md"]))
+                #expect(text(copy, "New/Moved.md") == nil)
+
+                // The agent changes a file in its copy: no tool writes over it, alone or among others.
+                try Env.write(copy, "Kept.md", "the agent's own\n")
+                let before = text(env.root, "Kept.md")
+                #expect(try await !use("append_to_note", ["path": "Kept.md", "text": "too"]))
+                #expect(try await !use("rename_tag", ["from": "old", "to": "new"]))
+                #expect(text(env.root, "Kept.md") == before)
+                #expect(text(env.root, "Folder/Other.md")?.contains("#old") == true)
+                // Reading and other files still work.
+                #expect(try await use("list_versions", ["path": "Kept.md"]))
+                #expect(try await use("append_to_note", ["path": "Folder/Other.md", "text": "more"]))
+                #expect(text(copy, "Kept.md") == "the agent's own\n")
+            }
+            try await env.sessionsEnded()
+        }
+        // The end of the session applies the agent's file and keeps what the tools wrote elsewhere.
+        let kept = try String(contentsOf: env.root.appendingPathComponent("Kept.md"), encoding: .utf8)
+        #expect(kept == "the agent's own\n")
+        let other = try String(contentsOf: env.root.appendingPathComponent("Folder/Other.md"), encoding: .utf8)
+        #expect(other.contains("more"))
     }
 
     @Test("with the tools switched off the session gets none and the hello does not announce them")

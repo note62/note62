@@ -85,7 +85,7 @@ extension NoteWriter {
         }
         let settings = vault.resolvingFolderRoles(VaultSettings.load(from: vault))
         let path = try policy.notePath(DailyNote.path(for: day, settings: settings, calendar: calendar))
-        try policy.allowed(path)
+        try policy.allowed(path, writing: false)
         return DailyPlan(
             path: path, date: day, title: DailyNote.title(for: day, settings: settings, calendar: calendar),
             settings: settings)
@@ -95,7 +95,7 @@ extension NoteWriter {
     fileprivate func dailyAnswer(_ plan: DailyPlan, _ arguments: ToolArguments) throws -> ToolOutput {
         var result: [String: JSONValue] = ["path": .string(plan.path)]
         if try exists(plan.path) {
-            try policy.existing(plan.path)
+            try policy.existing(plan.path, writing: false)
             let text = try read(plan.path)
             result["exists"] = true
             try TextWindow(text, arguments, configuration.notes).add(to: &result)
@@ -128,7 +128,7 @@ extension NoteWriter {
     private func dailyTemplatePath(_ reference: String, _ settings: VaultSettings) -> String? {
         let folder = TemplatesFolder(settings.templatesFolder, in: vault).path
         guard let tree = try? vault.scan(subtree: folder) else { return nil }
-        let all = tree.notes.filter { (try? policy.existing($0.path)) != nil }
+        let all = tree.notes.filter { (try? policy.existing($0.path, writing: false)) != nil }
             .map { (path: $0.path, name: String($0.name.dropLast(3))) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let key = VaultPath.folded(reference)

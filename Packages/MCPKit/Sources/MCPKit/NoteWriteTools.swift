@@ -448,7 +448,7 @@ extension NoteWriter {
         }
         var skipped = false
         plan.edits = plan.edits.filter { edit in
-            let allowed = (try? policy.allowed(edit.path)) != nil
+            let allowed = (try? policy.allowed(edit.path, writing: false)) != nil
             if !allowed { skipped = true }
             return allowed
         }

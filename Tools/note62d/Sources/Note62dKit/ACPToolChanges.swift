@@ -1,0 +1,202 @@
+import Foundation
+import MCPKit
+import SyncKit
+import VaultKit
+
+#if canImport(Glibc)
+import Glibc
+#endif
+
+// What keeps the write tools of a session and the working copy of its agent together (docs/13, "Note62 tools"): a
+// tool does not touch what the agent has changed in its copy, and what a tool changed in the vault is put into the copy
+// at once, so the end of a turn never writes an older file over it.
+
+/// The changes the tools of one session make.
+final class ACPToolChanges: @unchecked Sendable {
+    private let copy: ACPWorkingCopy
+    private let maxFileBytes: Int
+    /// False once the token of the client is revoked or changed.
+    private let authorized: @Sendable () -> Bool
+    private let lock = NSLock()
+    /// The paths the running calls asked to change.
+    private var touched: Set<String> = []
+
+    init(copy: ACPWorkingCopy, maxFileBytes: Int, authorized: @escaping @Sendable () -> Bool) {
+        self.copy = copy
+        self.maxFileBytes = maxFileBytes
+        self.authorized = authorized
+    }
+
+    /// Called by a tool with every path it is about to change (a folder stands for what is below it).
+    func willChange(_ path: String) throws {
+        guard authorized() else { throw ToolError("The token is no longer valid. Nothing was changed.") }
+        if let pending = copy.pendingChange(at: path) {
+            throw ToolError(
+                "You have changed '\(pending)' in your copy of the vault and that change is not in the vault yet, so "
+                    + "the tool does not touch it. Finish your own changes first: they are saved when your turn ends. "
+                    + "Nothing was changed.")
+        }
+        lock.withLock { _ = touched.insert(path) }
+    }
+
+    /// The tool, followed by bringing the copy up to date with what it changed (also when it failed halfway).
+    func wrap(_ tool: MCPTool) -> MCPTool {
+        var wrapped = tool
+        let handler = tool.handler
+        wrapped.handler = { [self] arguments in
+            do {
+                let output = try await handler(arguments)
+                await refresh()
+                return output
+            } catch {
+                await refresh()
+                throw error
+            }
+        }
+        return wrapped
+    }
+
+    private func refresh() async {
+        let paths = lock.withLock {
+            defer { touched = [] }
+            return touched
+        }
+        guard !paths.isEmpty else { return }
+        let copy = copy
+        let limit = maxFileBytes
+        await blockingWork { copy.refresh(paths, maxFileBytes: limit) }
+    }
+}
+
+extension ACPWorkingCopy {
+    private static func isAt(_ path: String, orBelow folder: String) -> Bool {
+        VaultPath.isDescendant(NoteAccess.key(path), of: NoteAccess.key(folder))
+    }
+
+    /// Whether the file of the copy is what the vault gave it.
+    private func isAsGiven(_ path: String, _ file: ACPCopyFile, _ base: ACPBaseEntry) -> Bool {
+        if base.size == file.size, base.changed == file.changed { return true }
+        return Self.contents(of: url(of: path), limit: base.size).map(ContentHash.sha256Hex) == base.hash
+    }
+
+    /// A path at or below `path` that the agent has written, made or removed in its copy and that is not in the vault;
+    /// nil when there is none. Of the new files only notes count: nothing else is ever applied.
+    func pendingChange(at path: String) -> String? {
+        let scan = scan()
+        if let folder = scan.unreadable.first(where: {
+            $0 == "." || Self.isAt($0, orBelow: path) || Self.isAt(path, orBelow: $0)
+        }) {
+            return folder
+        }
+        for given in basePaths.sorted() where Self.isAt(given, orBelow: path) {
+            guard let file = scan.files[given], let base = base(of: given), isAsGiven(given, file, base) else {
+                return given
+            }
+        }
+        return scan.files.keys.sorted().first {
+            Self.isAt($0, orBelow: path) && base(of: $0) == nil && $0.lowercased().hasSuffix(".md")
+        }
+    }
+
+    /// Brings what is at and below `paths` in the copy up to what the vault has now. A file the agent changed meanwhile
+    /// stays: the end of the turn finds the conflict.
+    func refresh(_ paths: Set<String>, maxFileBytes: Int) {
+        var files: Set<String> = []
+        var folders: Set<String> = []
+        for path in paths {
+            files.formUnion(basePaths.filter { Self.isAt($0, orBelow: path) })
+            files.insert(path)
+            walkVault(path, files: &files, folders: &folders)
+        }
+        let scan = scan()
+        let untouched = files.filter { path in
+            guard let base = base(of: path) else { return scan.files[path] == nil }
+            guard let file = scan.files[path] else { return false }
+            return isAsGiven(path, file, base)
+        }.sorted()
+        // Removals first: a move that only changes the case of a name is one file on some volumes.
+        for path in untouched where !isShown(path, maxFileBytes: maxFileBytes) && base(of: path) != nil {
+            try? FileManager.default.removeItem(at: url(of: path))
+            dropBase(path)
+            clearConflict(path)
+        }
+        removeEmptyFolders(under: paths)
+        for folder in folders.sorted() { _ = makeFolders(VaultPath.components(folder)) }
+        for path in untouched where isShown(path, maxFileBytes: maxFileBytes) {
+            guard makeFolders(VaultPath.components(path).dropLast()) else { continue }
+            try? FileManager.default.removeItem(at: url(of: path))
+            dropBase(path)
+            _ = try? copyFile(policy.vault.rootURL.appendingPathComponent(path), to: path, limit: maxFileBytes)
+        }
+    }
+
+    /// The visible files and folders of the vault at and below `path`.
+    private func walkVault(_ path: String, files: inout Set<String>, folders: inout Set<String>) {
+        var info = stat()
+        let url = policy.vault.rootURL.appendingPathComponent(path)
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+            !policy.isHidden(path, isDirectory: true)
+        else { return }
+        folders.insert(path)
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? [] {
+            let child = VaultPath.join(path, name)
+            var childInfo = stat()
+            guard lstat(url.appendingPathComponent(name).path, &childInfo) == 0 else { continue }
+            if childInfo.st_mode & S_IFMT == S_IFDIR {
+                walkVault(child, files: &files, folders: &folders)
+            } else {
+                files.insert(child)
+            }
+        }
+    }
+
+    /// Whether the vault has a file of exactly this spelling that the copy shows.
+    private func isShown(_ path: String, maxFileBytes: Int) -> Bool {
+        var folder = policy.vault.rootURL
+        var info = stat()
+        for part in VaultPath.components(path).dropLast() {
+            folder.appendPathComponent(part)
+            guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return false }
+        }
+        let name = (path as NSString).lastPathComponent
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        guard names.contains(name), lstat(folder.appendingPathComponent(name).path, &info) == 0,
+            info.st_mode & S_IFMT == S_IFREG, Int(info.st_size) <= maxFileBytes
+        else { return false }
+        let lockedName = NoteAccess.key(name + Vault.lockedSuffix)
+        if name.lowercased().hasSuffix(".md"), names.contains(where: { NoteAccess.key($0) == lockedName }) {
+            return false
+        }
+        return !Self.isLocked(name) && !policy.isHidden(path, isDirectory: false)
+    }
+
+    /// Makes the folders of the copy, one by one; false when one of them is something else (a link of the agent).
+    private func makeFolders(_ parts: some Sequence<String>) -> Bool {
+        var folder = workspace
+        for part in parts {
+            folder.appendPathComponent(part)
+            var info = stat()
+            if lstat(folder.path, &info) == 0 {
+                guard info.st_mode & S_IFMT == S_IFDIR else { return false }
+            } else if mkdir(folder.path, 0o700) != 0 {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Removes the folders at and below `paths` that the vault does not have any more and that are empty in the copy.
+    private func removeEmptyFolders(under paths: Set<String>) {
+        func remove(_ path: String) {
+            var info = stat()
+            let folder = url(of: path)
+            guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return }
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
+                remove(VaultPath.join(path, name))
+            }
+            let vaultFolder = policy.vault.rootURL.appendingPathComponent(path)
+            if !FileManager.default.fileExists(atPath: vaultFolder.path) { rmdir(folder.path) }
+        }
+        paths.forEach(remove)
+    }
+}

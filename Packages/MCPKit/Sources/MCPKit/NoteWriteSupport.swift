@@ -239,6 +239,9 @@ public struct NoteWriteConfiguration: Sendable {
     /// the files, and the notes that use an attachment decide whether it goes with the moved note). `false`: something
     /// could not be saved, the move is refused.
     public var settleVault: (@Sendable () async -> Bool)?
+    /// Called with every path a tool is about to change (a folder stands for what is below it). A host that holds
+    /// changes of its own to that path throws a `ToolError` to refuse the call.
+    public var changing: (@Sendable (String) throws -> Void)?
     /// Told about what goes wrong that the caller cannot be told (a failed log of an already made change).
     public var log: @Sendable (String) -> Void = { _ in }
 
@@ -333,6 +336,8 @@ struct WritePolicy: Sendable {
     let access: NoteAccess
     let vault: Vault
     let maxDepth: Int
+    /// ``NoteWriteConfiguration/changing``.
+    var changing: (@Sendable (String) throws -> Void)?
 
     static let unavailable = "This path is not available to agents."
     static let protectedMessage =
@@ -388,17 +393,19 @@ struct WritePolicy: Sendable {
 
     /// A note an agent may change: not hidden, not protected, not locked (`X.md.n62lock` stands for it), a plain
     /// file. Throws what the caller is told.
-    func existing(_ path: String) throws {
-        try allowed(path)
+    /// `writing` is false where the note is only read or listed.
+    func existing(_ path: String, writing: Bool = true) throws {
+        try allowed(path, writing: writing)
         guard access.canReveal(path) else { throw ToolError("Note not found: \(path)") }
     }
 
     /// A place an agent may write to (the note may or may not exist).
     /// `isDirectory` is for a folder: a pattern that ignores only folders (`Private/`) applies to it too.
-    func allowed(_ path: String, isDirectory: Bool = false) throws {
+    func allowed(_ path: String, isDirectory: Bool = false, writing: Bool = true) throws {
         if access.isHidden(path, isDirectory: isDirectory) { throw ToolError(Self.unavailable) }
         if try ProtectedFolders(vault: vault).contains(path) { throw ToolError(Self.protectedMessage) }
         if try lockedTwin(path) { throw ToolError(lockedMessage) }
+        if writing { try changing?(path) }
     }
 
     /// Is there a locked note of this name? A plain note would shadow it. Found by listing the folder and comparing
