@@ -36,9 +36,8 @@ struct NoteColumn: View {
     @State private var barWidth: CGFloat = 0
     @State private var pathWidth: CGFloat = 0
     @State private var titleWidth: CGFloat = 0
-    /// The width of a button of the bar, the arrow of the title menu and the text size the path grows with.
+    /// The width of a button of the bar, and the text size the path grows with.
     private static let barButton: CGFloat = 52
-    private static let titleArrow: CGFloat = 28
     @ScaledMetric(relativeTo: .subheadline) private var pathScale: CGFloat = 1
 
     /// Side by side needs room (docs/09): the regular width of a window and a column wide enough for two halves.
@@ -91,7 +90,7 @@ struct NoteColumn: View {
             .navigationTitle(placeName ?? title)
             .flatBar()
             .navigationBarTitleDisplayMode(.inline)
-            .dailyNoteTitleMenu(session, mode: $mode)
+            .dailyNoteTitleMenu(session, title: placeName ?? title, mode: $mode)
             .toolbar {
                 if showsPath && !folderPath.isEmpty, let width = shownPathWidth {
                     FlatToolbarItem(placement: .topBarLeading) {
@@ -366,7 +365,7 @@ struct NoteColumn: View {
         if items.showsNoteMenu { trailing += Self.barButton }
         // The button that hides the column is there only beside it, but its room is kept: it is never wrong to.
         let bar = NoteBarPath.Bar(
-            width: barWidth, leading: Self.barButton, title: titleWidth + Self.titleArrow, trailing: trailing,
+            width: barWidth, leading: Self.barButton, title: titleWidth, trailing: trailing,
             textScale: min(pathScale, 1.4))
         return NoteBarPath.width(bar, path: pathWidth.rounded(.up)).map { CGFloat($0) }
     }

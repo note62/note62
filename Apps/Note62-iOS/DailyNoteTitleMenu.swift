@@ -1,9 +1,11 @@
 import SharedUI
 import SwiftUI
 
-/// The title menu of an open note: Rename, and Previous Day and Next Day for a daily note.
+/// The title of an open note: a long press offers Rename, and Previous Day and Next Day for a daily note. A short tap
+/// does nothing.
 private struct DailyNoteTitleMenu: ViewModifier {
     let session: VaultSession
+    let title: String
     @Binding var mode: ViewMode
     @State private var failed = false
     @Environment(\.openOwner) private var owner
@@ -20,21 +22,11 @@ private struct DailyNoteTitleMenu: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // Only where there is something to offer: an empty menu would still show the arrow beside the title. It is
-            // toolbar content, so the column is not rebuilt when the note changes.
+            // Only where there is something to offer, the title of the system otherwise. It is toolbar content, so
+            // the column is not rebuilt when the note changes.
             .toolbar {
                 if !items.isEmpty {
-                    ToolbarTitleMenu {
-                        if items.rename {
-                            Button("Rename…", icon: .edit) {
-                                refactor = session.openNotePath.flatMap { session.renameModel(for: $0) }
-                            }
-                        }
-                        if items.days {
-                            Button("Previous Day", icon: .chevronLeft) { open(-1) }
-                            Button("Next Day", icon: .chevronRight) { open(1) }
-                        }
-                    }
+                    FlatToolbarItem(placement: .principal) { titleMenu }
                 }
             }
             .sheet(item: $refactor, onDismiss: unlockIfAsked) { model in
@@ -46,6 +38,43 @@ private struct DailyNoteTitleMenu: ViewModifier {
                 LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
             }
             .noDailyNoteAlert($failed)
+    }
+
+    /// The title as the bar draws it. A menu with a primary action opens on a long press only and has no arrow.
+    private var titleMenu: some View {
+        Menu {
+            actionButtons
+        } label: {
+            Text(verbatim: title)
+                .font(.headline)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                // The bar does not grow further.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        } primaryAction: {
+        }
+        .buttonStyle(.plain)
+        // A title for VoiceOver, not a button; the items are its actions.
+        .accessibilityRemoveTraits(.isButton)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityActions { actionButtons }
+    }
+
+    private var actionButtons: some View {
+        ForEach(items.actions, id: \.self) { action in
+            switch action {
+            case .rename:
+                Button("Rename…", icon: .edit) {
+                    refactor = session.openNotePath.flatMap { session.renameModel(for: $0) }
+                }
+            case .previousDay:
+                Button("Previous Day", icon: .chevronLeft) { open(-1) }
+            case .nextDay:
+                Button("Next Day", icon: .chevronRight) { open(1) }
+            }
+        }
     }
 
     private func unlockIfAsked() {
@@ -66,8 +95,8 @@ private struct DailyNoteTitleMenu: ViewModifier {
 }
 
 extension View {
-    func dailyNoteTitleMenu(_ session: VaultSession, mode: Binding<ViewMode>) -> some View {
-        modifier(DailyNoteTitleMenu(session: session, mode: mode))
+    func dailyNoteTitleMenu(_ session: VaultSession, title: String, mode: Binding<ViewMode>) -> some View {
+        modifier(DailyNoteTitleMenu(session: session, title: title, mode: mode))
     }
 
     func noDailyNoteAlert(_ isPresented: Binding<Bool>) -> some View {
