@@ -158,7 +158,9 @@ public final class TaskCheckIntake {
         let isHere = session.vault.isDownloaded(check.path)
         // A file that cannot be read now says nothing about the check: the record waits.
         guard !isHere || !isUnreadable(check.path, in: session) else { return .stop(.kept) }
-        if isHere, access.canUseNow(check.path), isNote(of: check, at: check.path, in: session) { return .at(check.path) }
+        if isHere, access.canUseNow(check.path), isNote(of: check, at: check.path, in: session) {
+            return .at(check.path)
+        }
         // Renamed or moved, maybe with another note at its old path now: the stable ID still finds it.
         let found =
             if let id = check.note { try? await session.index?.note(stableID: id) } else { IndexedNote?.none }
