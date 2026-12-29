@@ -11,7 +11,7 @@ public enum NoteBarPath {
         public var width: Double
         /// The buttons at the left, before the path.
         public var leading: Double
-        /// The title with the arrow of its menu.
+        /// The title.
         public var title: Double
         /// The items at the right.
         public var trailing: Double

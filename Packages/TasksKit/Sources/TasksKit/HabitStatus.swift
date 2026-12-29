@@ -111,6 +111,60 @@ public struct HabitStatistics: Sendable, Hashable {
     }
 }
 
+/// A week or a month of a goal counted in them, one box of the overview.
+public struct HabitOverviewPeriod: Sendable, Hashable {
+    public enum Mark: Sendable, Hashable {
+        case met
+        /// Done at least once, not as often as the goal asks.
+        case partlyMet
+        case notMet
+        /// Before the period of the first recorded day, where counting starts: never looks missed.
+        case beforeStart
+    }
+
+    public let start: TaskDate
+    public let end: TaskDate
+    /// Recorded days of the period up to today.
+    public let done: Int
+    public let mark: Mark
+    /// The period of today.
+    public let isRunning: Bool
+
+    /// The last 52 weeks or the last 24 months, the oldest first; empty for a goal of days.
+    public static func last(goal: HabitGoal, days: Set<TaskDate>, today: TaskDate) -> [HabitOverviewPeriod] {
+        let count: Int
+        switch goal {
+        case .perWeek: count = 52
+        case .perMonth: count = 24
+        case .daily, .weekdays, .unreadable: return []
+        }
+        let past = days.filter { $0 <= today }
+        let first = past.min()
+        var result: [HabitOverviewPeriod] = []
+        var day: TaskDate? = today
+        while result.count < count, let current = day, let period = goal.period(containing: current) {
+            let done = past.count { $0 >= period.start && $0 <= period.end }
+            let isRunning = result.isEmpty
+            let started = first.map { $0 <= period.end } ?? false
+            let mark: Mark =
+                if done >= period.target {
+                    .met
+                } else if done > 0 {
+                    .partlyMet
+                } else if started || isRunning {
+                    .notMet
+                } else {
+                    .beforeStart
+                }
+            result.append(
+                HabitOverviewPeriod(
+                    start: period.start, end: period.end, done: done, mark: mark, isRunning: isRunning))
+            day = period.start.adding(days: -1)
+        }
+        return result.reversed()
+    }
+}
+
 /// A day of the overview of the last weeks.
 public struct HabitOverviewDay: Sendable, Hashable {
     public enum Mark: Sendable, Hashable {

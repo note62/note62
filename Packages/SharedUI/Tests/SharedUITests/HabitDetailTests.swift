@@ -94,6 +94,7 @@ import Testing
         await model.refresh()
         #expect(model.figures?.statistics.total == 1)
         model.toggle(try day(-3))
+        #expect(session.removeHabitDay(try #require(model.removal)))
         #expect(model.habit?.days == [])
 
         try folder.write("Read.md", note("3x week", [try day(0), try day(-1)]))

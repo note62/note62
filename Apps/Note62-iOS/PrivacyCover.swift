@@ -15,6 +15,8 @@ final class PrivacyCover {
     private var sessions: [ObjectIdentifier: VaultSession] = [:]
     private var windows: [ObjectIdentifier: UIWindow] = [:]
     private var observers: [any NSObjectProtocol] = []
+    /// The theme of the app: the window of the cover has no environment of the windows below it.
+    private var appearance: AppearanceModel?
 
     /// Starts watching the scenes. Called once, when the first vault is shown.
     private func installObservers() {
@@ -32,7 +34,8 @@ final class PrivacyCover {
             })
     }
 
-    func register(for session: VaultSession) {
+    func register(for session: VaultSession, appearance: AppearanceModel) {
+        self.appearance = appearance
         sessions[ObjectIdentifier(session)] = session
         policy.register(session)
         installObservers()
@@ -46,12 +49,19 @@ final class PrivacyCover {
     var needsCover: Bool { policy.needsCover }
 
     private func cover(_ scene: UIWindowScene) {
-        guard needsCover, windows[ObjectIdentifier(scene)] == nil else { return }
-        let controller = UIHostingController(rootView: PrivacyCoverView())
+        guard needsCover, windows[ObjectIdentifier(scene)] == nil, let appearance else { return }
+        let controller = UIHostingController(rootView: PrivacyCoverView(appearance: appearance))
         controller.view.backgroundColor = .clear
         let window = UIWindow(windowScene: scene)
         window.rootViewController = controller
         window.windowLevel = .alert + 1
+        // A mode forced in the app, set before the window is shown: the first frame already has it.
+        window.overrideUserInterfaceStyle =
+            switch appearance.preferredColorScheme {
+            case .light: .light
+            case .dark: .dark
+            default: .unspecified
+            }
         window.isHidden = false
         windows[ObjectIdentifier(scene)] = window
     }
@@ -64,15 +74,20 @@ final class PrivacyCover {
     }
 }
 
-/// What the app switcher shows instead of the notes: the background of the app and the lock.
+/// What the app switcher shows instead of the notes: the logo on the background of the theme.
 private struct PrivacyCoverView: View {
+    let appearance: AppearanceModel
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         ZStack {
-            (colorScheme == .dark ? Color.black : Color.white).ignoresSafeArea()
-            AppIconView(.lock, size: 48.5)
-                .foregroundStyle(.secondary)
+            PrivacyCoverPolicy.background(appearance.active(colorScheme, contrast)).ignoresSafeArea()
+            // The asset has a variant for each appearance.
+            Image("Logo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 200)
                 .accessibilityHidden(true)
         }
     }
