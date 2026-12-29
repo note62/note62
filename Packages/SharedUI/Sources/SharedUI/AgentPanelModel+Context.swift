@@ -28,6 +28,9 @@ extension AgentPanelModel {
 
     /// Reads the open note and its selection (the view calls it a few times a second: the editor does not report
     /// a changed selection).
+    /// What ``refreshContext()`` would read now. A view that observes it knows when to call it.
+    public var currentContext: AgentComposerContext { contextSource() }
+
     public func refreshContext() {
         let fresh = contextSource()
         // A dismissal lasts until the note (or the selection) changes: coming back to the same note or selecting

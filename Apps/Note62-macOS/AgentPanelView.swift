@@ -34,14 +34,20 @@ struct AgentPanelView: View {
             if model.awaitsRecipient { AgentContinueBar(model: model) }
             AgentComposer(model: model)
         }
-        .task(id: ObjectIdentifier(model)) {
-            // A new vault in the window brings a new model, so the loop starts again for it.
-            // The editor does not report a changed selection, so the chips read it a few times a second.
-            while !Task.isCancelled {
-                model.refreshContext()
-                try? await Task.sleep(for: .milliseconds(250))
-            }
-        }
+        .modifier(ContextFollowing(model: model))
+    }
+}
+
+/// Keeps the chips of the context on the open note and its selection: it reads them again when they change. A
+/// modifier of its own, so a move of the cursor does not render the panel again.
+private struct ContextFollowing: ViewModifier {
+    let model: AgentPanelModel
+
+    func body(content: Content) -> some View {
+        content
+            // A new vault in the window brings a new model.
+            .task(id: ObjectIdentifier(model)) { model.refreshContext() }
+            .onChange(of: model.currentContext) { model.refreshContext() }
     }
 }
 

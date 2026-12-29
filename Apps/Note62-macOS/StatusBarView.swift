@@ -63,13 +63,7 @@ struct WindowStatusBar: View {
                 Text("\(counts.lines) lines")
                 Text("\(counts.words) words")
                 Text("\(counts.characters) characters")
-                if mode != .preview {
-                    // The editor does not report moves of the cursor, so the position is read a few times a second.
-                    TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-                        let position = Self.position(in: note.text, at: note.editor.selection.location)
-                        Text("Ln \(position.line), Col \(position.column)")
-                    }
-                }
+                if mode != .preview { CursorPositionText(note: note) }
                 SaveStatusView(status: note.status)
                 if session.root.item(at: note.path)?.kind == .attachment {
                     AttachmentStatusItems(session: session, path: note.path, fileOnly: true, saveStatus: note.status)
@@ -164,23 +158,14 @@ struct WindowStatusBar: View {
         for unit in text.utf8 where unit == UInt8(ascii: "\n") { count += 1 }
         return text.utf8.last == UInt8(ascii: "\n") ? count - 1 : count
     }
+}
 
-    /// The 1-based line and column of an offset (UTF-16 units, like the editor counts them).
-    nonisolated static func position(in text: String, at offset: Int) -> (line: Int, column: Int) {
-        let string = text as NSString
-        let location = min(max(offset, 0), string.length)
-        var line = 1
-        var lineStart = 0
-        var searchFrom = 0
-        while searchFrom < location {
-            let newline = string.range(
-                of: "\n", options: [], range: NSRange(location: searchFrom, length: location - searchFrom))
-            guard newline.location != NSNotFound else { break }
-            line += 1
-            lineStart = NSMaxRange(newline)
-            searchFrom = lineStart
-        }
-        return (line, location - lineStart + 1)
+/// Line and column of the cursor. A view of its own: a move of the cursor renders this text and nothing else.
+private struct CursorPositionText: View {
+    let note: OpenNote
+
+    var body: some View {
+        Text("Ln \(note.cursor.line), Col \(note.cursor.column)")
     }
 }
 

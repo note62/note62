@@ -78,6 +78,17 @@ struct LineIndex: Equatable {
         length += delta
     }
 
+    /// Follows an edit as a text storage reports it: `edited` of the new `text`, `delta` longer than what it
+    /// replaced. An index that does not fit the text before the edit is built again.
+    mutating func update(edited: NSRange, changeInLength delta: Int, in text: NSString) {
+        let old = NSRange(location: edited.location, length: edited.length - delta)
+        if old.length >= 0, NSMaxRange(old) <= length, length + delta == text.length {
+            replace(old, with: text.substring(with: edited) as NSString)
+        } else {
+            self = LineIndex(text)
+        }
+    }
+
     /// The index of the first start that is greater than `offset`.
     private func firstIndex(greaterThan offset: Int) -> Int {
         let offset = Int32(clamping: offset)

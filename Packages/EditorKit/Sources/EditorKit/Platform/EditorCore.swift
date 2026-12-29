@@ -134,6 +134,10 @@ final class EditorCore {
         chrome = EditorChrome(style: style)
         highlight = HighlightController(storage: storage, style: style)
         fragmentFactory = FragmentFactory(chrome: chrome)
+        highlight.onCharactersEdited = { [weak self] edited, delta in
+            guard let self else { return }
+            self.session.textStorageDidEdit(edited, changeInLength: delta, in: highlight.storage.string as NSString)
+        }
         highlight.onConflictsChange = { [weak self] conflicts in self?.session.mergeConflicts = conflicts }
         highlight.embeddedTableHeader = { [weak self] target, isWikilink in
             self?.session.tableHeaderProvider?(target, isWikilink)
