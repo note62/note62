@@ -192,7 +192,7 @@ Cesta role musí být relativní, ne kořen, bez `.`, `..` a skrytých částí.
 
 | Klíč | Výchozí | Význam |
 | --- | --- | --- |
-| `dailyFolder` | `"Journal"` (`""` = kořen) | složka denních poznámek; má-li vault roli Deník, platí role |
+| `dailyFolder` | `"Journal"` (`""` = kořen) | složka denních poznámek; má-li vault roli Denní poznámky, platí role |
 | `dailyFormat` | `"YYYY-MM-DD"` | název denní poznámky; tokeny `YYYY YY MM M DD D HH H mm ss`, `[doslovně]`, `/` vytváří podsložky |
 | `dailyTemplate` | – | šablona denní poznámky (cesta ve vaultu nebo název šablony) |
 | `templatesFolder` | `"Templates"` | složka šablon |

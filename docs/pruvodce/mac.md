@@ -154,10 +154,10 @@ Pohled ukazuje poznámky nebo úkoly jako tabulku, nástěnku (kanban) nebo kale
 
 ## Denní poznámky, šablony a role složek
 
-- **Denní poznámka:** ⌘D (nebo ikona „Denní poznámka“) otevře dnešní poznámku ve složce `Journal` (nebo ve složce s rolí Deník) s názvem `YYYY-MM-DD`; ⌥⌘← a ⌥⌘→ přejdou na předchozí a další den.
+- **Denní poznámka:** ⌘D (nebo ikona „Denní poznámka“) otevře dnešní poznámku ve složce `Journal` (nebo ve složce s rolí Denní poznámky) s názvem `YYYY-MM-DD`; ⌥⌘← a ⌥⌘→ přejdou na předchozí a další den.
 - **Šablony** jsou poznámky ve složce `Templates`. Proměnné: `{{title}}`, `{{date}}`, `{{date:FORMÁT}}`, `{{time}}`, `{{yesterday}}`, `{{tomorrow}}`, `{{cursor}}` (sem se postaví kurzor).
 - Složky a formáty se dají změnit v souboru `.note62/settings.json` (klíče `dailyFolder`, `dailyFormat`, `dailyTemplate`, `templatesFolder`; viz [technická příručka](../prirucka/03-data.md#settingsjson)); aplikace pro ně nastavení nemá.
-- **Role složek** (Nastavení › Složky a role): Inbox, Projekty, Oblasti, Zdroje, Archiv, Deník. Každou roli přiřadíte složce, nebo necháte „Nepřiřazeno“; Deník jde vypnout volbou „Nepoužívat“ (zmizí denní poznámky). „Vytvořit strukturu PARA“ založí chybějící složky. Akce pro přesun do archivu zatím není (#298).
+- **Role složek** (Nastavení › Složky a role): Inbox, Projekty, Oblasti, Zdroje, Archiv, Denní poznámky. Každou roli přiřadíte složce, nebo necháte „Nepřiřazeno“; Denní poznámky jdou vypnout volbou „Nepoužívat“ (zmizí denní poznámky). „Vytvořit strukturu PARA“ založí chybějící složky. Akce pro přesun do archivu zatím není (#298).
 
 ## Zamčené poznámky
 

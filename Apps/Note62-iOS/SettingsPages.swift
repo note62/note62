@@ -173,7 +173,7 @@ struct FolderRolesSettingsPage: View {
         case .areas: "Areas"
         case .resources: "Resources"
         case .archive: "Archive"
-        case .journal: "Journal"
+        case .journal: "Daily Notes"
         }
     }
 }

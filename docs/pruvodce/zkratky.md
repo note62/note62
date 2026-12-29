@@ -31,7 +31,7 @@ Zdroj: nabídky `Apps/Note62-macOS/VaultActions.swift` (`Note62Commands`) a klá
 | Přejít | „Zpět“ / „Vpřed“ | ⌘[ / ⌘] |
 | Přejít | „Další karta“ / „Předchozí karta“ | ⌃Tab / ⌃⇧Tab |
 
-Bez zkratky: „Nová poznámka ze šablony“, „Nový vault…“, „Konflikty synchronizace…“, „Koš…“, „Exportovat do HTML…“, „Exportovat do PDF…“, „Chránit heslem…“, „Odemknout vše…“, „Zkontrolovat aktualizace…“ (jen přímá verze). Položky nabídky Přejít pro denní poznámky zmizí, když je role Deník vypnutá.
+Bez zkratky: „Nová poznámka ze šablony“, „Nový vault…“, „Konflikty synchronizace…“, „Koš…“, „Exportovat do HTML…“, „Exportovat do PDF…“, „Chránit heslem…“, „Odemknout vše…“, „Zkontrolovat aktualizace…“ (jen přímá verze). Položky nabídky Přejít pro denní poznámky zmizí, když je role Denní poznámky vypnutá.
 
 ## Editor
 
