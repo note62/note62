@@ -46,8 +46,20 @@ extension VaultIndex {
         return (conditions, arguments)
     }
 
-    /// Whether a path lies in the folder of the templates, for the views that read the tasks note by note (the
-    /// saved boards and calendars of ViewsKit). The folder is read once, when the filter is made.
+    /// The notes whose tasks an overview of `folder` (nil: of the whole vault) shows, for the views that read the
+    /// tasks note by note: the saved boards and calendars of ViewsKit.
+    public func overviewNoteIDs(folder: String? = nil) async throws -> Set<UUID> {
+        let (conditions, arguments) = overviewConditions(folder: folder)
+        return try await read { db in
+            let uids = try String.fetchAll(
+                db, sql: "SELECT n.uid FROM notes n WHERE \(conditions.joined(separator: " AND "))",
+                arguments: arguments)
+            return Set(uids.compactMap { UUID(uuidString: $0) })
+        }
+    }
+
+    /// Whether a path lies in the folder of the templates, for the table counts of ViewsKit, which are read note by
+    /// note. The folder is read once, when the filter is made.
     public func templateFilter() -> @Sendable (String) -> Bool {
         // The root is no folder of templates here: it would leave out everything.
         guard let folder = templatesFolder, Self.usableFolder(folder.path) != nil else { return { _ in false } }
