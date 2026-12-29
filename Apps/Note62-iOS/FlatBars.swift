@@ -1,3 +1,4 @@
+import EditorKit
 import SharedUI
 import SwiftUI
 import ThemeKit
@@ -69,6 +70,15 @@ extension View {
 
     /// A form on the background of the theme instead of the grouped one of the system.
     func flatForm() -> some View { modifier(FlatForm()) }
+}
+
+extension ThemePalette {
+    /// The date sheet of EditorKit does not know the palette of the app.
+    var dateSheetColors: DateSheetColors {
+        DateSheetColors(
+            background: background, bar: scoped(to: .toolbar).chrome, accent: accent,
+            scheme: colorScheme)
+    }
 }
 
 private struct FlatForm: ViewModifier {

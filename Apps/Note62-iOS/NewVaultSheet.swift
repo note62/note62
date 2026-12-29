@@ -46,6 +46,7 @@ struct NewVaultSheet: View {
                 }
             }
         }
+        .environment(\.buttonsOnCard, true)
         // A swipe cancels the attempt only after the sheet is gone, too late for one that just finished.
         .interactiveDismissDisabled(work != nil)
         .onDisappear { work?.cancel() }

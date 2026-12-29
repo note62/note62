@@ -217,7 +217,7 @@ private struct AgentEmptyView: View {
                         """
                     )
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    Button("Open Agent Settings", action: openSettings).buttonStyle(.borderedProminent)
+                    ActionButton(title: "Open Agent Settings", kind: .primary, action: openSettings)
                 } else if model.availability == .needsIndex {
                     Text("Indexing the vault…").font(.headline)
                     Text("The agent can search the notes as soon as the index is ready.")
