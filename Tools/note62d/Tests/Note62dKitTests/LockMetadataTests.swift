@@ -3,6 +3,7 @@ import HTTPTypes
 import Hummingbird
 import HummingbirdTesting
 import Testing
+import VaultKit
 
 @testable import Note62dKit
 
@@ -76,6 +77,24 @@ struct LockMetadataTests {
                 #expect(try await put(client, path) == .forbidden, "\\(path)")
             }
             #expect(try await status(client, .delete, ".note62/journals") == .forbidden)
+        }
+    }
+
+    /// A client deletes the files of a journal and then its mark; what an agent put into the trash of the server stays
+    /// closed as it was (ADR 0015).
+    @Test func theMarkOfADeletedJournalStaysWithItsEntriesInTheTrash() async throws {
+        let env = try await Env()
+        try await env.run { client in
+            try await prepareFolders(client)
+            let vault = try Vault.open(at: env.root)
+            try Env.write(env.root, "Trip/a.md", "a")
+            let journals = JournalStore(vault: vault)
+            try journals.save(JournalSettings(path: "Trip"))
+            try vault.moveToTrash("Trip/a.md")
+            let file = ".note62/journals/\(JournalStore.identifier(for: "Trip")).json"
+            #expect(try await status(client, .delete, file).code < 300)
+            #expect(journals.marks().journals.isEmpty)
+            #expect(JournalAgentAccess(vault: vault).closedInTrash().folders == ["Trip"])
         }
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import VaultKit
 
 // MARK: Start-up
 
@@ -92,5 +93,18 @@ extension DAVStore {
             return
         }
         try? fileManager.removeItem(at: note)
+    }
+}
+
+// MARK: Journals
+
+extension DAVStore {
+    /// Removes the item for good. When it is the mark of a journal (a client deleted the journal), what an agent moved
+    /// from the journal to the trash of this vault keeps it there (ADR 0015).
+    func removeKeepingJournals(_ url: URL, _ parts: [String]) throws {
+        if parts.count == 3, parts[0] == Vault.metadataFolderName, parts[1] == "journals" {
+            try JournalStore(vault: try Vault.open(at: root)).keepForTrash(markNamed: parts[2])
+        }
+        try FileManager.default.removeItem(at: url)
     }
 }
