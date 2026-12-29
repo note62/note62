@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import LockKit
 import MarkdownKit
 import Testing
 import UniformTypeIdentifiers
@@ -219,6 +220,51 @@ private func isEmpty(_ model: JournalTimelineModel) -> Bool {
         #expect(isEmpty(model))
     }
 
+    @Test func aTimelineThatIsLockedShowsWhenTheProtectionIsRemovedElsewhere() async throws {
+        let fixture = try await TimelineFixture()
+        defer { fixture.session.stop() }
+        let model = fixture.model()
+        await model.refresh()
+        #expect(isEmpty(model))
+        // Another device removed the protection; its files come with a synchronization.
+        try fixture.folder.remove(".note62/locked-folders")
+        try fixture.folder.write("Trip/2026-12-30.md", "Readable")
+        #expect(await eventually { model.phase == .shown && model.days.count == 3 })
+    }
+
+    /// Another device protects a folder with a picture of a card, or with the entry itself, while the card is shown; the
+    /// marks come with a synchronization, and nothing is locked or closed here.
+    @Test(arguments: ["Life", "Diary/Trip"])
+    func whatBecomesProtectedElsewhereGoesWithTheNextRefresh(_ folder: String) async throws {
+        let fixture = try await TimelineFixture()
+        let session = fixture.session
+        defer { session.stop() }
+        let path = "Diary/Trip/2026-12-30.md"
+        let picture = "Life/pic.png"
+        try fixture.folder.write(path, "Seen ![](../../Life/pic.png)\n")
+        try fixture.folder.writeBytes(picture, png(width: 20, height: 20))
+        await session.reload()
+        let model = fixture.model("Diary")
+        await model.refresh()
+        model.show(try #require(model.days.first?.entries.first))
+        #expect(await eventually { model.cards[path]?.card?.images[picture] != nil })
+        await model.settle()
+
+        let storage = LockedFolderStorage(vaultRoot: session.vault.rootURL)
+        try JournalStore(vault: session.vault).save(JournalSettings(path: folder))
+        try storage.mark(folder)
+        await model.refresh()
+        #expect(model.phase == .shown && model.cards[path] != nil)
+        #expect(model.cards[path]?.card?.images.isEmpty != false)
+        #expect((model.cards[path]?.card?.text == "Seen") == (folder == "Life"))
+
+        // The protection is taken back: the content comes back too.
+        try storage.unmark(folder)
+        await model.refresh()
+        #expect(await eventually { model.cards[path]?.card?.images[picture] != nil })
+        #expect(model.cards[path]?.card?.text == "Seen")
+    }
+
     @Test func aLockedNoteOfAReadableJournalAsksForItself() async throws {
         let fixture = try await TimelineFixture()
         let session = fixture.session
@@ -373,6 +419,29 @@ private func isEmpty(_ model: JournalTimelineModel) -> Bool {
         try folder.writeBytes("Diary/attachments/pic.png", png(width: 30, height: 30))
         #expect(await eventually { model.cards[path]?.card?.images["Diary/attachments/pic.png"] != nil })
         #expect(model.cards[path]?.card?.images.count == 1)
+    }
+
+    @Test func aNearerPictureThatComesWhileTheTextIsReadIsTheOneShown() async throws {
+        let folder = try TempFolder()
+        let (path, nearer) = ("Diary/2026-12-29.md", "Diary/attachments/pic.png")
+        try folder.write(path, "![[pic.png]]")
+        try folder.writeBytes("Life/pic.png", png(width: 20, height: 20))
+        let session = try await session(folder)
+        defer { session.stop() }
+        let model = JournalTimelineModel(session: session, journal: "Diary", today: today)
+        await model.refresh()
+        var came = false
+        model.afterReading = { read in
+            guard read == path, !came else { return }
+            came = true
+            try? folder.writeBytes(nearer, png(width: 30, height: 30))
+            // The watcher reports it before the card is shown, and nothing comes after that.
+            #expect(await eventually { session.root.item(at: nearer) != nil })
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        model.show(try #require(model.days.first?.entries.first))
+        #expect(await eventually { model.cards[path]?.card?.images[nearer] != nil })
+        #expect(came && model.cards[path]?.card?.pictures == [nearer])
     }
 
     @Test func thePicturesAreInTheOrderOfTheText() {
