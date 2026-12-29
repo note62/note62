@@ -8,14 +8,14 @@ import MCPKit
 /// The tools of one running session and the token that opens them.
 struct ACPToolSession: Sendable {
     let vault: String
-    /// Named as the token of the client, so the logs say whose agent it is; read only.
+    /// Named as the token of the client, so the logs say whose agent it is; it may write when the client's may.
     let token: AccessToken
     let endpoint: MCPEndpoint
 
-    init(vault: String, client: String, endpoint: MCPEndpoint) {
+    init(vault: String, client: String, permission: Permission, endpoint: MCPEndpoint) {
         self.vault = vault
         self.endpoint = endpoint
-        token = AccessToken(name: client, secret: SecretDigest.generate(), permission: .read, scopes: [.mcp])
+        token = AccessToken(name: client, secret: SecretDigest.generate(), permission: permission, scopes: [.mcp])
     }
 }
 
@@ -37,14 +37,31 @@ final class ACPToolSessions: @unchecked Sendable {
 }
 
 extension VaultService {
-    /// The read tools for an agent, without what its working copy does not have: the excluded and the protected
-    /// folders (locked notes and the metadata are never read).
+    /// The tools for an agent, without what its working copy does not have: the excluded and the protected folders
+    /// (locked notes and the metadata are never read). With `changes` also the write tools, which write like the ones
+    /// of the other clients: with the version history and the audit log.
     /// - Throws: when the protected folders cannot be read.
-    func agentTools(log: @escaping @Sendable (String) -> Void) throws -> MCPEndpoint {
+    func agentTools(
+        changes: ACPToolChanges?, log: @escaping @Sendable (String) -> Void
+    ) throws -> MCPEndpoint {
         var configuration = toolConfiguration
         configuration.excludedFolders += try ProtectedFolders(vault: configuration.vault).folders
+        var writeTools: @Sendable (AccessToken, String) -> [MCPTool] = { _, _ in [] }
+        if let changes {
+            var sessionWrites = writes
+            sessionWrites.notes = configuration
+            sessionWrites.changing = { try changes.willChange($0) }
+            // The agent has its copy for files: no upload links.
+            sessionWrites.uploadTool = nil
+            let prepared = sessionWrites
+            writeTools = { token, _ in
+                let actor = WriteActor(name: token.name)
+                return (noteWriteTools(prepared, actor: actor) + habitWriteTools(prepared, actor: actor))
+                    .map(changes.wrap)
+            }
+        }
         return MCPEndpoint(
-            tools: readOnlyNoteTools(configuration) + habitTools(configuration),
+            tools: readOnlyNoteTools(configuration) + habitTools(configuration), writeTools: writeTools,
             info: MCPServerInfo(name: "note62d", title: "Note62", version: NoteServer.version),
             instructions: Self.serverInstructions, log: log)
     }

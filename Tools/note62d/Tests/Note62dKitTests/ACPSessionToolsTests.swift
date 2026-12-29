@@ -90,7 +90,7 @@ struct ACPSessionToolsTests {
         message("tools/call", ["name": .string(name), "arguments": .object(arguments)])
     }
 
-    @Test("a session gets the read tools and a token that ends with it")
+    @Test("a session that may only read gets the read tools and a token that ends with it")
     func readToolsForTheSession() async throws {
         let record = Self.temporaryFile()
         let env = try await Self.server(record: record)
@@ -105,7 +105,7 @@ struct ACPSessionToolsTests {
 
         try await env.live { port in
             let used = LineBox()
-            try await connectAgent(port: port) { link in
+            try await connectAgent(port: port, token: acpReadSecret) { link in
                 let hello = try await link.next()
                 #expect(hello == ACPSession.helloWithTools)
                 try await link.send(#"{"event":"configure"}"#)
@@ -152,6 +152,137 @@ struct ACPSessionToolsTests {
             let given = Given(address: used.lines[1], token: used.lines[0], command: "", arguments: [])
             let (status, _) = try await Self.call(given, Self.message("tools/list"))
             #expect(status == 401)
+        }
+    }
+
+    @Test("write tools change the vault and the copy, and leave alone what the agent changed itself")
+    func writeTools() async throws {
+        let record = Self.temporaryFile()
+        let env = try await Self.server(record: record)
+        try Env.write(env.root, "Kept.md", "first line #old\n")
+        try Env.write(env.root, "Folder/Other.md", "other #old\n")
+        try Env.write(env.root, "Templates/Base.md", "template\n")
+        try await env.server.synchronize()
+
+        try await env.live { port in
+            try await connectAgent(port: port) { link in
+                _ = try await link.next()
+                try await link.send(#"{"event":"configure"}"#)
+                try await link.open()
+                let given = try Self.given(record)
+                let name = try #require(env.workingCopies.first)
+                let copy = env.workFolder.appendingPathComponent(name).appendingPathComponent("workspace")
+                func text(_ root: URL, _ path: String) -> String? {
+                    try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+                }
+                func use(_ tool: String, _ arguments: [String: JSONValue]) async throws -> Bool {
+                    let (_, reply) = try await Self.call(given, Self.tool(tool, arguments))
+                    return reply.contains("\"isError\":false")
+                }
+
+                let (_, tools) = try await Self.call(given, Self.message("tools/list"))
+                #expect(tools.contains("create_note") && tools.contains("delete_note"))
+
+                #expect(try await use("append_to_note", ["path": "Kept.md", "text": "from the tool"]))
+                #expect(text(copy, "Kept.md")?.contains("from the tool") == true)
+                #expect(text(copy, "Kept.md") == text(env.root, "Kept.md"))
+                #expect(try await use("create_note", ["path": "New/Made.md", "content": "made"]))
+                #expect(text(copy, "New/Made.md") == text(env.root, "New/Made.md"))
+                #expect(try await use("move_note", ["from": "New/Made.md", "to": "New/Moved.md"]))
+                #expect(text(copy, "New/Made.md") == nil && text(copy, "New/Moved.md") != nil)
+                #expect(try await use("delete_note", ["path": "New/Moved.md"]))
+                #expect(text(copy, "New/Moved.md") == nil)
+
+                // The agent changes a file in its copy: no tool writes over it, alone or among others.
+                try Env.write(copy, "Kept.md", "the agent's own\n")
+                let before = text(env.root, "Kept.md")
+                #expect(try await !use("append_to_note", ["path": "Kept.md", "text": "too"]))
+                #expect(try await !use("rename_tag", ["from": "old", "to": "new"]))
+                #expect(text(env.root, "Kept.md") == before)
+                #expect(text(env.root, "Folder/Other.md")?.contains("#old") == true)
+                try Env.write(copy, "Templates/Base.md", "edited template\n")
+                #expect(try await use("create_note", ["path": "Fresh.md", "template": "Base"]))
+                // Reading and other files still work.
+                #expect(try await use("list_versions", ["path": "Kept.md"]))
+                #expect(try await use("append_to_note", ["path": "Folder/Other.md", "text": "more"]))
+                #expect(text(copy, "Kept.md") == "the agent's own\n")
+            }
+            try await env.sessionsEnded()
+        }
+        // The end of the session applies the agent's file and keeps what the tools wrote elsewhere.
+        let kept = try String(contentsOf: env.root.appendingPathComponent("Kept.md"), encoding: .utf8)
+        #expect(kept == "the agent's own\n")
+        let other = try String(contentsOf: env.root.appendingPathComponent("Folder/Other.md"), encoding: .utf8)
+        #expect(other.contains("more"))
+    }
+
+    /// Whether the volume of the tests answers to a name in other cases (the default on macOS, not on Linux).
+    private static let ignoresCase: Bool = {
+        let probe = temporaryFile()
+        FileManager.default.createFile(atPath: probe.path, contents: nil)
+        defer { try? FileManager.default.removeItem(at: probe) }
+        let upper = probe.deletingLastPathComponent().appendingPathComponent(probe.lastPathComponent.uppercased())
+        return FileManager.default.fileExists(atPath: upper.path)
+    }()
+
+    /// Every file agents may see below `root`, as the disk spells it, with its text.
+    private static func files(_ root: URL) throws -> [String: Data] {
+        var result: [String: Data] = [:]
+        for path in try FileManager.default.subpathsOfDirectory(atPath: root.path) {
+            var isFolder: ObjCBool = false
+            let url = root.appendingPathComponent(path)
+            guard !path.hasPrefix("."), !path.hasPrefix("Private"),
+                FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), !isFolder.boolValue
+            else { continue }
+            result[path] = try Data(contentsOf: url)
+        }
+        return result
+    }
+
+    @Test("a path spelled in other cases than on the disk reaches the copy after every tool", .enabled(if: ignoresCase))
+    func otherCases() async throws {
+        let record = Self.temporaryFile()
+        let env = try await Self.server(record: record)
+        try Env.write(env.root, "Folder/Deep/Note.md", "first line\n")
+        try Env.write(env.root, "Folder/Other.md", "other\n")
+        try Env.write(env.root, "Folder/picture.png", "png")
+        try await env.server.synchronize()
+
+        try await env.live { port in
+            try await connectAgent(port: port) { link in
+                _ = try await link.next()
+                try await link.send(#"{"event":"configure"}"#)
+                try await link.open()
+                let given = try Self.given(record)
+                let name = try #require(env.workingCopies.first)
+                let copy = env.workFolder.appendingPathComponent(name).appendingPathComponent("workspace")
+                func use(_ tool: String, _ arguments: [String: JSONValue]) async throws {
+                    let (_, reply) = try await Self.call(given, Self.tool(tool, arguments))
+                    #expect(reply.contains("\"isError\":false"), "\(tool): \(reply)")
+                    #expect(try Self.files(copy) == Self.files(env.root), "after \(tool) \(arguments)")
+                }
+                let data = JSONValue.string(Data("data".utf8).base64EncodedString())
+
+                try await use("create_note", ["path": "folder/deep/New.md", "content": "new"])
+                try await use("append_to_note", ["path": "FOLDER/deep/note.md", "text": "more"])
+                try await use("edit_note", ["path": "folder/DEEP/note.md", "old_text": "first", "new_text": "1st"])
+                try await use("move_note", ["from": "Folder/Deep/New.md", "to": "FOLDER/Moved.md"])
+                try await use("move_note", ["from": "Folder/Moved.md", "to": "folder/MOVED.md"])
+                try await use("write_attachment", ["name": "a.png", "data_base64": data, "note": "folder/other.md"])
+                try await use("move_file", ["from": "folder/PICTURE.png", "to": "folder/deep/Image.png"])
+                try await use("create_folder", ["path": "folder/deep/Sub"])
+                try await use("create_note", ["path": "folder/deep/sub/In.md", "content": "in"])
+                try await use("move_folder", ["from": "folder/deep/sub", "to": "FOLDER/Sub"])
+                try await use("delete_note", ["path": "folder/OTHER.md"])
+                let trash = env.root.appendingPathComponent(".trash")
+                let trashed = try #require(
+                    try FileManager.default.subpathsOfDirectory(atPath: trash.path).first { $0.hasSuffix("Other.md") })
+                // The folder gets another spelling before the note comes back to it.
+                try await use("move_folder", ["from": "Folder", "to": "folder"])
+                try await use("restore_from_trash", ["path": .string(".trash/" + trashed)])
+                try await use("delete_folder", ["path": "FOLDER/SUB"])
+            }
+            try await env.sessionsEnded()
         }
     }
 
