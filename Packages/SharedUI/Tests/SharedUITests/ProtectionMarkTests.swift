@@ -123,6 +123,17 @@ import VaultKit
         #expect(!filesContaining("# Kept", below: folder.url).isEmpty)
     }
 
+    /// The attachments of a note at the top of the vault lie in a folder, which can be a protected one.
+    @Test func anAttachmentOfANoteAtTheTopFollowsTheFolderItGoesTo() async throws {
+        let (folder, session) = try await protected("attachments")
+        defer { session.stop() }
+        try folder.write("Top.md", "# Top\n")
+        try loseMarks(folder)
+        let source = AttachmentSource.image(Data("synthetic-top".utf8), fileExtension: "png")
+        #expect(session.storeAttachments([source], forNote: "Top.md").count == 1)
+        #expect(filesContaining("synthetic-", below: folder.url).isEmpty)
+    }
+
     // MARK: - It is not known which folder the mark is of
 
     @Test func nothingIsWrittenIntoAFolderUntilItIsKnown() async throws {
@@ -150,6 +161,9 @@ import VaultKit
         let container = try TempFolder()
         session.writeSharePlaces(to: container.url)
         #expect(SharePlaces.load(from: container.url)?.folders == [])
+        #expect(
+            session.storeAttachments([.image(Data("synthetic-h".utf8), fileExtension: "png")], forNote: "Top.md") == [])
+        #expect(session.storeDrawingCopy(Data("synthetic-i".utf8), of: "Work/A.sketch.png") == nil)
         // A file that is not a note, too.
         await #expect(throws: refusal) {
             try await session.writeCapturedNote(
