@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import LockKit
 import MarkdownKit
 import Testing
 import UniformTypeIdentifiers
@@ -229,6 +230,39 @@ private func isEmpty(_ model: JournalTimelineModel) -> Bool {
         try fixture.folder.remove(".note62/locked-folders")
         try fixture.folder.write("Trip/2026-12-30.md", "Readable")
         #expect(await eventually { model.phase == .shown && model.days.count == 3 })
+    }
+
+    /// Another device protects a folder with a picture of a card, or with the entry itself, while the card is shown; the
+    /// marks come with a synchronization, and nothing is locked or closed here.
+    @Test(arguments: ["Life", "Diary/Trip"])
+    func whatBecomesProtectedElsewhereGoesWithTheNextRefresh(_ folder: String) async throws {
+        let fixture = try await TimelineFixture()
+        let session = fixture.session
+        defer { session.stop() }
+        let path = "Diary/Trip/2026-12-30.md"
+        let picture = "Life/pic.png"
+        try fixture.folder.write(path, "Seen ![](../../Life/pic.png)\n")
+        try fixture.folder.writeBytes(picture, png(width: 20, height: 20))
+        await session.reload()
+        let model = fixture.model("Diary")
+        await model.refresh()
+        model.show(try #require(model.days.first?.entries.first))
+        #expect(await eventually { model.cards[path]?.card?.images[picture] != nil })
+        await model.settle()
+
+        let storage = LockedFolderStorage(vaultRoot: session.vault.rootURL)
+        try JournalStore(vault: session.vault).save(JournalSettings(path: folder))
+        try storage.mark(folder)
+        await model.refresh()
+        #expect(model.phase == .shown && model.cards[path] != nil)
+        #expect(model.cards[path]?.card?.images.isEmpty != false)
+        #expect((model.cards[path]?.card?.text == "Seen") == (folder == "Life"))
+
+        // The protection is taken back: the content comes back too.
+        try storage.unmark(folder)
+        await model.refresh()
+        #expect(await eventually { model.cards[path]?.card?.images[picture] != nil })
+        #expect(model.cards[path]?.card?.text == "Seen")
     }
 
     @Test func aLockedNoteOfAReadableJournalAsksForItself() async throws {
