@@ -55,7 +55,11 @@ This protects against somebody who looks at an unlocked app. It is not a second 
 
 ## Tasks, counts, notifications
 
-The journal folders join `VaultIndex.overviewConditions`, the one place of docs/07, read at every query like the role "Tasks only in notes" and with no exception for a view that names the folder. That covers the sidebar counts, views, boards, calendar, notifications, widgets, habits, the tools of the agent and of MCP, and the calendar feed of note62d. Tasks of one open entry stay visible in the entry. Tasks of protected entries are not in the index at all.
+The journal folders join `VaultIndex.overviewConditions`, the one place of docs/07, read at every query like the role "Tasks only in notes" and with no exception for a view that names the folder. That covers the sidebar counts, the task views with their kanban and calendar, notifications, widgets, habits, the tools of the agent and of MCP, and the calendar feed of note62d.
+
+It does **not** cover the saved boards, calendars and table task counts of ViewsKit: they read tasks note by note (`tasks(inNote:)` in `ViewEngine` and `ViewData`), which bypasses the conditions on purpose and filters only the templates (`VaultIndex.templateFilter()`). That filter becomes the one for notes whose tasks stay out of ViewsKit overviews and leaves out the journal folders too; the note rows themselves stay, only their tasks and task counts do not show.
+
+Tasks of one open entry stay visible in the entry. Tasks of protected entries are not in the index at all.
 
 ## Agents
 
@@ -122,7 +126,7 @@ Prerequisite: #1418, #1423, #1424, #1431 are merged.
 | J0 | Photos and files into a protected note in the Mac editor | `Apps/Note62-macOS` editor insertion, `SharedUI/VaultSession+LockAttachments.swift` | SharedUI: inserted file is encrypted, no readable copy, over 50 MB refused |
 | J1 | Journal marks and entry names | `VaultKit/Journals/` (`JournalStore`, `JournalEntryName`), `GitIgnoreRecommendation.swift` | VaultKit: read, write, merge, damaged file, rename and delete, names and dates |
 | J2 | Synchronization of the marks | `SyncKit` (`SyncedMetadata`, `SyncLocalStore`, journal path rules), `note62d/LockMetadata.swift`, docs/06, 13 | SyncKit: round trip, merge, server that refuses; note62d: accepted paths |
-| J3 | Tasks and agents stay out | `IndexKit/VaultIndex+TaskScope.swift`, `AgentKit/NoteAccess.swift`, `MCPKit/NoteAccess.swift`, `NoteWriteSupport.swift`, `note62d/ACPWorkingCopy.swift`, `ACPSessionTools.swift`, docs/07, 08 | each package: counts, views, habits; every surface refuses a closed journal |
+| J3 | Tasks and agents stay out | `IndexKit/VaultIndex+TaskScope.swift`, `ViewsKit/ViewEngine.swift`, `ViewsKit/ViewData.swift`, `AgentKit/NoteAccess.swift`, `MCPKit/NoteAccess.swift`, `NoteWriteSupport.swift`, `note62d/ACPWorkingCopy.swift`, `ACPSessionTools.swift`, docs/07, 08 | each package: counts, views, saved boards, calendars and table counts, habits; every surface refuses a closed journal |
 | J4 | Lock of one journal | `SharedUI` (`VaultLockModel`, `VaultSession+Locks.swift`, journal gate), docs/16 | SharedUI: gate on every read path, timing, save before closing, two windows |
 | J5 | Journal model for the UI: list, create, settings, timeline data, new entry, a year ago, rename with marks | `SharedUI/Journals/` | SharedUI: listing without reading content, lazy loading, no disk cache |
 | J6 | Mac UI | `Apps/Note62-macOS/Journals/`, ribbon, `IconKit`, string catalog | build, package strings |
