@@ -154,6 +154,7 @@ private struct JournalRow: View {
             Button(action: editSettings) {
                 Label("Journal Settings…", icon: .settings)
             }
+            JournalExportButton(session: session, journal: journal.path)
         }
     }
 

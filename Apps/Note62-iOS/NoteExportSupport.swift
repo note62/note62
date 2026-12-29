@@ -34,6 +34,19 @@ final class ViewAnchor {
         }
         return controller
     }
+
+    /// Offers `file` in the share sheet; when it closes, also when it was cancelled, the file goes.
+    func share(_ file: URL, from exports: TemporaryExports) {
+        guard let view, let presenter else {
+            exports.remove(file)
+            return
+        }
+        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        sheet.completionWithItemsHandler = { _, _, _, _ in exports.remove(file) }
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = rect
+        presenter.present(sheet, animated: true)
+    }
 }
 
 struct ViewAnchorReader: UIViewRepresentable {
@@ -101,18 +114,7 @@ final class NoteExportModel {
         }
     }
 
-    private func share(_ file: URL) {
-        guard let view = anchor.view, let presenter = anchor.presenter else {
-            exports.remove(file)
-            return
-        }
-        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
-        // Called when the sheet closes, also when it was cancelled.
-        sheet.completionWithItemsHandler = { [exports] _, _, _, _ in exports.remove(file) }
-        sheet.popoverPresentationController?.sourceView = view
-        sheet.popoverPresentationController?.sourceRect = anchor.rect
-        presenter.present(sheet, animated: true)
-    }
+    private func share(_ file: URL) { anchor.share(file, from: exports) }
 
     private func present(printing exporter: PreviewExporter, title: String) throws {
         guard UIPrintInteractionController.isPrintingAvailable, let view = anchor.view, view.window != nil else {
