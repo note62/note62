@@ -359,6 +359,34 @@ private func isEmpty(_ model: JournalTimelineModel) -> Bool {
         #expect(await eventually { model.days.count == 1 && model.cards.isEmpty })
     }
 
+    @Test func aNearerPictureOfTheSameNameReplacesTheDistantOne() async throws {
+        let folder = try TempFolder()
+        let path = "Diary/2026-12-29.md"
+        try folder.write(path, "![[pic.png]]")
+        try folder.writeBytes("Life/pic.png", png(width: 20, height: 20))
+        let session = try await session(folder)
+        defer { session.stop() }
+        let model = JournalTimelineModel(session: session, journal: "Diary", today: today)
+        await model.refresh()
+        model.show(try #require(model.days.first?.entries.first))
+        #expect(await eventually { model.cards[path]?.card?.images["Life/pic.png"] != nil })
+        try folder.writeBytes("Diary/attachments/pic.png", png(width: 30, height: 30))
+        #expect(await eventually { model.cards[path]?.card?.images["Diary/attachments/pic.png"] != nil })
+        #expect(model.cards[path]?.card?.images.count == 1)
+    }
+
+    @Test func thePicturesAreInTheOrderOfTheText() {
+        let source = """
+            ![first][A  b] ![second](b.png) ![c][] ![d] ![again][a B] ![[e.png]]
+
+            [d]: d.png
+            [a b]: a.png
+            [c]: c.png
+            """
+        let card = JournalCard(source) { $0.target }
+        #expect(card.pictures == ["a.png", "b.png", "c.png", "d.png", "e.png"])
+    }
+
     @Test func theCardHasPlainTextThePlaceAndThePictures() throws {
         let source = """
             ---
@@ -379,7 +407,7 @@ private func isEmpty(_ model: JournalTimelineModel) -> Bool {
             """
         let card = JournalCard(source) { $0.target == "gone.png" ? nil : "attachments/" + $0.target }
         #expect(card.place == "Old Town")
-        #expect(card.pictures == ["attachments/a.png", "attachments/b c.jpg"] && card.missesPicture)
+        #expect(card.pictures == ["attachments/a.png", "attachments/b c.jpg"] && card.found.last == .some(nil))
         #expect(card.text == "A good day\n\nMet Ann and Bob, b at the cafe and Lake.\n\nlet x = 1")
         #expect(JournalCard("---\nplace: [a]\n---\n") { _ in nil }.place == nil)
         #expect(JournalCard(String(repeating: "word ", count: 5000)) { _ in nil }.text.count == JournalCard.textLimit)
