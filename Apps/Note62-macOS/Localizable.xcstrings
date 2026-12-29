@@ -36446,6 +36446,118 @@
         }
       }
     },
+    "Export a protected journal?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportovat chráněný deník?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export a protected journal?"
+          }
+        }
+      }
+    },
+    "The PDF is not encrypted. Everybody who gets the file can read the entries and see their photos.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF není šifrované. Každý, kdo soubor dostane, si přečte zápisy a uvidí jejich fotky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PDF is not encrypted. Everybody who gets the file can read the entries and see their photos."
+          }
+        }
+      }
+    },
+    "The journal could not be exported": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník se nepodařilo exportovat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal could not be exported"
+          }
+        }
+      }
+    },
+    "The journal has no entries.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V deníku nejsou žádné zápisy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal has no entries."
+          }
+        }
+      }
+    },
+    "The journal was locked, so the export stopped. No file was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník se zamkl, takže se export zastavil. Žádný soubor nevznikl."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal was locked, so the export stopped. No file was written."
+          }
+        }
+      }
+    },
+    "“%@” is protected on its own, so it cannot be exported. Remove its protection or protect the whole journal.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ je chráněný samostatně, takže ho nejde exportovat. Zrušte jeho ochranu, nebo chraňte celý deník."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is protected on its own, so it cannot be exported. Remove its protection or protect the whole journal."
+          }
+        }
+      }
+    },
+    "Preparing the file": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připravuje se soubor"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing the file"
+          }
+        }
+      }
+    },
     "Print a protected file?": {
       "localizations": {
         "cs": {

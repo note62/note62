@@ -25,6 +25,7 @@ struct MainWindowView: View {
     /// The dialog that asks for the name of a new note or diagram.
     @State var newItem: NewItemModel?
     @State var trashing = ItemTrashing()
+    @State private var journalExport = JournalExportModel()
     /// The text the search of the vault starts with (a tag clicked in the right panel).
     @State private var searchSeed = ""
     @AppStorage(EditorSetting.lineNumbersKey) private var lineNumbers = true
@@ -176,6 +177,7 @@ struct MainWindowView: View {
         .focusedSceneValue(\.noteActions, NoteExport.actions(session: session, host: host, themes: themes))
         .environment(\.windowNoteActions, NoteExport.actions(session: session, host: host, themes: themes))
         .modifier(FilePrintSupport(session: session, host: host, themes: themes))
+        .modifier(JournalExportSupport(model: journalExport, session: session, host: host, themes: themes))
         .focusedSceneValue(\.lockFlow, $lockFlow)
         .lockDialogs(session: session, flow: $lockFlow)
         .environment(\.lockFlowBinding, $lockFlow)
@@ -381,6 +383,9 @@ extension MainWindowView {
     private var commands: [PaletteCommand] {
         let hasNote = session.openNote != nil
         let note = NoteExport.actions(session: session, host: host, themes: themes)
+        let exportPDF =
+            note?.exportPDF
+            ?? JournalExport.command(journalExport, session: session, host: host, themes: themes)?.run
         return [
             PaletteCommand(id: "newNote", title: String(localized: "New Note"), shortcut: "⌘N") {
                 newItem = session.newItemModel(.note)
@@ -459,8 +464,8 @@ extension MainWindowView {
             PaletteCommand(id: "exportHTML", title: String(localized: "Export as HTML…"), isEnabled: note != nil) {
                 note?.exportHTML()
             },
-            PaletteCommand(id: "exportPDF", title: String(localized: "Export as PDF…"), isEnabled: note != nil) {
-                note?.exportPDF()
+            PaletteCommand(id: "exportPDF", title: String(localized: "Export as PDF…"), isEnabled: exportPDF != nil) {
+                exportPDF?()
             },
             NoteExport.wordCommand(note), AgentInstructionsAction.paletteCommand(session, appearance: appearance),
             JSONFormatAction.paletteCommand(session),

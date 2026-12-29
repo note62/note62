@@ -258,14 +258,20 @@ final class PreviewSchemeHandler: NSObject, WKURLSchemeHandler {
         }
         let key = ObjectIdentifier(task as AnyObject)
         waiting.insert(key)
-        Task { @MainActor [weak self] in
+        Task { @MainActor [weak self, shrinker, maxPictureWidth] in
             let resource = await loader(path)
+            let plainFile = URL(fileURLWithPath: "/" + String(path.dropLast(Self.protectedSuffix.count)))
+            var picture: (data: Data, mime: String)?
+            if case .data(let data) = resource, let maxPictureWidth, PictureShrinker.handles(plainFile) {
+                picture = await shrinker.shrunk(data, maxWidth: maxPictureWidth)
+            }
             guard let self, self.waiting.remove(key) != nil else { return }
-            let plainName = String(path.dropLast(Self.protectedSuffix.count))
-            let (mime, headers) = Self.vaultResponse(for: URL(fileURLWithPath: "/" + plainName))
+            let (mime, headers) = Self.vaultResponse(for: plainFile)
             switch resource {
             case .data(let data):
-                self.send(task, url: url, status: 200, body: data, mime: mime, extra: headers)
+                self.send(
+                    task, url: url, status: 200, body: picture?.data ?? data, mime: picture?.mime ?? mime,
+                    extra: headers)
             case .locked:
                 self.send(
                     task, url: url, status: 200, body: Self.lockedPlaceholder, mime: "image/svg+xml", extra: headers)

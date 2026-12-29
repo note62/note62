@@ -73,6 +73,7 @@ public struct JournalSidebarList: View {
                 .contextMenu {
                     Button("Open") { session.showJournal(atPath: journal.path) }
                     Button("Journal Settings…") { editSettings(journal.path) }
+                    JournalExportButton(session: session, journal: journal.path)
                 }
             }
             if model.list != nil {
