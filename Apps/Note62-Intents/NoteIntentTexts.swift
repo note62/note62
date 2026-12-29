@@ -1,6 +1,5 @@
 import AppIntents
 import SharedUI
-import UIKit
 import VaultKit
 
 /// An intent that did nothing, with a message Shortcuts and Siri show.
@@ -28,9 +27,9 @@ struct NoteIntentError: Error, CustomLocalizedStringResourceConvertible {
 }
 
 /// Runs an intent action in a window and turns what it throws into a ``NoteIntentError``. `vault`: the vault of the note
-/// the action is about, `nil` for the one the window has. `opensNote`: the action shows a note, so the navigation of the app follows it (on the phone it has to
-/// leave the list for the editor, like for a note opened by a restored window). A cancelled intent writes nothing and
-/// opens nothing: the cancellation is checked before the action and again before the navigation.
+/// the action is about, `nil` for the one the window has. `opensNote`: the action shows a note, so its window comes to
+/// the front (`IntentPlatform.show`). A cancelled intent writes nothing and opens nothing: the cancellation is checked
+/// before the action and again before the navigation.
 @MainActor
 func performNoteIntent<T>(
     vault: UUID? = nil, opensNote: Bool = false, _ action: (VaultSession) async throws -> T
@@ -44,10 +43,7 @@ func performNoteIntent<T>(
         }
         try Task.checkCancellation()
         let result = try await action(session)
-        if opensNote {
-            SceneOpenedNotes.announce(session)
-            NoteIntentHost.bringForward(session)
-        }
+        if opensNote { IntentPlatform.show(session) }
         return result
     } catch let failure as NoteIntentFailure {
         throw NoteIntentError(failure: failure)
@@ -63,14 +59,14 @@ func performInBackground<T>(
 ) async throws -> T {
     do {
         guard let vault = vault ?? NoteIntentHost.currentVaultID else { throw NoteIntentFailure.noVault }
-        return try await NoteIntentHost.background.run(in: vault, needsIndex: needsIndex, writes: writes, action)
+        return try await IntentPlatform.background.run(in: vault, needsIndex: needsIndex, writes: writes, action)
     } catch let failure as NoteIntentFailure {
-        throw NoteIntentError(failure: failure.onDevice(locked: !UIApplication.shared.isProtectedDataAvailable))
+        throw NoteIntentError(failure: failure.onDevice(locked: !IntentPlatform.isUnlocked))
     }
 }
 
 /// ``performInBackground(vault:needsIndex:writes:_:)`` for what goes to the Inbox: when the device is locked and the
-/// vault cannot be read, `text` waits for the app (``IntentTakeover``).
+/// vault cannot be read, `text` waits for the app (`IntentPlatform.leave`).
 /// - Returns: whether it waits.
 @MainActor
 func performOrLeave(
@@ -82,7 +78,7 @@ func performOrLeave(
         return false
     } catch let error as NoteIntentError where error.failure == .deviceLocked {
         guard let vault else { throw NoteIntentError(failure: .noVault) }
-        try IntentTakeover.leave(kind, text, vault: vault)
+        try IntentPlatform.leave(kind, text, vault: vault)
         return true
     }
 }

@@ -95,6 +95,21 @@ import VaultKit
         }
     }
 
+    /// The Mac: a button of a notification waits for a window there, so the service opens nothing by itself.
+    @Test func theAppMayOpenTheVaultInAWayOfItsOwn() async throws {
+        let harness = try await Harness(["a.md": "a\n"])
+        defer { harness.stop() }
+        var closed = 0
+        let later = Later()
+        let vaults = IntentVaults(
+            service: harness.service, open: { _ in BackgroundVault(session: harness.session) { closed += 1 } },
+            attempts: 200, pause: { try await Task.sleep(for: .milliseconds(5)) }, finish: { later.jobs.append($0) })
+        let used = try await vaults.run(in: harness.session.vault.id, needsIndex: false, writes: false) { $0 }
+        #expect(used === harness.session && harness.service.openForAction == nil)
+        await later.run()
+        #expect(closed == 1)
+    }
+
     @Test func aVaultThatOpensTooLateIsClosedAndTheIntentDoesNothing() async throws {
         let harness = try await Harness(["a.md": "a\n"])
         defer { harness.stop() }

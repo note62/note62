@@ -127,7 +127,7 @@ struct RootView: View {
         .onChange(of: model.session?.indexRevision, initial: true) { SpotlightService.sync(model.session) }
         .task {
             model.confirmDiscard = { [window] in await LeaveQuestion.discards($0, in: window.scene) }
-            NoteIntentHost.register(model)
+            IntentPlatform.register(model)
             model.vaultsDidBecomeUnavailable = {
                 SpotlightService.remove($0)
                 WidgetSnapshots.shared.remove(vaultIDs: $0)

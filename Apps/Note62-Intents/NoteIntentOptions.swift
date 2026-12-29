@@ -1,14 +1,13 @@
 import AppIntents
 import SharedUI
 import TasksKit
-import UIKit
 
 /// The folders offered for a new note (docs/10). Like the names of notes only on the unlocked device.
 struct FolderOptions: DynamicOptionsProvider {
     @MainActor func results() async throws -> [String] {
-        guard UIApplication.shared.isProtectedDataAvailable else { return [] }
+        guard IntentPlatform.isUnlocked else { return [] }
         return try await performInBackground(writes: false) {
-            $0.intentFolders(settings: SpotlightService.settings())
+            $0.intentFolders(settings: IntentPlatform.exclusions())
         }
     }
 }
@@ -16,9 +15,9 @@ struct FolderOptions: DynamicOptionsProvider {
 /// The templates offered for a new note.
 struct TemplateOptions: DynamicOptionsProvider {
     @MainActor func results() async throws -> [String] {
-        guard UIApplication.shared.isProtectedDataAvailable else { return [] }
+        guard IntentPlatform.isUnlocked else { return [] }
         return try await performInBackground(writes: false) {
-            $0.intentTemplates(settings: SpotlightService.settings())
+            $0.intentTemplates(settings: IntentPlatform.exclusions())
         }
     }
 }
