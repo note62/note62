@@ -76,6 +76,16 @@ import Testing
         }
     }
 
+    @Test func marksThatCannotBeReachedAreReportedNotTakenForNone() throws {
+        try withVault { vault, folder in
+            try JournalStore(vault: vault).save(JournalSettings(path: "Trip"))
+            let metadata = folder.path(".note62")
+            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: metadata)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: metadata) }
+            #expect(JournalStore(vault: vault).marks() == JournalMarks(journals: [], isDamaged: true))
+        }
+    }
+
     @Test func temporaryAndForeignFilesAreSkipped() throws {
         try withVault { vault, folder in
             try folder.write(".note62/journals/.n62tmp-1")

@@ -96,9 +96,11 @@ public struct JournalEntryName: Sendable, Hashable, Comparable {
 
     /// The name of a new entry of `date` in a folder that holds `fileNames`: after the highest number of that day.
     public static func new(on date: JournalDate, among fileNames: [String], isProtected: Bool) -> String {
-        let highest = fileNames.compactMap(JournalEntryName.init(fileName:))
-            .filter { $0.date == date }.compactMap(\.number).max()
-        let number = highest.map { $0 == .max ? $0 : $0 + 1 }
+        let numbers = Set(
+            fileNames.compactMap(JournalEntryName.init(fileName:)).filter { $0.date == date }.compactMap(\.number))
+        var number = numbers.max().map { $0 < .max ? $0 + 1 : 2 }
+        // Somebody else may have named an entry with the highest number there is: then the first free one.
+        while let taken = number, numbers.contains(taken) { number = taken + 1 }
         let stem = number.map { "\(date) \($0)" } ?? "\(date)"
         return stem + noteSuffix + (isProtected ? Vault.lockedSuffix : "")
     }
