@@ -6,6 +6,8 @@ public enum TemplateNoteFailure: Error, Sendable, Equatable {
     case unreadableTemplate(String)
     /// The note goes to a locked folder and the keys of the vault cannot be read.
     case keysUnavailable
+    /// It is not known whether the note goes to a protected folder (``VaultSession/isProtectionUnclear``).
+    case protectionUnclear
     /// The note cannot be written.
     case notWritten
 
@@ -13,6 +15,7 @@ public enum TemplateNoteFailure: Error, Sendable, Equatable {
         switch self {
         case .unreadableTemplate(let path): String(localized: "“\(path)” cannot be read.")
         case .keysUnavailable: String(localized: "The keys of this vault cannot be read.")
+        case .protectionUnclear: VaultSession.unclearProtectionMessage
         case .notWritten: String(localized: "The note cannot be written.")
         }
     }

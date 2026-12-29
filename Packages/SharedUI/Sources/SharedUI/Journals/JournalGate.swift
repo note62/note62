@@ -129,9 +129,10 @@ extension Vault {
     /// which folder it names, so every protected folder counts as one: it asks once more, and nothing is shown by
     /// mistake.
     func protectedJournals() -> [String] {
-        let folders = LockedFolderStorage(vaultRoot: rootURL).paths()
-        guard !folders.isEmpty else { return [] }
+        let protection = FolderProtection(vault: self).marks()
+        guard !protection.isComplete || !protection.folders.isEmpty else { return [] }
         let marks = JournalStore(vault: self).marks()
+        let folders = protection.resolved(among: marks.journals.map(\.path)).folders
         let journals = marks.journals.map(\.path).filter { LockedFolderStorage.isLocked(folder: $0, among: folders) }
         return marks.isDamaged ? journals + folders : journals
     }

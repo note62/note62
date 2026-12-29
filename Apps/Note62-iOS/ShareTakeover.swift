@@ -67,6 +67,9 @@ struct ShareTakeoverModifier: ViewModifier {
             .onChange(of: model.session?.lockedFolders) {
                 ShareTakeover.writePlaces(model.session, isActive: scenePhase == .active)
             }
+            .onChange(of: model.session?.isProtectionUnclear) {
+                ShareTakeover.writePlaces(model.session, isActive: scenePhase == .active)
+            }
     }
 }
 

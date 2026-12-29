@@ -539,6 +539,38 @@
         }
       }
     },
+    "It is not known yet which folders are protected, so nothing was written. Try again in a moment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatím není známo, které složky jsou chráněné, proto se nic nezapsalo. Zkuste to za chvíli znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is not known yet which folders are protected, so nothing was written. Try again in a moment."
+          }
+        }
+      }
+    },
+    "It is not known yet which folders are protected. What you shared waits and is stored once it is known.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatím není známo, které složky jsou chráněné. Co jste sdíleli, počká a uloží se, až to bude jasné."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is not known yet which folders are protected. What you shared waits and is stored once it is known."
+          }
+        }
+      }
+    },
     "Journal settings not synchronized": {
       "localizations": {
         "cs": {
@@ -681,6 +713,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zatím prázdný. První zápis může mít klidně jednu větu."
+          }
+        }
+      }
+    },
+    "Nothing was written": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nic se nezapsalo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was written"
           }
         }
       }

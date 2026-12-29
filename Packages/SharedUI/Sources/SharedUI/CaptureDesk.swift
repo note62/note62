@@ -292,8 +292,7 @@ extension VaultSession {
     /// - Returns: whether the note was made.
     private func makeEmptyNoteIfMissing(_ path: String) async -> Bool {
         // The protection may have changed since the desk loaded (another device): nothing plain goes into it.
-        refreshLockedFolders()
-        guard !isInLockedFolder(VaultPath.parent(of: path)), !isLockedPath(path) else { return false }
+        guard (try? requirePlainFolder(VaultPath.parent(of: path))) != nil, !isLockedPath(path) else { return false }
         let vault = vault
         return await OffMain.job { () -> Bool in
             guard !vault.isExcluded(path, isDirectory: false) else { return false }
@@ -335,9 +334,9 @@ extension VaultSession {
     public func openCaptureDeskNote(at path: String) async throws -> OpenNote {
         vault.refreshFolderRoles(replayingMoves: false)
         applyFolderRoles(to: loadedSettings)
-        refreshLockedFolders()
         let folder = VaultPath.parent(of: path)
-        guard !isInLockedFolder(folder), !isLockedPath(path),
+        try requirePlainFolder(folder)
+        guard !isLockedPath(path),
             root.item(at: path + "." + LockedFile.pathExtension) == nil
         else { throw QuickCaptureError.locked }
         guard !isHeldByMove(path), !isHeldByMove(folder) else { throw QuickCaptureError.failed(message: "") }

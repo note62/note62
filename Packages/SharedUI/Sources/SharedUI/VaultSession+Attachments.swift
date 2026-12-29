@@ -42,7 +42,12 @@ extension VaultSession {
         let noteName = LockedNoteName.stem(VaultPath.name(of: note))
         var key: LockPublicKey?
         // Also a readable note that reached a protected folder from outside: nothing readable is written there.
-        if isProtectedNote(note) {
+        let isProtected = isProtectedNote(note)
+        guard isProtected || !isProtectionUnclear(of: VaultPath.parent(of: note)) else {
+            attachmentFailure = AttachmentFailure(name: nil, message: Self.unclearProtectionMessage)
+            return []
+        }
+        if isProtected {
             locks.refresh()
             guard let publicKey = try? locks.publicKey() else {
                 attachmentFailure = AttachmentFailure(
@@ -141,8 +146,7 @@ extension VaultSession {
     /// that exists gets `-2`, `-3`, ... before the extension. Returns the vault paths of the copies (plain names for protected ones); the selection is the stored file.
     @discardableResult
     public func importFiles(_ urls: [URL], intoFolder folder: String) -> [String] {
-        guard folder.isEmpty || root.item(at: folder)?.isFolder == true else { return [] }
-        refreshLockedFolders()
+        guard folder.isEmpty || root.item(at: folder)?.isFolder == true, mayWriteFiles(into: folder) else { return [] }
         var taken = Set<String>()
         for child in root.item(at: folder)?.children ?? [] {
             taken.insert(VaultPath.folded(child.name))

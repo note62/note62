@@ -41,7 +41,7 @@ extension VaultSession {
     /// protected note (or of a note in a protected folder) is never written beside it unprotected.
     public func canSaveAsTemplate(_ path: String) -> Bool {
         guard let item = root.item(at: path), item.kind == .note, !item.isLocked,
-            !isInLockedFolder(VaultPath.parent(of: path))
+            !isInLockedFolder(VaultPath.parent(of: path)), !isProtectionUnclear(of: VaultPath.parent(of: path))
         else { return false }
         return !TemplatesFolder(settings.templatesFolder, in: vault).contains(path)
     }
@@ -91,6 +91,7 @@ extension VaultSession {
         let moment = now()
         // The folder of the template is known only after it is rendered: the locked folders and the key come along.
         let marked = markedFolders
+        let isUnclear = isProtectionUnclear
         if !marked.isEmpty { locks.refresh() }
         let publicKey = marked.isEmpty ? nil : try? locks.publicKey()
         let result = await OffMain.job { () -> Result<(path: String, line: Int?), TemplateNoteFailure> in
@@ -103,6 +104,8 @@ extension VaultSession {
             if LockedFolderStorage.isLocked(folder: target, among: marked) {
                 guard let publicKey, publicKey.suite.isSupportedHere else { return .failure(.keysUnavailable) }
                 key = publicKey
+            } else if isUnclear, !VaultPath.components(target).isEmpty {
+                return .failure(.protectionUnclear)
             }
             let id = UUID()
             guard
@@ -159,6 +162,8 @@ extension VaultSession {
                 let current = saves == settingsSaves ? read : nil
                 applyFolderRoles(to: current ?? loadedSettings)
                 refreshHomePage()
+                // The watcher does not report the marks either: one that was asked for may be here.
+                if !protection.marks.isComplete { refreshLockedFolders() }
             }
         }
     }
@@ -227,15 +232,9 @@ extension VaultSession {
         let settings = settings
         let template = settings.dailyTemplate.flatMap { resolveTemplate($0)?.path }
         // A daily note in a locked folder is written encrypted (and never as plain text without the keys).
-        let dailyKey: LockPublicKey?
-        refreshLockedFolders()
-        if isInLockedFolder(VaultPath.parent(of: path)) {
-            locks.refresh()
-            guard let key = try? locks.publicKey() else { return nil }
-            dailyKey = key
-        } else {
-            dailyKey = nil
-        }
+        // Without `reveal` the caller says why there is none.
+        let dailyFolder = VaultPath.parent(of: path)
+        guard let dailyKey = reveal ? keyToCreate(in: dailyFolder) : keyForNewNote(in: dailyFolder) else { return nil }
         let outcome = await OffMain.job { () -> DailyOutcome in
             let title = DailyNote.title(for: day, settings: settings)
             var rendered: RenderedTemplate?

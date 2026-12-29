@@ -129,6 +129,10 @@ extension VaultSession {
     /// Whether a new drawing can go into `folder`; says why when it cannot (a protected folder takes none).
     public func offersNewDrawing(in folder: String) -> Bool {
         refreshLockedFolders()
+        guard !isProtectionUnclear(of: folder) else {
+            attachmentFailure = AttachmentFailure(name: nil, message: Self.unclearProtectionMessage)
+            return false
+        }
         guard isInLockedFolder(folder) else { return true }
         reportProtectedDrawingFolder()
         return false
@@ -280,8 +284,7 @@ extension VaultSession {
             return .protectedNote(note)
         }
         let folder = captureFolder
-        refreshLockedFolders()
-        guard !isInLockedFolder(folder) else { return .nowhere }
+        guard (try? requirePlainFolder(folder)) != nil else { return .nowhere }
         let future = VaultPath.join(folder, VaultSession.fileName(forTitle: title) + ".md")
         let text = AttachmentLink.text(for: copy, from: future, style: attachmentLinkStyle)
         let path = try? await writeCapturedNote(title: title, text: text + "\n")

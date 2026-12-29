@@ -14,7 +14,7 @@ extension VaultSession {
         let vault = vault
         return await OffMain.job {
             let marks = JournalStore(vault: vault).marks()
-            let locked = LockedFolderStorage(vaultRoot: vault.rootURL).paths()
+            let locked = FolderProtection(vault: vault).marks().resolved(among: marks.journals.map(\.path)).folders
             let journals = marks.journals.map(\.path).filter { Self.isFolder($0, in: vault) }.map {
                 Journal(path: $0, isProtected: LockedFolderStorage.isLocked(folder: $0, among: locked))
             }
@@ -112,12 +112,13 @@ extension VaultSession {
                 guard var current = store.settings(of: settings.path), Self.isFolder(current.path, in: vault) else {
                     throw JournalError.notFound(settings.path)
                 }
-                let locked = LockedFolderStorage(vaultRoot: vault.rootURL).paths()
+                let protection = FolderProtection(vault: vault).marks().resolved(among: [current.path])
                 current.lockAfter = settings.lockAfter
                 current.suggestions = settings.suggestions
                 current.recordPlace = settings.recordPlace
                 current.agents =
-                    settings.agents && !LockedFolderStorage.isLocked(folder: current.path, among: locked)
+                    settings.agents && !protection.isUnclear
+                    && !LockedFolderStorage.isLocked(folder: current.path, among: protection.folders)
                 try store.save(current)
             }.value
         } catch {
