@@ -283,9 +283,16 @@ struct ACPSession: Sendable {
     private func openTools(_ resources: Resources) -> [JSONValue] {
         guard configuration.tools, let port = host.listeningPort else { return [] }
         let service = request.service
+        // Write tools only where the changes of the agent reach the vault at all.
+        let changes = resources.copy.flatMap { copy in
+            resources.writeBack.map {
+                ACPToolChanges(copy: copy, maxFileBytes: configuration.maxFileBytes, authorized: $0.authorized)
+            }
+        }
         do {
             let session = ACPToolSession(
-                vault: service.name, client: request.token.name, endpoint: try service.agentTools(log: host.log))
+                vault: service.name, client: request.token.name, permission: changes == nil ? .read : .write,
+                endpoint: try service.agentTools(changes: changes, log: host.log))
             host.toolSessions.add(session)
             resources.tools = session
             let address = ACPToolServer.address(host: request.listeningHost, port: port, vault: service.name)

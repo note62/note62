@@ -112,7 +112,7 @@ Missing, needed before a protected journal is complete:
 
 ## Screens and settings
 
-- One icon **Journals** (Lucide) in the ribbon of the Mac and the rail of the iPad, an item in the side menu of the iPhone.
+- One icon **Journals** (Lucide `book-heart`) in the ribbon of the Mac and the rail of the iPad, an item in the side menu of the iPhone.
 - The list of journals has **New Journal**; the settings sheet holds the rows of the issue. Turning protection on or off runs the existing protection of the folder with its dialog, which also says that a lost password and recovery key mean a lost journal.
 - **New Entry** opens an empty field. Nothing is created until there is text or a picture; an entry left empty is removed.
 - Suggestions: on iPhone the Journaling Suggestions picker (the app gets only what was picked; it needs the entitlement `com.apple.developer.journal.allow`, to be verified with the signing of the public repository). None on the Mac.

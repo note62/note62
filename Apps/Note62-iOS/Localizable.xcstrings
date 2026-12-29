@@ -415,6 +415,22 @@
         }
       }
     },
+    "Journal settings not synchronized": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení deníků se nesynchronizovalo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journal settings not synchronized"
+          }
+        }
+      }
+    },
     "New Habit": {
       "localizations": {
         "cs": {
@@ -1425,6 +1441,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Obrázek se nepodařilo přidat, takže se zápis neuložil. %@"
+          }
+        }
+      }
+    },
+    "The server does not accept the settings of journals. Update Note62 on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server nepřijímá nastavení deníků. Aktualizujte Note62 na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server does not accept the settings of journals. Update Note62 on the server."
           }
         }
       }

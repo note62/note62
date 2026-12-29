@@ -17,6 +17,7 @@ private let unreadableGoalHint =
 public func habitTools(_ configuration: NoteToolsConfiguration) -> [MCPTool] {
     let access = NoteAccess(configuration: configuration)
     return [listHabitsTool(configuration, access), getHabitTool(configuration, access)]
+        .map { $0.needingJournals(access) }
 }
 
 /// `log_habit` and `unlog_habit`, under the rules of the write tools.

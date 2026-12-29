@@ -48,7 +48,8 @@ enum BadgeSources {
                 ?? (store.legacyVaultsMigrated() ? .forNewVault : store.load())
             folders = agents.excludedFolders + SpotlightSettingsStore.load(preferences).excludedFolders
         }
-        return AgentNoteAccess(vault: vault, excludedFolders: folders.filter { !$0.isEmpty })
+        return AgentNoteAccess(
+            vault: vault, excludedFolders: folders.filter { !$0.isEmpty }, closesJournals: false)
     }
 
     /// One entry for a text and a color: by the number of uses, then by the newest note that has it.

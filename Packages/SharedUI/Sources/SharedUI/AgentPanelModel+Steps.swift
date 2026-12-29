@@ -143,9 +143,11 @@ extension AgentPanelModel {
     func stepVisibility() -> AgentStepVisibility {
         let excluded = acp.run?.excludedFolders ?? built?.excludedFolders ?? effective.excludedFolders
         let protected = cachedProtectedPaths()
-        let key = StepCache.Key(root: vault.rootURL.path, excluded: excluded, protected: protected)
-        if let cached = stepCache.visibility, cached.key == key { return cached.value }
         let access = AgentNoteAccess(vault: vault, excludedFolders: excluded)
+        let journals = access.closedJournals
+        let key = StepCache.Key(
+            root: vault.rootURL.path, excluded: excluded + journals, protected: protected)
+        if let cached = stepCache.visibility, cached.key == key { return cached.value }
         let lockedNotes = Set(
             protected.filter { !$0.hasPrefix("folder:") }.map {
                 VaultPath.folded($0.replacingOccurrences(of: Vault.lockedSuffix, with: ""))
@@ -154,7 +156,7 @@ extension AgentPanelModel {
             VaultPath.components(String($0.dropFirst(7))).map(VaultPath.folded)
         }
         let names =
-            access.excludedFolders + lockedNotes
+            access.excludedFolders + journals + lockedNotes
             + lockedFolders.map { $0.joined(separator: "/") }
         let value = AgentStepVisibility(
             root: vault.rootURL,
