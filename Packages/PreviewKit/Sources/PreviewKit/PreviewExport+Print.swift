@@ -5,7 +5,7 @@ extension PreviewExporter {
     /// ``load(text:notePath:)`` for paper (#1098): the frame of an embedded PDF would print cut off, so a line with
     /// the name of the file and its number of pages stands in its place. The pages of the PDF are not added.
     public func loadForPrinting(text: String, notePath: String) async throws {
-        try await load(text: text, notePath: notePath)
+        try await load(text: text, notePath: notePath, forPaper: true)
         // Only placeholders that got a frame: the address of those was checked by the page.
         let found =
             try await controller.callJS(
