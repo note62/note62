@@ -7,7 +7,14 @@ import Testing
 /// When the unlock screen shows the password and when only the link to it (docs/16).
 @MainActor
 @Suite struct UnlockPanelPasswordTests {
+    private struct LockoutBiometrics: LockBiometricAuthenticator {
+        let isLockedOut = Flag()
+        var isAvailable: Bool { !isLockedOut.isSet }
+        func authenticate(reason: String) async throws {}
+    }
+
     private let unavailable = LockText.message(LockModelError.biometricsUnavailable)
+    private let failed = LockText.message(LockModelError.biometricsFailed)
 
     /// The files have to stay as long as the test.
     private let folder: TempFolder
@@ -75,11 +82,40 @@ import Testing
     @Test func aCancelledBiometryKeepsTheLink() async throws {
         let store = MemoryKeyStore()
         let locks = try await locked(store)
-        await store.setFailsToLoad(true)
+        await store.setLoadError(LockDeviceKeyCancelled())
         let panel = UnlockPanelModel(locks: locks)
         await panel.comeUp(asksAtOnce: true)
-        #expect(locks.state == .locked && panel.hint == unavailable)
+        #expect(locks.state == .locked)
+        #expect(panel.hint == nil && panel.error == nil, "the person knows")
         #expect(panel.canUseBiometrics && !panel.showsPassword)
+    }
+
+    @Test func aFailedBiometrySaysSoAndKeepsTheLink() async throws {
+        let store = MemoryKeyStore()
+        let locks = try await locked(store)
+        await store.setLoadError(LockError.io("not recognized"))
+        let panel = UnlockPanelModel(locks: locks)
+        await panel.comeUp(asksAtOnce: true)
+        #expect(locks.state == .locked && panel.hint == failed && panel.error == nil)
+        #expect(panel.canUseBiometrics && !panel.showsPassword)
+    }
+
+    /// Too many attempts: the device offers no biometry until its passcode was entered.
+    @Test func aLockedOutBiometryOpensThePasswordAndDoesNotSayThatTheKeyIsMissing() async throws {
+        let store = MemoryKeyStore()
+        let biometrics = LockoutBiometrics()
+        var services = lockServices(store: store)
+        services.biometrics = biometrics
+        let locks = VaultLockModel(vaultRoot: folder.url, services: services)
+        _ = try await locks.setUp(password: "pw", withRecovery: false)
+        locks.lock()
+        let panel = UnlockPanelModel(locks: locks)
+        await panel.comeUp(asksAtOnce: false)
+        #expect(!panel.showsPassword)
+        await store.setLoadError(LockError.io("locked out"))
+        biometrics.isLockedOut.set()
+        await panel.unlockWithBiometrics()
+        #expect(!panel.canUseBiometrics && panel.showsPassword && panel.hint == failed)
     }
 
     @Test func aFailureThatEndsTheBiometryOpensThePassword() async throws {
