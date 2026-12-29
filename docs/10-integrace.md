@@ -139,7 +139,7 @@ Four buttons: **New Note**, **New Task**, **New Scan** and **Open Note62**. They
 | Najít poznámky | dotaz → seznam poznámek (pro další kroky ve Zkratkách) |
 | Úkoly na dnes | → seznam úkolů jako text |
 
-- `AppEntity` pro poznámky a úkoly, takže je Zkratky a Siri znají jménem (poznámky hotové, úkoly zatím ne).
+- `AppEntity` pro poznámky a úkoly, takže je Zkratky a Siri znají jménem (poznámky hotové; úkol jen jako výsledek Dnešních úkolů).
 - App Shortcuts s frázemi („Přidej úkol do Note62“) anglicky i česky. Siri česky neumí ([seznam jazyků](https://www.apple.com/ios/feature-availability/), ověřeno 29. 12. 2026), české názvy a fráze proto platí v aplikaci Zkratky a ve Spotlightu, hlasem jen v jazyce, který Siri podporuje. Fráze neobsahují názvy poznámek.
 - Akční tlačítko na iPhonu a ovládací prvky v Control Center: Rychlé zachycení.
 

@@ -66,6 +66,19 @@ import VaultKit
             try await session.intentTasksForToday(now: try noon(), timeZone: utc, settings: excluding).isEmpty)
     }
 
+    @Test func aNoteLockedAMomentAgoDoesNotTakeThePlaceOfAnother() async throws {
+        let (folder, session) = try await makeSession("# Trip\n\nTrip, a trip\n")
+        defer { session.stop() }
+        try folder.write("Open/Long.md", "# Notes\n\nOne trip among many other words of a longer text\n")
+        #expect(
+            await eventuallyQuery {
+                (try? await session.intentFindNotes("trip", limit: 10, settings: excluding).count) == 2
+            })
+        #expect(try await session.intentFindNotes("trip", limit: 1, settings: excluding).map(\.title) == ["Trip"])
+        try folder.write("Open/A.md.n62lock", "x")
+        #expect(try await session.intentFindNotes("trip", limit: 1, settings: excluding).map(\.title) == ["Notes"])
+    }
+
     /// An empty list would say that there is nothing to do.
     @Test func whileTheProtectionIsNotKnownTheListsSaySo() async throws {
         let (folder, session) = try await makeSession("# Trip\n")
