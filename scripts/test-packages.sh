@@ -6,6 +6,7 @@
 #   scripts/test-packages.sh Packages/VaultKit Packages/IndexKit
 #   SKIP_BUILD=1 ...   only `swift test` (macOS); by default `swift build` runs first, which also compiles
 #                      executables that no test depends on (Linux)
+#   COMPILE_ONLY=1     no tests are run: `swift build --build-tests`, so the test code is compiled too
 #   SCRATCH=dir        shared build folder (default .build/spm)
 #   NO_PARALLEL="A B"  packages (by folder name) whose tests run one at a time (`swift test --no-parallel`): the
 #                      suites that drive WebKit or the main actor compete for a slow machine and then fail on
@@ -69,6 +70,10 @@ run_limited() {
 
 for p in "$@"; do
   echo "== $p"
+  if [ "${COMPILE_ONLY:-}" = 1 ]; then
+    run_limited swift build --build-tests --package-path "$p" --scratch-path "$SCRATCH" || failed="$failed $p"
+    continue
+  fi
   if [ "${SKIP_BUILD:-}" != 1 ]; then
     run_limited swift build --package-path "$p" --scratch-path "$SCRATCH" || { failed="$failed $p"; continue; }
   fi

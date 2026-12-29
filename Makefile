@@ -10,7 +10,7 @@ DERIVED_DIRECT := .build/xcode-direct
 # Bez podpisu, aby šlo sestavit i bez vývojářského účtu; pro podepsaný build přepište SIGNING=
 SIGNING  ?= CODE_SIGNING_ALLOWED=NO
 
-.PHONY: libgit2 generate build-macos build-macos-direct build-ios check-app-icon archive-ios test test-scripts release-direct clean
+.PHONY: libgit2 generate build-macos build-macos-direct build-ios check-app-icon archive-ios test compile test-scripts release-direct clean
 
 # Static libgit2 (offline-only) for GitKit, built from a pinned release; skipped when it is current (docs/11-distribuce.md).
 libgit2:
@@ -44,6 +44,10 @@ archive-ios: libgit2 generate
 # Jedna sdílená build složka pro všechny balíčky (.build/spm), aby se společné závislosti překládaly jednou.
 test: $(if $(findstring GitKit,$(TEST_PACKAGES)),libgit2)
 	@SKIP_BUILD=1 scripts/test-packages.sh $(TEST_PACKAGES)
+
+# Compiles the packages with their tests and runs nothing (the job "Compile packages (macOS)" of a pull request).
+compile: $(if $(findstring GitKit,$(TEST_PACKAGES)),libgit2)
+	@COMPILE_ONLY=1 scripts/test-packages.sh $(TEST_PACKAGES)
 
 # Tests of the helpers of the release script (versions, local configuration); no Xcode needed.
 test-scripts:
