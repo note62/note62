@@ -8,6 +8,7 @@ import SyncKit
 /// - `.note62/lock-journal/<name>.json` and `.note62/lock-journal/acks/<name>.json`
 /// - `.note62/lock-keys/<name>.json`
 /// - `.note62/locked-folders/<name>.json`
+/// - `.note62/journals/<name>.json` (the marks of the journals, ADR 0015)
 /// - `.note62/snippets/<name>.css` (the CSS snippets of the vault, docs/14)
 /// - `.note62/vault-id.json`, the shared ID of the vault (#1008): it can only be created, never replaced or deleted
 ///   (``isVaultIDFile(_:)``)
@@ -17,9 +18,9 @@ import SyncKit
 enum LockMetadata {
     private static let folderComponents: [[String]] = [
         [".note62"], [".note62", "lock-journal"], [".note62", "lock-journal", "acks"], [".note62", "lock-keys"],
-        [".note62", "locked-folders"], [".note62", "snippets"],
+        [".note62", "locked-folders"], [".note62", "snippets"], [".note62", "journals"],
     ]
-    private static let folderOfFiles: Set<String> = ["lock-journal", "lock-keys", "locked-folders"]
+    private static let folderOfFiles: Set<String> = ["lock-journal", "lock-keys", "locked-folders", "journals"]
 
     /// One of the folders clients can see below `.note62/` (or `.note62` itself).
     static func isFolder(_ parts: [String]) -> Bool { folderComponents.contains(parts) }

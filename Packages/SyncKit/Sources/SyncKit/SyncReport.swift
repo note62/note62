@@ -66,6 +66,9 @@ public struct SyncReport: Sendable, Equatable {
     public var lockRefused: [Failure] = []
     /// Lock journal files that could not be transferred. They never fail the run: notes sync without them.
     public var lockJournalFailures: [Failure] = []
+    /// Marks of journals (`.note62/journals/`) that could not be transferred, mostly by a server that does not accept
+    /// them yet: the journals are not synchronized. They never fail the run.
+    public var journalFailures: [Failure] = []
     /// What the remote listings left out, as the state knows it after this run (see ``ListingIssue``): a complete
     /// listing replaces it, an incremental one only adds to it.
     public var listingIssues: [ListingIssue] = []
