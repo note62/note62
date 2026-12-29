@@ -161,6 +161,8 @@ extension VaultSession {
     func followEntryDrafts(_ moves: [(from: String, to: String)]) {
         let map = { (path: String) in Self.moved(path, by: moves) }
         items.entryDraftStore?.follow(map)
+        // The new place may lie in a protected folder.
+        sealKeptEntries()
         for draft in openEntryDrafts {
             draft.followKept(map)
             let new = map(draft.journal)

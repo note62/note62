@@ -273,6 +273,24 @@ import VaultKit
         #expect(filesContaining(word, below: support.url).isEmpty)
     }
 
+    /// No mark changes then, only the place of the journal.
+    @Test func aKeptEntryIsEncryptedWhenItsJournalMovesIntoAProtectedFolder() async throws {
+        let (folder, support) = (try TempFolder(), try TempFolder())
+        let session = try await journalSession(folder)
+        defer { session.stop() }
+        session.keepsEntryDrafts(in: support.url)
+        _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+        _ = try await session.lockFolder("Life")
+        let draft = try #require(session.journalEntryDraft(in: "Diary"))
+        draft.text = word
+        #expect(draft.keep() && files(support) == ["entry.json"])
+        draft.stopKeeping()
+        _ = await session.moveItems(["Diary"], into: "Life")
+        #expect(folder.exists("Life/Diary"), "not moved")
+        #expect(files(support) == ["entry.json" + Vault.lockedSuffix])
+        #expect(filesContaining(word, below: support.url).isEmpty)
+    }
+
     // MARK: - The journal is gone
 
     @Test func anEntryWhoseJournalWasRenamedElsewhereGoesToTheChosenOne() async throws {
