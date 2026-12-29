@@ -230,7 +230,8 @@ extension VaultSession {
     }
 
     func notesDidUnlock() {
-        items.closedJournals = vault.closedJournals()
+        // Unlocked again while unlocked (a reset of the password): what is shown is not dropped yet.
+        if items.closedJournals == nil { items.closedJournals = vault.closedJournals() }
         if case .locked(let path) = note { loadNote(path) }
         // A transition that could not be finished without the key (docs/16, journal).
         if !lockJournal.pending().isEmpty { Task { await recoverLockTransitions() } }

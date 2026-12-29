@@ -95,6 +95,7 @@ extension VaultSession {
     /// The notes of this window were locked: its journals close with them. When only the window went away, a journal
     /// that another window shows stays open there.
     func closeJournalsAfterLock() {
+        (items.closedJournals, items.shownAttachments) = (nil, [])
         let others = siblingSessions()
         let open = vault.journalGate.openJournals
         for journal in open where !(items.windowIsClosing && others.contains { $0.shows(journal) }) {
@@ -124,7 +125,12 @@ extension VaultSession {
     func followJournalMarks() {
         guard !isStopped, locks.state == .unlocked, items.lockedRefactorsRunning == 0 else { return }
         let closed = vault.closedJournals()
-        let arrived = closed.subtracting(items.closedJournals).sorted()
+        // What the window shows decides too, whatever it remembers of the marks.
+        let shown = shownProtectedPaths()
+        let arrived = closed.filter { journal in
+            items.closedJournals?.contains(journal) != true
+                || shown.contains { JournalGate.isWithin($0, journal) }
+        }.sorted()
         items.closedJournals = closed
         guard !arrived.isEmpty else { return }
         guard saveText(of: arrived) else {
@@ -134,6 +140,17 @@ extension VaultSession {
         }
         dropContent(of: arrived)
         journalsDidChange(arrived, opened: false)
+    }
+
+    /// The protected content in this window, by compared paths: the open note and the attachments that were read.
+    private func shownProtectedPaths() -> Set<String> {
+        var paths = items.shownAttachments
+        switch note {
+        case .loading(let path), .loaded(let path, _):
+            if isLockedPath(path) { paths.insert(JournalGate.comparable(path)) }
+        default: break
+        }
+        return paths
     }
 
     // MARK: - One window
@@ -188,9 +205,12 @@ extension VaultSession {
     private func journalsDidChange(_ journals: [String], opened: Bool) {
         let journals = Set(journals.map(JournalGate.comparable))
         if opened {
-            items.closedJournals.subtract(journals)
+            items.closedJournals?.subtract(journals)
         } else {
-            items.closedJournals.formUnion(journals.intersection(vault.closedJournals()))
+            items.closedJournals?.formUnion(journals.intersection(vault.closedJournals()))
+            items.shownAttachments = items.shownAttachments.filter { path in
+                !journals.contains { JournalGate.isWithin(path, $0) }
+            }
         }
         locks.journalRevision += 1
         attachmentGeneration += 1
