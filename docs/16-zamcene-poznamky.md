@@ -17,6 +17,7 @@ Jednotlivá poznámka nebo celá složka může být zamčená: obsah je na disk
 - **Odemknout trvale:** poznámku jde vrátit do běžného stavu (dešifrovat).
 - V seznamech a stromu je u zamčené poznámky ikona zámku. Název souboru zůstává viditelný (návrh), obsah ne.
 
+Plánované deníky (#1289, zatím neimplementováno): chráněný deník používá stejný klíč a relaci, před nimi má v aplikaci vlastní zámek s vlastním časem, viz [ADR 0015](adr/0015-journals.md).
 ## Protecting a folder
 
 Protecting a folder encrypts every note and every other file in it and in its subfolders (#1393), whether a note links to the file or not. Attachments of those notes that lie elsewhere are handled as for a single note.

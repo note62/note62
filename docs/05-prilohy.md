@@ -57,6 +57,8 @@ Poznámka s `![](https://…)` nebo `<img src="https://…">` (typicky výstři�
 - The note is remembered when the picker opens (for paste and drop when they happen). The links go to the caret as it is when the file is ready. If another note is open by then, nothing is written into a note that is not open: what still exists elsewhere (library, Files, pasteboard, drop) is not stored and the app says so; a photo from the camera or a scan is saved as a new note in the Inbox, as quick capture does, and the app says where (provisional, the owner has not decided yet).
 - A protected note and a note in a protected folder take photos, pictures, scans and files too (#1393); each is encrypted before it is written (`name.n62lock`, the public key is enough). No working copy is made for them: a file of the Files app or a pasted one is read into memory, and one over 50 MB is refused before it is read. The editor of the Mac takes them too (paste, drop, "Attachment…"), with the same rules. When a photo or a scan is ready after its protected note was closed or locked, it is stored encrypted and a new protected note with its link is made next to the original one (`<note> – Photo.md.n62lock`); the public key is enough and the app says where it went.
 
+Plánované deníky (#1289, zatím neimplementováno): co chybí fotkám v chráněných záznamech (hlavně vkládání do chráněné poznámky v editoru Macu), viz [ADR 0015](adr/0015-journals.md#photos-in-protected-entries).
+
 ## Kresby (Apple Pencil)
 
 iPhone and iPad (#1181). The Mac shows a drawing as the picture it is; drawing there is not there.
