@@ -97,10 +97,7 @@ public final class PreviewHost: PreviewControllerDelegate {
     }
 
     private func installProtectedLoader() {
-        controller.protectedResourceLoader = { [weak session] path in
-            guard let session else { return .failed }
-            return await session.previewResource(forProtectedAttachment: path)
-        }
+        controller.protectedResourceLoader = session?.protectedResourceLoader
     }
 
     /// The page asks for the protected attachments again (the vault was locked or unlocked).
