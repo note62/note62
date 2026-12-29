@@ -61,6 +61,21 @@ public struct MCPServerDescription: Sendable, Hashable {
     }
 }
 
+/// A program outside the app with a token of its own (docs/08): its name is what the audit log and the version history
+/// show for its writes.
+public struct MCPNamedClient: Sendable, Equatable {
+    public var name: String
+    public var token: String
+    /// The permission "Journals: names and new entries" (``NoteToolsConfiguration/mayAddToJournals``).
+    public var mayAddToJournals: Bool
+
+    public init(name: String, token: String, mayAddToJournals: Bool = false) {
+        self.name = name
+        self.token = token
+        self.mayAddToJournals = mayAddToJournals
+    }
+}
+
 /// The MCP server of the app: a loopback HTTP listener, the token and the tools over the vault that is open.
 /// The app creates one, starts it when the user turns the server on and gives it the vault (and its live index)
 /// that is open now.
@@ -74,6 +89,9 @@ public final class LocalMCPServer: @unchecked Sendable {
     private let listener: LoopbackHTTPListener
     private let lock = NSLock()
     private var currentToken: String?
+    private var clients: [MCPNamedClient] = []
+    /// What ``setVault(_:writes:)`` serves now; the named clients get the same.
+    private var served: (notes: NoteToolsConfiguration, writes: NoteWriteConfiguration?)?
 
     /// - Parameters:
     ///   - token: the shared token of the programs outside the app; `nil` lets in only the scoped tokens of the agents of
@@ -98,6 +116,10 @@ public final class LocalMCPServer: @unchecked Sendable {
         listener.stop()
         endpoint.setServerFactory(nil)
         endpoint.removeAllScopes()
+        lock.withLock {
+            clients = []
+            served = nil
+        }
     }
 
     public var isRunning: Bool { listener.port != nil }
@@ -117,6 +139,38 @@ public final class LocalMCPServer: @unchecked Sendable {
     /// (made for the same vault) the server also offers the tools that change notes; without it, it only reads.
     public func setVault(_ configuration: NoteToolsConfiguration?, writes: NoteWriteConfiguration? = nil) {
         endpoint.setServerFactory(configuration.map { factory(for: $0, writes: writes, actor: Self.sharedActor) })
+        let clients = lock.withLock {
+            served = configuration.map { ($0, writes) }
+            return self.clients
+        }
+        for client in clients { serve(client) }
+    }
+
+    /// The named clients that are let in, each with its own token. They reach what the shared token reaches (the vault
+    /// of ``setVault(_:writes:)``, the same tools and rules) and nothing else. A client that is not in the list any more
+    /// is refused from now on; the sessions of the clients that stay as they were go on.
+    public func setClients(_ new: [MCPNamedClient]) {
+        let old = lock.withLock {
+            defer { clients = new }
+            return clients
+        }
+        for client in old where !new.contains(where: { $0.token == client.token }) {
+            endpoint.setScope(token: client.token, factory: nil)
+        }
+        for client in new where !old.contains(client) { serve(client) }
+    }
+
+    private func serve(_ client: MCPNamedClient) {
+        let actor = WriteActor(name: client.name, isNamedClient: true)
+        // The only place that gives the permission for journals: a named client the user allowed it to.
+        let served = lock.withLock { self.served }.map { shared in
+            var own = shared
+            own.notes.mayAddToJournals = client.mayAddToJournals
+            own.writes?.notes.mayAddToJournals = client.mayAddToJournals
+            return own
+        }
+        endpoint.setClient(
+            token: client.token, factory: served.map { factory(for: $0.notes, writes: $0.writes, actor: actor) })
     }
 
     /// Binds the scoped `token` to a vault: a client that sends it reaches this vault only, whatever
@@ -132,6 +186,8 @@ public final class LocalMCPServer: @unchecked Sendable {
     /// The names the audit log shows for the writes of a client of the shared token and of an agent of the app.
     static let sharedActor = WriteActor(name: "mcp-client")
     static let agentActor = WriteActor(name: "app-agent")
+    /// Names a client must not take: the log would show its writes as those of somebody else.
+    public static let reservedNames = [sharedActor.name, agentActor.name]
 
     private func factory(
         for configuration: NoteToolsConfiguration, writes: NoteWriteConfiguration?, actor: WriteActor

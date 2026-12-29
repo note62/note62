@@ -15,6 +15,9 @@ extension Vault {
     /// (also one that appeared a moment ago), it fails with ``VaultError/alreadyExists(_:)`` and the item stays in
     /// the trash. There is no window between a check of the destination and the move.
     ///
+    /// The journals the item belongs to, or has in it, are journals again (`TrashedJournals.swift`). When an ordinary
+    /// folder has the name of such a journal, that folder is what ``VaultError/alreadyExists(_:)`` names.
+    ///
     /// - Parameter roles: the roles (journal, inbox, ...) that the folder, or folders below it, had before the trash
     ///   took them away, with their paths *as they are after the restore*. A role comes back only when it has no
     ///   folder now, is not switched off and the folder has no other role: nobody's later choice is overridden.
@@ -27,7 +30,7 @@ extension Vault {
     ) throws {
         let sourceParts = try VaultPath.validatedComponents(trashPath)
         guard sourceParts.count >= 2, VaultPath.folded(sourceParts[0]) == Self.trashFolderName,
-            !(sourceParts.count == 2 && TrashLedger.isReserved(sourceParts[1]))
+            !TrashLedger.isReserved(sourceParts[1])
         else {
             throw VaultError.invalidPath(trashPath)
         }
@@ -52,20 +55,23 @@ extension Vault {
                 guard fstatat(from.directory, from.name, &sourceInfo, AT_SYMLINK_NOFOLLOW) == 0 else {
                     throw VaultError.notFound(trashPath)
                 }
-                let toDirectory = try openDirectory(
-                    Array(destinationParts.dropLast()), create: true, path: destination)
-                defer { close(toDirectory) }
-                let to = AtomicMove.Location(directory: toDirectory, name: destinationParts[destinationParts.count - 1])
-                do {
-                    try AtomicMove.renameWithoutReplacing(
-                        from: from, to: to, isDirectory: sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
-                        lockPath: moveLockPath)
-                } catch let failure as POSIXFailure {
-                    throw mapMoveFailure(failure, source: trashPath, destination: destination)
+                let isFolder = sourceInfo.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
+                try returningJournals(trashPath, to: destination, isFolder: isFolder) {
+                    let toDirectory = try openDirectory(
+                        Array(destinationParts.dropLast()), create: true, path: destination)
+                    defer { close(toDirectory) }
+                    let name = destinationParts[destinationParts.count - 1]
+                    do {
+                        try AtomicMove.renameWithoutReplacing(
+                            from: from, to: AtomicMove.Location(directory: toDirectory, name: name),
+                            isDirectory: isFolder, lockPath: moveLockPath)
+                    } catch let failure as POSIXFailure {
+                        throw mapMoveFailure(failure, source: trashPath, destination: destination)
+                    }
+                    // What was restored is not in the trash any more: its moment must not meet a later item at the
+                    // same path.
+                    noteForgotten([trashPath])
                 }
-                // What was restored is not in the trash any more: its moment must not meet a later item at the
-                // same path.
-                noteForgotten([trashPath])
             }
             if locked && !roles.isEmpty { giveBackFolderRoles(roles) }
         }

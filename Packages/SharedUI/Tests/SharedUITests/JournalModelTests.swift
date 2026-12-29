@@ -1,5 +1,6 @@
 import Foundation
 import LockKit
+import SyncKit
 import Testing
 import VaultKit
 
@@ -48,6 +49,39 @@ import VaultKit
         #expect(entries.contains { $0.path == "Diary/2020-01-02.md" })
         #expect(zip(entries, entries.dropFirst()).allSatisfy { $0.date >= $1.date })
         #expect(try everything(folder) == before, "nothing is cached on the disk")
+    }
+
+    /// Only the marks change: neither the tree of the vault nor the index says so.
+    @Test func whileItIsShownTheListFollowsTheMarksOnTheDisk() async throws {
+        let folder = try TempFolder()
+        try folder.write("A/2026-12-29.md")
+        try folder.write("B/2026-12-29.md")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let store = JournalStore(vault: session.vault)
+        try store.save(JournalSettings(path: "A"))
+        let model = JournalsModel(session: session)
+        let following = Task { await model.follow(interval: .milliseconds(20)) }
+        #expect(await eventually { model.journals.map(\.path) == ["A"] })
+        let revision = model.marksRevision
+        try store.save(JournalSettings(path: "B"))
+        #expect(await eventually { model.journals.map(\.path) == ["A", "B"] })
+        // The list may have read the new mark one round before the marks were compared.
+        #expect(
+            await eventually { model.marksRevision > revision }, "the views read the numbers and the settings again")
+        try store.remove("A")
+        #expect(await eventually { model.journals.map(\.path) == ["B"] })
+        // An empty journal in a folder: its mark stays and the index does not change.
+        try FileManager.default.createDirectory(
+            at: folder.url.appendingPathComponent("Life/Diary"), withIntermediateDirectories: true)
+        try store.save(JournalSettings(path: "Life/Diary"))
+        #expect(await eventually { model.journals.map(\.path).contains("Life/Diary") })
+        try folder.remove("Life/Diary")
+        #expect(await eventually { model.journals.map(\.path) == ["B"] })
+        try folder.write(".note62/journals/broken.json", "{")
+        #expect(await eventually { model.list?.isDamaged == true })
+        following.cancel()
+        await following.value
     }
 
     @Test func theListFollowsMarksAndFoldersAndSaysWhenAMarkIsDamaged() async throws {
@@ -160,8 +194,9 @@ import VaultKit
         try await session.saveJournalSettings(JournalSettings(path: "Diary", agents: true))
         #expect(await session.journalSettings(of: "Diary")?.agents == false)
 
-        // The mark and the protection follow a rename, and come back from the trash.
+        // The mark and the protection follow a rename, and come back from the trash (a closed journal refuses both).
         try await session.locks.unlock(password: "pw")
+        session.openJournal(containing: "Diary")
         let rename = try #require(session.renameModel(for: "Diary"))
         rename.name = "Private"
         await rename.submit()
@@ -236,6 +271,12 @@ import VaultKit
         try folder.write("Diary/Plain.md")
         await #expect(throws: ItemError.restoreTargetExists("Diary")) { try await session.restoreLastTrashed() }
         #expect(try marks(folder) == ["Other"])
+
+        // From the list of the trash the entry comes back into a journal beside it.
+        let trash = VaultTrash(vault: session.vault)
+        let item = try #require(try trash.items().first { $0.trashPath.contains("Diary") })
+        #expect(try trash.restore(item) == "Diary (obnoveno)/2026-12-29.md")
+        #expect(try marks(folder) == ["Diary (obnoveno)", "Other"])
     }
 
     @Test func aMarkLeftByADeletedFolderDoesNotTurnAnotherFolderIntoAJournal() async throws {
@@ -251,7 +292,8 @@ import VaultKit
         #expect(try marks(folder) == ["Diary", "Other"])
     }
 
-    @Test func aMarkThatCannotFollowIsReported() async throws {
+    @Test(.enabled(if: geteuid() != 0, "root ignores the permissions"))
+    func aMarkThatCannotFollowIsReported() async throws {
         let folder = try TempFolder()
         let session = try await journalSession(folder)
         defer { session.stop() }
@@ -267,9 +309,13 @@ import VaultKit
         chmod(marksFolder, 0o700)
         #expect(await session.moveItemsToTrash(["Other", "Life"]).failures.isEmpty)
         #expect(try marks(folder) == ["Diary"], "a selection takes the marks too")
+        // A journal never comes back as an ordinary folder: it stays in the trash and its undo stays on offer.
         chmod(marksFolder, 0o500)
+        await #expect(throws: ItemError.self) { try await session.restoreLastTrashed() }
+        #expect(folder.exists("Life/Note.md") && !folder.exists("Other"))
+        chmod(marksFolder, 0o700)
         try await session.restoreLastTrashed()
-        #expect(session.unmarkedJournals == ["Other"])
+        #expect(try marks(folder) == ["Diary", "Other"])
     }
 }
 

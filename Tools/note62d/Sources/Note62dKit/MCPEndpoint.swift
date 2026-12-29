@@ -41,6 +41,7 @@ final class MCPEndpoint: Sendable {
         self.log = log
         let probe = AccessToken(name: "probe", secret: "", permission: .write)
         writeToolNames = Set((tools + writeTools(probe, "")).filter { !$0.readOnly }.map(\.name))
+            .subtracting(tools.filter(\.readOnly).map(\.name))
     }
 
     /// - Parameter address: the address of the vault as this client reaches it (for links in answers).
@@ -66,7 +67,7 @@ final class MCPEndpoint: Sendable {
         }
         let server: MCPServer
         if let sessionID {
-            guard let session = await sessions.lookup(sessionID, token: token.name) else {
+            guard let session = await sessions.lookup(sessionID, token: Self.owner(token)) else {
                 return Reply(status: 404, body: Self.error(id: nil, code: -32002, message: "Unknown session."))
             }
             server = session
@@ -77,19 +78,25 @@ final class MCPEndpoint: Sendable {
         return Reply(status: 200, body: response)
     }
 
+    /// Whose a session is: the token with what it may do. The tools of a session are made when it opens, so it ends
+    /// when the permission of the token changes, and the client has to open another.
+    private static func owner(_ token: AccessToken) -> String {
+        "\(token.permission.rawValue) \(token.writeMode.rawValue) \(token.name)"
+    }
+
     /// Opens a session for a legacy client. The session exists only when the handshake succeeded.
     private func initialize(body: Data, token: AccessToken, address: String) async -> Reply {
         let server = makeServer(token, address: address)
         guard let response = await server.handle(line: body) else { return Reply(status: 202, body: nil) }
         guard JSONValue.parse(response)?["result"] != nil else { return Reply(status: 200, body: response) }
         let id = UUID().uuidString
-        await sessions.add(id, server: server, token: token.name)
+        await sessions.add(id, server: server, token: Self.owner(token))
         return Reply(status: 200, body: response, sessionID: id)
     }
 
     /// Ends a session; false when the token has no such session.
     func close(sessionID: String, token: AccessToken) async -> Bool {
-        await sessions.remove(sessionID, token: token.name)
+        await sessions.remove(sessionID, token: Self.owner(token))
     }
 
     static func error(id: JSONValue?, code: Int, message: String) -> Data {

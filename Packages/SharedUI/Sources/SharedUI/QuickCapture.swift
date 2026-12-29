@@ -136,9 +136,8 @@ extension VaultSession {
         applyFolderRoles(to: loadedSettings)
         guard dailyNotesEnabled else { return try await captureTask(text) }
         guard let line = QuickCapture.taskLine(from: text) else { throw QuickCaptureError.failed(message: "") }
-        refreshLockedFolders()
         let planned = DailyNote.path(for: now(), settings: settings)
-        guard !isInLockedFolder(VaultPath.parent(of: planned)) else { throw QuickCaptureError.locked }
+        try requirePlainFolder(VaultPath.parent(of: planned))
         guard let path = await openDailyNote(reveal: false), path == planned else {
             throw QuickCaptureError.failed(message: "")
         }
@@ -150,8 +149,8 @@ extension VaultSession {
     @discardableResult
     func appendLine(_ line: String, to path: String, asParagraph: Bool = false) async throws -> String {
         let folder = VaultPath.parent(of: path)
-        refreshLockedFolders()
-        guard !isInLockedFolder(folder), !isLockedPath(path),
+        try requirePlainFolder(folder)
+        guard !isLockedPath(path),
             root.item(at: path + "." + LockedFile.pathExtension) == nil
         else { throw QuickCaptureError.locked }
         guard !isHeldByMove(path), !isHeldByMove(folder) else {
@@ -217,6 +216,16 @@ extension VaultSession {
 
     // MARK: - Writing
 
+    /// - Throws: ``QuickCaptureError/locked`` for a protected folder, ``QuickCaptureError/failed(message:)`` when it is
+    ///   not known whether it is one.
+    func requirePlainFolder(_ folder: String) throws {
+        refreshLockedFolders()
+        guard !isInLockedFolder(folder) else { throw QuickCaptureError.locked }
+        guard !isProtectionUnclear(of: folder) else {
+            throw QuickCaptureError.failed(message: Self.unclearProtectionMessage)
+        }
+    }
+
     /// A new note `title` in the Inbox folder whose text is the links of the stored `files` and then `extraText`
     /// (a transcript): the files are stored first, so a failed store leaves no empty note behind.
     func captureAttachments(
@@ -230,9 +239,8 @@ extension VaultSession {
         _ sources: [AttachmentSource], title: String, extraText: String? = nil, folder: String? = nil
     ) async throws -> CapturedNote {
         let folder = folder ?? captureFolder
-        refreshLockedFolders()
         // The attachments of a protected folder would lie next to its encrypted notes in plain form.
-        guard !isInLockedFolder(folder) else { throw QuickCaptureError.locked }
+        try requirePlainFolder(folder)
         let name = QuickCapture.title(from: title, fallback: title)
         let futureNote = VaultPath.join(folder, VaultSession.fileName(forTitle: name) + ".md")
         attachmentFailure = nil
@@ -259,9 +267,15 @@ extension VaultSession {
     ) async throws -> String {
         let folder = folder ?? captureFolder
         guard !isHeldByMove(folder) else { throw QuickCaptureError.failed(message: "") }
+        refreshLockedFolders()
+        guard !isProtectionUnclear(of: folder) else {
+            throw QuickCaptureError.failed(message: Self.unclearProtectionMessage)
+        }
         // A protected Inbox: the note is encrypted, and never written as plain text when the keys cannot be read.
         // A file that is not a note (a diagram, a CSV) is plain in a locked folder too, like any attachment.
-        guard let key = encrypting ? keyForNewNote(in: folder) : .some(nil) else { throw QuickCaptureError.locked }
+        guard let key = encrypting ? keyForNewNote(in: folder) : .some(nil) else {
+            throw QuickCaptureError.locked
+        }
         let vault = vault
         let path = await OffMain.job {
             Self.writeNewNote(

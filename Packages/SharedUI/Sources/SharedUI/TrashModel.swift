@@ -160,6 +160,6 @@ public final class TrashModel: Identifiable {
     private func fail(_ error: Error, gone: [String] = []) async {
         await load()
         await didChange([], gone)
-        actionFailure = .failed((error as NSError).localizedDescription)
+        actionFailure = .failed(TrashErrorText.message(error))
     }
 }

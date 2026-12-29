@@ -63,9 +63,24 @@ public struct ToolArguments: Sendable {
 /// clients that only read `content` see it too.
 public struct ToolOutput: Sendable {
     public var structured: JSONValue
+    /// Fields for programs that the text for agents leaves out, at the top and in each of `items`.
+    var structuredOnly: Set<String> = []
 
     public init(_ structured: JSONValue) {
         self.structured = structured
+    }
+
+    /// The document the text is made from.
+    var text: JSONValue {
+        guard !structuredOnly.isEmpty, var object = structured.objectValue else { return structured }
+        object = object.filter { !structuredOnly.contains($0.key) }
+        if let items = object["items"]?.arrayValue {
+            object["items"] = .array(
+                items.map { item in
+                    item.objectValue.map { .object($0.filter { !structuredOnly.contains($0.key) }) } ?? item
+                })
+        }
+        return .object(object)
     }
 }
 
@@ -78,24 +93,27 @@ public struct MCPTool: Sendable {
     public var description: String
     /// JSON Schema (2020-12) of the arguments.
     public var inputSchema: JSONValue
+    /// JSON Schema of the structured result, for the tools programs rely on (docs/08, "Interface for programs").
+    public var outputSchema: JSONValue?
     /// True for tools that change nothing (all of the tools of this package).
     public var readOnly: Bool
     public var handler: Handler
 
     public init(
-        name: String, title: String, description: String, inputSchema: JSONValue, readOnly: Bool = true,
-        handler: @escaping Handler
+        name: String, title: String, description: String, inputSchema: JSONValue, outputSchema: JSONValue? = nil,
+        readOnly: Bool = true, handler: @escaping Handler
     ) {
         self.name = name
         self.title = title
         self.description = description
         self.inputSchema = inputSchema
+        self.outputSchema = outputSchema
         self.readOnly = readOnly
         self.handler = handler
     }
 
     var listing: JSONValue {
-        .object([
+        var object: [String: JSONValue] = [
             "name": .string(name),
             "title": .string(title),
             "description": .string(description),
@@ -106,6 +124,8 @@ public struct MCPTool: Sendable {
                 "idempotentHint": .bool(readOnly),
                 "openWorldHint": .bool(false),
             ]),
-        ])
+        ]
+        if let outputSchema { object["outputSchema"] = outputSchema }
+        return .object(object)
     }
 }

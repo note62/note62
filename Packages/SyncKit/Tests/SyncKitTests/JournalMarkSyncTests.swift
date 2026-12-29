@@ -153,6 +153,39 @@ import VaultKit
         #expect(await server.paths() == [Self.mark])
     }
 
+    /// The other device deletes the files one by one; each must still find the journal, also when the run breaks off.
+    @Test func aJournalDeletedElsewhereComesBackFromTheTrashOfThisDevice() async throws {
+        let server = InMemoryRemoteServer()
+        let (mac, phone) = try devices(on: server)
+        defer { [mac, phone].forEach { $0.remove() } }
+        for path in ["a.md", "b.md"] {
+            try FileManager.default.createDirectory(
+                at: mac.root.appending(path: Self.folder), withIntermediateDirectories: true)
+            try mac.write(Self.folder + "/" + path, path)
+        }
+        try mac.write("Note.md", "stays\n")
+        try mac.mark { $0.lockAfter = 300 }
+        try await mac.sync()
+        try await phone.sync()
+
+        try mac.vault.moveToTrash(Self.folder)
+        #expect(try await mac.sync().deletedRemote.last == Self.mark)
+        try await phone.sync()
+        #expect(phone.settings == nil && !phone.exists(Self.folder + "/a.md"))
+        #expect(phone.exists(".trash/.trash-journals"))
+
+        let trash = VaultTrash(vault: phone.vault)
+        let item = try #require(try trash.items().first { $0.originalPath == Self.folder + "/a.md" })
+        #expect(try trash.restore(item) == Self.folder + "/a.md")
+        #expect(phone.settings == JournalSettings(path: Self.folder, lockAfter: 300))
+        try await phone.sync()
+        try await mac.sync()
+        #expect(mac.settings == phone.settings && mac.exists(Self.folder + "/a.md"))
+
+        _ = try trash.emptyAll(try trash.items())
+        #expect(!phone.exists(".trash/.trash-journals"))
+    }
+
     @Test func aFolderMarkedOnTwoDevicesOfflineMergesTheSameWay() async throws {
         let server = InMemoryRemoteServer()
         let (mac, phone) = try devices(on: server)

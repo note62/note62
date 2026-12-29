@@ -5,7 +5,7 @@ import Foundation
 
 extension VaultSession {
     /// The started sessions, to tell the other windows of a vault when the setting changes (weakly held).
-    private static let attachmentFolderSessions = NSHashTable<VaultSession>.weakObjects()
+    static let attachmentFolderSessions = NSHashTable<VaultSession>.weakObjects()
 
     /// The key of the setting for the vault `id`.
     static func attachmentFoldersKey(vault id: UUID) -> String { "showsAttachmentFolders.\(id.uuidString)" }

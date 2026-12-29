@@ -14,6 +14,8 @@ public enum NoteIntentFailure: Error, Equatable, Sendable {
     case empty
     /// The target is a locked note or folder: an intent never writes plain text into it.
     case locked
+    /// It is not known whether the target is protected (``VaultSession/isProtectionUnclear``).
+    case protectionUnclear
     /// The daily notes are switched off in this vault.
     case dailyNotesOff
     /// No note has this name.

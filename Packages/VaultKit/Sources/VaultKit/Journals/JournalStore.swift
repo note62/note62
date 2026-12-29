@@ -56,14 +56,20 @@ public enum JournalMoveError: Error, Equatable {
 /// The marks of the journals: one file `.note62/journals/<id>.json` per journal, where the id is derived from the
 /// path like that of a locked folder, so two devices that mark folders offline never write the same file.
 public struct JournalStore: Sendable {
-    private static let components = [Vault.metadataFolderName, "journals"]
     private static let maximumSize = 64_000
     private static let version = 1
 
-    private let vault: Vault
+    let vault: Vault
+    /// The folder of the marks: the one of the vault, or that of the trash (`TrashedJournals.swift`).
+    let components: [String]
 
     public init(vault: Vault) {
+        self.init(vault: vault, components: [Vault.metadataFolderName, "journals"])
+    }
+
+    init(vault: Vault, components: [String]) {
         self.vault = vault
+        self.components = components
     }
 
     /// The file name stem of a journal: the first 16 bytes of SHA-256 over the path, as hex.
@@ -75,7 +81,7 @@ public struct JournalStore: Sendable {
     // MARK: - Reading
 
     public func marks() -> JournalMarks {
-        let folder = vault.rootURL.appendingPathComponent(Self.components.joined(separator: "/"))
+        let folder = vault.rootURL.appendingPathComponent(components.joined(separator: "/"))
         let names: [String]
         do {
             names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
@@ -141,11 +147,21 @@ public struct JournalStore: Sendable {
         try write(settings, over: object(of: settings.path))
     }
 
-    /// Removes the mark of the folder and of every folder below it.
+    /// Removes the mark of the folder and of every folder below it; what of them is in the trash keeps it there.
     public func remove(_ path: String) throws {
         let path = Self.comparable(path)
         for journal in marks().journals where Self.isWithin(Self.comparable(journal.path), path) {
-            try delete(journal.path)
+            try retire(journal.path)
+        }
+    }
+
+    /// The journals of the folder at `path` and below it, as their marks spell them.
+    func journals(atOrBelow path: String) -> [String] {
+        let folder = VaultPath.components(path)
+        let wanted = Self.comparable(path)
+        return marks().journals.map(\.path).filter {
+            Self.isWithin(Self.comparable($0), wanted)
+                && !isAnotherFolder(VaultPath.components($0).prefix(folder.count), than: folder)
         }
     }
 
@@ -160,7 +176,7 @@ public struct JournalStore: Sendable {
             guard moved.path != journal.path else { continue }
             // The new mark first: an interruption leaves one too many, never none.
             try write(moved, over: object(of: journal.path))
-            try delete(journal.path)
+            try retire(journal.path)
         }
     }
 
@@ -175,7 +191,7 @@ public struct JournalStore: Sendable {
     }
 
     /// Whether nothing is at `path`, so a mark of it has lost its folder.
-    private func isGone(_ path: String) -> Bool {
+    func isGone(_ path: String) -> Bool {
         var status = stat()
         guard lstat(vault.rootURL.appendingPathComponent(path).path, &status) != 0 else { return false }
         return errno == ENOENT || errno == ENOTDIR
@@ -227,7 +243,7 @@ public struct JournalStore: Sendable {
         func takeBack() {
             // Two marks may have been written to one path: the state before the first of them is the right one.
             for mark in written.reversed() {
-                if mark.before.isEmpty { try? delete(mark.path) } else { try? write(mark.before, for: mark.path) }
+                putBack(mark.before, of: mark.path)
             }
         }
         do {
@@ -257,7 +273,7 @@ public struct JournalStore: Sendable {
             throw error
         }
         // The folder is moved: an old mark that stays names a folder that is not there.
-        for from in written.compactMap(\.from) { try? delete(from) }
+        for from in written.compactMap(\.from) { try? retire(from) }
         return result
     }
 
@@ -283,17 +299,17 @@ public struct JournalStore: Sendable {
 
     // MARK: - Files
 
-    private static func comparable(_ path: String) -> String {
+    static func comparable(_ path: String) -> String {
         VaultPath.components(path).map(VaultPath.folded).joined(separator: "/")
     }
 
-    private static func isWithin(_ path: String, _ folder: String) -> Bool {
+    static func isWithin(_ path: String, _ folder: String) -> Bool {
         // By Unicode scalars, like VaultKit splits paths.
         path.unicodeScalars.elementsEqual(folder.unicodeScalars)
             || path.unicodeScalars.starts(with: (folder + "/").unicodeScalars)
     }
 
-    private static func settings(_ data: Data) -> JournalSettings? {
+    static func settings(_ data: Data) -> JournalSettings? {
         struct Stored: Decodable {
             var version: Int
             var path: String
@@ -314,19 +330,19 @@ public struct JournalStore: Sendable {
         return settings
     }
 
-    private static func encode(_ object: [String: Any]) throws -> Data {
+    static func encode(_ object: [String: Any]) throws -> Data {
         try JSONSerialization.data(
             withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
             + Data("\n".utf8)
     }
 
-    private func read(_ name: String) throws -> Data {
-        let components = Self.components + [name]
+    func read(_ name: String) throws -> Data {
+        let file = components + [name]
         return try vault.readFileData(
-            components: components, path: components.joined(separator: "/"), maxBytes: Self.maximumSize)
+            components: file, path: file.joined(separator: "/"), maxBytes: Self.maximumSize)
     }
 
-    private func object(of path: String) -> [String: Any] {
+    func object(of path: String) -> [String: Any] {
         let data = try? read(Self.identifier(for: path) + ".json")
         return data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
     }
@@ -342,18 +358,29 @@ public struct JournalStore: Sendable {
         try write(object, for: settings.path)
     }
 
-    private func write(_ object: [String: Any], for journal: String) throws {
+    func write(_ object: [String: Any], for journal: String) throws {
         let name = Self.identifier(for: journal) + ".json"
-        let path = (Self.components + [name]).joined(separator: "/")
-        let directory = try vault.openDirectory(Self.components, create: true, path: path)
+        let path = (components + [name]).joined(separator: "/")
+        let directory = try vault.openDirectory(components, create: true, path: path)
         defer { close(directory) }
         try AtomicFile.write(try Self.encode(object), inDirectory: directory, name: name, path: path)
     }
 
-    private func delete(_ journal: String) throws {
+    /// Removes the mark of a journal that is not at its path any more.
+    private func retire(_ journal: String) throws {
+        try keepForTrash(journal)
+        try delete(journal)
+    }
+
+    /// Makes the mark what it was before a change that failed.
+    func putBack(_ mark: [String: Any], of journal: String) {
+        if mark.isEmpty { try? delete(journal) } else { try? write(mark, for: journal) }
+    }
+
+    func delete(_ journal: String) throws {
         let name = Self.identifier(for: journal) + ".json"
-        let path = (Self.components + [name]).joined(separator: "/")
-        let directory = try vault.openDirectory(Self.components, create: false, path: path)
+        let path = (components + [name]).joined(separator: "/")
+        let directory = try vault.openDirectory(components, create: false, path: path)
         defer { close(directory) }
         guard unlinkat(directory, name, 0) == 0 || errno == ENOENT else {
             throw VaultError.io(path: path, message: String(cString: strerror(errno)))

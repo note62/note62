@@ -38,6 +38,8 @@ extension VaultSession {
     struct CopyOutcome: Sendable {
         /// The originals that stay readable: the copy could not be made or proven, or a note could not be redirected.
         var readable = Set<String>()
+        /// How an original looked when its copy was seen to hold the same.
+        var proven: [String: LockFileStamp] = [:]
         var changed = false
         /// The vault cannot be looked at: nothing of the operation is decided yet.
         var deferred = false
@@ -144,7 +146,8 @@ extension VaultSession {
             guard !made.deferred else { return false }
             copies[operationID] = made
             if made.changed { result.changed = true }
-            result.readable.append(contentsOf: made.readable.sorted())
+            // One that was to move is encrypted where it is, which tells about itself.
+            result.readable.append(contentsOf: made.readable.filter { mark.moved?[$0] == nil }.sorted())
             return true
         }
 
@@ -193,12 +196,18 @@ extension VaultSession {
                 ours: !Set(mark.existingTargets).contains(item.to),
                 // The target still looks as the transition left it: only then it may be taken back.
                 unchanged: mark.published?[item.to].map { $0 == VaultSession.stampOf(item.to, vault: vault) } ?? false)
+            let proven = copies[mark.operation ?? record.id]?.proven ?? [:]
+            let move =
+                locking && item.isAttachment
+                ? VaultSession.pendingMove(
+                    of: item, operation: operation, proven: proven, vault: vault, session: session) : nil
             let outcome =
                 locking
                 ? VaultSession.recoverLock(item, standing: standing, vault: vault, key: key, session: session)
                 : VaultSession.recoverUnlock(item, standing: standing, vault: vault, session: session)
             switch outcome {
-            case .settled: break
+            case .settled:
+                if let move, !VaultSession.finishMove(move, vault: vault, session: session) { unresolved = true }
             case .unresolved:
                 unresolved = true
                 if locking, item.isAttachment { waiting.insert(item.from) }
@@ -245,12 +254,19 @@ extension VaultSession {
                 guard AttachmentProtection.regularFile(vault, item.from) != nil,
                     let plainCopy = LockedAttachment.plainPath(of: item.to)
                 else { continue }
-                let copyName = VaultPath.name(of: plainCopy)
+                // In the same folder a name, in the folder of a journal a path (`AttachmentProtection.place`).
+                let isBeside = VaultPath.parent(of: plainCopy) == VaultPath.parent(of: item.from)
+                let copyName = isBeside ? VaultPath.name(of: plainCopy) : plainCopy
+                let look = stampOf(item.from, vault: vault)
+                let original = mark.moved?[item.from]
                 // Whether the copy on disk is the one the interrupted run wrote and checked (the journal remembers how
                 // it looked).
                 let witnessed = mark.published?[item.to].map { $0 == stampOf(item.to, vault: vault) } ?? false
-                let proof = CopyProof(key: key, session: session, witnessed: witnessed)
+                let proof = CopyProof(
+                    key: key, session: session, witnessed: witnessed, moves: original != nil,
+                    isStale: original != nil && original != look)
                 guard makeCopy(item, copyName: copyName, vault: vault, proof: proof, into: &outcome) else { continue }
+                if look == stampOf(item.from, vault: vault) { outcome.proven[item.from] = look }
                 for note in notes where AttachmentProtection.regularFile(vault, note) != nil {
                     // A note that cannot be redirected keeps pointing to the readable original: reported.
                     let renames = [item.from: copyName]
@@ -273,6 +289,10 @@ extension VaultSession {
         let key: LockPublicKey
         let session: LockSession?
         let witnessed: Bool
+        /// The original goes after the copy is made, so the copy must be of what the original holds now.
+        let moves: Bool
+        /// The original changed since the copy was made.
+        let isStale: Bool
     }
 
     /// The encrypted copy of `item.from` is there and proven (made now, or left by the interrupted run). `false` when
@@ -296,10 +316,15 @@ extension VaultSession {
                     outcome.deferred = true
                     return false
                 }
-                let proven = session.map { (try? $0.decrypt(bytes)) == original && original != nil } ?? witnessed
+                let proven =
+                    session.map { (try? $0.decrypt(bytes)) == original && original != nil }
+                    ?? (witnessed && !proof.isStale)
                 if kid == key.kid, proven { return true }
-                outcome.readable.insert(item.from)
-                return false
+                // The copy of an older content is made again when the attachment moves: the original would be lost.
+                guard proof.moves, witnessed else {
+                    outcome.readable.insert(item.from)
+                    return false
+                }
             }
             // Half written: written again, but only when it is the file the interrupted run left (its stamp is the
             // recorded one); another file may be a newer version of someone else, it stays and is reported.

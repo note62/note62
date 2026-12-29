@@ -2,10 +2,6 @@ import Foundation
 import LockKit
 import Observation
 
-#if canImport(Darwin)
-import Darwin
-#endif
-
 /// What the app lends to the lock model of a vault (docs/16): the device key store (the Keychain), the biometric
 /// gate, the clock and the timings. Tests replace all of them.
 public struct LockServices: Sendable {
@@ -65,12 +61,17 @@ public enum LockModelError: Error, Equatable, Sendable {
     /// The notes were locked (the screen locked, the Mac went to sleep) while the key was being derived: nothing was
     /// unlocked.
     case interrupted
-    /// Touch ID is not available, nothing is stored for it (or the biometry set changed), or it was cancelled.
+    /// Nothing is stored for the biometry on this device (or its set changed): the password is needed once.
     case biometricsUnavailable
+    /// The person was not recognized, or the biometry is locked out.
+    case biometricsFailed
+    case biometricsCancelled
     /// The vault (or a file) uses the hybrid post-quantum protection and this device or system cannot do it.
     case hybridUnsupported
     /// The action would move a hybrid key to a classical one, which is never done.
     case downgradeRefused
+    /// The keys were changed elsewhere (another device, another window) since they were read; nothing was written.
+    case changedElsewhere
     case failed(String)
 
     static func from(_ error: any Error) -> LockModelError {
@@ -84,6 +85,7 @@ public enum LockModelError: Error, Equatable, Sendable {
         case .emptyPassword: return .emptyPassword
         case .hybridUnsupported: return .hybridUnsupported
         case .downgradeRefused: return .downgradeRefused
+        case .keyFileChanged: return .changedElsewhere
         default: return .failed(String(describing: lock))
         }
     }
@@ -109,11 +111,15 @@ public final class VaultLockModel {
     public private(set) var problem: String?
     /// The last locking was postponed because the open note could not be saved.
     public private(set) var lockBlocked = false
+    /// Grows when a protected journal opened or closed (ADR 0015); what shows protected content follows it.
+    public internal(set) var journalRevision = 0
     /// Counts the requests to lock. An unlock that started before one of them must not unlock afterwards.
     private var lockRequests = 0
     /// The unlocked key could not be stored in the Keychain (for example an unsigned build): Touch ID is not
     /// offered, the password still works.
     public private(set) var deviceKeyStoreFailed = false
+    /// Whether the key for the biometry is stored on this device; `nil` until ``checkDeviceKey()`` or an unlock knows.
+    public private(set) var hasDeviceKey: Bool?
     /// Seconds of inactivity until the notes lock (`0`: never).
     public var idleTimeout: TimeInterval
     /// Whether an unlock with the password also stores the key for Touch ID.
@@ -136,6 +142,10 @@ public final class VaultLockModel {
     /// postpones the locking.
     @ObservationIgnored var willLock: (@MainActor () -> Bool)?
     @ObservationIgnored var didUnlock: (@MainActor () -> Void)?
+    /// Called when the key has left the memory: the journals close.
+    @ObservationIgnored var didLock: (@MainActor () -> Void)?
+    /// Called with every tick.
+    @ObservationIgnored var didTick: (@MainActor () -> Void)?
     @ObservationIgnored private var lockObservers: [(id: UUID, handler: @MainActor () -> Void)] = []
     @ObservationIgnored private var unlockObservers: [@MainActor () -> Void] = []
 
@@ -152,7 +162,11 @@ public final class VaultLockModel {
         return { [weak self] in self?.lockObservers.removeAll { $0.id == id } }
     }
 
-    private func notifyLocked() { for observer in lockObservers { observer.handler() } }
+    /// Tells the observers that protected content must go; also when only a journal closed.
+    func notifyLocked() { for observer in lockObservers { observer.handler() } }
+
+    /// Tells the observers that protected content can be read again; also when only a journal opened.
+    func notifyUnlocked() { for handler in unlockObservers { handler() } }
 
     public init(vaultRoot: URL, services: LockServices = LockServices()) {
         self.services = services
@@ -164,12 +178,29 @@ public final class VaultLockModel {
 
     public var biometricsAvailable: Bool { services.keyStore != nil && services.biometrics?.isAvailable == true }
 
+    /// Whether the biometry can unlock now, as far as it is known without asking for it.
+    public var canUnlockWithBiometrics: Bool {
+        biometricsAvailable && !deviceKeyStoreFailed && hasDeviceKey != false
+    }
+
+    /// Finds out whether the key for the biometry is stored; nobody is asked for anything.
+    func checkDeviceKey() async {
+        guard biometricsAvailable, let store = services.keyStore, let kid = try? storage.loadIndex()?.primaryKid
+        else { return }
+        hasDeviceKey = await store.holds(kid: kid)
+    }
+
     // MARK: - State
 
     /// Reads the key files again (another device, `n62` or another window may have changed them).
     public func refresh() {
         let wasUnlocked = state == .unlocked
-        defer { if wasUnlocked && state != .unlocked { notifyLocked() } }
+        defer {
+            if wasUnlocked && state != .unlocked {
+                notifyLocked()
+                didLock?()
+            }
+        }
         do {
             guard let index = try storage.loadIndex() else {
                 state = .notConfigured
@@ -204,7 +235,7 @@ public final class VaultLockModel {
         try primaryFile().file.lockPublicKey
     }
 
-    private func primaryFile() throws -> (file: LockKeyFile, all: [LockKeyFile]) {
+    func primaryFile() throws -> (file: LockKeyFile, all: [LockKeyFile]) {
         guard let index = try storage.loadIndex() else { throw LockModelError.notConfigured }
         let files = try storage.loadKeyFiles()
         guard let primary = files.first(where: { $0.kid == index.primaryKid }) else {
@@ -266,14 +297,24 @@ public final class VaultLockModel {
 
     /// Touch ID: the key comes from the device key store, whose access control asks for the biometry.
     public func unlockWithBiometrics() async throws {
-        guard biometricsAvailable, let store = services.keyStore else { throw LockModelError.biometricsUnavailable }
+        guard let store = services.keyStore else { throw LockModelError.biometricsUnavailable }
+        guard biometricsAvailable else { throw await biometricsFailure(store) }
         let (file, files) = try loadForUnlock()
         // Before the cached key is touched: a pair this system cannot use is not a stale item to forget.
         guard file.suite.isSupportedHere else { throw LockModelError.hybridUnsupported }
         let requests = lockRequests
         let raw: Data?
-        do { raw = try await store.load(kid: file.kid) } catch { throw LockModelError.biometricsUnavailable }
-        guard let raw else { throw LockModelError.biometricsUnavailable }  // never stored or invalidated
+        do {
+            raw = try await store.load(kid: file.kid)
+        } catch is LockDeviceKeyCancelled {
+            throw LockModelError.biometricsCancelled
+        } catch {
+            throw await biometricsFailure(store)
+        }
+        guard let raw else {  // never stored or invalidated
+            hasDeviceKey = false
+            throw LockModelError.biometricsUnavailable
+        }
         try ensureNotLocked(since: requests)
         do {
             let key = try UnlockedKey(kid: file.kid, rawPrivateKey: raw, matching: file)
@@ -281,8 +322,17 @@ public final class VaultLockModel {
         } catch {
             // A stale item (another key pair): forget it, the password is needed.
             try? await store.remove(kid: file.kid)
+            hasDeviceKey = false
             throw LockModelError.biometricsUnavailable
         }
+    }
+
+    /// Why the biometry did not unlock: there is no key for it, or it failed.
+    private func biometricsFailure(_ store: any LockDeviceKeyStore) async -> LockModelError {
+        guard let kid = try? storage.loadIndex()?.primaryKid else { return .biometricsUnavailable }
+        let isStored = await store.holds(kid: kid)
+        hasDeviceKey = isStored
+        return isStored ? .biometricsFailed : .biometricsUnavailable
     }
 
     /// Unlocks with the 24 words of the recovery key.
@@ -311,7 +361,7 @@ public final class VaultLockModel {
                 let key = try file.unlock(recoveryKey: recovery)
                 let changed = try file.resettingPassword(
                     recoveryKey: recovery, to: newPassword, kdf: kdf, policy: policy)
-                try storage.save(changed)
+                try storage.replace(file, with: changed)
                 return (key, changed)
             }.value
         } catch { throw LockModelError.from(error) }
@@ -343,7 +393,7 @@ public final class VaultLockModel {
         do { return try RecoveryKey(phrase: phrase) } catch { throw LockModelError.invalidRecoveryKey }
     }
 
-    private func loadForUnlock() throws -> (LockKeyFile, [LockKeyFile]) {
+    func loadForUnlock() throws -> (LockKeyFile, [LockKeyFile]) {
         do {
             let (file, all) = try primaryFile()
             return (file, all)
@@ -372,7 +422,7 @@ public final class VaultLockModel {
         lockBlocked = false
         lastActivity = services.now()
         didUnlock?()
-        for handler in unlockObservers { handler() }
+        notifyUnlocked()
     }
 
     private func rememberOnDevice(_ key: UnlockedKey) async {
@@ -380,6 +430,7 @@ public final class VaultLockModel {
         do {
             try await store.store(rawPrivateKey: key.rawPrivateKey, kid: key.kid)
             deviceKeyStoreFailed = false
+            hasDeviceKey = true
         } catch {
             deviceKeyStoreFailed = true
         }
@@ -403,6 +454,7 @@ public final class VaultLockModel {
         state = .locked
         lockBlocked = false
         notifyLocked()
+        didLock?()
         return true
     }
 
@@ -417,6 +469,7 @@ public final class VaultLockModel {
     /// Locks when nothing happened for ``idleTimeout`` seconds. The app calls it every few seconds.
     @discardableResult
     public func tick() -> Bool {
+        defer { didTick?() }
         guard state == .unlocked, idleTimeout > 0 else { return false }
         guard services.now().timeIntervalSince(lastActivity) >= idleTimeout else { return false }
         return lock()
@@ -430,19 +483,7 @@ public final class VaultLockModel {
 /// lock keys of a vault. `n62 lock` takes the same lock, so the app and the CLI never create two pairs.
 enum KeySetupLock {
     static func withLock<T>(vaultRoot: URL, _ body: () throws -> T) throws -> T {
-        let folder = vaultRoot.appendingPathComponent(".note62", isDirectory: true)
-        do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch {
-            throw LockModelError.failed("cannot create the .note62 folder")
-        }
-        let path = folder.appendingPathComponent("locked.json.lock").path
-        let descriptor = open(path, O_RDWR | O_CREAT, 0o600)
-        guard descriptor >= 0 else { throw LockModelError.failed("cannot open the lock file") }
-        defer { close(descriptor) }
-        while flock(descriptor, LOCK_EX) != 0 {
-            if errno != EINTR { throw LockModelError.failed("cannot lock the lock file") }
-        }
-        defer { flock(descriptor, LOCK_UN) }
-        return try body()
+        try LockKeyStorage(vaultRoot: vaultRoot).withLock(body)
     }
 }
 

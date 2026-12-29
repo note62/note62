@@ -1,5 +1,4 @@
 import Foundation
-import VaultKit
 
 /// How the list of favorite notes is ordered (docs/09), kept in the settings of the left panel.
 public enum FavoriteOrder: String, CaseIterable, Sendable {

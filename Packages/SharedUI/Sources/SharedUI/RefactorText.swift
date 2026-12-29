@@ -4,6 +4,18 @@ import VaultKit
 
 // Texts of a rename, a move and the trash that both apps show; the app translates them (see `AppStrings.swift`).
 
+/// Texts of what VaultKit refuses when something goes to the trash or comes back.
+enum TrashErrorText {
+    static func message(_ error: Error) -> String {
+        guard case VaultError.journalMarksUnavailable = error else { return (error as NSError).localizedDescription }
+        return String(
+            localized: """
+                The settings of a journal cannot be read or saved, so nothing was moved. Check the access to the vault \
+                and that its files are downloaded, then try again.
+                """)
+    }
+}
+
 /// Texts of the failures of a rename or a move.
 public enum RefactorText {
     public static func message(_ error: RefactorError) -> String {
@@ -13,6 +25,8 @@ public enum RefactorText {
         case .invalidName: String(localized: "The name cannot be used as a file name.")
         case .unsavedConflict: String(localized: "Settle the conflict with the file on disk first.")
         case .lockedNote: String(localized: "Unlock the password protected notes first.")
+        case .closedJournal:
+            String(localized: "This belongs to a protected journal. Open the journal first.")
         case .protectedAttachment:
             String(
                 localized:
@@ -73,6 +87,8 @@ public enum ItemText {
         switch error {
         case .notFound(let path): String(localized: "“\(path)” no longer exists.")
         case .lockedNote: String(localized: "Unlock the password protected notes first.")
+        case .closedJournal:
+            String(localized: "This belongs to a protected journal. Open the journal first.")
         case .unsavedChanges: String(localized: "The note could not be saved, so it was not moved to the trash.")
         case .unsavedConflict: String(localized: "Settle the conflict with the file on disk first.")
         case .beingLocked: String(localized: "The note is being protected with a password. Try again in a moment.")

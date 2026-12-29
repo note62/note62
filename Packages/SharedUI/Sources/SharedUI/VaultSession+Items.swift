@@ -61,8 +61,6 @@ public struct TrashedItem: Sendable, Equatable {
     var others: [TrashedItem] = []
     /// Which file went to the trash: a late undo must not take back another one that got its name there.
     var file: TrashedFile?
-    /// The journals among the item: the trash takes their marks away, the undo gives them back.
-    var journals: [JournalSettings] = []
 
     /// How many items the step moved.
     public var itemCount: Int { 1 + others.count }
@@ -73,6 +71,8 @@ public enum ItemError: Error, Equatable, Sendable {
     case notFound(String)
     /// The item is, or holds, a locked note (or a locked folder) and the session is locked: unlock it first.
     case lockedNote
+    /// The item is, holds or lies in a protected journal that is closed: open the journal first.
+    case closedJournal
     /// The note is being encrypted right now (in this window or another one).
     case beingLocked
     /// The item is already on its way to the trash.
@@ -94,14 +94,37 @@ public enum ItemError: Error, Equatable, Sendable {
 @MainActor
 @Observable
 final class ItemTracking {
+    /// A journal stayed open because its text could not be saved (``VaultSession/journalNotClosed``).
+    var journalNotClosed = false
+    /// ``VaultSession/noteIsOnScreen``.
+    @ObservationIgnored var noteIsOnScreen = true
+    /// Files that views over the window show now (``VaultSession/beginShowingFile(_:)``).
+    @ObservationIgnored var shownFiles: [UUID: String] = [:]
+    /// Entries that were left and may be removed as empty: until that is known, their journals stay open.
+    @ObservationIgnored var entriesBeingLeft: [UUID: String] = [:]
+    /// The closed journals whose content this window has dropped; a new one means that a mark arrived (a
+    /// synchronization). `nil` while the notes are locked: nothing is shown then.
+    @ObservationIgnored var closedJournals: Set<String>?
+    /// The protected attachments whose content a view or a page took since it was dropped last, by their compared path.
+    @ObservationIgnored var shownAttachments: Set<String> = []
+    /// The notes lock because the window goes away, not because the person locked them.
+    @ObservationIgnored var windowIsClosing = false
     /// Plans, applies and undos that hold the key of the locked notes right now: the locking of the notes waits for
     /// them, so that nothing decrypts or writes locked notes after the lock.
     @ObservationIgnored var lockedRefactorsRunning = 0
+    /// The window went away or to the background while the key was held, so its notes could not lock: they lock as
+    /// soon as the key is released (``VaultSession/lockNotesOfClosingWindow()``).
+    @ObservationIgnored var lockWaitsForKey = false
     var lastTrashed: TrashedItem?
     let undoBar = UndoBarVisibility()
     var pathChange = PathChange()
     /// ``VaultSession/unmarkedJournals``.
     var unmarkedJournals: [String] = []
+    /// The entries that are being written in the pages of the journals (``VaultSession/journalDraft(in:)``).
+    var journalDrafts: [NewJournalEntryModel] = []
+    /// The open sheets of New Entry (iPhone and iPad), and where what is typed in them is kept.
+    @ObservationIgnored var entryDrafts: [OpenEntryDraft] = []
+    @ObservationIgnored var entryDraftStore: JournalDraftStore?
     /// The selected items of the tree (``VaultSession/selectedPaths``).
     var treeSelection = TreeSelection()
     /// Items (normalized paths) that are being moved to the trash right now, in every window of the vault: nothing
@@ -207,12 +230,11 @@ extension VaultSession {
             for window in windows { window.items.beingTrashed.remove(key) }
             for (window, shown) in detached { if let shown { window.startOpening(shown) } }
             if let failure = error as? VaultError, case .notFound = failure { throw ItemError.notFound(path) }
-            throw ItemError.other((error as NSError).localizedDescription)
+            throw ItemError.other(TrashErrorText.message(error))
         }
         var trashed = TrashedItem(
             path: path, trashPath: trashPath, isFolder: item.isFolder, name: item.displayName,
             roles: rolesBelow, file: TrashedFile(at: trashPath, in: vault))
-        trashed.journals = await OffMain.job { Self.takeJournals(under: path, in: vault) }.value
         // The protected attachments follow the notes; one that cannot be moved stays where it is.
         for attachment in attachments {
             guard let moved = try? await OffMain.job({ try vault.moveToTrash(attachment, at: moment) }).value else {
@@ -312,7 +334,7 @@ extension VaultSession {
                 restored.append(item)
             } catch {
                 left.append(item)
-                let failure = (error as? ItemError) ?? ItemError.other((error as NSError).localizedDescription)
+                let failure = (error as? ItemError) ?? ItemError.other(TrashErrorText.message(error))
                 firstFailure = firstFailure ?? failure
             }
         }
@@ -327,8 +349,6 @@ extension VaultSession {
                 dismissLastTrashed()
             }
         }
-        let lostJournals = journalsWithoutMark(among: restored)
-        if !lostJournals.isEmpty { unmarkedJournals = lostJournals }
         await reload()
         await handle(
             restored.flatMap {
@@ -346,7 +366,7 @@ extension VaultSession {
 
     /// One atomic rename (`Vault.restoreFromTrash`): the item never exists twice, nothing is replaced, and there is
     /// no moment between the check of the place and the move in which something else could take it. The folder
-    /// roles that the trash took away come back unless somebody gave the role away.
+    /// roles that the trash took away come back unless somebody gave the role away, and so do the marks of the journals.
     nonisolated private static func restore(_ trashed: TrashedItem, in vault: Vault) throws {
         let roles = Dictionary(
             trashed.roles.compactMap { name, path in FolderRole(rawValue: name).map { ($0, path) } },
@@ -354,12 +374,8 @@ extension VaultSession {
         if let file = trashed.file, file != TrashedFile(at: trashed.trashPath, in: vault) {
             throw ItemError.notFound(trashed.trashPath)
         }
-        let journals = giveBackJournals(trashed.journals, in: vault)
-        var isBack = false
-        defer { if !isBack { takeBackJournals(journals, in: vault) } }
         do {
             try vault.restoreFromTrash(trashed.trashPath, to: trashed.path, roles: roles)
-            isBack = true
         } catch VaultError.alreadyExists {
             throw ItemError.restoreTargetExists(trashed.path)
         } catch VaultError.notFound {
@@ -404,7 +420,7 @@ extension VaultSession {
                     return .failure(.other((error as NSError).localizedDescription))
                 }
                 // A journal deleted outside Note62 does not come to life in a new folder of its name.
-                _ = Self.takeJournals(under: path, in: vault)
+                try? JournalStore(vault: vault).remove(path)
                 return .success(path)
             }
             return .failure(.alreadyExists(VaultPath.join(folder, base)))
@@ -434,6 +450,7 @@ extension VaultSession {
         // Locked notes are encrypted files that the trash keeps as they are, but what only they use goes with them,
         // which is read from their text: in an unlocked session only.
         if lockedNotesAccess() == nil { throw ItemError.lockedNote }
+        if vault.touchesClosedJournal(path) { throw ItemError.closedJournal }
     }
 
     /// A note that is being encrypted still has its plain name, and a window that does not run the locking does not

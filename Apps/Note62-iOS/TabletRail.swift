@@ -12,6 +12,7 @@ extension RailItem {
         case .today: .calendar
         case .notes: .note
         case .tasks: .tasks
+        case .journals: .journal
         case .tags: .tag
         case .search: .search
         case .favorites: .favorite

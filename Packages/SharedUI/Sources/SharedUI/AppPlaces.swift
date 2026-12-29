@@ -6,12 +6,13 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
     case notes
     case tasks
     case favorites
+    case journals
     case search
     case recent
     case tags
 
     /// The places of the menu, which are not in the bar.
-    public static let menu: [AppPlace] = [.search, .recent, .tags]
+    public static let menu: [AppPlace] = [.journals, .search, .recent, .tags]
 
     /// The places of the bar: Home only with a home page that can be opened, Today only with daily notes on.
     public static func shown(hasHomePage: Bool, dailyNotes: Bool) -> [AppPlace] {
@@ -34,7 +35,7 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
         switch self {
         case .home: hasHomePage
         case .today: dailyNotes
-        case .notes, .tasks, .favorites, .search, .recent, .tags: true
+        case .notes, .tasks, .journals, .favorites, .search, .recent, .tags: true
         }
     }
 
@@ -45,6 +46,7 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
         case .today: "today"
         case .notes: "notes"
         case .tasks: "tasks"
+        case .journals: "journals"
         case .favorites: "favorites"
         case .search: "search"
         case .recent: "recent"
@@ -62,7 +64,7 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
         switch self {
         case .search: "search"
         case .tags: "tags"
-        case .home, .today, .notes, .tasks, .favorites, .recent: ""
+        case .home, .today, .notes, .tasks, .journals, .favorites, .recent: ""
         }
     }
 
@@ -77,7 +79,7 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
         switch self {
         case .notes: .newNote
         case .tasks: .newTask
-        case .home, .today, .favorites, .search, .recent, .tags: nil
+        case .home, .today, .journals, .favorites, .search, .recent, .tags: nil
         }
     }
 }

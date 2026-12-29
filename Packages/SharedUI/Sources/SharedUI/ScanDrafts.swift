@@ -15,8 +15,9 @@ public struct ScanDrafts: Sendable {
     /// Stores the scans that were left, each in a new note `name` of the Inbox. Returns the paths of the notes.
     @MainActor
     public func recover(into session: VaultSession, name: String) async -> [String] {
-        await files.recover(while: session, name: name) { id, pdf in
+        await files.recover(while: session, name: name) { id, pdf, _ in
             guard pdf.starts(with: Data("%PDF".utf8)) else { return nil }
+            guard !session.isProtectionUnclear(of: session.captureFolder) else { return nil }
             // The Inbox is protected: the scan cannot go there by itself and must not wait readable.
             if session.sealsKeptScans {
                 guard session.sealKeptScan(pdf, id: id, in: self),
@@ -30,10 +31,10 @@ public struct ScanDrafts: Sendable {
 }
 
 extension VaultSession {
-    /// The Inbox, where a kept scan goes by itself, is protected: a scan that waits is only written encrypted, and
-    /// becomes a new protected note of the Inbox like the drawing of a protected note
+    /// The attachments of the Inbox, where a kept scan goes by itself, are protected (or may be): a scan that waits is
+    /// only written encrypted, and becomes a new protected note of the Inbox like the drawing of a protected note
     /// (``noteForKeptDrawing(ofProtected:beside:title:)``).
-    var sealsKeptScans: Bool { !captureFolderAcceptsAttachments }
+    var sealsKeptScans: Bool { protectionOfAttachments(inFolder: captureFolder) != .readable }
 
     /// Writes the waiting scan encrypted, or keeps it as ``DrawingDrafts`` keeps it when the Inbox is not protected.
     /// `false` when nothing was written: without the keys nothing readable is added and nothing is removed.

@@ -19,8 +19,8 @@ import VaultKit
 /// | `write_note` | replaces a whole note, only if its version is the one the agent read (`NoteStructureTools.swift`) |
 /// | `insert_into_note` | inserts text at the start, below a heading, at the end of a section or at a line |
 /// | `set_properties` | sets or removes frontmatter properties and keeps the rest of the file as it is |
-/// | `add_tag` / `remove_tag` | puts a tag on a note or takes it off (`NoteTagTools.swift`) |
-/// | `rename_tag` | renames a tag in the whole vault and says how many notes changed |
+/// | `add_tag` / `remove_tag` / `rename_tag` | a tag of a note, or of the whole vault (`NoteTagTools.swift`) |
+/// | `capture` / `add_journal_entry` | the quick note, a new entry of a journal (`ProgramTools.swift`) |
 /// | `create_folder` / `delete_folder` | a new folder, or a whole folder to the trash (`NoteFolderTools.swift`) |
 /// | `move_folder` / `move_file` | moves or renames a folder or an attachment and fixes the links (`NoteMoveTools.swift`) |
 /// | `write_attachment` | saves a file sent as base64 into the `attachments` folder next to a note |
@@ -47,20 +47,15 @@ public func noteWriteTools(_ configuration: NoteWriteConfiguration, actor: Write
         writeNoteTool(writer),
         insertIntoNoteTool(writer),
         setPropertiesTool(writer),
-        addTagTool(writer),
-        removeTagTool(writer),
-        renameTagTool(writer),
-        createFolderTool(writer),
-        deleteFolderTool(writer),
-        moveFolderTool(writer),
-        moveFileTool(writer),
+        addTagTool(writer), removeTagTool(writer), renameTagTool(writer),
+        createFolderTool(writer), deleteFolderTool(writer), moveFolderTool(writer), moveFileTool(writer),
         writeAttachmentTool(writer),
         listVersionsTool(writer),
         readVersionTool(writer),
         restoreVersionTool(writer),
-        getDailyNoteTool(writer),
-        completeTaskTool(writer),
-    ]
+        getDailyNoteTool(writer), completeTaskTool(writer),
+        captureTool(writer), addJournalEntryTool(writer),
+    ].map { $0.forPrograms(writer) }
 }
 
 let pathProperty: JSONValue = [
@@ -86,6 +81,7 @@ private func createNoteTool(_ writer: NoteWriter) -> MCPTool {
             "Creates a new Markdown note, with missing folders. It never replaces a note: when the path exists the "
             + "call fails (use append_to_note or edit_note). 'content' is the text; 'template' is the name of a "
             + "template of the vault (its variables are filled in), 'content' is then added after it. "
+            + "With 'title' instead of 'path' the note goes to the inbox, with a number when the name is taken. "
             + "Not possible in protected folders.",
         inputSchema: objectSchema(
             [
@@ -93,14 +89,15 @@ private func createNoteTool(_ writer: NoteWriter) -> MCPTool {
                     "type": "string",
                     "description": "Vault-relative path of the new note, ending with '.md'.", "minLength": 4,
                 ],
+                "title": ["type": "string", "description": "The name of a note for the inbox, without '.md'."],
                 "content": ["type": "string", "description": "The text of the note (Markdown, may have frontmatter)."],
                 "template": ["type": "string", "description": "Name of a template note, e.g. 'Meeting'."],
-            ], required: ["path"]),
+            ]),
         readOnly: false
     ) { arguments in
         try await writer.call(tool: "create_note", arguments) {
-            try arguments.requireOnly(["path", "content", "template"])
-            let path = try writer.policy.notePath(try arguments.requiredString("path"))
+            try arguments.requireOnly(["path", "title", "content", "template"])
+            let path = try writer.newNotePath(arguments)
             let content = try textArgument(arguments, "content", writer)
             let template = try arguments.string("template")
             try writer.policy.allowed(path)
@@ -526,7 +523,7 @@ extension NoteWriter {
                 // The bytes the note had, with the BOM that the plan keeps apart (a restore must give them back).
                 let data = Data(((edit.hadBOM ? "\u{FEFF}" : "") + edit.originalText).utf8)
                 saved = try await configuration.history.preserve(
-                    path: edit.path, data: data, tool: "move_note", protecting: versions)
+                    path: edit.path, data: data, tool: "move_note", client: actor.client, protecting: versions)
             } catch {
                 configuration.log("history failed for move_note: \(error)")
                 throw ToolError("The version history is not available, so nothing was moved.")

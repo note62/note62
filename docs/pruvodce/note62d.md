@@ -178,7 +178,7 @@ Heslo jde zadat i ze souboru (`--password-file`), který připojíte jen ke čte
 
 ## Vzdálení agenti
 
-`note62d` umí spustit agenta ACP (program, který mluví protokolem ACP přes standardní vstup a výstup) a předávat mu zprávy přes WebSocket na `<adresa vaultu>/.note62d/acp` (`Note62dKit/NoteServer+ACP.swift`, `ACPConfiguration.swift`). Je to určené pro aplikaci na iOS. Panel agenta v aplikaci na `main` vzdáleného agenta zatím nenabízí, jen jeho nastavení a test spojení. Ve výchozím stavu je funkce vypnutá.
+`note62d` umí spustit agenta ACP (program, který mluví protokolem ACP přes standardní vstup a výstup) a předávat mu zprávy přes WebSocket na `<adresa vaultu>/.note62d/acp` (`Note62dKit/NoteServer+ACP.swift`, `ACPConfiguration.swift`). Vzdáleného agenta nabízí panel agenta v aplikaci na Macu i na iPhonu a iPadu. Ve výchozím stavu je funkce vypnutá.
 
 - **Zapnutí:** sekce `[[acp.agents]]` v `note62d.toml` (`name`, `command`, `args`, `env`, `pass_env`, `vaults`, `default`; starý klíč `isolated` se přijme, ale nic nedělá) a token s rozsahem `acp`. Rozsah `acp` je samostatný: neotevře MCP ani WebDAV a tokeny `mcp` a `dav` neotevřou agenta. `propose` s `acp` je chyba konfigurace.
 - **Bezpečnost (upozornění pro správce):** vzdálený agent běží **s plnými právy a nic ho neomezuje**, jako proces serveru **pod uživatelem, pod kterým běží `note62d`**. Přečte a změní všechno, co smí ten uživatel: vault na disku, konfiguraci s tokeny, stavovou složku i prostředí serveru. Server ani aplikace nevynucují úroveň oprávnění ani vyloučené složky (vyloučené složky aplikace jen neposílá agentovi jako kontext). Spouštějte proto `note62d` pod vyhrazeným uživatelem bez dalších práv a token s rozsahem `acp` dávejte jen tomu, komu takový přístup svěřujete. Oddělení agenta (obal, kontejner) je na vás, server ho nevyžaduje. Image `note62d` žádného agenta neobsahuje.
@@ -217,6 +217,8 @@ Automatickou noční zálohu `note62d` nedělá (návrh v `docs/13` není implem
 ## Aktualizace
 
 Změňte verzi v `compose.yaml` a `docker compose pull && docker compose up -d`. Před větší změnou zálohujte stav. Při nové verzi schématu indexu se index přestaví sám (první start trvá déle). Návrat na starší verzi je stejný postup s původní značkou.
+
+**Deníky:** aktualizujte server dřív, než v aplikaci začnete používat [deníky](mac.md#deníky-a-synchronizace). Starší server odmítne jejich nastavení (`.note62/journals/`, HTTP 403) a jeho MCP a vzdálení agenti čtou nechráněný deník bez ohledu na přepínač „Agenti smějí tento deník číst“. Totéž platí po návratu na starší verzi. Nová verze zavře chráněné deníky a ty, které přepínač nepovoluje, v nástrojích MCP a v pracovní kopii vzdáleného agenta (jeho proces ale smí číst disk serveru, viz [Vzdálení agenti](#vzdálení-agenti), takže nechráněný deník si může přečíst přímo); když nastavení některého deníku nejde přečíst, agenti nemají přístup k celému vaultu a nástroje řeknou proč. Tokeny pro synchronizaci (WebDAV) přenášejí deník vždy celý, chráněný jen zašifrovaný.
 
 ## Bez kontejneru (systemd)
 

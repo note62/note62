@@ -134,7 +134,8 @@ private let moment: Date = {
         try folder.write("attachments/Inbox-2026-12-10-1530.png", "other")
         let stored = session.storeAttachments([.image(Data([1]), fileExtension: "png")], forNote: "Inbox.md")
         #expect(stored == ["attachments/Inbox-2026-12-10-1530-2.png"])
-        let old = try String(contentsOf: folder.url.appendingPathComponent("attachments/Inbox-2026-12-10-1530.png"))
+        let old = try String(
+            contentsOf: folder.url.appendingPathComponent("attachments/Inbox-2026-12-10-1530.png"), encoding: .utf8)
         #expect(old == "other")
     }
 
@@ -148,7 +149,7 @@ private let moment: Date = {
             [.file(outside.url.appendingPathComponent("Ararat [foto].JPG"))], forNote: "Inbox.md")
         #expect(stored == ["attachments/Ararat foto-2026-12-10-1530.jpg"])
         #expect(outside.exists("Ararat [foto].JPG"))
-        let copy = try String(contentsOf: folder.url.appendingPathComponent(stored[0]))
+        let copy = try String(contentsOf: folder.url.appendingPathComponent(stored[0]), encoding: .utf8)
         #expect(copy == "jpeg bytes")
     }
 
@@ -289,7 +290,7 @@ private let moment: Date = {
         let first = session.importFiles([url], intoFolder: "Projects")
         #expect(first == ["Projects/doc-2.pdf"])
         #expect(session.importFiles([url], intoFolder: "Projects") == ["Projects/doc-3.pdf"])
-        let old = try String(contentsOf: folder.url.appendingPathComponent("Projects/doc.pdf"))
+        let old = try String(contentsOf: folder.url.appendingPathComponent("Projects/doc.pdf"), encoding: .utf8)
         #expect(old == "old")
         #expect(session.root.item(at: "Projects/doc-2.pdf")?.kind == .attachment)
         #expect(session.selection == "Projects/doc-3.pdf")

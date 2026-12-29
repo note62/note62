@@ -35,6 +35,10 @@ final class MenuBarController: NSObject {
     private let windowState = MenuWindowState()
     /// The vault of the desk when no window has it open (the app runs without windows).
     private var standalone: AppModel?
+    /// The vault of ``standalone`` is being opened: whoever needs it meanwhile waits for the same opening.
+    private var standaloneOpening: Task<VaultSession?, Never>?
+    /// How many times a window opened a vault.
+    private var windowOpenings = 0
     private var observer: NSObjectProtocol?
     /// Takes the links the Share extension leaves in the shared container (docs/10); none without an App Group.
     private var shareClips: ShareClipIntake?
@@ -52,7 +56,10 @@ final class MenuBarController: NSObject {
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { _ = self?.deskModel.flushForQuit() }
+            MainActor.assumeIsolated {
+                _ = self?.deskModel.flushForQuit()
+                self?.standalone?.shutdown()
+            }
         }
         // Daily notes can be turned on or off, or another vault brought forward: looked at again when the window
         // changes and when the app is left, which is before a global shortcut is used from another app.
@@ -394,12 +401,47 @@ final class MenuBarController: NSObject {
     private func deskSession() async -> VaultSession? {
         retireStandalone(ifOpenInWindow: standalone?.session?.vault.id)
         if let session = deskSessionNow() { return session }
+        if let standaloneOpening { return await standaloneOpening.value }
+        let opening = Task { await openStandalone() }
+        standaloneOpening = opening
+        defer { standaloneOpening = nil }
+        return await opening.value
+    }
+
+    private func openStandalone() async -> VaultSession? {
         let model = standalone ?? makeStandalone()
         standalone = model
         model.refreshRecents()
         // No window: the stored tabs are not changed, the start of a window decides about them.
         await model.restoreLastVault(start: .restoreTabs)
         return model.session
+    }
+
+    /// The vault opened last, for the MCP server while no window is open (docs/08); the desk uses the same session.
+    /// `nil` while a window is open, also one without a vault, and without the icon (the app then ends with its windows).
+    func modelWithoutWindow() async -> AppModel? {
+        // A window that is closing stopped its session, whether or not it is off the list already.
+        let isWindowOpen = NoteLinkOpener.shared.openModels.contains { $0.session?.isStopped != true }
+        guard !isWindowOpen, CaptureDesk.isIconEnabled() else { return nil }
+        let openings = windowOpenings
+        let session = await deskSession()
+        // A window came up with a vault while this one was opening.
+        if openings != windowOpenings { retireStandalone() }
+        return session != nil && standalone?.session === session ? standalone : nil
+    }
+
+    /// A window opened the vault `id`: the session without a window ends (the same vault must not be synchronized twice,
+    /// another one was opened last since). An open desk keeps it until it closes.
+    func windowDidOpen(_ id: UUID?) {
+        guard id != nil else { return }
+        windowOpenings += 1
+        retireStandalone()
+    }
+
+    private func retireStandalone() {
+        guard panel == nil, let standalone, standalone.session != nil else { return }
+        standalone.shutdown()
+        self.standalone = nil
     }
 
     private func makeStandalone() -> AppModel {
@@ -535,50 +577,5 @@ extension MenuBarController {
     private func closeDeskOnPress() {
         closingPress = CaptureDesk.Press(location: NSEvent.mouseLocation, count: Self.pressCount())
         closeDesk()
-    }
-}
-
-/// The window of the desk under the icon: a panel that does not activate the app when it takes the keyboard.
-private final class DeskPanel: NSPanel {
-    private static let size = NSSize(width: 500, height: 400)
-
-    init(contentViewController: NSViewController) {
-        super.init(
-            contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered, defer: false)
-        self.contentViewController = contentViewController
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = true
-        level = .statusBar
-        hidesOnDeactivate = false
-        isReleasedWhenClosed = false
-        collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        contentView?.wantsLayer = true
-        contentView?.layer?.cornerRadius = 10
-        contentView?.layer?.masksToBounds = true
-        setContentSize(Self.size)
-    }
-
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-
-    /// Makes the panel `height` high (at most the screen), its top edge staying under the icon.
-    func fit(height: CGFloat) {
-        let limit = (screen?.visibleFrame.height).map { $0 - 8 } ?? height
-        let wanted = min(height, limit)
-        guard wanted > 0, abs(wanted - frame.height) > 0.5 else { return }
-        let top = frame.maxY
-        setFrame(NSRect(x: frame.minX, y: top - wanted, width: frame.width, height: wanted), display: true)
-    }
-
-    /// Puts the panel under the icon, inside the visible part of its screen.
-    func place(under button: NSStatusBarButton, size: CGSize) {
-        setContentSize(size)
-        guard let window = button.window else { return }
-        let icon = window.convertToScreen(button.convert(button.bounds, to: nil))
-        let visible = (window.screen ?? NSScreen.main)?.visibleFrame ?? icon
-        let x = min(max(icon.midX - size.width / 2, visible.minX + 8), visible.maxX - size.width - 8)
-        setFrameOrigin(NSPoint(x: x, y: icon.minY - size.height - 4))
     }
 }

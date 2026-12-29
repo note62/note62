@@ -59,6 +59,8 @@ public struct AttachmentProtectionReport: Sendable, Equatable {
     public var keptReadable: [String] = []
     /// Attachments decrypted again (their new, plain paths).
     public var released: [String] = []
+    /// Attachments that moved into the folder of a journal, by their old path (docs/16); their new paths.
+    var moved: [String: String] = [:]
     public var issues: [AttachmentIssue] = []
 
     public init() {}
@@ -84,6 +86,8 @@ public struct AttachmentProtectionPlan: Sendable, Equatable {
     /// The files of ``links`` that a diagram of a protected note includes (`!include`). A shared one is never copied:
     /// the include keeps reading the original, so it stays readable and is reported.
     var included: Set<String> = []
+    /// Where the encrypted file goes in the folder of a protected journal (a plain path), by attachment.
+    var placements: [String: String] = [:]
 
     public init() {}
 
@@ -422,7 +426,7 @@ enum AttachmentProtection {
     /// depth, or `nil` when such a file cannot be read (it may include anything). A diagram file is no note and no one
     /// links to its includes, yet its diagram depends on them. The same rules as for notes (``filesUsed(by:of:in:)``).
     static func diagramFilesUsing(
-        _ wanted: Set<String>, vault: Vault, tree: TreeItem, session: LockSession
+        _ wanted: Set<String>, vault: Vault, tree: TreeItem, session: LockSession?
     ) -> Set<String>? {
         var found = Set<String>()
         func walk(_ folder: TreeItem) -> Bool {
@@ -436,7 +440,7 @@ enum AttachmentProtection {
                 else { continue }
                 let text =
                     LockedAttachment.isProtected(item.name)
-                    ? lockedText(vault, item.id, session: session) : plainText(vault, item.id)
+                    ? session.flatMap { lockedText(vault, item.id, session: $0) } : plainText(vault, item.id)
                 guard let text else { return false }
                 let plainPath =
                     LockedAttachment.isProtected(item.name)
@@ -452,8 +456,13 @@ enum AttachmentProtection {
 
     /// What a folder that stays protected holds is never released on behalf of a note.
     private static func outsideProtectedFolders(_ paths: Set<String>, vault: Vault) -> Set<String> {
-        let marked = LockedFolderStorage(vaultRoot: vault.rootURL).paths()
-        return paths.filter { !LockedFolderStorage.isLocked(folder: VaultPath.parent(of: $0), among: marked) }
+        let parents = Set(paths.map(VaultPath.parent))
+        let protection = FolderProtection(vault: vault).marks().resolved(among: parents)
+        return paths.filter {
+            let parent = VaultPath.parent(of: $0)
+            return !LockedFolderStorage.isLocked(folder: parent, among: protection.folders)
+                && (!protection.isUnclear || parent.isEmpty)
+        }
     }
 
     static func size(of path: String, in vault: Vault) -> Int? {
@@ -485,7 +494,7 @@ enum AttachmentProtection {
         return .success(lockedPath)
     }
 
-    /// An encrypted copy of `path` named `copyName` (a plain name, in the folder of `path`); the original stays.
+    /// An encrypted copy of `path` named `copyName` (``place(_:for:)``, a plain name); the original stays.
     /// Returns the path of the protected copy.
     static func encryptCopy(
         vault: Vault, path: String, copyName: String, key: LockPublicKey, session: LockSession?
@@ -495,7 +504,7 @@ enum AttachmentProtection {
             return .failure(.tooLarge)
         }
         guard let plain = try? Data(contentsOf: source) else { return .failure(.unreadable) }
-        let copyPath = LockedAttachment.protectedName(for: VaultPath.join(VaultPath.parent(of: path), copyName))
+        let copyPath = LockedAttachment.protectedName(for: place(copyName, for: path))
         if let failure = publishEncrypted(plain, at: copyPath, vault: vault, key: key, session: session) {
             return .failure(failure)
         }

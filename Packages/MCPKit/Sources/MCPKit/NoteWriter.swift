@@ -224,7 +224,8 @@ struct NoteWriter: Sendable {
             let version: String?
             do {
                 version = try await configuration.history.preserve(
-                    path: path, data: Data((prefix + current).utf8), tool: tool, protecting: protecting)
+                    path: path, data: Data((prefix + current).utf8), tool: tool, client: actor.client,
+                    protecting: protecting)
             } catch {
                 configuration.log("history failed for \(tool): \(error)")
                 throw ToolError("The version history is not available, so the note was not changed.")
@@ -457,6 +458,8 @@ struct NoteWriter: Sendable {
         case .fileTooLarge: ToolError("The note is too large.")
         case .notUTF8: ToolError("The note is not valid UTF-8 text.")
         case .noteBeingLocked: ToolError("The note is being locked right now. Nothing was changed.")
+        case .journalMarksUnavailable:
+            ToolError("The settings of a journal cannot be read or saved now. Nothing was moved.")
         default: ToolError("The vault could not be written.")
         }
     }

@@ -58,6 +58,17 @@ struct AttachmentSettingsView: View {
             } footer: {
                 Text("Insert mode hint")
             }
+            if let session = active.session {
+                Section {
+                    Toggle(
+                        "Remove the location from photos",
+                        isOn: Binding(get: { session.removesPhotoLocation }, set: { session.removesPhotoLocation = $0 })
+                    )
+                    .id(session.vault.id)
+                } footer: {
+                    Text("Photo location hint")
+                }
+            }
         }
         .padding(.vertical, 4)
     }

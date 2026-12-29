@@ -26,7 +26,9 @@ extension VaultSession {
         guard !named.isEmpty else { throw NoteIntentFailure.empty }
         let folder = intentInboxFolder
         refreshLockedFolders()
-        guard keyForNewNote(in: folder) != nil else { throw NoteIntentFailure.locked }
+        guard keyForNewNote(in: folder) != nil else {
+            throw isProtectionUnclear(of: folder) ? NoteIntentFailure.protectionUnclear : .locked
+        }
         guard
             let path = await createNote(
                 named: named, in: folder, text: NoteIntentPlanner.noteText(title: named, text: text))
@@ -43,7 +45,9 @@ extension VaultSession {
         guard !isHeldByMove(folder) else { throw NoteIntentFailure.failed }
         refreshLockedFolders()
         // A locked Inbox: the note is encrypted, and never written as plain text when the keys cannot be read.
-        guard let key = keyForNewNote(in: folder) else { throw NoteIntentFailure.locked }
+        guard let key = keyForNewNote(in: folder) else {
+            throw isProtectionUnclear(of: folder) ? NoteIntentFailure.protectionUnclear : .locked
+        }
         let title = NoteIntentPlanner.title(from: text, fallback: "Inbox")
         let vault = vault
         let path = await OffMain.job {
@@ -64,6 +68,7 @@ extension VaultSession {
         let folder = intentInboxFolder
         let path = VaultPath.join(folder, NoteIntentPlanner.tasksNote)
         refreshLockedFolders()
+        guard !isProtectionUnclear(of: folder) else { throw NoteIntentFailure.protectionUnclear }
         guard !isInLockedFolder(folder), !isLockedPath(path),
             root.item(at: path + "." + LockedFile.pathExtension) == nil
         else { throw NoteIntentFailure.locked }

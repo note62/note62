@@ -49,4 +49,14 @@ private final class CaretBuffer: EditorBuffer {
         session.placeCaret(.end)
         #expect(buffer.caret == 4)
     }
+
+    @Test func textInsertedBeforeTheViewGoesToTheWaitingCaret() {
+        let session = EditorSession(text: "a\nb\n")
+        session.placeCaret(.end)
+        session.insertAtSelection("![[x.png]]")
+        #expect(session.text == "a\nb\n![[x.png]]")
+        let buffer = CaretBuffer()
+        session.attach(buffer)
+        #expect(buffer.caret == 14, "behind the inserted text")
+    }
 }

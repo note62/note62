@@ -10,6 +10,8 @@ struct NoteIntentError: Error, CustomLocalizedStringResourceConvertible {
         case .noVault: "Open a vault in Note62 first."
         case .empty: "There is nothing to write."
         case .locked: "The Inbox is locked. Nothing was written."
+        case .protectionUnclear:
+            "It is not known yet which folders are protected, so nothing was written. Try again in a moment."
         case .dailyNotesOff: "Daily notes are switched off in this vault."
         case .notFound(let name): "No note is called “\(name)”."
         case .ambiguous(let name, let titles): "More notes fit “\(name)”: \(titles.joined(separator: ", "))."

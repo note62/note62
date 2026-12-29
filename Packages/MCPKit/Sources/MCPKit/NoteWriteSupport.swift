@@ -83,6 +83,11 @@ public protocol NoteVersionRecorder: Sendable {
     /// operation (a move keeps the text of every note it rewrites) and must not be dropped to make room.
     func preserve(path: String, data: Data, tool: String, protecting: [String]) async throws -> String?
 
+    /// The same for a write of a named client, whose name is kept with the version (``NoteVersionInfo/client``).
+    func preserve(
+        path: String, data: Data, tool: String, client: String?, protecting: [String]
+    ) async throws -> String?
+
     /// Forgets every version of the note: it was locked while its text was being kept.
     func forget(path: String) async throws
 
@@ -103,16 +108,25 @@ public struct NoteVersionInfo: Sendable, Equatable {
     public var size: Int
     /// Why the version was saved (`saved`, `replacedByAgent`, `replacedByRemote` …).
     public var reason: String
+    /// The named client whose write replaced this text; `nil` for an agent and for every other reason.
+    public var client: String?
 
-    public init(id: String, date: Date, size: Int, reason: String) {
+    public init(id: String, date: Date, size: Int, reason: String, client: String? = nil) {
         self.id = id
         self.date = date
         self.size = size
         self.reason = reason
+        self.client = client
     }
 }
 
 extension NoteVersionRecorder {
+    public func preserve(
+        path: String, data: Data, tool: String, client: String?, protecting: [String]
+    ) async throws -> String? {
+        try await preserve(path: path, data: data, tool: tool, protecting: protecting)
+    }
+
     public func versions(of path: String) async throws -> [NoteVersionInfo] {
         throw ToolError("The version history cannot be read here.")
     }
@@ -188,11 +202,17 @@ public struct WriteActor: Sendable, Equatable {
     public var name: String
     /// Writes go to the inbox as notes with a diff instead of changing the vault (docs/13, "jen návrhy").
     public var proposalsOnly: Bool
+    /// The name was given to a program by the user (``MCPNamedClient``), so the version history shows it.
+    public var isNamedClient: Bool
 
-    public init(name: String, proposalsOnly: Bool = false) {
+    public init(name: String, proposalsOnly: Bool = false, isNamedClient: Bool = false) {
         self.name = name
         self.proposalsOnly = proposalsOnly
+        self.isNamedClient = isNamedClient
     }
+
+    /// What the history keeps with a version.
+    var client: String? { isNamedClient ? name : nil }
 }
 
 /// What the write tools work on and the limits they keep.
@@ -244,6 +264,14 @@ public struct NoteWriteConfiguration: Sendable {
     /// Called with every path a tool is about to change (a folder stands for what is below it). A host that holds
     /// changes of its own to that path throws a `ToolError` to refuse the call.
     public var changing: (@Sendable (String) throws -> Void)?
+    /// The name of the quick note `capture` makes in the inbox when the vault has none. Nil: it is chosen in the app.
+    public var quickNoteName: String?
+    /// Writes a new entry of a journal, encrypted in a protected one, and returns its path. The app has it: it has the
+    /// key and the journals it may write to without reading them. Without it only journals open to agents take one.
+    public var addJournalEntry: (@Sendable (_ journal: String, JournalDate, _ text: String) async throws -> String)?
+    /// What a caller is told when the entry of a journal cannot be written from outside the app.
+    public static let entryNeedsApp =
+        "An entry of this journal can only be written in the Note62 app. Nothing was written: open New Entry there."
     /// Told about what goes wrong that the caller cannot be told (a failed log of an already made change).
     public var log: @Sendable (String) -> Void = { _ in }
 
@@ -295,9 +323,10 @@ actor WriteRateLimiter {
 
 /// The folders of the vault that are protected by a password (docs/16): `.note62/locked-folders/<id>.json` with
 /// `{"version":1,"path":"…"}`. A note created in one is stored encrypted by the app, which a server cannot do
-/// without the key, so no tool writes into, out of or inside them. Read here and not through `LockKit`, so this
-/// package stays free of cryptography. It fails closed: when the markers cannot be listed or one cannot be read or
-/// understood, the init throws and no write is made (a damaged marker must not switch the protection off).
+/// without the key, so no tool writes into, out of or inside them. Read by `FolderProtection` and not through `LockKit`,
+/// so this package stays free of cryptography. It fails closed: when the markers cannot be listed or one is not
+/// downloaded, cannot be read or understood, the init throws and no write is made (such a marker must not switch the
+/// protection off).
 public struct ProtectedFolders: Sendable {
     public let folders: [String]
 
@@ -305,25 +334,9 @@ public struct ProtectedFolders: Sendable {
         "The protected folders of this vault cannot be read, so agents cannot write now. Tell the owner of the vault."
 
     public init(vault: Vault) throws {
-        let directory = vault.rootURL.appendingPathComponent(".note62/locked-folders", isDirectory: true)
-        let names: [String]
-        do {
-            names = try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
-        } catch {
-            guard isMissing(error) else { throw ToolError(Self.unreadableMessage) }
-            folders = []  // no folder was ever protected
-            return
-        }
-        var found: [String] = []
-        for name in names where name.lowercased().hasSuffix(".json") && !name.hasPrefix(".") {
-            guard let data = try? Data(contentsOf: directory.appendingPathComponent(name)),
-                let object = JSONValue.parse(data)?.objectValue, let path = object["path"]?.stringValue
-            else { throw ToolError(Self.unreadableMessage) }
-            let normalized = VaultPath.components(path).joined(separator: "/")
-            guard !normalized.isEmpty else { throw ToolError(Self.unreadableMessage) }
-            found.append(normalized)
-        }
-        folders = found
+        let marks = FolderProtection(vault: vault).marks()
+        guard marks.isComplete else { throw ToolError(Self.unreadableMessage) }
+        folders = marks.folders
     }
 
     /// True when `path` is a protected folder or lies below one (compared without case and Unicode spelling).

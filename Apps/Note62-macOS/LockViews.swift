@@ -255,7 +255,7 @@ private struct LockLifecycle: ViewModifier {
             .onAppear { monitor.start { session.locks.noteActivity() } }
             .onDisappear {
                 monitor.stop()
-                session.lockNotes()
+                session.lockNotesOfClosingWindow()
             }
             .onChange(of: idleMinutes, initial: true) {
                 session.locks.idleTimeout = TimeInterval(max(0, idleMinutes) * 60)
@@ -269,6 +269,8 @@ private struct LockLifecycle: ViewModifier {
             .onReceive(Self.notifications(NSWorkspace.willSleepNotification)) { _ in session.lockNotes() }
             .onReceive(Self.notifications(NSWorkspace.screensDidSleepNotification)) { _ in session.lockNotes() }
             .onReceive(Self.screenLocked) { _ in session.lockNotes() }
+            .journalLockAlert(session: session)
+            .lockKeyReplacedAlert(session: session)
             .alert(
                 "The notes could not be locked",
                 isPresented: Binding(
@@ -277,6 +279,16 @@ private struct LockLifecycle: ViewModifier {
                 Button("OK") {}
             } message: {
                 Text("The open note could not be saved, so it stays open. Fix the problem and lock again with ⌘L.")
+            }
+            .alert(
+                "Nothing was written",
+                isPresented: Binding(
+                    get: { session.writeRefusal != nil }, set: { if !$0 { session.writeRefusal = nil } }),
+                presenting: session.writeRefusal
+            ) { _ in
+                Button("OK") {}
+            } message: {
+                Text($0)
             }
             .alert(
                 "Some folders are not protected",

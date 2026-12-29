@@ -1,6 +1,7 @@
 import Foundation
 import IconKit
 import IndexKit
+import VaultKit
 
 /// The window under the icon in the menu bar (issue #1303): which parts it shows and where the caret goes. Pure, so
 /// it is tested without windows; `Note62-macOS` draws the window.
@@ -152,15 +153,20 @@ extension VaultSession {
     /// How many favorites and how many recent notes the window lists.
     public static let menuWindowListLimit = 4
     /// The order of the favorites chosen in the sidebar (`UserDefaults`).
-    public static let favoritesSortKey = "favoritesSort"
+    public nonisolated static let favoritesSortKey = "favoritesSort"
 
     public var menuWindowSyncState: MenuWindowSyncState? {
         sync.flatMap { MenuWindowSyncState($0.indicator, failure: $0.failure, conflicts: $0.openConflicts) }
     }
 
+    /// The order of the favorites the user chose.
+    nonisolated static func favoriteOrder(in defaults: UserDefaults) -> FavoriteOrder {
+        defaults.string(forKey: favoritesSortKey).flatMap(FavoriteOrder.init(rawValue:)) ?? .custom
+    }
+
     /// The first favorites, in the order the sidebar shows them.
     public func menuWindowFavorites(defaults: UserDefaults = .standard) async -> [MenuWindowFile] {
-        let order = defaults.string(forKey: Self.favoritesSortKey).flatMap(FavoriteOrder.init(rawValue:)) ?? .custom
+        let order = Self.favoriteOrder(in: defaults)
         let modified = order == .modified ? await modifiedDates(of: favoritePaths) : [:]
         return menuWindowFiles(sortedFavorites(by: order, modified: modified))
     }

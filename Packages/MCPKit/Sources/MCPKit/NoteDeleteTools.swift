@@ -98,7 +98,8 @@ extension NoteWriter {
         let version: String?
         do {
             version = try await configuration.history.preserve(
-                path: path, data: Data((prefix + current).utf8), tool: "delete_note", protecting: [])
+                path: path, data: Data((prefix + current).utf8), tool: "delete_note", client: actor.client,
+                protecting: [])
         } catch {
             configuration.log("history failed for delete_note: \(error)")
             throw ToolError("The version history is not available, so the note was not deleted.")

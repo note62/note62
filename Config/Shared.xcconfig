@@ -11,6 +11,9 @@ NOTE62_APP_GROUP =
 NOTE62_IOS_SHARING = NO
 NOTE62_IOS_APP_GROUP_YES = group.com.note62.app
 NOTE62_IOS_APP_GROUP = $(NOTE62_IOS_APP_GROUP_$(NOTE62_IOS_SHARING))
+// Journaling Suggestions in a new entry of a journal (ADR 0015, docs/11). They need a capability of the App ID, so they
+// are off until Config/Local.xcconfig says NOTE62_IOS_JOURNAL_SUGGESTIONS = YES; the app then does not offer them.
+NOTE62_IOS_JOURNAL_SUGGESTIONS = NO
 
 // The include is optional: without the file (e.g. in CI) the project builds unsigned.
 #include? "Local.xcconfig"

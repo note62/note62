@@ -55,6 +55,35 @@ import VaultKit
         #expect(box.pending().isEmpty)
     }
 
+    @Test func addressWithAContactCardIsAWebClipThatKeepsTheCard() async throws {
+        let session = try await makeSession(vaultFolder)
+        defer { session.stop() }
+        let clip = ShareClip(
+            url: "https://example.com/place", title: "Sample Cafe", selection: "Open today", captured: Date())
+        try share([try file("Sample.vcf", "BEGIN:VCARD\nTEL:000\nEND:VCARD")], clip: clip)
+        let path = session.webClipFolder + "/Sample Cafe.md"
+        #expect(await ShareClipIntake(mailbox: box, writer: { session }).drain().written == [path])
+        let note = try text(path)
+        #expect(note.contains("source_url: \"https://example.com/place\"") && note.contains("type: source"))
+        #expect(note.contains("[Sample Cafe](https://example.com/place)") && note.contains("> Open today"))
+        let stored = try FileManager.default.contentsOfDirectory(
+            atPath: vaultFolder.url.path + "/" + session.webClipFolder + "/attachments")
+        #expect(stored.count == 1 && note.contains(stored[0]))
+        #expect(box.pending().isEmpty)
+    }
+
+    @Test func protectedFolderTakesNoCardAndTheRecordWaits() async throws {
+        try vaultFolder.write("Inbox/x.md")
+        let session = try await makeSession(vaultFolder)
+        defer { session.stop() }
+        try LockedFolderStorage(vaultRoot: session.vault.rootURL).mark("Inbox")
+        let clip = ShareClip(url: "https://example.com/place", place: .inbox, captured: Date())
+        try share([try file("Sample.vcf", "BEGIN:VCARD\nTEL:000\nEND:VCARD")], clip: clip)
+        let result = await ShareClipIntake(mailbox: box, writer: { session }).drain()
+        #expect(result == .init(written: [], rejected: 0, kept: 1))
+        #expect(attachments().isEmpty)
+    }
+
     @Test func photoGoesThroughTheConversionAndIsNamedAfterTheNote() async throws {
         let session = try await makeSession(vaultFolder)
         defer { session.stop() }

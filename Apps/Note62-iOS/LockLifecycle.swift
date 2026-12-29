@@ -37,8 +37,10 @@ struct LockLifecycle: ViewModifier {
             .onDisappear {
                 LockActivity.shared.unfollow(session.locks)
                 PrivacyCover.shared.unregister(for: session)
-                session.lockNotes()
+                session.lockNotesOfClosingWindow()
             }
+            .journalLockAlert(session: session)
+            .lockKeyReplacedAlert(session: session)
             .alert(
                 "The notes could not be locked",
                 isPresented: Binding(

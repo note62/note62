@@ -372,13 +372,13 @@ public actor SyncEngine {
     }
 
     private func collectPaths() -> [String] {
-        var paths = Set(localInfos.keys)
-        paths.formUnion(state.entries.keys)
+        var paths = Set(localInfos.keys).union(state.entries.keys)
         paths.formUnion(remoteView.entries.keys)
         paths.formUnion(remoteView.deleted)
         let sorted = paths.filter { inScope($0) && !skippedPaths.contains($0) }.sorted()
         let ordered = Self.placingFilesAfterTheirContents(sorted) { remoteView.entries[$0] != nil }
-        return Self.placingReleasedFilesAfterTheirTwins(ordered) { remoteView.entries[$0] == nil }
+        return placingLeavingMarksLast(
+            Self.placingReleasedFilesAfterTheirTwins(ordered) { remoteView.entries[$0] == nil })
     }
 
     /// `ordered` with the readable file of every encrypted twin that is gone from the server (an unlock or a release

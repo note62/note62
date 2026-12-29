@@ -65,9 +65,10 @@ extension VaultSession {
 
     // MARK: - Opening
 
-    /// Decrypts and shows a locked note when the vault is unlocked, otherwise the locked state.
+    /// Decrypts and shows a locked note when the vault is unlocked (and its journal open), otherwise the locked
+    /// state.
     func loadLockedNote(_ path: String) {
-        guard let unlocked = locks.currentSession else {
+        guard let unlocked = session(for: path) else {
             noteTask?.cancel()
             closeOpenNote()
             note = .locked(path: path)
@@ -94,6 +95,11 @@ extension VaultSession {
                 } catch { return .failure(NoteFailure(error)) }
             }.value
             guard let self, !Task.isCancelled, self.note.path == path else { return }
+            // Locked again while the note was read: its text is not shown.
+            guard self.session(for: path) != nil else {
+                self.note = .locked(path: path)
+                return
+            }
             switch result {
             case .success(let (text, access)):
                 self.present(text, at: path, access: access, readStartedAt: started)
@@ -151,7 +157,9 @@ extension VaultSession {
             }
             let data = try Data(contentsOf: url)
             // The session is asked for now and not kept: an editor that outlives the lock holds no private key.
-            guard let unlocked = sessions.current else { throw LockError.io("the notes are locked") }
+            guard let unlocked = sessions.current, !vault.isInClosedJournal(path) else {
+                throw LockError.io("the notes are locked")
+            }
             let plain = try unlocked.decrypt(data)
             guard let text = NoteText.decode(plain) else { throw VaultError.notUTF8(path) }
             // Off the main thread: the state the writer checks against moves only when the editor takes this
@@ -191,12 +199,7 @@ extension VaultSession {
     /// be saved, so it stays open (nothing typed is lost).
     func prepareToLock() -> Bool {
         if let open = openNote, isLockedPath(open.path) {
-            // An unresolved conflict keeps the file as it is; the editor must stay to settle it.
-            if open.isDirty && open.conflict != nil { return false }
-            open.flushNow()
-            if case .failed = open.status { return false }
-            // The file was changed by somebody else: the typed text is not written and has to stay in the editor.
-            if open.isDirty, open.conflict != nil || open.writeBlocked { return false }
+            guard saveBeforeLocking(open) else { return false }
             let path = open.path
             noteTask?.cancel()
             closeOpenNote()
@@ -208,24 +211,36 @@ extension VaultSession {
         return true
     }
 
-    func notesDidUnlock() {
-        if case .locked(let path) = note { loadNote(path) }
-        // A transition that could not be finished without the key (docs/16, journal).
-        if !lockJournal.pending().isEmpty { Task { await recoverLockTransitions() } }
+    /// Writes the text of an editor that is about to be dropped; `false` when it is not on the disk and has to stay.
+    func saveBeforeLocking(_ open: OpenNote) -> Bool {
+        // An unresolved conflict keeps the file as it is; the editor must stay to settle it.
+        if open.isDirty && open.conflict != nil { return false }
+        open.flushNow()
+        if case .failed = open.status { return false }
+        // The file was changed by somebody else: the typed text is not written and has to stay in the editor.
+        return !(open.isDirty && (open.conflict != nil || open.writeBlocked))
+    }
+
+    /// Connects the lock model of the window with what the window has open.
+    func followLocks() {
+        locks.willLock = { [weak self] in self?.mayLockNotes() ?? true }
+        locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
+        locks.didLock = { [weak self] in self?.closeJournalsAfterLock() }
+        locks.didTick = { [weak self] in self?.lockDidTick() }
     }
 
     /// ⌘L: locks all locked notes of the vault (the key leaves the memory). `false` when the open note could not
-    /// be saved.
+    /// be saved. In a window that is locked already it tries again to close the journals that stayed open because
+    /// another window could not save their text.
     @discardableResult
-    public func lockNotes() -> Bool { locks.lock() }
+    public func lockNotes() -> Bool {
+        let wasUnlocked = locks.state == .unlocked
+        guard locks.lock() else { return false }
+        if !wasUnlocked { closeJournalsAfterLock() }
+        return true
+    }
 
     // MARK: - Locked folders
-
-    /// Reads the marks of the locked folders again (another device or `n62` may have changed them).
-    func refreshLockedFolders() {
-        let marked = Set(LockedFolderStorage(vaultRoot: vault.rootURL).paths())
-        if marked != lockedFolders { lockedFolders = marked }
-    }
 
     /// The locked folders, read from the disk now.
     var markedFolders: Set<String> {
@@ -239,9 +254,11 @@ extension VaultSession {
     }
 
     /// What a new note in `folder` needs: `.some(nil)` for a plain folder, the public key for a locked one, `nil`
-    /// when the folder is locked but the keys cannot be read (nothing may be written as plain text then).
+    /// when the folder is locked but the keys cannot be read, or when it is not known whether it is locked (nothing may
+    /// be written as plain text then).
     func keyForNewNote(in folder: String) -> LockPublicKey?? {
         refreshLockedFolders()
+        guard !isProtectionUnclear(of: folder) else { return nil }
         guard isInLockedFolder(folder) else { return .some(nil) }
         locks.refresh()
         guard let key = try? locks.publicKey(), key.suite.isSupportedHere else { return nil }
@@ -253,6 +270,7 @@ extension VaultSession {
     /// keeps the old one and is returned (it is not protected at its new place).
     @discardableResult
     func remapLockedFolders(_ moves: [(from: String, to: String)]) -> [String] {
+        vault.journalGate.move(moves)
         let storage = LockedFolderStorage(vaultRoot: vault.rootURL)
         var failed: [String] = []
         // Marks another window or a synchronization added since the last refresh move too.
@@ -262,7 +280,7 @@ extension VaultSession {
             guard target != folder else { continue }
             do {
                 try storage.mark(target)
-                try storage.unmark(folder)
+                try removeProtectionMarks(of: folder)
             } catch {
                 failed.append(target)
             }
@@ -373,9 +391,9 @@ extension VaultSession {
         let unlocked = locks.currentSession
         // The attachments are looked at on the saved notes, off the main thread.
         let plan = await OffMain.job {
-            AttachmentProtection.planProtection(vault: vault, tree: tree, notes: paths, files: files)
+            AttachmentProtection.planLocking(vault: vault, tree: tree, notes: paths, files: files, session: unlocked)
         }.value
-        let names = shared == .copy ? copyNames(for: plan.shared) : [:]
+        let names = shared == .copy ? copyNames(for: plan) : [:]
         // An attachment that only these notes use is encrypted and removed: its editor (a diagram file) is settled
         // first, as the editor of a note is, so that its text is not written as a readable copy afterwards.
         let attachmentEditor: String?
@@ -423,22 +441,37 @@ extension VaultSession {
         guard locks.currentSession != nil else {
             throw locks.state == .notConfigured ? NoteLockFailure.notConfigured : NoteLockFailure.notUnlocked
         }
+        // Nothing of a closed journal is written readable: it is opened first.
+        guard !vault.touchesClosedJournal(path) else { throw NoteLockFailure.notUnlocked }
         try requireSupportedSuites(of: Self.lockedNotePaths(in: folder))
         // Unlocking for good removes the mark: new notes in the folder are plain again.
-        do { try LockedFolderStorage(vaultRoot: vault.rootURL).unmark(path) } catch {
+        let wasMarked = markedFolders.contains(path)
+        let journals = vault.protectedJournals(touching: path)
+        do { try removeProtectionMarks(of: path) } catch {
             throw NoteLockFailure.failed("the mark of the locked folder cannot be removed")
         }
         refreshLockedFolders()
-        return try await unlockNotes(at: Self.lockedNotePaths(in: folder), folder: path)
+        do {
+            return try await unlockNotes(at: Self.lockedNotePaths(in: folder), folder: path, journals: journals)
+        } catch NoteLockFailure.notUnlocked where wasMarked {
+            // A journal in the folder closed meanwhile and nothing was decrypted: the folder stays protected.
+            try? LockedFolderStorage(vaultRoot: vault.rootURL).mark(path)
+            refreshLockedFolders()
+            throw NoteLockFailure.notUnlocked
+        }
     }
 
-    private func unlockNotes(at paths: [String], folder: String? = nil) async throws -> FolderLockResult {
+    /// `journals`: the open journals of the notes that were protected before the mark of `folder` was removed.
+    private func unlockNotes(
+        at paths: [String], folder: String? = nil, journals: [String] = []
+    ) async throws -> FolderLockResult {
         for path in paths {
             guard let item = root.item(at: path), item.isLocked else { throw NoteLockFailure.notAvailable(path) }
         }
         guard let unlocked = locks.currentSession else {
             throw locks.state == .notConfigured ? NoteLockFailure.notConfigured : NoteLockFailure.notUnlocked
         }
+        guard !vault.isAnyInClosedJournal(paths) else { throw NoteLockFailure.notUnlocked }
         try requireSupportedSuites(of: paths)
         await locks.recovery?.value
         let reopened = try closeOpenNote(in: paths)
@@ -459,12 +492,18 @@ extension VaultSession {
             throw error
         }
         let job = await runningTransition {
-            await OffMain.job {
-                Self.runUnlock(
-                    UnlockJobInput(
-                        vault: vault, paths: paths, release: release.release, owners: release.owners,
-                        issues: release.issues, session: unlocked, device: device))
-            }.value
+            await holdingOpenJournals(journals, of: paths) {
+                await OffMain.job {
+                    Self.runUnlock(
+                        UnlockJobInput(
+                            vault: vault, paths: paths, release: release.release, owners: release.owners,
+                            issues: release.issues, session: unlocked, device: device))
+                }.value
+            }
+        }
+        guard let job else {
+            if let reopen = reopened ?? sourceEditor { startOpening(reopen) }  // nothing was changed
+            throw NoteLockFailure.notUnlocked
         }
         guard case .done(let outcomes, let attachments) = job else {
             if let reopen = reopened ?? sourceEditor { startOpening(reopen) }  // nothing was changed
@@ -536,7 +575,7 @@ extension VaultSession {
         if let reopen {
             // The note that was open: its new file (or the old one when it failed) is shown again. An attachment
             // that was encrypted is shown as the protected file it is now.
-            let protected = reopen + Vault.lockedSuffix
+            let protected = attachments.moved[reopen] ?? reopen + Vault.lockedSuffix
             if attachments.protected.contains(protected) {
                 select(protected)
             } else {
@@ -545,24 +584,5 @@ extension VaultSession {
         }
         persistWorkspace()
         return result
-    }
-}
-
-extension VaultSession {
-    /// Tabs, favorites and the selection of the files that are readable again follow them to their names.
-    fileprivate func followReleased(_ released: [String]) -> [(String, String)] {
-        let moves = released.compactMap { path -> (from: String, to: String)? in
-            guard root.item(at: path) == nil, let plain = LockedAttachment.plainPath(of: path),
-                root.item(at: plain) != nil
-            else { return nil }
-            return (path, plain)
-        }
-        for move in moves {
-            for index in tabs.indices { tabs[index].history.replacePath(move.from, with: move.to) }
-            if selection.map(VaultPath.normalized) == VaultPath.normalized(move.from) { selection = move.to }
-        }
-        remapFavorites(moves)
-        mergeDuplicateTabs()
-        return moves.map { ($0.from, $0.to) }
     }
 }

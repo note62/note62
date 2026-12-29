@@ -115,6 +115,8 @@ extension Vault {
     ///
     /// The moment it got into the trash (`moment`, the clock of the caller) is noted in the ledger of the trash
     /// (`.trash/.trash-times.log`, see `TrashLedger`) before the rename, which the emptying after 30 days goes by.
+    ///
+    /// The marks of the journals in the item go with it (`TrashedJournals.swift`); when one cannot, nothing is moved.
     @discardableResult
     public func moveToTrash(_ path: String, at moment: Date = Date()) throws -> String {
         try serializingFolderRoles(requireLock: false) { locked in
@@ -124,8 +126,11 @@ extension Vault {
             // The lock is only tried for a moment: behind a long listing or emptying the move goes on without it
             // (what is not noted is first seen later, which only delays its emptying).
             let target = try withTrashLock(briefly: true) { held in
-                try performMoveToTrash(path) {
-                    noteTrashed($0, at: moment, identity: $1, origin: actualPath, locked: held)
+                try takingJournals(of: actualPath, locked: held) { mustNote in
+                    try performMoveToTrash(path) {
+                        let isNoted = noteTrashed($0, at: moment, identity: $1, origin: actualPath, locked: held)
+                        if mustNote && !isNoted { throw VaultError.journalMarksUnavailable(path) }
+                    }
                 }
             }
             followFolderRoles(from: actualPath, to: nil, locked: locked)
@@ -148,9 +153,11 @@ extension Vault {
     ) throws -> String {
         try serializingFolderRoles(requireLock: false) { locked in
             let actualPath = actualSpelling(of: path)
+            let mustNote = isInJournal(actualPath, marks: JournalStore(vault: self).marks())
             let target = try withTrashLock(briefly: true) { held in
                 try performMoveToTrash(path) {
-                    noteTrashed($0, at: moment, identity: $1, origin: actualPath, locked: held)
+                    let isNoted = noteTrashed($0, at: moment, identity: $1, origin: actualPath, locked: held)
+                    if mustNote && !isNoted { throw VaultError.journalMarksUnavailable(path) }
                 }
             }
             let wantedBytes = Array(NoteText.normalized(expected, at: path).utf8)
@@ -184,7 +191,9 @@ extension Vault {
             isDirectory: false, lockPath: moveLockPath)
     }
 
-    private func performMoveToTrash(_ path: String, willMove: (String, TrashLedger.Identity) -> Void) throws -> String {
+    private func performMoveToTrash(
+        _ path: String, willMove: (String, TrashLedger.Identity) throws -> Void
+    ) throws -> String {
         _ = try url(for: path)
         let parts = try VaultPath.validatedComponents(path)
         let fromDirectory = try openDirectory(Array(parts.dropLast()), create: false, path: path)
@@ -200,7 +209,7 @@ extension Vault {
         for _ in 0..<Self.maximumTrashAttempts {
             let target = try trashTarget(for: parts)
             let targetParts = try VaultPath.validatedComponents(target)
-            willMove(target, TrashLedger.Identity(sourceInfo))
+            try willMove(target, TrashLedger.Identity(sourceInfo))
             let toDirectory = try openDirectory(Array(targetParts.dropLast()), create: true, path: target)
             defer { close(toDirectory) }
             do {

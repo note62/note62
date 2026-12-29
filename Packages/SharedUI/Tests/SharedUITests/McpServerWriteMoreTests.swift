@@ -116,6 +116,44 @@ private typealias JSONValue = MCPKit.JSONValue
         session.stop()
     }
 
+    @Test func aProgramCapturesAddsAnEntryAndGetsTheFavoritesInTheChosenOrder() async throws {
+        let folder = try TempFolder()
+        let support = try TempFolder()
+        let session = try await journalSession(folder)
+        defer { session.stop() }
+        try folder.write("B.md", "b\n")
+        try folder.write("A.md", "a\n")
+        try FavoritesStore(vault: session.vault).write(FavoritesList(paths: ["B.md", "A.md"]))
+        let model = try makeModel(support: support)
+        model.setEnabled(true)
+        defer { model.setEnabled(false) }
+        model.attach(session: session, owner: NSObject())
+        func call(_ tool: String, _ arguments: JSONValue) async throws -> JSONValue? {
+            try await rpc(model, "tools/call", ["name": .string(tool), "arguments": arguments])
+        }
+
+        let captured = try await call("capture", ["text": "Milk"])?["structuredContent"]
+        #expect(captured?["path"]?.stringValue == session.captureDeskPath)
+        #expect(session.vault.loadQuickNote() == session.captureDeskPath)
+
+        let journals = try await call("list_journals", [:])?["structuredContent"]?["items"]?.arrayValue ?? []
+        #expect(journals.map { $0["name"]?.stringValue } == ["Diary"], "the switch of the other one is off")
+        let id = try #require(journals.first?["id"])
+        let entry = try await call("add_journal_entry", ["journal": id, "text": "Lake", "date": "2026-12-29"])
+        #expect(entry?["structuredContent"]?["path"]?.stringValue == "Diary/2026-12-29 2.md")
+        #expect(entry?["structuredContent"]?["link"] != nil)
+        let hidden = JSONValue.string(JournalStore.identifier(for: "Other"))
+        #expect(try await call("add_journal_entry", ["journal": hidden, "text": "x"])?["isError"] == true)
+
+        func favorites() async throws -> [String?] {
+            let items = try await call("list_favorites", [:])?["structuredContent"]?["items"]?.arrayValue ?? []
+            return items.map { $0["name"]?.stringValue }
+        }
+        #expect(try await favorites() == ["B", "A"])
+        defaults.set(FavoriteOrder.name.rawValue, forKey: VaultSession.favoritesSortKey)
+        #expect(try await favorites() == ["A", "B"])
+    }
+
     @Test func theHistoryOfAVaultIsOneInstanceForTheSynchronizationAndTheAgent() async throws {
         let support = try TempFolder()
         let directory = support.url.appendingPathComponent("history")

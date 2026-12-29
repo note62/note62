@@ -55,6 +55,7 @@ struct Note62Commands: Commands {
     @FocusedValue(\.overlay) private var overlay
     @FocusedValue(\.inspectorTab) private var inspectorTab
     @FocusedValue(\.noteActions) private var noteActions
+    @FocusedValue(\.shownJournalExport) private var journalExport
     @FocusedValue(\.printCommand) private var printCommand
     @FocusedValue(\.lockFlow) private var lockFlow
     @FocusedValue(\.newItem) private var newItem
@@ -167,8 +168,8 @@ struct Note62Commands: Commands {
             Divider()
             Button("Export as HTML…") { noteActions?.exportHTML() }
                 .disabled(noteActions == nil)
-            Button("Export as PDF…") { noteActions?.exportPDF() }
-                .disabled(noteActions == nil)
+            Button("Export as PDF…") { (noteActions?.exportPDF ?? journalExport?.run)?() }
+                .disabled(noteActions == nil && journalExport == nil)
             Button("Export as Word…") { noteActions?.exportDOCX() }
                 .disabled(noteActions == nil)
             Divider()

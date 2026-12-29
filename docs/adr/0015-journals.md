@@ -24,7 +24,16 @@ One file per journal, `.note62/journals/<id>.json`, where `<id>` is the same has
 
 **Synchronization.** The files are synchronized whether lock support is on or not, by every store that carries `.note62/locked-folders/`; note62d accepts them like the other files of the lock state. Two changes of one file on two devices are merged into the more careful one (`agents` and `recordPlace` only when both say so, the shorter `lockAfter`); no conflict copy is made. A server that does not accept the path yet must not fail the run: the journals are reported as not synchronized.
 
-**Rename, move, delete.** The app moves the mark with the folder in the same place that moves the marks of protected folders, and removes it with the folder. A folder renamed outside Note62 loses its mark and is a normal folder again (the protection keeps its own rules).
+**Rename, move, delete.** The app moves the mark with the folder in the same place that moves the marks of protected folders, and the trash takes it along (below). A folder renamed outside Note62 loses its mark and is a normal folder again (the protection keeps its own rules).
+
+**Trash.** A journal that is deleted comes back as a journal with its settings, whatever brings it back (the undo, the trash of the app, `restore_from_trash` of an agent) and on every device. `Vault.moveToTrash` and `Vault.restoreFromTrash` are the only way in and out, so the rule is there:
+
+- The mark goes with the folder into the reserved folder `.trash/.trash-journals/`, also that of a journal inside the deleted folder. The file has the format above and is named after the path the journal had. The trash is local to a device, so are these marks. What cannot be read or written, here and below (a mark, the notes of the trash that tell where an item was, the protection), stops the deletion or the restore and nothing changes.
+- A synchronization deletes the files one by one; the mark goes last, here and on the server, and stays in the trash as long as something of the journal is there. An entry deleted from a journal that still exists needs no mark in the trash.
+- The mark is back before the first file is. It gets the path the item is restored to, so under another name it is a journal too; a journal that was protected stays protected there. One restored entry makes the journal again and the others follow into it.
+- A journal that has the name meanwhile keeps its settings. An ordinary folder of that name does not become a journal: the entry comes back into a journal beside it, `Trip (obnoveno)`. Two deleted journals of one name are restored with the more careful settings, merged as above.
+- When nothing of the journal is left in the trash, its mark goes as well.
+- While a journal is in the trash, agents do not see it unless its settings let them, and its tasks are in no overview. A mark there that cannot be read hides the whole trash from agents and stops the restore of what it can belong to. The entries of a protected journal stay encrypted.
 
 Journals cannot be nested and cannot be the vault root, the trash, the archive, the templates or the folder of daily notes.
 
@@ -49,11 +58,21 @@ There is one password, one key and one `LockSession` per vault; a journal does n
 
 - The app keeps, per vault and shared by all windows (like `LockActivity`), which protected journals are **open**. A path in a protected journal is readable only when the session is unlocked **and** that journal is open: `session(for: path)` answers instead of `currentSession` wherever content is read to be shown, searched, exported or printed. It covers every way in: timeline, tree, search, quick switcher, links, embeds, preview.
 - A protected journal asks for Face ID, Touch ID or the password every time it is closed, also when the notes are already unlocked. It unlocks the session if needed and opens only that journal: the other locked notes unlock with it (one session), other protected journals stay closed.
-- A journal closes `lockAfter` seconds after it is left, that is after no window shows it or one of its entries (the 1 and 5 minutes count from then); with 0 at once. While it is shown, the general lock of the notes (5 minutes without activity, background, screen lock, ⌘L) applies, and locking the session closes all journals.
+- A journal closes `lockAfter` seconds after it is left, that is after no window shows it or one of its entries (the 1 and 5 minutes count from then); with 0 at once. An entry that stays in the editor under a list of the iPhone, or under the page of a journal or the detail of a habit on the iPad, is not shown. While it is shown, the general lock of the notes (5 minutes without activity, background, screen lock, ⌘L) applies, and locking the session closes all journals.
 - Closing follows the lock of the session: open text of the journal is saved in every window first, then its editors, previews and caches are dropped. When a save fails, the journal stays open and says so.
 - Writing a new entry never needs the key: the public key is enough (docs/16), but the timeline of a locked journal shows nothing and offers to unlock.
 
 This protects against somebody who looks at an unlocked app. It is not a second encryption layer: while the session is unlocked, its key can decrypt the journal.
+
+**Attachments of a protected journal.** An attachment that only entries of the journal use lies in the folder of the journal and closes with it.
+
+- When the protection is turned on, such attachments from elsewhere in the vault move into `attachments/` in the folder of the journal, where new entries keep their photos, and the app changes the links in the entries. The dialog names them.
+- An attachment that a note outside the journal uses stays where it is; the journal gets its encrypted copy, or the link stays when the person chose so. Entries of two journals count as notes outside each other. When it cannot be told who uses the attachment (a part of the vault or a note cannot be read, a locked note while the notes are locked), it stays too, encrypted where it is.
+- A file that a diagram includes by its path stays where it is.
+- What is added to an entry of a protected journal later is stored in the journal, encrypted. A link typed by hand to a file elsewhere moves nothing until the protection is turned on again.
+- Turning the protection off moves nothing back.
+
+How the move survives an end of the app in the middle is in docs/16.
 
 ## Tasks, counts, notifications
 
@@ -76,6 +95,8 @@ One function in VaultKit answers which folders are **closed to agents**: every p
 Closed means like an excluded folder: not listed, searched, read or written, including its `attachments/`.
 
 **Limit:** an agent or a program that runs with the rights of the user (local ACP agents, `n62`, any editor) reads the files of an unprotected journal directly; Note62 cannot prevent that (docs/08). Only protection keeps a journal from them. The switch stays; its description says that it cannot stop programs with the rights of the user and recommends protection.
+
+**A client with the permission "Journals: names and new entries" (#1046).** A person who adds a program of their own as a named client (docs/08), such as the Raycast extension, can allow it this permission; it is off by default. The client then learns the names of all journals and whether each is open to agents, closed or locked, and can add entries to them. It still cannot list, search, read, change or delete anything in a closed or locked journal. Without the permission, and always for the shared token of external agents, the agent in the app and note62d, everything above holds: a closed journal does not appear, takes no entry, and no answer tells that it exists.
 
 Synchronization and WebDAV tokens are not agents: they carry the whole journal (ciphertext when protected).
 
@@ -112,7 +133,7 @@ Missing, needed before a protected journal is complete:
 
 ## Screens and settings
 
-- One icon **Journals** (Lucide) in the ribbon of the Mac and the rail of the iPad, an item in the side menu of the iPhone.
+- One icon **Journals** (Lucide `book-heart`) in the ribbon of the Mac and the rail of the iPad, an item in the side menu of the iPhone.
 - The list of journals has **New Journal**; the settings sheet holds the rows of the issue. Turning protection on or off runs the existing protection of the folder with its dialog, which also says that a lost password and recovery key mean a lost journal.
 - **New Entry** opens an empty field. Nothing is created until there is text or a picture; an entry left empty is removed.
 - Suggestions: on iPhone the Journaling Suggestions picker (the app gets only what was picked; it needs the entitlement `com.apple.developer.journal.allow`, to be verified with the signing of the public repository). None on the Mac.
@@ -150,3 +171,4 @@ Decided on 29 December 2026 (issue #1289).
 6. The switch for agents stays; its description says that it cannot stop programs with the rights of the user and recommends protection.
 7. A protected journal can be exported as PDF after a confirmation.
 8. New vaults from the PARA template create the folder of daily notes as "Denní poznámky" (Czech) and "Daily Notes" (English) instead of "Deník" and "Journal"; existing vaults do not change.
+9. When the protection of a journal is turned on, the attachments that only its entries use move into its folder and close with it; the app changes the links. Turning the protection off moves nothing back.

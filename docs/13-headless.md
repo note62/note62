@@ -86,7 +86,9 @@ Kdo synchronizuje přes iCloud a chce MCP pro mobily, potřebuje `note62d` na Ma
 | `write_attachment` | write | uložení souboru z base64 (`name`, `data_base64`, `note`, nejvýš 700 000 bajtů) do `attachments/` vedle poznámky, s unikátním názvem `<název>-YYYY-MM-DD-HHMM.<přípona>`; nic nepřepíše |
 | `request_upload` | write (jen `note62d`) | jednorázová adresa, na kterou se soubor pošle přes HTTP `PUT` místo base64 (`name`, `note` nebo `folder`, volitelně `size`, `sha256`); viz „Upload links“ v [13](13-headless.md#upload-links) |
 | `list_versions` / `read_version` / `restore_version` | write | historie verzí poznámky (`path`, `version`): výpis, text jedné verze a obnovení (zápis s uložením současného textu do historie), viz 08 |
-| `get_daily_note` | write | denní poznámka dnešního nebo zadaného dne (`date`), s `create: true` ji vytvoří ze šablony denních poznámek |
+| `get_daily_note` | read, write | denní poznámka dnešního nebo zadaného dne (`date`), s `create: true` ji vytvoří ze šablony denních poznámek; s právem `read` jen řekne, zda existuje, a nic nevytvoří |
+| `capture` | write | adds a paragraph to the quick note chosen in the app (`text`) |
+| `add_journal_entry` | write | a new entry of a journal open to agents (`journal`, `text`, `date`); never into a protected one, the server has no keys |
 | `complete_task` | write | zkratka za `update_task` se stavem `done` |
 
 `list_habits`, `get_habit` (both `read`), `log_habit` and `unlog_habit` (both `write`) are the tools for habits ([07](07-ukoly.md), described in [08](08-agent.md)); they follow the rules of the other tools above, and "today" is the day of the configured time zone of the server (`timezone`, default UTC), as for the daily note and tasks. `note62-mcp` does not offer them.
@@ -216,7 +218,7 @@ Tokeny a tajemství kanálů musí mít aspoň 20 znaků (tajemství lze místo 
 
 ### HTTP rozhraní
 
-- **`POST /mcp`**: jedna zpráva JSON-RPC v těle, odpověď `application/json` (nebo `202` pro notifikaci). Bez tokenu `401`, špatná hlavička `Origin` `403`, před dokončením první indexace `503` s `Retry-After`. Klient staré revize po `initialize` dostane hlavičku `Mcp-Session-Id` (relace se drží v paměti, nejvýše 256, po hodině nečinnosti zanikají, patří tokenu, který je otevřel; `DELETE /mcp` ji ukončí). Moderní revize relaci nepotřebuje. `GET /mcp` je `405` (server neposílá vlastní stream).
+- **`POST /mcp`**: jedna zpráva JSON-RPC v těle, odpověď `application/json` (nebo `202` pro notifikaci). Bez tokenu `401`, špatná hlavička `Origin` `403`, před dokončením první indexace `503` s `Retry-After`. Klient staré revize po `initialize` dostane hlavičku `Mcp-Session-Id` (relace se drží v paměti, nejvýše 256, po hodině nečinnosti zanikají, patří tokenu, který je otevřel, a skončí, když se změní jeho oprávnění; `DELETE /mcp` ji ukončí). Moderní revize relaci nepotřebuje. `GET /mcp` je `405` (server neposílá vlastní stream).
 - **Oprávnění:** token `read` vidí jen nástroje označené jako čtecí a volání zápisového nástroje dostane `403` s chybou JSON-RPC (`-32001`); token `write` a `propose` vidí všechny (zápisové nástroje viz „Zápisové nástroje“).
 - **`GET /ical/<token>/tasks.ics`** (`VEVENT`) a **`tasks-vtodo.ics`** (`VTODO`): kalendář kanálu. Neznámý token je `404`. `DTSTAMP` je pozdější z času poslední změny indexu a začátku dne v časovém pásmu serveru, takže se výstup nemění, dokud se nemění data; `ETag` je otisk obsahu, podporuje `If-None-Match` (`304`) a `Last-Modified`.
 - **`GET /healthz`**: `200 {"status":"ok"}`, když jsou všechny vaulty zaindexované, jinak `503` jako `starting` nebo `error` (chyba jednoho vaultu neshodí ostatní, jen se tu ukáže). Bez přihlášení bez jmen vaultů a bez čísel; `vaults` se stavem všech vaultů je navíc jen pro token monitoringu (ne pro tokeny MCP a WebDAV), viz „Provoz a monitoring“.

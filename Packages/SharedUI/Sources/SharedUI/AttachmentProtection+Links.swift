@@ -7,6 +7,7 @@ import VaultKit
 extension AttachmentProtection {
     /// Writes the links of the plain note `note` that point to the attachments in `renames` (path to new plain name,
     /// same folder) with the new name. Only the file name inside the link changes; a `#page=3` and everything else stay.
+    /// A new name with a `/` is a path in the vault (the attachment moves): the link is written for that place.
     /// Returns `false` when the note could not be read or written, or when it changed after it was read (it is left
     /// as it was: a concurrent edit is never overwritten). `whileLocking`: the caller holds the note in the lock gate
     /// of the vault. `beforeWrite` runs between reading and writing (tests).
@@ -71,6 +72,11 @@ extension AttachmentProtection {
                 edits[range] = url
                 continue
             }
+            if newName.contains("/") {
+                guard let moved = movedDestination(link, to: newName, from: note) else { return .invalid }
+                edits[range] = moved + written[fragmentSeparator(in: written)...]
+                continue
+            }
             edits[range] = replacingFileName(
                 in: written, with: newName, percentEncoded: link.percentEncoded, decoded: link.target)
         }
@@ -80,6 +86,18 @@ extension AttachmentProtection {
             result.replaceCharacters(in: NSRange(location: range.lowerBound, length: range.count), with: replacement)
         }
         return .rewritten(result as String)
+    }
+
+    /// What `link` of `note` says for the attachment that moved to `place`: a wikilink with a bare name the new name, one
+    /// with a path the new path (the bare name may be that of a note), any other link the relative path. `nil` when a
+    /// wikilink cannot hold the path.
+    private static func movedDestination(_ link: FileLink, to place: String, from note: String) -> String? {
+        guard link.isWikilink else {
+            return VaultPath.components(AttachmentLink.relativePath(from: note, to: place))
+                .map(AttachmentLink.encodedSegment).joined(separator: "/")
+        }
+        guard link.target.contains("/") else { return VaultPath.name(of: place) }
+        return place.contains { "[]#^|".contains($0) } ? nil : place
     }
 
     /// `attachments/photo.jpg#page=2` with `photo-2.jpg` gives `attachments/photo-2.jpg#page=2`.

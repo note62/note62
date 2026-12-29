@@ -117,6 +117,7 @@ public enum N62Runner {
         case .noFreeName(let path): "no free name for \(path)"
         case .notDownloaded(let path): "not downloaded from the cloud yet: \(path)"
         case .noteBeingLocked(let path): "the note is being locked: \(path)"
+        case .journalMarksUnavailable(let path): "the settings of a journal cannot be read or saved: \(path)"
         case .unreadableSettings, .damagedSettings: error.settingsRefusal ?? "\(error)"
         case .fileTooLarge(let path): "the file is too large: \(path)"
         case .io(let path, let message): "\(path): \(message)"

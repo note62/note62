@@ -32,6 +32,9 @@ public final class ShareClipIntake {
     private static let log = Logger(subsystem: "app.note62", category: "share-clips")
 
     private let mailbox: ShareClipMailbox
+    /// After this time the records that wait for the marks of the protected folders are tried again.
+    private let retryDelay: Duration
+    private var retry: Task<Void, Never>?
     /// Deletes a handled record (a seam for tests; the mailbox does it).
     private let remove: (ShareClipMailbox.Entry) throws -> Void
     private let writer: @MainActor () async -> (any WebClipWriter)?
@@ -43,11 +46,13 @@ public final class ShareClipIntake {
 
     /// `writer` gives the vault to write to (`nil`: none is open and none can be opened, the records wait).
     public init(
-        mailbox: ShareClipMailbox, writer: @escaping @MainActor () async -> (any WebClipWriter)?,
+        mailbox: ShareClipMailbox, retryDelay: Duration = .seconds(20),
+        writer: @escaping @MainActor () async -> (any WebClipWriter)?,
         remove: ((ShareClipMailbox.Entry) throws -> Void)? = nil,
         photo: @escaping @MainActor (URL) async -> AttachmentSource? = { .file($0) }
     ) {
         self.mailbox = mailbox
+        self.retryDelay = retryDelay
         self.photo = photo
         self.remove = remove ?? { try mailbox.remove($0) }
         self.writer = writer
@@ -65,6 +70,8 @@ public final class ShareClipIntake {
     public func stop() {
         watch?.cancel()
         watch = nil
+        retry?.cancel()
+        retry = nil
     }
 
     /// Handles the records in the mailbox, oldest first. A call during a run makes the run go over the mailbox once
@@ -150,7 +157,19 @@ public final class ShareClipIntake {
                 result.kept += 1
             }
         }
+        if result.kept > 0, (vault as? VaultSession)?.isProtectionUnclear == true { retryLater() }
         return result
+    }
+
+    /// Nothing in the mailbox changes when the marks of the protected folders are here again.
+    private func retryLater() {
+        retry?.cancel()
+        retry = Task { [weak self, retryDelay] in
+            try? await Task.sleep(for: retryDelay)
+            guard !Task.isCancelled, let self else { return }
+            retry = nil
+            await drain()
+        }
     }
 
     private func reject(_ entry: ShareClipMailbox.Entry, reason: String, into result: inout Result) {
@@ -178,8 +197,8 @@ extension VaultSession {
     /// The folder the note of `clip` goes to. A chosen folder is used only while it is a folder of this vault;
     /// otherwise (another vault, renamed, deleted) the note goes where its content goes by default.
     func shareFolder(for clip: ShareClip) -> String {
-        let fallback: ShareClipPlace =
-            WebClipNote.address(of: clip) == nil || clip.files?.isEmpty == false ? .inbox : .webClips
+        let fallback: ShareClipPlace
+        if case .link = clip.content { fallback = .webClips } else { fallback = .inbox }
         switch clip.place ?? fallback {
         case .inbox: return captureFolder
         case .webClips: return webClipFolder
@@ -204,27 +223,45 @@ extension VaultSession {
         applyFolderRoles(to: loadedSettings)
         refreshLockedFolders()
         let folder = shareFolder(for: clip)
+        guard !isProtectionUnclear(of: folder) else {
+            // The record waits and is tried at every run; it is said once.
+            if !protection.saidThatSharesWait { writeRefusal = Self.sharesWaitMessage }
+            protection.saidThatSharesWait = true
+            throw QuickCaptureError.failed(message: Self.unclearProtectionMessage)
+        }
+        protection.saidThatSharesWait = false
         // An earlier run may have written the note and been interrupted before the record was marked or deleted.
         if let existing = await existingWebClip(id: id, in: folder, since: clip.captured) { return existing }
+        // The attachments of a protected folder would lie next to its encrypted notes in plain form (docs/05).
+        if let first = clip.files?.first {
+            do { try requirePlainFolder(folder) } catch {
+                if case .locked? = error as? QuickCaptureError {
+                    sayThatShareWaits(id, file: (first.path as NSString).lastPathComponent, folder: folder)
+                }
+                throw error
+            }
+        }
+        guard attachments.count == clip.files?.count ?? 0 else { throw QuickCaptureError.failed(message: "") }
         let name: String
         let text: String
+        /// Stores the files for the note called `name`; the links to them.
+        func stored(for name: String) throws -> [String] {
+            try storeShared(
+                attachments, forNote: VaultPath.join(folder, VaultSession.fileName(forTitle: name) + ".md"),
+                since: clip.captured, id: id)
+        }
         switch content {
         case .link(let url):
             name = WebClipNote.fileName(title: clip.title, url: url)
-            text = WebClipNote.text(for: clip, url: url, id: id)
+            text = WebClipNote.text(for: clip, url: url, id: id, files: try stored(for: name))
         case .text(let shared):
             name = WebClipNote.fileName(title: clip.title, text: shared)
             text = WebClipNote.note(for: clip, text: shared, id: id)
         case .files(let files):
-            // The attachments of a protected folder would lie next to its encrypted notes in plain form (docs/05).
-            guard !isInLockedFolder(folder) else { throw QuickCaptureError.locked }
-            guard attachments.count == files.count else { throw QuickCaptureError.failed(message: "") }
             let first = (files[0].path as NSString).lastPathComponent
             name = WebClipNote.fileName(
                 title: clip.title, text: files[0].photo ? "Shared photo" : (first as NSString).deletingPathExtension)
-            let links = try storeShared(
-                attachments, forNote: VaultPath.join(folder, VaultSession.fileName(forTitle: name) + ".md"),
-                since: clip.captured)
+            let links = try stored(for: name)
             // The address or the text that came with the files is kept under them.
             let extra = [links.joined(separator: "\n"), clip.url, clip.text ?? ""].filter { !$0.isEmpty }
             text = WebClipNote.note(for: clip, text: extra.joined(separator: "\n\n"), id: id)
@@ -232,9 +269,28 @@ extension VaultSession {
         return try await writeCapturedNote(title: name, text: text, folder: folder)
     }
 
+    /// The record waits and is tried at every run; what it waits for is said once.
+    private func sayThatShareWaits(_ id: String, file: String, folder: String) {
+        guard protection.sharesSaidToWait.insert(id).inserted else { return }
+        let message = String(
+            localized:
+                "“\(file)” waits: the folder “\(folder)” is protected and takes no files. Remove the protection or choose another folder."
+        )
+        writeRefusal = [writeRefusal, message].compactMap { $0 }.joined(separator: "\n\n")
+    }
+
+    private static var sharesWaitMessage: String {
+        String(
+            localized:
+                "It is not known yet which folders are protected. What you shared waits and is stored once it is known."
+        )
+    }
+
     /// The links to `sources`, stored as attachments of `note`. A file that an interrupted run has stored already
     /// is taken as it is, so no run makes a second copy.
-    private func storeShared(_ sources: [AttachmentSource], forNote note: String, since: Date) throws -> [String] {
+    private func storeShared(
+        _ sources: [AttachmentSource], forNote note: String, since: Date, id: String
+    ) throws -> [String] {
         var used = Set<String>()
         return try sources.map { source in
             var stored = earlierCopy(source, note: note, since: since, except: used)
@@ -245,7 +301,7 @@ extension VaultSession {
             guard let stored else {
                 // The record waits; the alert of the note must not repeat the failure at every run.
                 let message = attachmentFailure?.message ?? ""
-                attachmentFailure = nil
+                if !isNewRefusal(attachmentFailure, ofShare: id) { attachmentFailure = nil }
                 throw QuickCaptureError.failed(message: message)
             }
             used.insert(stored)
@@ -254,8 +310,8 @@ extension VaultSession {
     }
 
     /// An attachment beside `note` with the name ``storeAttachments(_:forNote:)`` would give `source` (whatever its
-    /// time and number), written since it was shared and holding the same bytes. The files are compared on disk,
-    /// not loaded.
+    /// time and number), written since it was shared and holding the same bytes (a photo may have lost its location).
+    /// Files are compared on disk; only a picture that differs is loaded.
     private func earlierCopy(_ source: AttachmentSource, note: String, since: Date, except: Set<String>) -> String? {
         let base: String
         let fileExtension: String
@@ -286,8 +342,14 @@ extension VaultSession {
             switch source {
             case .file(let original):
                 if FileManager.default.contentsEqual(atPath: original.path, andPath: url.path) { return path }
+                guard AttachmentKind(fileName: name) == .image,
+                    let data = try? Data(contentsOf: original, options: .mappedIfSafe),
+                    let copy = try? Data(contentsOf: url, options: .mappedIfSafe)
+                else { continue }
+                if PhotoLocation.isStoredCopy(copy, of: data) { return path }
             case .image(let data, _):
-                if (try? Data(contentsOf: url, options: .mappedIfSafe)) == data { return path }
+                guard let copy = try? Data(contentsOf: url, options: .mappedIfSafe) else { continue }
+                if PhotoLocation.isStoredCopy(copy, of: data) { return path }
             case .named, .drawing:
                 break
             }
@@ -299,8 +361,8 @@ extension VaultSession {
     public func writeSharePlaces(to container: URL) {
         guard knowsItsFolders else { return }
         let places = SharePlaces.list(
-            vault: vault.id, folders: allFolders, locked: markedFolders, inbox: captureFolder,
-            webClips: webClipFolder)
+            vault: vault.id, folders: allFolders, locked: markedFolders, isUnclear: isProtectionUnclear,
+            inbox: captureFolder, webClips: webClipFolder)
         guard places != SharePlaces.load(from: container) else { return }
         try? places.save(to: container)
     }

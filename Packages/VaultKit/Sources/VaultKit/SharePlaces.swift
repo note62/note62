@@ -41,13 +41,15 @@ public struct SharePlaces: Codable, Equatable, Sendable {
     }
 
     /// The list of `vault`: `folders` without the locked ones (and everything under them) and without `inbox` and
-    /// `webClips` (the folders the window offers anyway; of those only whether they are locked is told).
+    /// `webClips` (the folders the window offers anyway; of those only whether they are locked is told). When it is not
+    /// known which folders are locked (`isUnclear`), no folder is named.
     public static func list(
-        vault: UUID, folders: [String], locked: Set<String>, inbox: String, webClips: String
+        vault: UUID, folders: [String], locked: Set<String>, isUnclear: Bool = false, inbox: String, webClips: String
     ) -> SharePlaces {
         func isLocked(_ folder: String) -> Bool { locked.contains { VaultPath.isDescendant(folder, of: $0) } }
+        let named = isUnclear ? [] : folders.filter { $0 != inbox && $0 != webClips && !isLocked($0) }
         return SharePlaces(
-            vault: vault, folders: folders.filter { $0 != inbox && $0 != webClips && !isLocked($0) },
+            vault: vault, folders: named,
             inboxIsLocked: isLocked(inbox), webClipsIsLocked: isLocked(webClips))
     }
 
@@ -55,6 +57,12 @@ public struct SharePlaces: Codable, Equatable, Sendable {
     public static func load(from container: URL) -> SharePlaces? {
         guard let data = try? Data(contentsOf: container.appending(path: fileName)) else { return nil }
         return try? JSONDecoder().decode(SharePlaces.self, from: data)
+    }
+
+    /// Removes the list when it is of one of `vaults`.
+    public static func remove(ofVaults vaults: [UUID], in container: URL) {
+        guard let places = load(from: container), vaults.contains(places.vault) else { return }
+        try? FileManager.default.removeItem(at: container.appending(path: fileName))
     }
 
     public func save(to container: URL) throws {

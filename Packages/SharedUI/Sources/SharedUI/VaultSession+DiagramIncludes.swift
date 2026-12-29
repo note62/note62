@@ -10,15 +10,17 @@ extension VaultSession {
     /// locked folder is read only while the notes are unlocked (the state is the one of now). A protected file
     /// (`common.puml.n62lock`, docs/16) is found under its plain name and read decrypted in memory, only in an unlocked
     /// session; a locked one answers `locked`, and a file is never read as text under its protected name.
-    func includeResolver() -> PlantUMLIncludeResolver {
+    func includeResolver(opensProtected: Bool = true) -> PlantUMLIncludeResolver {
         let vault = vault
         let folders = markedFolders
-        let unlocked = locks.currentSession
+        let unlocked = opensProtected ? locks.currentSession : nil
         return PlantUMLIncludeResolver { path in
             if unlocked == nil, LockedFolderStorage.isLocked(folder: VaultPath.parent(of: path), among: folders) {
                 return .locked
             }
-            return Self.includedFile(path, vault: vault, session: unlocked)
+            // A closed journal gives its protected files no key; a file that stayed readable is read (docs/16).
+            let session = vault.isInClosedJournal(path) ? nil : unlocked
+            return Self.includedFile(path, vault: vault, session: session)
         }
     }
 
@@ -68,10 +70,11 @@ extension VaultSession {
 
     /// The same, on the calling thread: for an export, which asks for its answers and needs them at once.
     func diagramIncludeAnswersNow(
-        text: String, path: String, embedded: [String: String]
+        text: String, path: String, embedded: [String: String], opensProtected: Bool = true
     ) -> [String: [String: PreviewDiagramInclude]]? {
         guard Self.mayInclude(text: text, embedded: embedded) else { return nil }
-        return Self.includeAnswers(includeResolver(), text: text, path: path, embedded: embedded)
+        let resolver = includeResolver(opensProtected: opensProtected)
+        return Self.includeAnswers(resolver, text: text, path: path, embedded: embedded)
     }
 
     /// The PlantUML blocks of a note, found by the Markdown parser of the app (`Fixtures/Conformance/plantuml-blocks.json`

@@ -7,6 +7,8 @@ DEVELOPMENT_TEAM = XXXXXXXXXX
 // NOTE62_APP_GROUP = XXXXXXXXXX.group.com.note62.app
 // Sharing into the iPhone and iPad app with the App Group group.com.note62.app (docs/11).
 // NOTE62_IOS_SHARING = YES
+// Journaling Suggestions in the journals of the iPhone and iPad app (docs/11).
+// NOTE62_IOS_JOURNAL_SUGGESTIONS = YES
 
 // Direct version (make release-direct, docs/11-distribuce.md). All of this stays local; none of it is committed.
 // EdDSA public key for Sparkle (the output of `generate_keys -p`). Empty = the direct version does not check for updates.

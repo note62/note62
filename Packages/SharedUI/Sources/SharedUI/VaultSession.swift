@@ -69,7 +69,7 @@ public final class VaultSession {
     /// The attachment (an image or a PDF) shown in the middle column instead of the note; `nil` shows the note.
     public internal(set) var openAttachmentPath: String? {
         willSet { if newValue != nil { commitPendingForms() } }
-        didSet { if openAttachmentPath != nil { taskView = nil } }
+        didSet { attachmentPlaceDidChange() }
     }
     /// Counts the changes of the file of ``openAttachmentPath``: a view that holds its content loads it again.
     public internal(set) var attachmentGeneration = 0
@@ -112,6 +112,10 @@ public final class VaultSession {
     public let locks: VaultLockModel
     /// The folders marked as locked (docs/16): notes created in or moved into them are locked right away.
     public internal(set) var lockedFolders: Set<String> = []
+    /// What the marks of the protected folders said last, and whether some could not be read.
+    var protection = ProtectionReading()
+    /// Why something was not written that has no place of its own to say so (the app shows it once and clears it).
+    public var writeRefusal: String?
     /// Notes moved into a locked folder that could not be locked (plain files); the app tells the user and clears it.
     public var unprotectedMovedNotes: [String] = []
     /// Folders that were renamed or moved and whose protection mark could not be written at the new place.
@@ -129,7 +133,7 @@ public final class VaultSession {
         didSet { if showsAttachmentFolders != oldValue { attachmentFoldersDidChange() } }
     }
     @ObservationIgnored let preferences: UserDefaults?
-    public internal(set) var note: NoteState = .none
+    public internal(set) var note: NoteState = .none { didSet { noteDidChange(from: oldValue) } }
     /// The note in the editor (text, saving, conflicts); `nil` while no note is loaded.
     public internal(set) var openNote: OpenNote?
     /// Counts the notes opened by the person (a click, a link, a tab, a history step, a view that gave way to a
@@ -152,7 +156,7 @@ public final class VaultSession {
     /// True until the first scan is done.
     public private(set) var isLoading = true
     /// Set when the vault could not be scanned (the folder was moved away, ...).
-    public private(set) var scanFailure: String?
+    public internal(set) var scanFailure: String?
     /// True when the file system watcher could not start; the tree then updates only on ``reload()``.
     public private(set) var watcherFailed = false
     /// The search index (`nil` until it is open). Reading it never blocks the main thread.
@@ -314,8 +318,7 @@ public final class VaultSession {
         self.gitSyncNotice = GitSyncNotice(vault: vault.id, root: vault.rootURL, store: gitSyncNoticeStore)
         self.recentPaths = recentsStore?.load(vault: vault.id) ?? []
         self.root = .emptyRoot(name: vault.name)
-        locks.willLock = { [weak self] in self?.mayLockNotes() ?? true }
-        locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
+        followLocks()
         keepVersionsWhenSaving()
         registerAsLive()
     }
@@ -388,10 +391,11 @@ public final class VaultSession {
         persistWorkspace()
         // Before the note is closed and the notes are locked: what protects a drawing is judged as it was drawn.
         for keep in openDrawings.values { keep() }
+        closeEntryDrafts()
         openNote?.close(finally: true)
         for kept in unsavedClosedNotes { kept.close(finally: true) }
         unsavedClosedNotes = []
-        locks.lock()
+        lockNotesOfClosingWindow()
         if syncAttached { sync?.detach() }
         syncAttached = false
         watchTask?.cancel()
@@ -413,27 +417,13 @@ public final class VaultSession {
         stopPeriodicWatches()
     }
 
-    /// Rescans the whole vault.
-    public func reload() async {
-        let vault = vault
-        let result = await OffMain.job { Self.scanAll(vault) }.value
-        refreshLockedFolders()
-        switch result {
-        case .success(let tree):
-            scanFailure = nil
-            setRoot(tree)
-        case .failure(let message):
-            scanFailure = message
-        }
-    }
-
     // MARK: - Tree state
 
     func setRoot(_ newRoot: TreeItem) {
         guard newRoot != root else { return }
+        linkIndexCache = nil  // first: the observers of the root resolve names
         root = newRoot
         linkRevision += 1
-        linkIndexCache = nil
         suggestionNamesCache = nil
         rebuildRows()
         openNote?.editor.linkStatesDidChange()

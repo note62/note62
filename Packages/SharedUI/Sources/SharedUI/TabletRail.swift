@@ -12,6 +12,7 @@ public enum RailItem: String, CaseIterable, Sendable {
     case today
     case notes
     case tasks
+    case journals
     case tags
     case search
     case favorites
@@ -24,7 +25,7 @@ public enum RailItem: String, CaseIterable, Sendable {
     /// notes on.
     public static func places(hasHomePage: Bool, dailyNotes: Bool) -> [RailItem] {
         let shared = AppPlace.shown(hasHomePage: hasHomePage, dailyNotes: dailyNotes).filter { $0 != .favorites }
-        return shared.map(RailItem.init) + [.tags, .search, .favorites, .recent, .views]
+        return shared.map(RailItem.init) + [.journals, .tags, .search, .favorites, .recent, .views]
     }
 
     /// The items of the bottom: Sync only for a vault that can be synchronized.
@@ -38,6 +39,7 @@ public enum RailItem: String, CaseIterable, Sendable {
         case .today: self = .today
         case .notes: self = .notes
         case .tasks: self = .tasks
+        case .journals: self = .journals
         case .tags: self = .tags
         case .search: self = .search
         case .favorites: self = .favorites
@@ -51,6 +53,7 @@ public enum RailItem: String, CaseIterable, Sendable {
         switch self {
         case .notes: .notes
         case .tasks: .tasks
+        case .journals: .journals
         case .tags: .tags
         case .search: .search
         case .favorites: .favorites
@@ -77,6 +80,7 @@ public enum RailItem: String, CaseIterable, Sendable {
         case .today: RibbonItem.dailyNote.label
         case .notes: String(localized: "ribbon.label.notes", defaultValue: "Notes")
         case .tasks: RibbonItem.tasks.label
+        case .journals: RibbonItem.journals.label
         case .tags: RibbonItem.tags.label
         case .search: RibbonItem.search.label
         case .favorites: RibbonItem.favorites.label
@@ -100,6 +104,7 @@ public enum RailItem: String, CaseIterable, Sendable {
 public enum ContentSection: String, Hashable, Sendable {
     case notes
     case tasks
+    case journals
     case tags
     case search
     case favorites
@@ -159,6 +164,7 @@ public enum TabletResize {
         if showsNote { return .notes }
         return switch section {
         case .tasks: .tasks
+        case .journals: .journals
         case .tags: .tags
         case .search: .search
         case .favorites: .favorites

@@ -89,7 +89,7 @@ public final class NoteHistoryModel: Identifiable {
         entries[.app] = saved.map { version in
             HistoryEntry(
                 id: "app:" + version.id, origin: .saved(version),
-                title: version.time.formatted(date: .abbreviated, time: .shortened), detail: version.device,
+                title: version.time.formatted(date: .abbreviated, time: .shortened), detail: Self.detail(of: version),
                 date: version.time)
         }
         var gitEntries = commits.map { commit in
@@ -108,6 +108,12 @@ public final class NoteHistoryModel: Identifiable {
         sources = NoteHistorySource.available(
             appVersions: saved.count, gitCommits: commits.count, repositoryAvailable: repository != nil)
         source = NoteHistorySource.preferred(from: sources)
+    }
+
+    /// The device, and the program with a token of its own whose write replaced this text (docs/08).
+    private static func detail(of version: HistoryVersion) -> String {
+        guard let client = version.client else { return version.device }
+        return version.device + " · " + String(localized: "Replaced by \(client)")
     }
 
     private func compare() {

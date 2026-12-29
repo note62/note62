@@ -45,7 +45,7 @@ extension VaultSession {
     nonisolated static func beginTransitions(
         _ journal: LockJournalStorage, _ direction: LockJournalRecord.Direction, _ items: [LockJournalRecord.Item],
         vault: Vault, device: String, now: Date = Date(), covered: [String: [String]]? = nil,
-        included: Set<String>? = nil
+        included: Set<String>? = nil, moved: [String: LockFileStamp]? = nil
     ) throws -> [LockJournalRecord] {
         var records: [LockJournalRecord] = []
         let time = journal.causalTime(now: now)
@@ -59,7 +59,7 @@ extension VaultSession {
                 let existing = chunk.filter { AttachmentProtection.regularFile(vault, $0.to) != nil }.map(\.to)
                 try journal.beginPending(
                     record, existingTargets: Set(existing), operation: operation, part: records.count,
-                    covered: covered, included: included?.sorted())
+                    covered: covered, included: included?.sorted(), moved: moved)
                 records.append(record)  // the mark is there from now on, the record may or may not be
                 try journal.append(record)
             }
@@ -115,7 +115,10 @@ extension VaultSession {
     public func attachmentPlan(forLocking notes: [String]) async -> AttachmentProtectionPlan {
         let vault = vault
         let tree = root
-        return await OffMain.job { AttachmentProtection.planProtection(vault: vault, tree: tree, notes: notes) }.value
+        let session = locks.currentSession
+        return await OffMain.job {
+            AttachmentProtection.planLocking(vault: vault, tree: tree, notes: notes, session: session)
+        }.value
     }
 
     /// The same for every plain note in the folder `path` (and its subfolders).
@@ -124,18 +127,20 @@ extension VaultSession {
         let notes = AttachmentProtection.notes(in: folder, where: { !$0.isLocked }).map(\.id)
         let vault = vault
         let tree = root
+        let session = locks.currentSession
         return await OffMain.job {
             let files = AttachmentProtection.readableFiles(in: path, of: tree)
-            return AttachmentProtection.planProtection(vault: vault, tree: tree, notes: notes, files: files)
+            return AttachmentProtection.planLocking(
+                vault: vault, tree: tree, notes: notes, files: files, folder: path, session: session)
         }.value
     }
 
     /// The names of the encrypted copies of the shared attachments: unique in the whole vault, in the folder of the
     /// original (`photo-2.jpg` next to `photo.jpg`).
-    func copyNames(for shared: [SharedAttachment]) -> [String: String] {
-        var taken = root.fileNames
+    func copyNames(for plan: AttachmentProtectionPlan) -> [String: String] {
+        var taken = root.fileNames.union(plan.placements.values.map { VaultPath.folded(VaultPath.name(of: $0)) })
         var names: [String: String] = [:]
-        for attachment in shared {
+        for attachment in plan.shared where plan.placements[attachment.path] == nil {
             let name = VaultPath.name(of: attachment.path)
             let stem = (name as NSString).deletingPathExtension
             let fileExtension = (name as NSString).pathExtension
@@ -159,6 +164,8 @@ extension VaultSession {
         var key: LockPublicKey
         var session: LockSession?
         var device: String
+        /// How the attachments that move looked before anything was changed (``moveStamps(_:)``).
+        var moved: [String: LockFileStamp] = [:]
     }
 
     /// What an unlock job needs.
@@ -175,13 +182,21 @@ extension VaultSession {
 
     /// The journal items of a lock: the attachments (in place, or as a copy for a shared one), then the notes.
     nonisolated static func lockItems(_ job: LockJobInput) -> [LockJournalRecord.Item] {
-        var items: [LockJournalRecord.Item] = job.plan.exclusive.map {
-            .init(from: $0, to: LockedAttachment.protectedName(for: $0), isAttachment: true)
+        var items: [LockJournalRecord.Item] = []
+        // An attachment that moves is a copy and an original encrypted in place, next to each other in one record: the
+        // other devices find the copy when the original is gone.
+        for path in job.plan.moving + job.plan.exclusive.filter({ job.plan.placements[$0] == nil }) {
+            if let place = job.plan.placements[path] {
+                items.append(
+                    .init(
+                        from: path, to: LockedAttachment.protectedName(for: place), mode: .copy, isAttachment: true))
+            }
+            items.append(.init(from: path, to: LockedAttachment.protectedName(for: path), isAttachment: true))
         }
         if job.choice == .copy {
             for shared in job.plan.shared where !job.plan.included.contains(shared.path) {
-                guard let name = job.copyNames[shared.path] else { continue }
-                let target = VaultPath.join(VaultPath.parent(of: shared.path), name)
+                guard let name = copyTarget(of: shared.path, in: job) else { continue }
+                let target = AttachmentProtection.place(name, for: shared.path)
                 items.append(
                     .init(
                         from: shared.path, to: LockedAttachment.protectedName(for: target), mode: .copy,
@@ -192,13 +207,28 @@ extension VaultSession {
         return items
     }
 
-    /// Makes the encrypted copies of the shared attachments and redirects the links of the notes to them.
-    nonisolated static func copySharedAttachments(_ job: LockJobInput, into report: inout AttachmentProtectionReport) {
+    /// Makes the encrypted copies of the shared attachments, and of those that move into the folder of a journal, and
+    /// redirects the links of the notes to them. Returns the copies of the moving ones: one that could not be made
+    /// changes nothing, the attachment is encrypted where it is.
+    nonisolated static func copyAttachments(
+        _ job: LockJobInput, into report: inout AttachmentProtectionReport
+    ) -> [String: String] {
+        var moving: [String: String] = [:]
         var renames: [String: [String: String]] = [:]  // note -> attachment -> the name of its encrypted copy
+        for path in job.plan.moving {
+            guard let place = job.plan.placements[path],
+                case .success(let copy) = AttachmentProtection.encryptFreshCopy(
+                    vault: job.vault, path: path, copyName: place, key: job.key, session: job.session)
+            else { continue }
+            moving[path] = copy
+            for note in job.paths where job.plan.links[note]?.contains(path) == true {
+                renames[note, default: [:]][path] = place
+            }
+        }
         for shared in job.plan.shared {
             // A file a diagram includes is read by its own name: a copy would change nothing, it stays readable.
             guard job.choice == .copy, !job.plan.included.contains(shared.path),
-                let name = job.copyNames[shared.path]
+                let name = copyTarget(of: shared.path, in: job)
             else {
                 report.keptReadable.append(shared.path)
                 continue
@@ -221,9 +251,12 @@ extension VaultSession {
                 vault: job.vault, tree: job.tree, note: note, renames: map, whileLocking: true)
             if redirected { continue }
             // The note keeps pointing to the readable original; the copy stays unused.
-            report.keptReadable.append(contentsOf: map.keys)
-            report.issues.append(contentsOf: map.keys.map { AttachmentIssue(path: $0, reason: .failed) })
+            // One that was to move is encrypted where it is, and its link leads there.
+            let readable = map.keys.filter { moving[$0] == nil }
+            report.keptReadable.append(contentsOf: readable)
+            report.issues.append(contentsOf: readable.map { AttachmentIssue(path: $0, reason: .failed) })
         }
+        return moving
     }
 
     /// Encrypts the attachments of the notes, then the notes themselves. The attachments go first: when a note
@@ -247,11 +280,13 @@ extension VaultSession {
                 job.paths.map { ($0, .failure(.sourceChanged($0))) },
                 untouched(job, stale ? .sharedMeanwhile : .sourceChanged))
         }
+        var job = job
+        job.moved = moveStamps(job)
         let records: [LockJournalRecord]
         do {
             records = try beginTransitions(
                 journal, .lock, lockItems(job), vault: job.vault, device: job.device, covered: job.plan.links,
-                included: job.plan.included)
+                included: job.plan.included, moved: job.moved)
         } catch {
             return .journalFailed
         }
@@ -274,7 +309,7 @@ extension VaultSession {
     ) -> LockJobResult {
         var report = AttachmentProtectionReport()
         var failed = Set<String>()
-        copySharedAttachments(job, into: &report)
+        let copies = copyAttachments(job, into: &report)
         report.keptReadable.append(contentsOf: job.plan.usedOutside)
         for path in job.plan.tooLarge { report.issues.append(AttachmentIssue(path: path, reason: .tooLarge)) }
         // Looked at again right before the files go (the copies and the redirects took a while): an attachment that
@@ -283,6 +318,7 @@ extension VaultSession {
         let sharedMeanwhile = fresh.map {
             AttachmentProtection.sharedNow(paths: job.plan.exclusive, vault: job.vault, tree: $0, locking: job.paths)
         }
+        let leaving = leavingOriginals(copies, in: job, tree: fresh)
         for path in job.plan.exclusive {
             guard let sharedMeanwhile else {
                 // The vault cannot be read completely any more: no attachment is taken away from a note that may use it.
@@ -298,11 +334,8 @@ extension VaultSession {
                 failed.insert(path)
                 continue
             }
-            let result = AttachmentProtection.encryptInPlace(
-                vault: job.vault, path: path, key: job.key, session: job.session)
-            switch result {
-            case .success(let newPath): report.protected.append(newPath)
-            case .failure(let reason):
+            let copy = leaving.contains(path) ? copies[path] : nil
+            if let reason = encryptOriginal(path, copy: copy, in: job, into: &report) {
                 report.issues.append(AttachmentIssue(path: path, reason: reason))
                 failed.insert(path)
             }
@@ -414,13 +447,15 @@ extension VaultSession {
     /// disk and nothing is cached.
     public func protectedAttachmentContent(at path: String) async -> ProtectedAttachmentContent {
         guard LockedAttachment.isProtected(VaultPath.name(of: path)) else { return .failed }
-        guard let session = locks.currentSession else { return .locked }
+        guard let session = session(for: path) else { return .locked }
         let vault = vault
         let data = await OffMain.job { AttachmentProtection.decrypted(vault: vault, path: path, session: session) }
             .value
-        // The session may have been locked while the file was read: the text does not outlive it.
-        guard locks.currentSession != nil, let data else { return locks.currentSession == nil ? .locked : .failed }
-        return .data(data)
+        // The session may have been locked, or the journal closed, while the file was read: the text does not
+        // outlive it.
+        guard self.session(for: path) != nil else { return .locked }
+        if data != nil { items.shownAttachments.insert(JournalGate.comparable(path)) }
+        return data.map { .data($0) } ?? .failed
     }
 
     /// What a page of this vault loads protected files with; it holds no key and no session.

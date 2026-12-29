@@ -50,6 +50,8 @@ public final class QuickCaptureModel {
     public internal(set) var storedScan: StoredScan?
     /// Where a pending scan is kept on the device; `nil`: it is only in memory.
     let scans: ScanDrafts?
+    /// Where a photo that cannot be written now is kept; `nil`: nowhere.
+    let photos: CaptureDrafts?
 
     /// Called right after the draft is taken, before it is written: a seam for tests that type during the write.
     var afterSnapshot: (@MainActor () -> Void)?
@@ -70,12 +72,13 @@ public final class QuickCaptureModel {
 
     public init(
         session: VaultSession, titles: Titles, drafts: CaptureDraftStore? = nil, scans: ScanDrafts? = nil,
-        draftDelay: Duration = .seconds(1)
+        photos: CaptureDrafts? = nil, draftDelay: Duration = .seconds(1)
     ) {
         self.session = session
         self.titles = titles
         self.drafts = drafts
         self.scans = scans
+        self.photos = photos
         self.draftDelay = draftDelay
         draftSeal = { await Self.seal(of: session) }
         watchProtection()
@@ -128,9 +131,19 @@ public final class QuickCaptureModel {
 
     // MARK: Files and notes
 
-    /// Stores a photo as an attachment of a new note in the Inbox folder.
-    public func savePhoto(_ data: Data, fileExtension: String) async {
-        await run { try await self.session.capturePhoto(data, fileExtension: fileExtension, title: self.titles.photo) }
+    /// Stores a photo as an attachment of a new note in the Inbox folder. `isOnlyCopy`: it was just taken and exists
+    /// nowhere else, so when it cannot be written now it is kept on the device and stored later.
+    public func savePhoto(_ data: Data, fileExtension: String, isOnlyCopy: Bool = false) async {
+        guard !data.isEmpty else { return }
+        let source = AttachmentSource.image(data, fileExtension: fileExtension)
+        await run {
+            do {
+                _ = try await self.session.captureToInbox(source, title: self.titles.photo)
+            } catch {
+                guard isOnlyCopy, let photos = self.photos, photos.keep(source, for: self.session) else { throw error }
+                throw QuickCaptureError.failed(message: VaultSession.captureKeptMessage)
+            }
+        }
     }
 
     /// Makes a new note with `make` (which says whether it did); a note that could not be made is a failure, not

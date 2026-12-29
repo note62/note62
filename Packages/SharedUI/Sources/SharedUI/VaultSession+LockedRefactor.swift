@@ -103,7 +103,16 @@ extension VaultSession {
     /// for it, so that nothing decrypts or moves locked notes after the lock. Call it with no `await` between the check
     /// that the notes are unlocked and the hold.
     func holdLockedKey() { items.lockedRefactorsRunning += 1 }
-    func releaseLockedKey() { items.lockedRefactorsRunning -= 1 }
+    func releaseLockedKey() {
+        items.lockedRefactorsRunning -= 1
+        // After the caller is done: a window that went away meanwhile locks its notes now, and a journal that was to
+        // close closes.
+        guard items.lockedRefactorsRunning == 0 else { return }
+        Task {
+            lockWaitingForKey()
+            closeWaitingJournals()
+        }
+    }
 
     /// Locked notes for a refactor or the trash: `nil` while the session is locked (or the vault has no usable key).
     func lockedNotesAccess() -> LockedNotesDisk? {

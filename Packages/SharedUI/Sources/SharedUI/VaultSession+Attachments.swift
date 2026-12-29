@@ -22,6 +22,8 @@ public struct AttachmentFailure: Equatable, Sendable {
     public let name: String?
     /// The system description of the problem.
     public let message: String
+    /// The photo was refused because its location cannot be removed (docs/05).
+    var isPhotoLocation = false
 }
 
 extension VaultSession {
@@ -39,8 +41,12 @@ extension VaultSession {
         let folder = VaultPath.join(VaultPath.parent(of: note), AttachmentNaming.folderName)
         let noteName = LockedNoteName.stem(VaultPath.name(of: note))
         var key: LockPublicKey?
-        // Also a readable note that reached a protected folder from outside: nothing readable is written there.
-        if isProtectedNote(note) {
+        let protection = protectionOfAttachments(of: note)
+        guard protection != .unknown else {
+            attachmentFailure = AttachmentFailure(name: nil, message: Self.unclearProtectionMessage)
+            return []
+        }
+        if protection == .encrypted {
             locks.refresh()
             guard let publicKey = try? locks.publicKey() else {
                 attachmentFailure = AttachmentFailure(
@@ -139,8 +145,7 @@ extension VaultSession {
     /// that exists gets `-2`, `-3`, ... before the extension. Returns the vault paths of the copies (plain names for protected ones); the selection is the stored file.
     @discardableResult
     public func importFiles(_ urls: [URL], intoFolder folder: String) -> [String] {
-        guard folder.isEmpty || root.item(at: folder)?.isFolder == true else { return [] }
-        refreshLockedFolders()
+        guard folder.isEmpty || root.item(at: folder)?.isFolder == true, mayWriteFiles(into: folder) else { return [] }
         var taken = Set<String>()
         for child in root.item(at: folder)?.children ?? [] {
             taken.insert(VaultPath.folded(child.name))
@@ -211,6 +216,7 @@ extension VaultSession {
     /// Stores a drawing that may not replace its file `path` under the next free name beside it.
     func storeDrawingCopy(_ data: Data, of path: String, encryptWith key: LockPublicKey? = nil) -> String? {
         let folder = VaultPath.parent(of: path)
+        guard key != nil || mayWriteFiles(into: folder) else { return nil }
         var stem = VaultPath.name(of: path)
         let suffix = "." + DrawingFile.fileExtension
         stem =
@@ -275,7 +281,9 @@ extension VaultSession {
         }
     }
 
-    /// Writes `data` under the first free name. A name that was free in the tree but was taken on disk meanwhile
+    /// Writes `data` under the first free name. Every file that is put into the vault from outside comes here (pasted,
+    /// dropped, picked, taken, shared, downloaded, for a readable or a protected note), so this is where a photo loses
+    /// its location (``withoutPhotoLocation(_:name:)``), before it is encrypted. A name that was free in the tree but was taken on disk meanwhile
     /// (a file the watcher has not reported yet, another writer) is skipped; for a protected attachment also one whose
     /// readable name is taken on disk.
     ///
@@ -285,6 +293,7 @@ extension VaultSession {
         _ data: Data, inFolder folder: String, failureName: String, taken: inout Set<String>,
         encryptWith key: LockPublicKey? = nil, makeName: ((String) -> Bool) -> String
     ) -> (plain: String, stored: String)? {
+        guard let data = withoutPhotoLocation(data, name: failureName) else { return nil }
         var content = data
         if let key {
             guard data.count <= LockedAttachment.maximumPlainSize else {

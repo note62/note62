@@ -21,6 +21,7 @@ struct NoteWriteToolsTests {
                     "write_note", "insert_into_note", "set_properties", "add_tag", "remove_tag", "rename_tag",
                     "create_folder", "delete_folder", "move_folder", "move_file", "write_attachment",
                     "list_versions", "read_version", "restore_version", "get_daily_note", "complete_task",
+                    "capture", "add_journal_entry",
                 ])
         #expect(tools.allSatisfy { !$0.readOnly })
         #expect(readOnlyNoteTools(env.env.configuration).allSatisfy { $0.readOnly })
@@ -165,6 +166,19 @@ struct NoteWriteToolsTests {
         #expect(out.isError)
         #expect(env.exists("Areas/Sport.md"))
         #expect(!env.exists("Sport.md"))
+        #expect(!env.exists("Areas/Nova.md"))
+    }
+
+    @Test(arguments: ["x.json", ".x.json.icloud"])
+    func refusesEveryWriteWhileAMarkOfAProtectedFolderCannotBeRead(name: String) async throws {
+        let env = try await WriteEnv(prepare: { root in
+            let markers = root.appendingPathComponent(".note62/locked-folders")
+            try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+            try Data().write(to: markers.appendingPathComponent(name))
+        })
+        let create = await env.call("create_note", ["path": "Areas/Nova.md", "content": "x"])
+        #expect(create.isError)
+        #expect(create.text.contains(ProtectedFolders.unreadableMessage))
         #expect(!env.exists("Areas/Nova.md"))
     }
 

@@ -338,9 +338,12 @@ targets:
         # The other app icon sets of the catalog are alternate icons, chosen in Settings (#1314).
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         TARGETED_DEVICE_FAMILY: "1,2"
-        NOTE62_ENTITLEMENTS_NO: Apps/Note62-iOS/Note62-iOS.entitlements
-        NOTE62_ENTITLEMENTS_YES: Apps/Note62-iOS/Note62-iOS-AppGroup.entitlements
-        CODE_SIGN_ENTITLEMENTS: $(NOTE62_ENTITLEMENTS_$(NOTE62_IOS_SHARING))
+        # NOTE62_IOS_SHARING, then NOTE62_IOS_JOURNAL_SUGGESTIONS (Config).
+        NOTE62_ENTITLEMENTS_NO_NO: Apps/Note62-iOS/Note62-iOS.entitlements
+        NOTE62_ENTITLEMENTS_YES_NO: Apps/Note62-iOS/Note62-iOS-AppGroup.entitlements
+        NOTE62_ENTITLEMENTS_NO_YES: Apps/Note62-iOS/Note62-iOS-Suggestions.entitlements
+        NOTE62_ENTITLEMENTS_YES_YES: Apps/Note62-iOS/Note62-iOS-AppGroup-Suggestions.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(NOTE62_ENTITLEMENTS_$(NOTE62_IOS_SHARING)_$(NOTE62_IOS_JOURNAL_SUGGESTIONS))
         # Version and build number: `make archive-ios` passes the values of the git tag and the commit count, the same
         # source as the Mac release (docs/11). These placeholders only keep the keys in development builds.
         MARKETING_VERSION: "0.0.0"

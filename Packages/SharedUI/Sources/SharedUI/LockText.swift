@@ -21,6 +21,8 @@ public enum LockText {
                 """)
     }
 
+    // One text for every case, no decisions.
+    // swiftlint:disable:next cyclomatic_complexity
     private static func message(_ error: LockModelError) -> String {
         switch error {
         case .notConfigured: String(localized: "This vault has no keys for locked notes yet.")
@@ -37,9 +39,17 @@ public enum LockText {
         case .interrupted: String(localized: "The notes were locked while they were being unlocked. Try again.")
         case .biometricsUnavailable:
             String(localized: "Touch ID is not available for this vault yet. Unlock with the password once.")
+        case .biometricsFailed: String(localized: "Unlocking failed. Try again, or use the password.")
+        case .biometricsCancelled: String(localized: "Unlocking was cancelled.")
         case .hybridUnsupported: LockText.hybridUnsupported
         case .downgradeRefused:
             String(localized: "The action would move a key to a weaker protection, so it was refused.")
+        case .changedElsewhere:
+            String(
+                localized: """
+                    The password protection was changed on another device or in another window meanwhile. Nothing was \
+                    changed here. Enter the password that is valid now.
+                    """)
         case .failed: String(localized: "The keys could not be used.")
         }
     }
