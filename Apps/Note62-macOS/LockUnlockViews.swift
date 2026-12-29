@@ -14,17 +14,9 @@ struct LockedNoteView: View {
     let path: String
 
     var body: some View {
-        VStack(spacing: 14) {
-            AppIconView(.lock, size: 48.5)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(LockedNoteName.stem(VaultPath.name(of: path))).font(.title2.weight(.semibold))
-            Text("This note is locked.").foregroundStyle(.secondary)
-            UnlockPanel(session: session, path: path)
-        }
-        .padding(32)
-        .frame(maxWidth: 360)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        LockedScreen(
+            title: Text(verbatim: LockedNoteName.stem(VaultPath.name(of: path))), message: Text("This note is locked.")
+        ) { UnlockPanel(session: session, path: path) }
     }
 }
 

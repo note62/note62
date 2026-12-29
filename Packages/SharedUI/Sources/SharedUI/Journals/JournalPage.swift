@@ -62,34 +62,43 @@ public struct JournalPage<Unlock: View>: View {
     private var isClosed: Bool { timeline?.phase == .locked }
 
     public var body: some View {
-        Group { if scrolls { ScrollView { content } } else { content } }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(palette.areaBackground)
-            .foregroundStyle(palette.text)
-            .task { await model.follow() }
-            .task(id: JournalPageKey(list: JournalListKey(session, model), isEditingSettings: isEditingSettings)) {
-                await model.refresh()
-                settings = await session.journalSettings(of: path)
+        // Not a Group: what is done when the page appears and goes would belong to each of its branches.
+        ZStack {
+            if isClosed, session.shownJournalDraft(in: path, isClosed: true) == nil {
+                closed
+            } else if scrolls {
+                ScrollView { content }
+            } else {
+                content
             }
-            .onAppear {
-                guard timeline == nil else { return }
-                let made = JournalTimelineModel(session: session, journal: path)
-                timeline = made
-                showing = session.beginShowingFile(path)
-                Task { await made.refresh() }
-            }
-            .onDisappear {
-                timeline?.stop()
-                timeline = nil
-                if let showing { session.endShowingFile(showing) }
-                showing = nil
-                finishDraft()
-            }
-            // The text of the field is stored encrypted, which needs no key.
-            .onChange(of: isClosed) { if isClosed { finishDraft() } }
-            .onReceive(
-                NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main),
-                perform: dayChanged)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(palette.areaBackground)
+        .foregroundStyle(palette.text)
+        .task { await model.follow() }
+        .task(id: JournalPageKey(list: JournalListKey(session, model), isEditingSettings: isEditingSettings)) {
+            await model.refresh()
+            settings = await session.journalSettings(of: path)
+        }
+        .onAppear {
+            guard timeline == nil else { return }
+            let made = JournalTimelineModel(session: session, journal: path)
+            timeline = made
+            showing = session.beginShowingFile(path)
+            Task { await made.refresh() }
+        }
+        .onDisappear {
+            timeline?.stop()
+            timeline = nil
+            if let showing { session.endShowingFile(showing) }
+            showing = nil
+            finishDraft()
+        }
+        // The text of the field is stored encrypted, which needs no key.
+        .onChange(of: isClosed) { if isClosed { finishDraft() } }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main),
+            perform: dayChanged)
     }
 
     @ViewBuilder private var content: some View {
@@ -100,8 +109,6 @@ public struct JournalPage<Unlock: View>: View {
                 dayPicker: dayPicker, recordsPlace: settings?.recordPlace == true
             )
             .padding(20)
-        } else if isClosed {
-            closed
         } else if let journal {
             VStack(alignment: .leading, spacing: 14) {
                 header(journal)
@@ -175,22 +182,10 @@ public struct JournalPage<Unlock: View>: View {
     }
 
     private var closed: some View {
-        VStack(spacing: 4) {
-            Group {
-                Text("\(VaultPath.name(of: path)) is locked")
-                    .font(palette.font(17, .semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Text("The entries are encrypted on the disk. AI does not read them.")
-                    .font(palette.font(12))
-                    .foregroundStyle(palette.muted)
-            }
-            // Not on the panel: its fields start at the left.
-            .multilineTextAlignment(.center)
-            unlock.frame(maxWidth: 260).padding(.top, 12)
-        }
-        .padding(.top, 90)
-        .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity)
+        LockedScreen(
+            title: Text("\(VaultPath.name(of: path)) is locked"),
+            message: Text("The entries are encrypted on the disk. AI does not read them.")
+        ) { unlock }
     }
 }
 
