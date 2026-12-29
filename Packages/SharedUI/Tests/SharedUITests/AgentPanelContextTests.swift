@@ -1,8 +1,10 @@
 import AgentKit
 import Foundation
+import Observation
 import Testing
 import VaultKit
 
+@testable import EditorKit
 @testable import SharedUI
 
 /// What the chips of the composer attach when the context changed between two polls of the panel.
@@ -45,5 +47,38 @@ extension AgentPanelModelTests {
         #expect(panel.attachedContext.selection == nil)
         panel.refreshContext()
         #expect(panel.attachedContext.selection == nil)
+    }
+
+    /// The chips follow the selection by observation; a move of the caret alone wakes nobody (#1454).
+    @Test func theContextFollowsTheSelectionButNotTheCaret() async throws {
+        let setup = try await setup([], files: ["Garden.md": "# Garden\nBeds\n"])
+        defer { finish(setup) }
+        setup.session.open("Garden.md")
+        #expect(await eventually { setup.session.openNote != nil })
+        let note = try #require(setup.session.openNote)
+        let panel = AgentPanelModel(session: setup.session, settings: setup.settings)
+        panel.refreshContext()
+        panel.dismissNoteChip()
+
+        func changes(by action: () -> Void) -> Bool {
+            nonisolated(unsafe) var changed = false
+            withObservationTracking {
+                _ = panel.currentContext
+            } onChange: {
+                changed = true
+            }
+            action()
+            return changed
+        }
+        #expect(!changes { note.editor.selection = NSRange(location: 3, length: 0) })
+        #expect(note.cursor.selection.location == 3)
+        // The text of the editor starts with the hidden ID of the note.
+        let word = (note.text as NSString).range(of: "Garden")
+        #expect(changes { note.editor.selection = word })
+        #expect(panel.currentContext.selection?.text == "Garden")
+        panel.refreshContext()
+        #expect(panel.context.selection?.text == "Garden")
+        #expect(changes { note.editor.selection = NSRange(location: 0, length: 0) })
+        #expect(panel.currentContext.selection == nil)
     }
 }

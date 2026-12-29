@@ -1,6 +1,7 @@
 #if canImport(AppKit) || canImport(UIKit)
 import Foundation
 import MarkdownKit
+import TasksKit
 
 #if canImport(AppKit)
 import AppKit
@@ -32,6 +33,8 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     /// An edit left the tokenizer's work to the slices, so the conflicts are looked for when it is done (the scan
     /// reads the tokens of the blocks).
     var conflictScanPending = false
+    /// Every change of the characters, also one that is not highlighted: the edited range and the change of length.
+    var onCharactersEdited: ((NSRange, Int) -> Void)?
     /// Called when the lines of the conflicts changed: the strip above the note shows how many there are.
     var onConflictsChange: (([MergeConflict]) -> Void)?
     /// The text is not Markdown (a diagram source): it has the base style only and no tokens. Set before the text
@@ -42,9 +45,12 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
             syntax = SyntaxModel(isPlainText ? "" : storage.string)
             loadConflicts()
             fileModel = makeFileModel()
+            isHabit = readsHabit()
             restyleAll()
         }
     }
+    /// The note has the key `habit`: the heading of its record is shown as a word of the app.
+    private var isHabit = false
     /// The language of a plain text that is the source of a diagram (a diagram file): it is highlighted with
     /// the tokens of `fileModel`. Only used while `isPlainText`.
     var diagramLanguage: DiagramLanguage? {
@@ -126,6 +132,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         syntax = SyntaxModel(isPlainText ? "" : storage.string)
         loadConflicts()
         fileModel = makeFileModel()
+        isHabit = readsHabit()
         storage.setAttributes(style.baseAttributes, range: NSRange(location: 0, length: storage.length))
         styledEnd = 0
         csvDirectiveEnd = 0
@@ -199,6 +206,7 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         paintDiagramBlocks(tokens: tokens, range: range)
         paintConflicts(in: range)
         paintTableDirectives(in: range)
+        paintRecordHeadings(tokens: tokens, range: range)
         let hanging = StylePlanner.hangingIndents(for: tokens) { offset in
             string.lineRange(for: NSRange(location: offset, length: 0)).location
         }
@@ -207,6 +215,39 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
             storage.addAttribute(.paragraphStyle, value: style.hangingStyle(columns: item.columns), range: line)
         }
         paintDirections(tokens: tokens, range: range, hanging: hanging)
+    }
+
+    /// The frontmatter is at the start of the note; a longer one than this is not looked at.
+    private static let habitScanLimit = 20_000
+
+    private func readsHabit() -> Bool {
+        let string = storage.string as NSString
+        guard !isPlainText, string.hasPrefix("---") || string.hasPrefix("\u{FEFF}---") else { return false }
+        return HabitRecord.isHabit(note: string.substring(to: min(string.length, Self.habitScanLimit)))
+    }
+
+    private func paintRecordHeadings(tokens: [Token], range: Range<Int>) {
+        guard isHabit else { return }
+        let string = storage.string as NSString
+        let word = Bundle.module.localizedString(forKey: "habit.record", value: nil, table: nil)
+        for token in tokens {
+            guard case .heading = token.kind, token.range.lowerBound < string.length else { continue }
+            let line = string.lineRange(for: NSRange(location: token.range.lowerBound, length: 0))
+            guard range.contains(line.location),
+                let found = HabitRecord.headingWord(inLine: string.substring(with: line))
+            else { continue }
+            storage.addAttribute(
+                .editorRecordHeading, value: word,
+                range: NSRange(location: line.location + found.location, length: found.length))
+        }
+    }
+
+    private func repaintRecordHeadings() {
+        let styled = 0..<min(styledEnd, storage.length)
+        guard !styled.isEmpty else { return }
+        storage.beginEditing()
+        defer { storage.endEditing() }
+        paint(styled)
     }
 
     private func scheduleSlice() {
@@ -270,7 +311,9 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         changeInLength delta: Int
     ) {
         MainActor.assumeIsolated {
-            guard editedMask.contains(.editedCharacters), !suppressed else { return }
+            guard editedMask.contains(.editedCharacters) else { return }
+            onCharactersEdited?(editedRange, delta)
+            guard !suppressed else { return }
             diagramBlockCache.removeAll()
             if !isPlainText {
                 didEdit(range: editedRange, changeInLength: delta)
@@ -284,6 +327,14 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
 
     private func didEdit(range edited: NSRange, changeInLength delta: Int) {
         let started = Self.threadCPUMicroseconds()
+        // The key `habit` came or went: every heading of the record looks different.
+        var habitChanged = false
+        if edited.location < Self.habitScanLimit {
+            let habit = readsHabit()
+            habitChanged = habit != isHabit
+            isHabit = habit
+        }
+        defer { if habitChanged { repaintRecordHeadings() } }
         let oldLength = edited.length - delta
         let replacement = (storage.string as NSString).substring(with: edited)
         let update = syntax.replace(

@@ -23,7 +23,7 @@ public func readOnlyNoteTools(_ configuration: NoteToolsConfiguration) -> [MCPTo
         listTasksTool(configuration, access),
         listTagsTool(configuration, access),
         outlineNoteTool(configuration, access),
-    ]
+    ].map { $0.needingJournals(access) }
 }
 
 // MARK: - search_notes

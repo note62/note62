@@ -10,22 +10,25 @@ import Glibc
 #endif
 
 /// What an agent may see of a vault: the vault without what the owner excluded in the configuration, without the metadata
-/// of the server and the vault, the trash, protected folders and locked notes. One place decides it for the working
+/// of the server and the vault, the trash, protected folders, journals closed to agents and locked notes. One place decides it for the working
 /// copy that is made at the start and for the paths that are applied back to the vault.
 struct ACPViewPolicy: Sendable {
     let vault: Vault
     private let excluded: [String]
     private let protectedFolders: ProtectedFolders
+    private let journals: JournalAgentAccess
 
     /// - Parameters:
     ///   - serverExclusions: the exclusions of the vault in the configuration.
-    /// - Throws: when the protected folders of the vault cannot be read (no agent is given a vault it cannot judge).
+    /// - Throws: when the protected folders or the journals of the vault cannot be read (no agent is given a vault it cannot judge).
     init(vault: Vault, serverExclusions: [String]) throws {
         self.vault = vault
         excluded = serverExclusions.map {
             NoteAccess.key(VaultPath.components($0).joined(separator: "/"))
         }.filter { !$0.isEmpty }
         protectedFolders = try ProtectedFolders(vault: vault)
+        journals = JournalAgentAccess(vault: vault)
+        if journals.closed().isWholeVault { throw ToolError(JournalAgentAccess.unreadableMessage) }
     }
 
     func isHidden(_ path: String, isDirectory: Bool) -> Bool {
@@ -36,7 +39,8 @@ struct ACPViewPolicy: Sendable {
         if vault.isExcluded(path, isDirectory: isDirectory) { return true }
         let key = NoteAccess.key(path)
         if excluded.contains(where: { VaultPath.isDescendant(key, of: $0) }) { return true }
-        return protectedFolders.contains(path)
+        // Asked anew each time: a journal closed while the agent runs takes no change from it.
+        return protectedFolders.contains(path) || journals.isClosed(path)
     }
 }
 
@@ -99,6 +103,8 @@ final class ACPWorkingCopy: @unchecked Sendable {
     let policy: ACPViewPolicy
     let lock = NSLock()
     private var entries: [String: ACPBaseEntry] = [:]
+    /// The paths of `entries` under the key of each of them and of every folder above it.
+    private var entriesBelow: [String: Set<String>] = [:]
     /// The paths whose last change could not be applied because the vault changed meanwhile.
     private var conflicted: Set<String> = []
     /// The name the agent's version of a conflicting note will be saved under, as the client was told (kept, so that
@@ -207,7 +213,7 @@ final class ACPWorkingCopy: @unchecked Sendable {
         else { throw ACPSnapshotError.unreadable }
         guard let file = Self.fileInfo(target) else { throw ACPSnapshotError.unreadable }
         lock.withLock {
-            entries[path] = ACPBaseEntry(hash: ContentHash.sha256Hex(data), size: file.size, changed: file.changed)
+            record(path, ACPBaseEntry(hash: ContentHash.sha256Hex(data), size: file.size, changed: file.changed))
         }
         return data.count
     }
@@ -230,12 +236,34 @@ final class ACPWorkingCopy: @unchecked Sendable {
 
     func base(of path: String) -> ACPBaseEntry? { lock.withLock { entries[path] } }
     var basePaths: [String] { lock.withLock { Array(entries.keys) } }
-
-    func setBase(_ path: String, hash: String, of file: ACPCopyFile) {
-        lock.withLock { entries[path] = ACPBaseEntry(hash: hash, size: file.size, changed: file.changed) }
+    /// The paths of the given files at and below `path`, however it is spelled.
+    func basePaths(atOrBelow path: String) -> [String] {
+        lock.withLock { Array(entriesBelow[NoteAccess.key(path)] ?? []) }
     }
 
-    func dropBase(_ path: String) { lock.withLock { entries[path] = nil } }
+    /// Sets or drops an entry and keeps the index of the folders with it; the lock is held by the caller.
+    private func record(_ path: String, _ entry: ACPBaseEntry?) {
+        let listed = entries[path] != nil
+        entries[path] = entry
+        guard listed != (entry != nil) else { return }
+        var parts = VaultPath.components(NoteAccess.key(path))
+        while !parts.isEmpty {
+            let key = parts.joined(separator: "/")
+            if entry == nil {
+                entriesBelow[key]?.remove(path)
+                if entriesBelow[key]?.isEmpty == true { entriesBelow[key] = nil }
+            } else {
+                entriesBelow[key, default: []].insert(path)
+            }
+            parts.removeLast()
+        }
+    }
+
+    func setBase(_ path: String, hash: String, of file: ACPCopyFile) {
+        lock.withLock { record(path, ACPBaseEntry(hash: hash, size: file.size, changed: file.changed)) }
+    }
+
+    func dropBase(_ path: String) { lock.withLock { record(path, nil) } }
 
     var applied: Int { lock.withLock { appliedNotes } }
     func countApplied() { lock.withLock { appliedNotes += 1 } }
