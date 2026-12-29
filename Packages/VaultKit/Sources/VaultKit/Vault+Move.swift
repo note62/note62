@@ -115,6 +115,8 @@ extension Vault {
     ///
     /// The moment it got into the trash (`moment`, the clock of the caller) is noted in the ledger of the trash
     /// (`.trash/.trash-times.log`, see `TrashLedger`) before the rename, which the emptying after 30 days goes by.
+    ///
+    /// The marks of the journals in the item go with it (`TrashedJournals.swift`); when one cannot, nothing is moved.
     @discardableResult
     public func moveToTrash(_ path: String, at moment: Date = Date()) throws -> String {
         try serializingFolderRoles(requireLock: false) { locked in
@@ -124,8 +126,10 @@ extension Vault {
             // The lock is only tried for a moment: behind a long listing or emptying the move goes on without it
             // (what is not noted is first seen later, which only delays its emptying).
             let target = try withTrashLock(briefly: true) { held in
-                try performMoveToTrash(path) {
-                    noteTrashed($0, at: moment, identity: $1, origin: actualPath, locked: held)
+                try takingJournals(of: actualPath, locked: held) {
+                    try performMoveToTrash(path) {
+                        noteTrashed($0, at: moment, identity: $1, origin: actualPath, locked: held)
+                    }
                 }
             }
             followFolderRoles(from: actualPath, to: nil, locked: locked)

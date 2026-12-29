@@ -61,7 +61,8 @@ public struct VaultTrash: Sendable {
     }
 
     /// Moves the file back. When something is at the original path now, the file comes back as
-    /// `name (obnoveno).ext` (numbered if needed); nothing is overwritten. Returns the path it has now.
+    /// `name (obnoveno).ext` (numbered if needed); nothing is overwritten. An entry of a journal comes back into a
+    /// journal (`Vault.restoreFromTrash(_:near:isFree:)`). Returns the path it has now.
     @discardableResult
     public func restore(_ item: TrashItem) throws -> String {
         guard item.isFile else { throw VaultError.invalidPath(item.trashPath) }
@@ -69,18 +70,7 @@ public struct VaultTrash: Sendable {
         guard !parts.isEmpty, !parts.contains(".."), !parts.contains("."), parts[0] != Vault.metadataFolderName else {
             throw VaultError.invalidPath(item.originalPath)
         }
-        for counter in 0..<1000 {
-            let path = counter == 0 ? item.originalPath : Self.numbered(item.originalPath, counter)
-            do {
-                // One atomic rename: when the name is taken (also a moment ago) it fails and nothing is replaced.
-                try vault.restoreFromTrash(item.trashPath, to: path)
-                vault.removeEmptyTrashFolders()
-                return path
-            } catch VaultError.alreadyExists {
-                continue
-            }
-        }
-        throw VaultError.noFreeName(item.originalPath)
+        return try vault.restoreFromTrash(item.trashPath, near: item.originalPath)
     }
 
     /// Deletes one item for good (the "Smazat natrvalo" action), if it is still the one that was listed. Returns
@@ -116,18 +106,5 @@ public struct VaultTrash: Sendable {
             doomed.map(\.entry), requireRecord: requireRecord, shouldContinue: shouldContinue)
         if let failure = result.failure { throw failure }
         return result.deleted
-    }
-
-    private static func numbered(_ path: String, _ counter: Int) -> String {
-        var parts = VaultPath.components(path)
-        let name = parts.popLast() ?? path
-        let label = counter == 1 ? " (obnoveno)" : " (obnoveno \(counter))"
-        let numberedName: String
-        if let dot = name.unicodeScalars.lastIndex(of: "."), dot != name.unicodeScalars.startIndex {
-            numberedName = String(name.unicodeScalars[..<dot]) + label + String(name.unicodeScalars[dot...])
-        } else {
-            numberedName = name + label
-        }
-        return (parts + [numberedName]).joined(separator: "/")
     }
 }

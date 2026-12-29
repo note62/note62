@@ -61,8 +61,6 @@ public struct TrashedItem: Sendable, Equatable {
     var others: [TrashedItem] = []
     /// Which file went to the trash: a late undo must not take back another one that got its name there.
     var file: TrashedFile?
-    /// The journals among the item: the trash takes their marks away, the undo gives them back.
-    var journals: [JournalSettings] = []
 
     /// How many items the step moved.
     public var itemCount: Int { 1 + others.count }
@@ -227,7 +225,6 @@ extension VaultSession {
         var trashed = TrashedItem(
             path: path, trashPath: trashPath, isFolder: item.isFolder, name: item.displayName,
             roles: rolesBelow, file: TrashedFile(at: trashPath, in: vault))
-        trashed.journals = await OffMain.job { Self.takeJournals(under: path, in: vault) }.value
         // The protected attachments follow the notes; one that cannot be moved stays where it is.
         for attachment in attachments {
             guard let moved = try? await OffMain.job({ try vault.moveToTrash(attachment, at: moment) }).value else {
@@ -342,8 +339,6 @@ extension VaultSession {
                 dismissLastTrashed()
             }
         }
-        let lostJournals = journalsWithoutMark(among: restored)
-        if !lostJournals.isEmpty { unmarkedJournals = lostJournals }
         await reload()
         await handle(
             restored.flatMap {
@@ -361,7 +356,7 @@ extension VaultSession {
 
     /// One atomic rename (`Vault.restoreFromTrash`): the item never exists twice, nothing is replaced, and there is
     /// no moment between the check of the place and the move in which something else could take it. The folder
-    /// roles that the trash took away come back unless somebody gave the role away.
+    /// roles that the trash took away come back unless somebody gave the role away, and so do the marks of the journals.
     nonisolated private static func restore(_ trashed: TrashedItem, in vault: Vault) throws {
         let roles = Dictionary(
             trashed.roles.compactMap { name, path in FolderRole(rawValue: name).map { ($0, path) } },
@@ -369,12 +364,8 @@ extension VaultSession {
         if let file = trashed.file, file != TrashedFile(at: trashed.trashPath, in: vault) {
             throw ItemError.notFound(trashed.trashPath)
         }
-        let journals = giveBackJournals(trashed.journals, in: vault)
-        var isBack = false
-        defer { if !isBack { takeBackJournals(journals, in: vault) } }
         do {
             try vault.restoreFromTrash(trashed.trashPath, to: trashed.path, roles: roles)
-            isBack = true
         } catch VaultError.alreadyExists {
             throw ItemError.restoreTargetExists(trashed.path)
         } catch VaultError.notFound {
@@ -419,7 +410,7 @@ extension VaultSession {
                     return .failure(.other((error as NSError).localizedDescription))
                 }
                 // A journal deleted outside Note62 does not come to life in a new folder of its name.
-                _ = Self.takeJournals(under: path, in: vault)
+                try? JournalStore(vault: vault).remove(path)
                 return .success(path)
             }
             return .failure(.alreadyExists(VaultPath.join(folder, base)))

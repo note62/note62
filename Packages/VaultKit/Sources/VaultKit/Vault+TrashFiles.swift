@@ -87,6 +87,7 @@ extension Vault {
             for key in keys { times[key] = ledger.time(for: key) ?? moment }
             if locked && (changed || ledger != before || logExists()) { try? storeTrashLedger(ledger) }
         }
+        if locked { pruneTrashedJournals() }
         return zip(raw, keys).map { item, key in
             TrashEntry(
                 path: item.path, kind: item.kind, size: item.size, device: item.device, inode: item.inode,
@@ -239,7 +240,7 @@ extension Vault {
 
     private static func trashParts(of entry: TrashEntry) throws -> [String] {
         guard let parts = try? VaultPath.validatedComponents(entry.path), parts.count >= 2,
-            VaultPath.folded(parts[0]) == Self.trashFolderName, !(parts.count == 2 && TrashLedger.isReserved(parts[1]))
+            VaultPath.folded(parts[0]) == Self.trashFolderName, !TrashLedger.isReserved(parts[1])
         else { throw VaultError.invalidPath(entry.path) }
         return parts
     }
@@ -294,7 +295,7 @@ extension Vault {
     /// ``addIdentity(of:at:to:)``): everything on a file system that tells letters' case whose path folds to the
     /// same key is one group, however many real folders (`Dir` and `dir`) it is spread over, so the folders of
     /// every level are followed as a set, not as the one chain of the item.
-    private func openTrashChain(
+    func openTrashChain(
         _ parts: [String], names: inout NameIndex
     ) throws -> (Int32, [String: TrashLedger.Identity]) {
         struct Level {
@@ -360,6 +361,7 @@ extension Vault {
             else { return }
             defer { close(root) }
             pruneEmptyFolders(in: root)
+            pruneTrashedJournals()
         }
     }
 
@@ -380,6 +382,39 @@ extension Vault {
 
     // MARK: Walking
 
+    /// Where the things in the trash come from, by the notes of the ledger.
+    func trashOrigins() -> TrashOrigins {
+        var origins = TrashOrigins()
+        var raw: [RawTrashEntry] = []
+        var live: [String: TrashLedger.Identity] = [:]
+        do {
+            let root = try openDirectory([Self.trashFolderName], create: false, path: Self.trashFolderName)
+            defer { close(root) }
+            try walkTrash(root, prefix: [], into: &raw, identities: &live)
+        } catch VaultError.notFound {
+            return origins
+        } catch {
+            origins.hasUnknown = true
+            return origins
+        }
+        let ledger = loadTrashLedger()
+        origins.present = Set(live.keys)
+        for (key, record) in ledger.moved where live[key] == record.identity {
+            guard let origin = record.origin.map(JournalStore.comparable) else { continue }
+            origins.known.insert(origin)
+            origins.folders.append((origin, key))
+        }
+        for item in raw {
+            let below = Array(VaultPath.components(item.path).dropFirst())
+            if let origin = ledger.origin(ofTrashed: below, live: live) {
+                origins.known.insert(JournalStore.comparable(origin))
+            } else {
+                origins.hasUnknown = true
+            }
+        }
+        return origins
+    }
+
     private struct RawTrashEntry {
         var path: String
         var kind: TrashEntry.Kind
@@ -396,6 +431,7 @@ extension Vault {
         for name in try Self.names(in: directory).sorted() {
             var info = stat()
             guard fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { continue }
+            if prefix.isEmpty && TrashLedger.isReserved(name) { continue }
             if info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) {
                 let child = openat(directory, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                 guard child >= 0 else { continue }
@@ -404,7 +440,6 @@ extension Vault {
                 Self.addIdentity(of: info, at: folder, to: &identities)
                 try walkTrash(child, prefix: prefix + [name], into: &found, identities: &identities)
             } else {
-                if prefix.isEmpty && TrashLedger.isReserved(name) { continue }
                 let entryIdentity = Self.identity(of: info)
                 let path = ([Self.trashFolderName] + prefix + [name]).joined(separator: "/")
                 Self.addIdentity(of: info, at: path, to: &identities)

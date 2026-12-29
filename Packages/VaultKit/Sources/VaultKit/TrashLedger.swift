@@ -36,13 +36,15 @@ import Glibc
 struct TrashLedger: Equatable {
     static let fileName = ".trash-times.json"
     static let logName = ".trash-times.log"
+    /// The folder with the marks of the journals in the trash (`TrashedJournals.swift`).
+    static let journalsName = ".trash-journals"
     static let formatVersion = 1
 
     /// Names in the root of the trash that are never an item: they are not listed, restored or deleted, and
     /// ``Vault/moveToTrash(_:at:)`` never gives them to a trashed file.
     static func isReserved(_ name: String) -> Bool {
         let folded = VaultPath.folded(name)
-        return folded == fileName || folded == logName
+        return folded == fileName || folded == logName || folded == journalsName
     }
 
     private struct Header: Codable {

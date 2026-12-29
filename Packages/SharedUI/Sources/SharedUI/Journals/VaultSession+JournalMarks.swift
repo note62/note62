@@ -1,8 +1,8 @@
 import Foundation
 import VaultKit
 
-// The marks of the journals go with their folders (ADR 0015): a rename and a move take them along, the trash takes
-// them away and its undo gives them back.
+// The marks of the journals go with their folders (ADR 0015): a rename and a move take them along here, the trash and
+// the way back from it in VaultKit.
 
 extension VaultSession {
     /// Journals that were renamed or moved and whose mark could not be written at the new place; the app tells the
@@ -58,38 +58,6 @@ extension VaultSession {
             }
         }
         return failed
-    }
-
-    /// Removes the marks at and below a folder that went to the trash; returns them for the undo.
-    nonisolated static func takeJournals(under path: String, in vault: Vault) -> [JournalSettings] {
-        let store = JournalStore(vault: vault)
-        let journals = store.marks().journals.filter { isJournal($0.path, atOrBelow: path) }
-        // A mark that cannot be removed does no harm: a mark without a folder is no journal.
-        if !journals.isEmpty { try? store.remove(path) }
-        return journals
-    }
-
-    /// Marks the journals of a folder that is about to come back from the trash, before it does: at no moment is it an
-    /// ordinary folder that agents read. Returns the marks it made, for ``takeBackJournals(_:in:)``.
-    nonisolated static func giveBackJournals(_ journals: [JournalSettings], in vault: Vault) -> [String] {
-        let store = JournalStore(vault: vault)
-        return journals.filter {
-            // A journal made at that path meanwhile keeps its settings.
-            store.settings(of: $0.path) == nil && (try? store.create($0, forbidding: [])) != nil
-        }.map(\.path)
-    }
-
-    /// The folder did not come back: the marks made for it go.
-    nonisolated static func takeBackJournals(_ paths: [String], in vault: Vault) {
-        for path in paths { try? JournalStore(vault: vault).remove(path) }
-    }
-
-    /// The journals that came back from the trash without their mark.
-    func journalsWithoutMark(among restored: [TrashedItem]) -> [String] {
-        let journals = restored.flatMap(\.journals).map(\.path)
-        guard !journals.isEmpty else { return [] }
-        let marked = Set(JournalStore(vault: vault).marks().journals.map { Self.journalKey($0.path) })
-        return journals.filter { !marked.contains(Self.journalKey($0)) }
     }
 
     /// Where `path`, at or below `source`, is after the move. The letter case of `source` does not matter.

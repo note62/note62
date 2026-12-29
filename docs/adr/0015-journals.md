@@ -24,7 +24,16 @@ One file per journal, `.note62/journals/<id>.json`, where `<id>` is the same has
 
 **Synchronization.** The files are synchronized whether lock support is on or not, by every store that carries `.note62/locked-folders/`; note62d accepts them like the other files of the lock state. Two changes of one file on two devices are merged into the more careful one (`agents` and `recordPlace` only when both say so, the shorter `lockAfter`); no conflict copy is made. A server that does not accept the path yet must not fail the run: the journals are reported as not synchronized.
 
-**Rename, move, delete.** The app moves the mark with the folder in the same place that moves the marks of protected folders, and removes it with the folder. A folder renamed outside Note62 loses its mark and is a normal folder again (the protection keeps its own rules).
+**Rename, move, delete.** The app moves the mark with the folder in the same place that moves the marks of protected folders, and the trash takes it along (below). A folder renamed outside Note62 loses its mark and is a normal folder again (the protection keeps its own rules).
+
+**Trash.** A journal that is deleted comes back as a journal with its settings, whatever brings it back (the undo, the trash of the app, `restore_from_trash` of an agent) and on every device. `Vault.moveToTrash` and `Vault.restoreFromTrash` are the only way in and out, so the rule is there:
+
+- The mark goes with the folder into the reserved folder `.trash/.trash-journals/`, also that of a journal inside the deleted folder. The file has the format above and is named after the path the journal had. The trash is local to a device, so are these marks. A mark that cannot be kept stops the deletion.
+- A synchronization deletes the files one by one; the mark goes last, here and on the server, and stays in the trash as long as something of the journal is there. An entry deleted from a journal that still exists needs no mark in the trash.
+- The mark is back before the first file is. It gets the path the item is restored to, so under another name it is a journal too; a journal that was protected stays protected there. One restored entry makes the journal again and the others follow into it.
+- A journal that has the name meanwhile keeps its settings. An ordinary folder of that name does not become a journal: the entry comes back into a journal beside it, `Trip (obnoveno)`. Two deleted journals of one name are restored with the more careful settings, merged as above.
+- When nothing of the journal is left in the trash, its mark goes as well.
+- While a journal is in the trash, agents do not see it unless its settings let them, and its tasks are in no overview. A mark there that cannot be read hides the whole trash from agents and stops the restore of what it can belong to. The entries of a protected journal stay encrypted.
 
 Journals cannot be nested and cannot be the vault root, the trash, the archive, the templates or the folder of daily notes.
 
