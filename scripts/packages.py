@@ -304,7 +304,7 @@ def concerns_compile(path, targets):
 
 
 def compile_plan(args, files, deps, targets, ios_only_of):
-    """What the job "Compile (macOS)" of a pull request builds, a subset of the full run: the changed packages and
+    """What the macOS compile jobs of a pull request build, a subset of the full run: the changed packages and
     those that depend on them, and the apps only when their own files, SharedUI or iOS-only code changed. A change
     deeper down reaches the apps in the full run; building them each time would take too long here."""
     out = {"compile_packages": "", "compile_macos": False, "compile_macos_direct": False, "compile_ios": False}
@@ -326,7 +326,7 @@ def compile_plan(args, files, deps, targets, ios_only_of):
         folders = tuple(s.rstrip("/") + "/" for s in targets[target]["sources"])
         out[key] = all_apps or not folders or any(f.startswith(folders) for f in files)
     out["compile_ios"] = (out["compile_ios"] or bool(ios_only)) and not args.skip_ios
-    out["compile"] = any(out.values())
+    out["compile_apps"] = out["compile_macos"] or out["compile_macos_direct"] or out["compile_ios"]
     return {k: v if isinstance(v, str) else flag(v) for k, v in out.items()}
 
 

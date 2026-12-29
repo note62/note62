@@ -45,7 +45,7 @@ archive-ios: libgit2 generate
 test: $(if $(findstring GitKit,$(TEST_PACKAGES)),libgit2)
 	@SKIP_BUILD=1 scripts/test-packages.sh $(TEST_PACKAGES)
 
-# Compiles the packages with their tests and runs nothing (the job "Compile (macOS)" of a pull request).
+# Compiles the packages with their tests and runs nothing (the job "Compile packages (macOS)" of a pull request).
 compile: $(if $(findstring GitKit,$(TEST_PACKAGES)),libgit2)
 	@COMPILE_ONLY=1 scripts/test-packages.sh $(TEST_PACKAGES)
 

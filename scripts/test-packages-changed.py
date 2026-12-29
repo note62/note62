@@ -109,7 +109,7 @@ class LightTests(unittest.TestCase):
         apps = "".join(k for k, v in (("m", "compile_macos"), ("d", "compile_macos_direct"), ("i", "compile_ios"))
                        if result[v] == "true")
         packages_ = [p.split("/")[1] for p in result["compile_packages"].split()]
-        self.assertEqual(result["compile"], "true" if apps or packages_ else "false")
+        self.assertEqual(result["compile_apps"], "true" if apps else "false")
         return packages_, apps
 
     def test_compile_of_a_base_package_leaves_the_apps_out(self):
@@ -225,7 +225,7 @@ class IOSOnlyTests(unittest.TestCase):
         expected = {"run_macos": "true", "build_ios": "true", "lint": "true", "build_macos": "false",
                     "build_macos_direct": "false", "macos_packages": "", "run_linux": "false", "linux_packages": "",
                     "web": "false", "run_sync_integration": "false", "build_note62d_image": "false",
-                    "compile": "true", "compile_packages": "", "compile_macos": "false",
+                    "compile_apps": "true", "compile_packages": "", "compile_macos": "false",
                     "compile_macos_direct": "false", "compile_ios": "true"}
         self.assertEqual(result, expected)
 
