@@ -85,6 +85,11 @@ public struct HabitDetailView: View {
 
     private func header(_ habit: Habit) -> some View {
         VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                AppIconView(.target, size: 14).accessibilityHidden(true)
+                Text("Habit").font(palette.font(13 * scale, .semibold))
+            }
+            .foregroundStyle(palette.accent)
             Text(verbatim: habit.name)
                 .font(palette.font(18 * scale, .semibold))
                 .accessibilityAddTraits(.isHeader)

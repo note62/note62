@@ -485,6 +485,16 @@
         }
       }
     },
+    "Show Overview": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit přehled"
+          }
+        }
+      }
+    },
     "Not encrypted in a protected folder": {
       "localizations": {
         "cs": {

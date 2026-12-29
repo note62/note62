@@ -195,6 +195,16 @@
         }
       }
     },
+    "Show Overview": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit přehled"
+          }
+        }
+      }
+    },
     "Daily Notes": {
       "localizations": {
         "cs": {
@@ -223,6 +233,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Files of this folder that are in the trash stay as they are."
+          }
+        }
+      }
+    },
+    "Habit": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návyk"
           }
         }
       }
