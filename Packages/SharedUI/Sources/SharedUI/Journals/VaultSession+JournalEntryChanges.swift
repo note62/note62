@@ -43,8 +43,8 @@ extension VaultSession {
     func removeEmptiedJournalEntry(at path: String, beforeRemoval: @MainActor () -> Void) async -> Bool {
         let isInUse = { [self] in
             // A window that is still reading the entry counts too.
-            !Self.editors(ofVault: vault.id, at: path).isEmpty || busyError(for: path) != nil
-                || ([self] + siblingSessions()).contains { $0.note.path == path } || vault.isInClosedJournal(path)
+            !Self.editors(ofVault: self.vault.id, at: path).isEmpty || busyError(for: path) != nil
+                || ([self] + siblingSessions()).contains { $0.note.path == path } || self.vault.isInClosedJournal(path)
         }
         guard !isInUse() else { return false }
         let (vault, reader) = (vault, JournalReader(vault: vault, keys: locks.sessionHolder))
