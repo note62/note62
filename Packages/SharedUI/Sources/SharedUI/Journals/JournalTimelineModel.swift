@@ -190,7 +190,7 @@ public final class JournalTimelineModel {
             case .content(let text):
                 .card(
                     JournalCard(text) {
-                        index.resolveAttachment(linkTarget: $0.target, isWikilink: $0.kind == .embed, from: path)?.path
+                        index.resolveAttachment(linkTarget: $0.target, isWikilink: $0.isWikilink, from: path)?.path
                     })
             case .locked: .locked
             case .failed: .failed
@@ -268,11 +268,22 @@ public final class JournalTimelineModel {
         await refresh()
     }
 
+    /// Whether the names in the entry still mean the same files: one that was missing can come, and a nearer file of
+    /// the same name is shown instead of a distant one.
+    private func isCurrent(_ card: JournalCard, of path: String) -> Bool {
+        guard !card.sources.isEmpty else { return true }
+        let index = session.linkIndex
+        return card.found
+            == card.sources.map {
+                index.resolveAttachment(linkTarget: $0.target, isWikilink: $0.isWikilink, from: path)?.path
+            }
+    }
+
     private func filesDidChange(_ changes: (String) -> Bool) {
         guard phase != .locked else { return }
         for path in onScreen.keys where phase == .shown {
             let card = cards[path]?.card
-            if changes(path) || card?.missesPicture == true || card?.pictures.contains(where: changes) == true {
+            if changes(path) || card.map({ $0.pictures.contains(where: changes) || !isCurrent($0, of: path) }) == true {
                 read(path)
             }
         }

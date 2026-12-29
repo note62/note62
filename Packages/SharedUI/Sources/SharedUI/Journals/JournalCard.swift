@@ -12,23 +12,56 @@ public struct JournalCard: Sendable {
     public let pictures: [String]
     /// The first pictures, scaled down, by their path; they come one after another.
     public internal(set) var images: [String: CGImage] = [:]
-    /// The entry names a picture that is not in the vault (yet).
-    let missesPicture: Bool
+    /// The pictures as the entry names them, and the files that were found for them (`nil`: none is in the vault).
+    let sources: [PictureSource]
+    let found: [String?]
+
+    /// A picture as the text names it.
+    struct PictureSource: Hashable, Sendable {
+        var target: String
+        var isWikilink: Bool
+    }
 
     static let textLimit = 600
 
-    init(_ source: String, picturePath: (Link) -> String?) {
+    init(_ source: String, picturePath: (PictureSource) -> String?) {
         let document = MarkdownDocument(source)
         let place = document.frontmatter?["place"]?.scalarText?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.place = place?.isEmpty == false ? place : nil
+        sources = Self.pictures(in: document)
+        found = sources.map(picturePath)
+        var seen: Set<String> = []
+        pictures = found.compactMap { $0 }.filter { seen.insert($0).inserted }
+        text = Self.plainText(document)
+    }
+
+    /// The pictures in the order in which the entry shows them.
+    private static func pictures(in document: MarkdownDocument) -> [PictureSource] {
+        // The model lists a reference picture where its label is defined: its place is the first use of the label.
+        var uses: [String: Int] = [:]
+        for token in document.tokens where token.kind == .imageReference {
+            // `![alt][label]`, `![label][]` or `![label]`
+            let written = document.substring(token.range).dropFirst(2).dropLast()
+            let parts = written.components(separatedBy: "][")
+            let label = parts.last.flatMap { $0.isEmpty ? nil : $0 } ?? parts[0]
+            let key = comparable(label.hasSuffix("]") ? String(label.dropLast()) : label)
+            uses[key] = min(uses[key] ?? .max, token.range.lowerBound)
+        }
         let links = document.links.filter {
             ($0.isEmbed || $0.isUsedByImage) && !$0.isExternal && $0.targetKind == .image
         }
-        let paths = links.map(picturePath)
-        var seen: Set<String> = []
-        pictures = paths.compactMap { $0 }.filter { seen.insert($0).inserted }
-        missesPicture = paths.contains(nil)
-        text = Self.plainText(document)
+        let placed = links.map { link in
+            let use = link.isUsedByImage ? link.text.flatMap { uses[comparable($0)] } : nil
+            return (at: use ?? link.location.range.lowerBound, link: link)
+        }
+        return placed.sorted { $0.at < $1.at }.map {
+            PictureSource(target: $0.link.target, isWikilink: $0.link.kind == .embed)
+        }
+    }
+
+    /// A label as Markdown compares it: without case, the white space collapsed.
+    private static func comparable(_ label: String) -> String {
+        label.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
     }
 
     private static func plainText(_ document: MarkdownDocument) -> String {
