@@ -429,6 +429,22 @@
         }
       }
     },
+    "Action": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akce"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action"
+          }
+        }
+      }
+    },
     "Adds a task to a note, or to the Inbox when you choose none.": {
       "localizations": {
         "cs": {

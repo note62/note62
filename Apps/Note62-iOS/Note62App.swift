@@ -13,6 +13,14 @@ struct Note62App: App {
             NoteLinkOpener.shared.performAction = NoteLinkWindows.perform
             NoteLinkOpener.shared.request(.newNote)
         }
+        // The controls of Control Center, the same way.
+        QuickCaptureIntent.run = {
+            NoteLinkOpener.shared.performAction = NoteLinkWindows.perform
+            switch $0 {
+            case .newNote: NoteLinkOpener.shared.request(.newNote)
+            case .newTask: NoteLinkOpener.shared.request(.newTask)
+            }
+        }
         // Made now: a button of a notification that launched the app is delivered right after the launch.
         _ = TaskNotifications.service
         TaskNotifications.service.tasksChanged = {
