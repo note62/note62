@@ -1,4 +1,5 @@
 #if canImport(AppKit)
+import EditorKit
 import Foundation
 import LockKit
 import Testing
@@ -116,6 +117,26 @@ import VaultKit
         #expect(fixture.session.shows("Trip"))
         fixture.session.endShowingFile(showing)
         #expect(!fixture.session.shows("Trip"))
+    }
+
+    /// The journal closes right after it was left, and the text of a closed one is not read.
+    @Test func anEntryLeftEmptyGoesBeforeItsJournalCloses() async throws {
+        let fixture = try await JournalFixture(clock: TestClock(), lockAfter: 0)
+        let session = fixture.session
+        defer { session.stop() }
+        session.removesEntriesLeftEmpty = true
+        session.openJournal(containing: "Trip")
+        // One with a text stays.
+        await fixture.show(JournalFixture.other)
+        let (note, buffer) = try #require(await openLikeTheApp(session, JournalFixture.entry))
+        let all = NSRange(location: 0, length: note.text.utf16.count)
+        buffer.applyUserEdit(TextEdit(range: all, replacement: "", selection: NSRange(location: 0, length: 0)))
+        await fixture.show("Public.md")
+        #expect(await eventually { session.isInClosedJournal("Trip") })
+        #expect(!fixture.folder.exists(JournalFixture.entry))
+        #expect(fixture.folder.exists(JournalFixture.other))
+        #expect(session.note.path == "Public.md")
+        withExtendedLifetime(buffer) {}
     }
 
     @Test func photosGoToTheEndOfTheEntryInTheEditor() async throws {

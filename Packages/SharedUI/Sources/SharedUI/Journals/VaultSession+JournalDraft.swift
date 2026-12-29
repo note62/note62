@@ -5,6 +5,25 @@ import VaultKit
 // what is typed there is no note yet, so it must outlive another tab, a rename of the journal and its lock.
 
 extension VaultSession {
+    /// Whether an entry that is empty when the window shows another note goes (the Mac; a view of the iPhone does it).
+    public var removesEntriesLeftEmpty: Bool {
+        get { items.removesEntriesLeftEmpty }
+        set { items.removesEntriesLeftEmpty = newValue }
+    }
+
+    func noteDidChange(from old: NoteState) {
+        if items.removesEntriesLeftEmpty, let left = old.path, left != note.path {
+            // A journal that closes right after it was left waits: the text of a closed one is not read.
+            items.entriesBeingLeft += 1
+            Task { [weak self] in
+                await self?.removeEmptiedJournalEntry(at: left)
+                self?.items.entriesBeingLeft -= 1
+                self?.closeLeftJournals()
+            }
+        }
+        shownPlaceDidChange()
+    }
+
     /// The entry that is being written in the page of `journal`.
     public func journalDraft(in journal: String) -> NewJournalEntryModel? {
         items.journalDrafts.first { VaultPath.normalized($0.journal) == VaultPath.normalized(journal) }
