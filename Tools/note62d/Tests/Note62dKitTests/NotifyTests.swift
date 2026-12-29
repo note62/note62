@@ -23,7 +23,7 @@ private func endpoint(
 private func live(
     _ env: Env, _ body: @escaping @Sendable (any TestClientProtocol, Int) async throws -> Void
 ) async throws {
-    try await env.server.makeApplication().test(.live) { client in
+    try await env.server.makeApplication().testLive { client in
         try await body(client, try #require(client.port))
     }
 }
@@ -253,7 +253,7 @@ struct NotifyTests {
         ]
         let server = try NoteServer(configuration: configuration, log: { _ in })
         try await server.synchronize()
-        try await server.makeApplication().test(.live) { client in
+        try await server.makeApplication().testLive { client in
             let port = try #require(client.port)
             let connector = TestChangeConnector()
             let first = try await open(connector, endpoint(port, path: "/v/one/dav/.note62d/notify"))

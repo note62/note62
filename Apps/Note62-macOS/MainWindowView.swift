@@ -181,7 +181,7 @@ struct MainWindowView: View {
         .environment(\.lockFlowBinding, $lockFlow)
         .refactorSheet(session: session, model: $refactor, lockFlow: $lockFlow)
         .sheet(item: $newItem) { item in
-            NewItemSheet(model: item) { newItem = nil }.solidPopover()
+            NewItemSheet(model: item, showHabit: session.showHabit(atPath:)) { newItem = nil }.solidPopover()
         }
         .journalDialogs(session: session, refactor: $refactor, lockFlow: $lockFlow)
         .focusedSceneValue(\.newItem, $newItem)

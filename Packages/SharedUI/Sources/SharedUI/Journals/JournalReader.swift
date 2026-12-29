@@ -50,6 +50,19 @@ struct JournalReader: Sendable {
         }
     }
 
+    /// The bytes of a small file as they are stored, and the content in them.
+    func bytes(of path: String, maxBytes: Int) -> Content<(stored: Data, plain: Data)> {
+        guarded(path) { key in
+            let limit = key == nil ? maxBytes : LockedFile.maximumContainerSize(forPlainSize: maxBytes)
+            guard let url = AttachmentProtection.regularFile(vault, path),
+                let size = AttachmentProtection.size(of: path, in: vault), size <= limit,
+                let stored = try? Data(contentsOf: url)
+            else { return nil }
+            guard let key else { return (stored, stored) }
+            return (try? key.decrypt(stored)).map { (stored, $0) }
+        }
+    }
+
     /// The picture scaled down so that its longer side has at most `maxPixels`.
     func picture(at path: String, maxPixels: Int) -> Content<CGImage> {
         guarded(path) { key in
