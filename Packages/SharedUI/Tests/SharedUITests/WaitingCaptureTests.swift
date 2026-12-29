@@ -167,6 +167,25 @@ import VaultKit
         #expect(await scans.recover(into: session, name: "Scan") == ["Inbox/Scan.md"])
     }
 
+    /// Tries that failed left the same file without a link; the one that worked counts. The folder is listed in no
+    /// order, so there are several.
+    @Test func aScanStoredAtALaterTryIsNotStoredAgain() async throws {
+        let (folder, session) = try await start()
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        let support = try TempFolder()
+        let scans = ScanDrafts(applicationSupport: support.url, vaultID: session.vault.id)
+        let pdf = Data("%PDF synthetic".utf8)
+        let id = UUID()
+        #expect(scans.files.keep(pdf, id: id))
+        scans.files.markStoring(pdf, id: id, inFolder: "")
+        for _ in 0..<8 {
+            #expect(session.storeAttachments([.image(pdf, fileExtension: "pdf")], forNote: "A.md").count == 1)
+        }
+        try await session.appendScan(pdf, toNote: "A.md")
+        #expect(await scans.recover(into: session, name: "Scan").isEmpty)
+        #expect(filesContaining("%PDF", below: support.url).isEmpty)
+    }
+
     // MARK: - A file shared to a protected folder
 
     @Test func aFileSharedToAProtectedFolderIsSaidOnce() async throws {

@@ -201,16 +201,17 @@ extension VaultSession {
                 }
             }
             let attachments = folder.appending(path: AttachmentNaming.folderName, directoryHint: .isDirectory)
-            let stored = written(in: attachments).first { url in
+            // A try that failed may have left the same file under another name: any of them counts.
+            let names = written(in: attachments).filter { url in
                 (try? Data(contentsOf: url, options: .mappedIfSafe)).map(StoringMark.digest) == mark.digest
-            }
-            guard let name = stored?.lastPathComponent else { return false }
-            let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
+            }.map(\.lastPathComponent)
+            guard !names.isEmpty else { return false }
+            let links = names + names.compactMap { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) }
             return written(in: folder).contains { url in
                 guard url.pathExtension == "md", let text = try? String(contentsOf: url, encoding: .utf8) else {
                     return false
                 }
-                return text.contains(name) || text.contains(encoded)
+                return links.contains { text.contains($0) }
             }
         }.value
     }
