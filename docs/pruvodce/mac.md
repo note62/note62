@@ -43,7 +43,7 @@ Index pro hledání se vytvoří na pozadí; u velkého vaultu chvíli trvá (�
 
 Zleva doprava:
 
-1. **Lišta ikon** (ribbon): „Soubory“, „Hledání“, „Úkoly“, „Pohledy“, „Denní poznámka“, „Deníky“, „Tagy“; dole zámek („Zamknout vše“ / „Odemknout vše…“, jen když vault má zamčené poznámky) a „Nastavení“.
+1. **Lišta ikon** (ribbon): „Soubory“, „Hledání“, „Úkoly“, „Pohledy“, „Denní poznámka“, „Deníky“ (kniha se srdcem), „Tagy“; dole zámek („Zamknout vše“ / „Odemknout vše…“, jen když vault má zamčené poznámky) a „Nastavení“.
 2. **Postranní panel** – obsah podle ikony: strom složek, seznam pohledů úkolů, uložené pohledy, [deníky](#deníky) nebo tagy (všechny tagy vaultu s počtem poznámek; číslo s ikonou úkolu u tagu s otevřenými úkoly otevře jejich výpis). Skryjete ho ⌃⌘S.
 3. **Poznámka** – nahoře karty (nová karta vznikne otevřením poznámky, třeba ⌘klikem), pod nimi lišta poznámky s cestou, zámkem a přepínačem zobrazení Editor / Vedle sebe / Náhled.
 4. **Pravý panel** (⇧⌘A) se záložkami „Agent“, „Zpětné odkazy“, „Osnova“, „Vlastnosti“ a „Informace“.
@@ -170,7 +170,7 @@ Zamčená poznámka je na disku zašifrovaná (soubor `Název.md.n62lock`). Otev
 2. Při prvním použití ve vaultu zvolíte heslo („Heslo“, „Heslo znovu“). Heslo se nikam neukládá.
 3. Nechte zaškrtnuté **„Vytvořit klíč pro obnovení (24 slov)“**. Na obrazovce „Váš klíč pro obnovení“ si slova opište („Opište si těchto 24 slov v tomto pořadí a uschovejte je. Znovu se nezobrazí.“) a potvrďte „Uložil(a) jsem ho“. Zkopírovaný klíč se ze schránky po dvou minutách smaže.
 
-**Odemknutí:** otevřená zamčená poznámka ukáže „Tato poznámka je zamčená.“ s tlačítkem „Odemknout přes Touch ID“ nebo polem pro heslo. „Odemknout vše…“ (nabídka Soubor nebo lišta ikon) odemkne všechny chráněné poznámky vaultu, dokud se znovu nezamknou. Touch ID je k dispozici po prvním odemknutí heslem.
+**Odemknutí:** otevřená zamčená poznámka ukáže „Tato poznámka je zamčená.“ a tlačítko „Odemknout přes Touch ID“. Pole pro heslo se ukáže po kliknutí na odkaz „Odemknout heslem“ pod ním. Když Touch ID použít nejde, je tam pole pro heslo rovnou. „Odemknout vše…“ (nabídka Soubor nebo lišta ikon) odemkne všechny chráněné poznámky vaultu, dokud se znovu nezamknou. Touch ID je k dispozici po prvním odemknutí heslem.
 
 **Zamčení:** ⌘L („Zamknout vše“). Poznámky se zamknou samy po nečinnosti (Nastavení › Zabezpečení › „Zamknout po nečinnosti“: 1, 5, 15, 30 minut nebo „Nikdy“; výchozí 5 minut), při uspání Macu nebo displeje, zamčení obrazovky a zavření okna.
 
@@ -205,9 +205,25 @@ Deník vznikne jako nová složka v kořeni vaultu. Z existující složky dení
 
 Seznam ukazuje u deníku počet zápisů, u chráněného „zamčený“ nebo „odemčený“. Kliknutím otevřete stránku deníku.
 
+### Stránka deníku
+
+Zápisy jsou pod sebou podle dnů, nejnovější nahoře. U každého vidíte místo, začátek textu a až 4 fotky; když jich je víc, je pod nimi jejich počet. Kliknutím zápis otevřete v editoru, z kontextové nabídky i v nové kartě.
+
+Když máte zápis ze stejného dne v některém dřívějším roce, je nahoře pod nadpisem „Před rokem“ (nebo „Před 3 lety“). Je tam jen ten nejnovější.
+
+### Nový zápis
+
+1. Na stránce deníku klikněte na „Nový zápis“.
+2. Pište. Den je dnešní, jiný vyberete přes „Změnit den…“. Když deník zapisuje místo, doplňte ho do pole „Místo“; na Macu ho vždy píšete sami.
+3. Uložte zápis tlačítkem „Hotovo“ (⌘↩).
+
+- **„Přidat fotky…“** zápis hned uloží, otevře ho v editoru a fotky vloží na jeho konec.
+- **Odchod bez „Hotovo“:** když přejdete jinam nebo se deník zamkne, rozepsaný text se uloží jako zápis. Když se uložit nedá, zůstane v poli i s důvodem. „Zrušit“ se před zahozením textu zeptá.
+- **Prázdný zápis:** když z uloženého zápisu smažete všechen text a odejdete z něj, aplikace ho odstraní.
+
 ### Nastavení deníku
 
-Otevřete ho tlačítkem na stránce deníku, nebo v seznamu z kontextové nabídky („Nastavení deníku…“).
+Otevřete ho tlačítkem „Nastavení“ na stránce deníku, nebo v seznamu z kontextové nabídky („Nastavení deníku…“).
 
 | Nastavení | Co dělá |
 | --- | --- |
@@ -227,8 +243,8 @@ Nastavení je uložené ve vaultu a synchronizuje se. Když ho změníte na dvou
 Ochrana deníku je [ochrana složky heslem](#zamčené-poznámky). Zašifrují se všechny zápisy i ostatní soubory ve složce, nové zápisy se šifrují hned.
 
 - **Jedno heslo pro celý vault.** Deník nemá vlastní heslo ani vlastní klíč pro obnovení. Platí pro něj stejné jako pro ostatní zamčené poznámky.
-- **Deník se zeptá pokaždé, když je zavřený**, i když už máte zamčené poznámky odemčené. Otevřete ho přes Touch ID nebo heslem. Odemknou se tím i ostatní zamčené poznámky, jiné chráněné deníky zůstanou zavřené.
-- **Zavře se sám** po době z nastavení „Zamknout“. Počítá se od chvíle, kdy deník ani žádný jeho zápis neukazuje žádné okno. Dokud ho máte otevřený, platí obecné zamykání: nečinnost, ⌘L, uspání nebo zamčení obrazovky.
+- **Deník se zeptá pokaždé, když je zavřený**, i když už máte zamčené poznámky odemčené. Místo zápisů ukáže jen, že je zamčený, a tlačítko „Odemknout přes Touch ID“; heslo zadáte po kliknutí na „Odemknout heslem“. Odemknou se tím i ostatní zamčené poznámky, jiné chráněné deníky zůstanou zavřené.
+- **Zavře se sám** po době z nastavení „Zamknout“. Počítá se od chvíle, kdy deník ani žádný jeho zápis neukazuje žádné okno. Dokud ho máte otevřený, platí obecné zamykání: nečinnost, ⌘L, uspání nebo zamčení obrazovky. Hned ho zavřete tlačítkem „Zamknout“ na jeho stránce.
 - **Rozepsaný text se před zavřením uloží.** Když se uložení nepovede, deník zůstane otevřený a okno to řekne.
 - **Zrušit ochranu** jde, jen když jsou poznámky odemčené.
 
@@ -238,7 +254,7 @@ Ochrana deníku je [ochrana složky heslem](#zamčené-poznámky). Zašifrují s
 
 #### Když ztratíte heslo
 
-- **Máte klíč pro obnovení (24 slov):** zvolte „Zapomněli jste heslo?“ u odemknutí, nebo Nastavení › Zabezpečení › „Obnovit heslo klíčem pro obnovení…“, a nastavte nové heslo. O nic nepřijdete.
+- **Máte klíč pro obnovení (24 slov):** u odemknutí klikněte na „Odemknout heslem“ a pak na „Zapomněli jste heslo?“, nebo Nastavení › Zabezpečení › „Obnovit heslo klíčem pro obnovení…“, a nastavte nové heslo. O nic nepřijdete.
 - **Nemáte heslo ani klíč pro obnovení:** text a obrázky deníku jsou **nenávratně ztracené**, stejně jako ostatní zamčené poznámky vaultu. Nikdo je neotevře, ani autoři Note62. Zůstane jen to, co ochrana nechává čitelné (výše).
 
 Touch ID heslo nenahrazuje: po změně otisků si aplikace heslo znovu vyžádá. Než do chráněného deníku začnete psát, zkontrolujte v Nastavení › Zabezpečení, že vault klíč pro obnovení má, a uložte ho mimo počítač.

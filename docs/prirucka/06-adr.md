@@ -14,7 +14,7 @@ Záznamy rozhodnutí jsou v [`docs/adr/`](../adr/). Tabulka shrnuje jejich stav,
 | [0008](../adr/0008-sifrovany-prenos-note62d.md) | `note62d` v režimu šifrovaného přenosu | návrh, k potvrzení vlastníkem (issue #308) | Implementováno: server (#310) a převod zařízení, výzva k heslu a upozornění u vzdáleného agenta v aplikaci (#314). Ověření v provozu zbývá (#311). |
 | [0009](../adr/0009-postkvantove-baleni-klice.md) | Zamčené poznámky – hybridní postkvantové zabalení datového klíče (X-Wing) | navrženo; swift-crypto 4 pro Linux potvrzeno (issue #307, #603) | Implementováno jádro (#322): sada `HPKE-XWING` v LockKit, nové páry hybridní (minimum macOS 26 / iOS 26), starší klasické páry se dál čtou a nastavení na ně upozorní, `n62 lock` totéž. Převod stávajících párů (`LockKeyFile.upgradingToHybrid`) existuje jen v knihovně, UI ani `n62` ho nevolají. Na Linuxu je hybridní sada přes swift-crypto 4 (#603). |
 | [0011](../adr/0011-ikony-lucide.md) | Ikony jen z Lucide | přijato (rozhodnutí vlastníka, issue #504) | Zatím ne: kód kreslí SF Symbols, převod je issue #504. |
-| [0015](../adr/0015-journals.md) | Deníky | přijato (rozhodnutí vlastníka, issue #1289) | Částečně: značky, synchronizace, zámek jednoho deníku, agenti, úkoly a obrazovky seznamu a nastavení. Zbývají další části podle rozdělení v ADR. |
+| [0015](../adr/0015-journals.md) | Deníky | přijato (rozhodnutí vlastníka, issue #1289) | Částečně: značky, synchronizace, zámek jednoho deníku, agenti, úkoly a obrazovky na Macu (seznam, nastavení, časová osa, nový zápis). Zbývají další části podle rozdělení v ADR. |
 
 ## Body čekající na potvrzení vlastníkem
 
