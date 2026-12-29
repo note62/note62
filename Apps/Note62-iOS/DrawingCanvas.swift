@@ -157,7 +157,7 @@ private struct DrawingSheet: View {
     @State private var notice: DrawingNotice?
     /// Keeps the draft of what is on the canvas.
     @State private var open: OpenDrawing?
-    /// The canvas shows a file: the journal it lies in stays open.
+    /// The canvas belongs to a note or a file: the journal it lies in stays open.
     @State private var showing: UUID?
     @Environment(\.scenePhase) private var scenePhase
 
@@ -239,6 +239,7 @@ private struct DrawingSheet: View {
         }
         switch request {
         case .new(let target):
+            showing = session.beginShowingFile(target)
             open = OpenDrawing(session: session, drafts: .of(session), target: target, picture: picture)
         case .edit(let drawing):
             showing = session.beginShowingFile(drawing.path)
