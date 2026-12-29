@@ -140,7 +140,7 @@ import WebKit
             await harness.js("return document.querySelector('a.wikilink').classList.contains('unresolved')") as? Bool
                 == true)
         harness.controller.environment.links["Vlozena"] = PreviewLinkTarget(path: "Vlozena.md")
-        await harness.sleep(0.6)  // the controller re-renders on its own
+        await harness.controller.waitUntilRendered()  // the controller re-renders on its own
         #expect(
             await harness.js("return document.querySelector('a.wikilink').getAttribute('href')") as? String
                 == "note62://vault/Vlozena.md")
