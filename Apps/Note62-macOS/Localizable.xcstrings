@@ -1025,6 +1025,22 @@
         }
       }
     },
+    "The journal could not be locked": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník se nepodařilo zamknout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal could not be locked"
+          }
+        }
+      }
+    },
     "The keys of the protected notes cannot be read, so nothing was written.": {
       "localizations": {
         "cs": {
@@ -1103,6 +1119,22 @@
         }
       }
     },
+    "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text záznamu se nepodařilo uložit, takže deník zůstává otevřený. Odstraňte problém a poznámky zamkněte znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again."
+          }
+        }
+      }
+    },
     "These were moved into a protected folder but are not encrypted (they could not be, or notes outside the folder use them): %@": {
       "localizations": {
         "cs": {
@@ -1131,6 +1163,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This agent runs on the server of your encrypted synchronization: the connection is encrypted with the key of the vault."
+          }
+        }
+      }
+    },
+    "This belongs to a protected journal. Open the journal first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tohle patří do chráněného deníku. Nejdřív deník otevřete."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This belongs to a protected journal. Open the journal first."
           }
         }
       }

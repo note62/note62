@@ -164,6 +164,8 @@ public struct ConflictEnvironment {
     public var isLocked: @MainActor (String) -> Bool
     /// Decrypts a locked file; `nil` while the vault is locked.
     public var decrypt: @MainActor () -> (@Sendable (Data) throws -> Data)?
+    /// `false` for a path in a protected journal that is closed: it stays locked while the vault is unlocked.
+    var stillOpen: @Sendable (String) -> Bool = { _ in true }
     public var noteState: @MainActor (String) -> ConflictNoteState
     /// Writes the unsaved changes of the open note through the editor; `false` when the write failed.
     public var saveNote: @MainActor (String) async -> Bool
@@ -343,7 +345,7 @@ public final class ConflictsModel {
         let mineInfo = environment.fileInfo(row.mineIsCopy ? row.copyPath : row.path)
         let copyInfo = environment.fileInfo(row.mineIsCopy ? row.path : row.copyPath)
         // A locked note while the vault is locked shows nothing and reads nothing.
-        if row.isLocked, environment.decrypt() == nil {
+        if row.isLocked, environment.decryptor(for: [row.path, row.copyPath]) == nil {
             preview = Self.lockedPreview(row, mine: mineInfo)
             return
         }
@@ -360,7 +362,7 @@ public final class ConflictsModel {
             }
             guard generation == previewGeneration, !isClosed else { return }
             // The keys are asked for only now: the vault may have been locked while the engine was busy.
-            let decrypt = environment.decrypt()
+            let decrypt = environment.decryptor(for: [row.path, row.copyPath])
             if row.isLocked, decrypt == nil {
                 preview = Self.lockedPreview(row, mine: mineInfo)
                 return
@@ -376,7 +378,7 @@ public final class ConflictsModel {
             }
             guard generation == previewGeneration, !isClosed else { return }
             // Decrypting took a while too: what was decrypted is shown only if the vault is still unlocked.
-            if row.isLocked, environment.decrypt() == nil {
+            if row.isLocked, environment.decryptor(for: [row.path, row.copyPath]) == nil {
                 preview = Self.lockedPreview(row, mine: mineInfo)
             } else {
                 preview = made
