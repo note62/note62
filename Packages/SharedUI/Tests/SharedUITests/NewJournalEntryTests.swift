@@ -138,6 +138,30 @@ import VaultKit
         #expect(folder.exists(kept))
     }
 
+    @Test func nothingOpensAnUntouchedEntryThatIsBeingRemoved() async throws {
+        let folder = try TempFolder()
+        let session = try await journalSession(folder)
+        defer { session.stop() }
+        let window = try await makeLockSession(folder, services: lockServices())
+        defer { window.stop() }
+        let entry = try await session.createJournalEntry(in: "Diary", on: day, text: "")
+        #expect(await eventually { window.root.item(at: entry.path) != nil })
+        let removed = await session.removeUntouchedJournalEntry(entry) {
+            session.open(entry.path)
+            window.open(entry.path)
+            #expect(session.note.path != entry.path && window.note.path != entry.path)
+        }
+        #expect(removed && !folder.exists(entry.path))
+
+        // One that another window shows stays: what is typed there would have no file.
+        let shown = try await session.createJournalEntry(in: "Diary", on: day, text: "")
+        #expect(await eventually { window.root.item(at: shown.path) != nil })
+        window.open(shown.path)
+        #expect(await eventually { window.openNote?.path == shown.path })
+        #expect(await session.removeUntouchedJournalEntry(shown) == false)
+        #expect(folder.exists(shown.path))
+    }
+
     @Test func aProtectedJournalTakesAnEntryWhileItIsLocked() async throws {
         let folder = try TempFolder()
         let session = try await journalSession(folder)

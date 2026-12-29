@@ -104,9 +104,22 @@ extension VaultSession {
     }
 
     /// Removes an entry in which nothing was written since it was made: its file still has the same bytes and no
-    /// window holds unsaved text of it. Returns whether it is gone.
-    func removeUntouchedJournalEntry(_ entry: NewJournalEntry) async -> Bool {
-        guard let data = entry.data, !isBeingWritten(entry.path), !isHeldByMove(entry.path) else { return false }
+    /// window shows it or holds unsaved text of it. Returns whether it is gone. `beforeRemoval` runs right before the
+    /// file goes (tests).
+    func removeUntouchedJournalEntry(
+        _ entry: NewJournalEntry, beforeRemoval: @MainActor () -> Void = {}
+    ) async -> Bool {
+        let windows = [self] + siblingSessions()
+        // A window that is still reading the entry counts too.
+        guard let data = entry.data, !isBeingWritten(entry.path), !isHeldByMove(entry.path),
+            !windows.contains(where: { $0.note.path == entry.path }),
+            Self.editors(ofVault: vault.id, at: entry.path).isEmpty
+        else { return false }
+        // Until it is gone and the windows know it, nothing opens the entry (like ``trashItem(_:)``).
+        let key = VaultPath.normalized(entry.path)
+        for window in windows { window.items.beingTrashed.insert(key) }
+        defer { for window in windows { window.items.beingTrashed.remove(key) } }
+        beforeRemoval()
         let vault = vault
         let removed = await OffMain.job { Self.remove(entry.path, ifItHolds: data, in: vault) }.value
         if removed { await handle([.changed(entry.path)]) }
