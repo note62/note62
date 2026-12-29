@@ -250,6 +250,29 @@ import VaultKit
         #expect(filesContaining(word, below: support.url).isEmpty)
     }
 
+    /// The same when the mark went while the app was not running.
+    @Test func anEncryptedEntryThatComesBackStaysEncrypted() async throws {
+        let journal = try await JournalFixture()
+        let support = try TempFolder()
+        journal.session.keepsEntryDrafts(in: support.url)
+        journal.session.openJournal(containing: "Trip")
+        let draft = try #require(journal.session.journalEntryDraft(in: "Trip"))
+        draft.text = word
+        journal.session.stop()
+        #expect(files(support) == ["entry.json" + Vault.lockedSuffix])
+        try LockedFolderStorage(vaultRoot: journal.folder.url).unmark("Trip")
+
+        let next = try await journal.secondWindow()
+        defer { next.stop() }
+        next.keepsEntryDrafts(in: support.url)
+        let back = try #require(next.journalEntryDraft(in: "Trip"))
+        #expect(back.text == word)
+        back.text += " more"
+        #expect(back.keep())
+        #expect(files(support) == ["entry.json" + Vault.lockedSuffix])
+        #expect(filesContaining(word, below: support.url).isEmpty)
+    }
+
     // MARK: - The journal is gone
 
     @Test func anEntryWhoseJournalWasRenamedElsewhereGoesToTheChosenOne() async throws {

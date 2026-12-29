@@ -32,7 +32,9 @@ extension JournalEntryDraft {
         case .locked:
             store.release(journal, by: self)
             notice = .keptEntryIsLocked
-        case .entry(let entry, let photos):
+        case .entry(let entry, let photos, let isEncrypted):
+            // The mark of the journal may have gone since then.
+            if isEncrypted { keeping.isSealed = true }
             keeping.isOwner = true
             keeping.isRestoring = true
             restore(
