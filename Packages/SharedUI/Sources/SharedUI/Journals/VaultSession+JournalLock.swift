@@ -2,7 +2,8 @@ import Foundation
 import LockKit
 import VaultKit
 
-// The lock of one journal (ADR 0015, docs/16): who may read, opening and closing.
+// The lock of one journal (ADR 0015, docs/16): who may read, opening and closing. When it closes by itself is in
+// VaultSession+JournalTiming.swift.
 
 extension VaultSession {
     /// The unlocked keys for showing, printing or exporting the content of `path`; `nil` while the notes are locked or
@@ -31,6 +32,15 @@ extension VaultSession {
         set { items.journalNotClosed = newValue }
     }
 
+    /// Whether the note of the editor is on screen. The iPhone keeps the note when the person goes back to a list.
+    public var noteIsOnScreen: Bool {
+        get { items.noteIsOnScreen }
+        set {
+            items.noteIsOnScreen = newValue
+            shownPlaceDidChange()
+        }
+    }
+
     /// Opens the protected journal that `path` lies in, in every window of the vault. Only after the person has proved
     /// who they are (``UnlockPanelModel``); nothing opens while the notes are locked.
     func openJournal(containing path: String) {
@@ -38,6 +48,7 @@ extension VaultSession {
         guard locks.state == .unlocked, !journals.isEmpty else { return }
         vault.journalGate.open(journals)
         for window in windowsOfVault { window.journalsDidChange(opened: true) }
+        shownPlaceDidChange()
     }
 
     /// Closes the protected journal that `path` lies in, in every window. `false`: something typed in it could not be
@@ -48,14 +59,19 @@ extension VaultSession {
     }
 
     /// Saves what is typed in the journals in every window first; only when all of it is written the content goes.
+    /// `byItself`: their time ran out; a failed save is said once, not at every attempt.
     @discardableResult
-    func closeJournals(_ journals: [String]) -> Bool {
+    func closeJournals(_ journals: [String], byItself: Bool = false) -> Bool {
         let journals = journals.filter { vault.journalGate.isOpen($0) }
         guard !journals.isEmpty else { return true }
         let windows = windowsOfVault
-        guard windows.allSatisfy({ $0.items.lockedRefactorsRunning == 0 }) else { return false }
+        guard windows.allSatisfy({ $0.items.lockedRefactorsRunning == 0 }) else {
+            // One whose time ran out is tried again by the next tick, if nobody came back to it.
+            if !byItself { vault.journalGate.closeLater(journals) }
+            return false
+        }
         for window in windows where !window.saveText(of: journals) {
-            window.journalNotClosed = true
+            if vault.journalGate.report(journals) || !byItself { window.journalNotClosed = true }
             return false
         }
         vault.journalGate.close(journals)
@@ -84,20 +100,46 @@ extension VaultSession {
         }
     }
 
+    /// A rename or a move in this window is done: closes the journals that waited for it.
+    func closeWaitingJournals() { closeJournals(vault.journalGate.takeWaiting()) }
+
+    /// The marks may have changed on the disk (a synchronization, another program), so a folder whose content this
+    /// window shows can be a closed journal now: what is typed is saved and the content goes. When it cannot be saved,
+    /// the journal counts as open and the window says so, like when closing one. Runs with every tick of the lock.
+    func followJournalMarks() {
+        guard !isStopped, locks.state == .unlocked, items.lockedRefactorsRunning == 0 else { return }
+        let closed = vault.closedJournals()
+        let arrived = closed.subtracting(items.closedJournals).sorted()
+        items.closedJournals = closed
+        guard !arrived.isEmpty else { return }
+        guard saveText(of: arrived) else {
+            vault.journalGate.open(arrived)
+            journalNotClosed = true
+            return
+        }
+        dropContent(of: arrived)
+        journalsDidChange(opened: false)
+    }
+
     // MARK: - One window
 
-    private var windowsOfVault: [VaultSession] { (isStopped ? [] : [self]) + siblingSessions() }
+    var windowsOfVault: [VaultSession] { (isStopped ? [] : [self]) + siblingSessions() }
 
     private func isIn(_ path: String, _ journals: [String]) -> Bool {
         let path = JournalGate.comparable(path)
         return journals.contains { JournalGate.isWithin(path, JournalGate.comparable($0)) }
     }
 
-    /// Whether this window shows content of the journal: an entry in the editor or a file of it.
+    /// Whether this window shows content of the journal: an entry in the editor (also one that is just being read)
+    /// or a file of it.
     func shows(_ journal: String) -> Bool {
         guard locks.state == .unlocked else { return false }
-        if let open = openNote, isIn(open.path, [journal]) { return true }
-        return openAttachmentPath.map { isIn($0, [journal]) } ?? false
+        switch note {
+        case .loading(let path), .loaded(let path, _):
+            if items.noteIsOnScreen && isIn(path, [journal]) { return true }
+        default: break
+        }
+        return (items.shownFiles.values + [openAttachmentPath].compactMap { $0 }).contains { isIn($0, [journal]) }
     }
 
     /// Writes what is typed in entries of the journals, also in those that were closed with a failed write.
@@ -114,6 +156,7 @@ extension VaultSession {
 
     /// Drops the text of the journals from the editor (it is saved).
     private func dropContent(of journals: [String]) {
+        unsavedClosedNotes.removeAll { !$0.isDirty }
         guard let path = note.path, isLockedPath(path), isIn(path, journals) else { return }
         switch note {
         case .loading, .loaded:
@@ -127,11 +170,16 @@ extension VaultSession {
     /// What was made from protected content goes (the page of the preview, a plan of a rename), and what can be read
     /// now is read again.
     private func journalsDidChange(opened: Bool) {
+        items.closedJournals = vault.closedJournals()
         locks.journalRevision += 1
         attachmentGeneration += 1
         if opened {
             locks.notifyUnlocked()
-            if case .locked(let path) = note, session(for: path) != nil { loadNote(path) }
+            if case .locked(let path) = note, session(for: path) != nil {
+                // From now on the window shows the journal, so it does not count as left while the entry is read.
+                note = .loading(path: path)
+                loadNote(path)
+            }
         } else {
             locks.notifyLocked()
         }

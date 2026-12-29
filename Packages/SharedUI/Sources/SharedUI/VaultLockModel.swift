@@ -140,6 +140,8 @@ public final class VaultLockModel {
     @ObservationIgnored var didUnlock: (@MainActor () -> Void)?
     /// Called when the key has left the memory: the journals close.
     @ObservationIgnored var didLock: (@MainActor () -> Void)?
+    /// Called with every tick.
+    @ObservationIgnored var didTick: (@MainActor () -> Void)?
     @ObservationIgnored private var lockObservers: [(id: UUID, handler: @MainActor () -> Void)] = []
     @ObservationIgnored private var unlockObservers: [@MainActor () -> Void] = []
 
@@ -431,6 +433,7 @@ public final class VaultLockModel {
     /// Locks when nothing happened for ``idleTimeout`` seconds. The app calls it every few seconds.
     @discardableResult
     public func tick() -> Bool {
+        defer { didTick?() }
         guard state == .unlocked, idleTimeout > 0 else { return false }
         guard services.now().timeIntervalSince(lastActivity) >= idleTimeout else { return false }
         return lock()
