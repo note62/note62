@@ -18,9 +18,9 @@ enum AppModelFactory {
             applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
             agentTokens: .live)
         // Also in a model without a window: it may be the one that completes an interrupted change of the ID.
-        model.vaultDidChangeID = {
+        model.vaultIDStep = {
             if case .success(let container) = SharedContainer.url() {
-                SharedLeftovers.move(from: $0, to: $1, in: container)
+                try SharedLeftovers.move(from: $0, to: $1, in: container)
             }
         }
         return model

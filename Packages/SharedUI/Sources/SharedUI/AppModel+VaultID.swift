@@ -173,6 +173,7 @@ extension AppModel {
         [
             VaultIDAdoptionSupport.defaultsStep(defaults),
             VaultIDAdoptionSupport.indexStep(applicationSupport: applicationSupport),
+            vaultIDStep,
         ]
     }
 
@@ -184,7 +185,6 @@ extension AppModel {
         refreshRecents()
         if let syncServices { await VaultIDAdoptionSupport.removeSecrets(of: from, sync: syncServices) }
         await agentTokens?.remove(of: from, adoptedAs: to)
-        vaultDidChangeID(from, to)
         vaultsDidBecomeUnavailable([from])
     }
 }

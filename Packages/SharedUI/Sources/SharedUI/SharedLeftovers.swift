@@ -23,13 +23,17 @@ public enum SharedLeftovers {
         }
     }
 
-    /// The vault `from` has the ID `to` now: what shortcuts left for it is written into it under the new one.
-    public static func move(from: UUID, to: UUID, in container: URL) {
+    /// The vault `from` has the ID `to` now: what shortcuts left for it is written into it under the new one. It can run
+    /// again, and it has to after it threw: a record left under the old ID would go as one of a removed vault.
+    public static func move(from: UUID, to: UUID, in container: URL) throws {
         let records: IntentRecordMailbox = mailbox(in: container)
         for entry in records.pending() {
-            guard var record = try? records.read(entry), record.vaultID == from else { continue }
+            var record: IntentRecord
+            // One that is no record is put aside by the intake.
+            do { record = try records.read(entry) } catch is DecodingError { continue }
+            guard record.vaultID == from else { continue }
             record.vaultID = to
-            try? records.replace(entry, with: record)
+            try records.replace(entry, with: record)
         }
     }
 

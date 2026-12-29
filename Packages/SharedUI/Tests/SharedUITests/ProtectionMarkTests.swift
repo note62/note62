@@ -265,12 +265,19 @@ import VaultKit
         let mailbox = try dictated(for: [old, other, old], in: group)
         let before = mailbox.pending()
         try mailbox.markDone(before[0], note: "1")
-        SharedLeftovers.move(from: old, to: new, in: group.url)
+        try group.write(IntentRecord.folderName + "/broken.json", "{")
+        // It cannot be written: that is said, and nothing is lost.
+        let files = FileManager.default
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: mailbox.directory.path)
+        #expect(throws: (any Error).self) { try SharedLeftovers.move(from: old, to: new, in: group.url) }
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: mailbox.directory.path)
+        #expect(try before.map { try mailbox.read($0).vaultID }.filter { $0 == old }.count == 2)
+        try SharedLeftovers.move(from: old, to: new, in: group.url)
         SharedLeftovers.remove(of: [old], remembered: [new, other], in: group.url)
         // The same records in the same order: the identity becomes the one of the note, the mark stays.
-        #expect(mailbox.pending() == before)
+        #expect(mailbox.pending().filter { $0.name != "broken.json" } == before)
         #expect(try before.map { try mailbox.read($0).vaultID }.filter { $0 == new }.count == 2)
-        #expect(try waiting(mailbox).contains(other))
+        #expect(try before.map { try mailbox.read($0).vaultID }.contains(other))
         #expect(mailbox.doneNote(for: before[0]) == "1")
     }
 }
