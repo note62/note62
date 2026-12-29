@@ -34,12 +34,15 @@ extension VaultSession {
         refreshLockedFolders()
         if let template, !template.isEmpty {
             let source = try usableTemplate(template, settings)
+            guard let closed = foldersClosedToIntents() else { throw NoteIntentFailure.protectionUnclear }
             let made = await makeNote(
                 fromTemplate: source, named: named, in: folder, folderPicked: picked != nil,
-                adding: text.trimmingCharacters(in: .whitespacesAndNewlines))
+                adding: text.trimmingCharacters(in: .whitespacesAndNewlines),
+                allowing: { Self.isOffered(VaultPath.join($0, "a.md"), closed: closed, settings: settings) })
             switch made {
             case .success(let path): return path
             case .failure(.keysUnavailable): throw NoteIntentFailure.locked
+            case .failure(.folderNotAllowed): throw NoteIntentFailure.folderGone
             case .failure: throw NoteIntentFailure.failed
             }
         }
