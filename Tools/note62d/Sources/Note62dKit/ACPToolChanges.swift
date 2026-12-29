@@ -97,7 +97,9 @@ extension ACPWorkingCopy {
 
     /// Brings what is at and below `paths` in the copy up to what the vault has now. A file the agent changed meanwhile
     /// stays: the end of the turn finds the conflict.
-    func refresh(_ paths: Set<String>, maxFileBytes: Int, beforeReplacing: (String) -> Void = { _ in }) {
+    func refresh(_ named: Set<String>, maxFileBytes: Int, beforeReplacing: (String) -> Void = { _ in }) {
+        // The names the tools were given stay too: that is what a removed or renamed file had.
+        let paths = named.union(named.map(spelledInVault))
         var files: Set<String> = []
         var folders: Set<String> = []
         for path in paths {
@@ -184,6 +186,24 @@ extension ACPWorkingCopy {
                 files.insert(child)
             }
         }
+    }
+
+    /// `path` as the vault spells it on the disk, folder by folder. A volume that does not tell the cases apart lets a
+    /// tool name a folder in other cases than it has. What is not there (any more) keeps the spelling it was given.
+    private func spelledInVault(_ path: String) -> String {
+        var folder = policy.vault.rootURL
+        var spelled = ""
+        for part in VaultPath.components(path) {
+            var name = part
+            var info = stat()
+            if lstat(folder.appendingPathComponent(part).path, &info) == 0 {
+                let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+                if !names.contains(part) { name = names.first { NoteAccess.key($0) == NoteAccess.key(part) } ?? part }
+            }
+            folder.appendPathComponent(name)
+            spelled = VaultPath.join(spelled, name)
+        }
+        return spelled
     }
 
     /// Whether the vault has something at `path` under exactly this spelling. A volume that does not tell the cases

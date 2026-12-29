@@ -327,6 +327,76 @@ struct ACPSessionToolsTests {
         #expect(copy.pendingChange(at: "folder") == nil)
     }
 
+    /// Whether the volume of the tests answers to a name in other cases (the default on macOS, not on Linux).
+    private static let ignoresCase: Bool = {
+        let probe = temporaryFile()
+        FileManager.default.createFile(atPath: probe.path, contents: nil)
+        defer { try? FileManager.default.removeItem(at: probe) }
+        let upper = probe.deletingLastPathComponent().appendingPathComponent(probe.lastPathComponent.uppercased())
+        return FileManager.default.fileExists(atPath: upper.path)
+    }()
+
+    /// Every file agents may see below `root`, as the disk spells it, with its text.
+    private static func files(_ root: URL) throws -> [String: Data] {
+        var result: [String: Data] = [:]
+        for path in try FileManager.default.subpathsOfDirectory(atPath: root.path) {
+            var isFolder: ObjCBool = false
+            let url = root.appendingPathComponent(path)
+            guard !path.hasPrefix("."), !path.hasPrefix("Private"),
+                FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), !isFolder.boolValue
+            else { continue }
+            result[path] = try Data(contentsOf: url)
+        }
+        return result
+    }
+
+    @Test("a path spelled in other cases than on the disk reaches the copy after every tool", .enabled(if: ignoresCase))
+    func otherCases() async throws {
+        let record = Self.temporaryFile()
+        let env = try await Self.server(record: record)
+        try Env.write(env.root, "Folder/Deep/Note.md", "first line\n")
+        try Env.write(env.root, "Folder/Other.md", "other\n")
+        try Env.write(env.root, "Folder/picture.png", "png")
+        try await env.server.synchronize()
+
+        try await env.live { port in
+            try await connectAgent(port: port) { link in
+                _ = try await link.next()
+                try await link.send(#"{"event":"configure"}"#)
+                try await link.open()
+                let given = try Self.given(record)
+                let name = try #require(env.workingCopies.first)
+                let copy = env.workFolder.appendingPathComponent(name).appendingPathComponent("workspace")
+                func use(_ tool: String, _ arguments: [String: JSONValue]) async throws {
+                    let (_, reply) = try await Self.call(given, Self.tool(tool, arguments))
+                    #expect(reply.contains("\"isError\":false"), "\(tool): \(reply)")
+                    #expect(try Self.files(copy) == Self.files(env.root), "after \(tool) \(arguments)")
+                }
+                let data = JSONValue.string(Data("data".utf8).base64EncodedString())
+
+                try await use("create_note", ["path": "folder/deep/New.md", "content": "new"])
+                try await use("append_to_note", ["path": "FOLDER/deep/note.md", "text": "more"])
+                try await use("edit_note", ["path": "folder/DEEP/note.md", "old_text": "first", "new_text": "1st"])
+                try await use("move_note", ["from": "Folder/Deep/New.md", "to": "FOLDER/Moved.md"])
+                try await use("move_note", ["from": "Folder/Moved.md", "to": "folder/MOVED.md"])
+                try await use("write_attachment", ["name": "a.png", "data_base64": data, "note": "folder/other.md"])
+                try await use("move_file", ["from": "folder/PICTURE.png", "to": "folder/deep/Image.png"])
+                try await use("create_folder", ["path": "folder/deep/Sub"])
+                try await use("create_note", ["path": "folder/deep/sub/In.md", "content": "in"])
+                try await use("move_folder", ["from": "folder/deep/sub", "to": "FOLDER/Sub"])
+                try await use("delete_note", ["path": "folder/OTHER.md"])
+                let trash = env.root.appendingPathComponent(".trash")
+                let trashed = try #require(
+                    try FileManager.default.subpathsOfDirectory(atPath: trash.path).first { $0.hasSuffix("Other.md") })
+                // The folder gets another spelling before the note comes back to it.
+                try await use("move_folder", ["from": "Folder", "to": "folder"])
+                try await use("restore_from_trash", ["path": .string(".trash/" + trashed)])
+                try await use("delete_folder", ["path": "FOLDER/SUB"])
+            }
+            try await env.sessionsEnded()
+        }
+    }
+
     @Test("a revoked token stops every write tool")
     func revoked() async throws {
         let env = try await Env()
