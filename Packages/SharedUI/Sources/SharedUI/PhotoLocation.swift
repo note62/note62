@@ -20,7 +20,12 @@ enum PhotoLocation {
         }
         guard hasLocation(data) else { return data }
         var cleaned = data
-        if hasMetadataLocation(source) { cleaned = try rewritten(source) }
+        if hasMetadataLocation(source) {
+            cleaned = try rewritten(source)
+            // What follows the picture of a JPEG (a video) is copied by the system too; without it nothing is stored.
+            let isJPEG = CGImageSourceGetType(source) as String? == UTType.jpeg.identifier
+            guard !isJPEG || cleaned.suffix(64) == data.suffix(64) else { throw CannotRemove() }
+        }
         cleaned = MotionPhoto.withoutLocation(cleaned)
         // The result is read again: nothing is stored on trust.
         guard let result = picture(cleaned), CGImageSourceGetCount(result) == CGImageSourceGetCount(source),

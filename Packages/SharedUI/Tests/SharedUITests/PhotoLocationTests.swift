@@ -218,16 +218,19 @@ import VaultKit
         #expect(throws: PhotoLocation.CannotRemove.self) { try ExifBlock.removeGPS(from: &damaged) }
     }
 
-    @Test func theVideoBehindAPhotoLosesItsLocation() throws {
+    @Test(arguments: [false, true])
+    func theVideoBehindAPhotoLosesOnlyItsLocation(located: Bool) throws {
         let place = Array("+12.5000+045.2500/".utf8)
         let atom: [UInt8] = [0, 0, 0, 30, 0xA9, 0x78, 0x79, 0x7A, 0, 18, 0x15, 0xC7] + place
-        let photo = try SyntheticPhoto.data(.jpeg, located: false) + Data(atom) + Data("rest".utf8)
+        let photo = try SyntheticPhoto.data(.jpeg, located: located) + Data(atom) + Data("rest".utf8)
         #expect(PhotoLocation.hasLocation(photo))
 
         let cleaned = try PhotoLocation.removed(from: photo)
 
-        #expect(cleaned.count == photo.count)
-        #expect(cleaned.range(of: Data(place)) == nil && cleaned.suffix(4) == Data("rest".utf8))
+        #expect(SyntheticPhoto.places(in: cleaned) == [])
+        // The atom is free space of the same length.
+        let free = Data([0, 0, 0, 30]) + Data("free".utf8) + Data(count: 22)
+        #expect(cleaned.suffix(34) == free + Data("rest".utf8))
         #expect(try SyntheticPhoto.pixels(cleaned) == SyntheticPhoto.pixels(photo))
     }
 
