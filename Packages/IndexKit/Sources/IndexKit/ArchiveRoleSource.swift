@@ -13,6 +13,7 @@ final class ArchiveRoleSource: @unchecked Sendable {
     private var lastKnownLocal: [String]
     private var vault: Vault?
     private var lastKnownTemplates: String?
+    private var lastKnownJournals: [String] = []
 
     /// The folder is known from the start, so an index that outlives the vault it was opened with (the CLI keeps
     /// only the index) still leaves the archive out.
@@ -46,6 +47,18 @@ final class ArchiveRoleSource: @unchecked Sendable {
             return lastKnownTemplates
         }
         return setting.map { TemplatesFolder($0, in: vault) }
+    }
+
+    /// The folders of the journals (ADR 0015), read each time. While a mark cannot be read, the journals seen last
+    /// stay too: their tasks must not show because of a damaged file.
+    func journalFolders() -> [String] {
+        guard let vault = lock.withLock({ vault }) else { return [] }
+        let marks = JournalStore(vault: vault).marks()
+        let read = marks.journals.map(\.path)
+        return lock.withLock {
+            lastKnownJournals = marks.isDamaged ? read + lastKnownJournals.filter { !read.contains($0) } : read
+            return lastKnownJournals
+        }
     }
 
     /// The folder with the role Archive, or `nil` when there is none.

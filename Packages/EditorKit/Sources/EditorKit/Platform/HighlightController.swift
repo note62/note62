@@ -33,6 +33,8 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
     /// An edit left the tokenizer's work to the slices, so the conflicts are looked for when it is done (the scan
     /// reads the tokens of the blocks).
     var conflictScanPending = false
+    /// Every change of the characters, also one that is not highlighted: the edited range and the change of length.
+    var onCharactersEdited: ((NSRange, Int) -> Void)?
     /// Called when the lines of the conflicts changed: the strip above the note shows how many there are.
     var onConflictsChange: (([MergeConflict]) -> Void)?
     /// The text is not Markdown (a diagram source): it has the base style only and no tokens. Set before the text
@@ -309,7 +311,9 @@ final class HighlightController: NSObject, NSTextStorageDelegate {
         changeInLength delta: Int
     ) {
         MainActor.assumeIsolated {
-            guard editedMask.contains(.editedCharacters), !suppressed else { return }
+            guard editedMask.contains(.editedCharacters) else { return }
+            onCharactersEdited?(editedRange, delta)
+            guard !suppressed else { return }
             diagramBlockCache.removeAll()
             if !isPlainText {
                 didEdit(range: editedRange, changeInLength: delta)
