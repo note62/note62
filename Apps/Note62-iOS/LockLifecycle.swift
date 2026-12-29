@@ -9,6 +9,7 @@ struct LockLifecycle: ViewModifier {
     let session: VaultSession
     @AppStorage(LockServices.idleMinutesKey) private var idleMinutes = 5
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(AppearanceModel.self) private var appearance
 
     func body(content: Content) -> some View {
         content
@@ -31,7 +32,7 @@ struct LockLifecycle: ViewModifier {
             }
             .onAppear {
                 LockActivity.shared.follow(session.locks)
-                PrivacyCover.shared.register(for: session)
+                PrivacyCover.shared.register(for: session, appearance: appearance)
             }
             .onDisappear {
                 LockActivity.shared.unfollow(session.locks)

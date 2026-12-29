@@ -145,9 +145,11 @@ import Testing
     @Test func theTitleMenuOfAPhoneOrTablet() {
         let note = NoteTitleMenuItems(hasNote: true, isDaily: false, showsPlaceName: false)
         #expect(note.rename && !note.days)
+        #expect(note.actions == [.rename])
         let today = NoteTitleMenuItems(hasNote: true, isDaily: true, showsPlaceName: true)
         #expect(today.rename && today.days)
+        #expect(today.actions == [.rename, .previousDay, .nextDay])
         #expect(NoteTitleMenuItems(hasNote: true, isDaily: false, showsPlaceName: true).isEmpty)
-        #expect(NoteTitleMenuItems(hasNote: false, isDaily: false, showsPlaceName: false).isEmpty)
+        #expect(NoteTitleMenuItems(hasNote: false, isDaily: false, showsPlaceName: false).actions.isEmpty)
     }
 }
