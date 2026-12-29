@@ -53,6 +53,8 @@ public struct NoteWorkspace: View {
             let split = shown == .split
             let half = geometry.size.width / 2
             VStack(spacing: 0) {
+                HabitStrip(session: session, note: note, palette: ThemePalette(theme))
+                    .id(ObjectIdentifier(note))
                 if session.externalFile == nil {
                     ReadableFilesStrip(session: session, path: note.path, palette: ThemePalette(theme))
                 }

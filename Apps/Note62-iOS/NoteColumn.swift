@@ -78,6 +78,7 @@ struct NoteColumn: View {
 
     var body: some View {
         content
+            .habitDetailDestination(session: session)
             .background(palette.background)
             .onGeometryChange(
                 for: CGFloat.self,

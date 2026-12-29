@@ -149,8 +149,8 @@ private struct TabItemView: View {
         switch tab.view {
         case .tasks(let kind): return TaskViewTitle.symbol(kind)
         case .saved: return .table
-        case .habit: return .checkCircle
         case .journal: return .journal
+        case .habit: return .target
         case .draft(let id)?: return session.draftModel(id).map { ViewText.symbol(of: $0.definition.layout) } ?? .table
         case nil: return nil
         }

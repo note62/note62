@@ -48,7 +48,7 @@ private struct QuickCaptureMenuModifier: ViewModifier {
             .toolbar {
                 FlatToolbarItem(placement: .topBarTrailing) { barButton }
             }
-            .templateNoteSheet($templateNote, show: newNote.show)
+            .templateNoteSheet($templateNote, session: session, show: newNote.show)
             .overlay(alignment: .bottom) { toast.onPagePalette() }
     }
 
@@ -80,6 +80,7 @@ private struct QuickCaptureMenuModifier: ViewModifier {
         TemplateMenu(templates: session.templates) {
             templateNote = session.newItemModel(.template($0.path), in: newNote.folder)
         }
+        Button("New Habit…", icon: .recurrence) { makeHabit() }
         Button("New Template…", icon: .noteAdd) { templateNote = session.newTemplateModel() }
         Menu("New Diagram", icon: .diagram) {
             ForEach(DiagramFile.allCases, id: \.self) { language in
@@ -117,6 +118,7 @@ private struct QuickCaptureMenuModifier: ViewModifier {
                 templateNote = session.newItemModel(.template(template.path), in: newNote.folder)
             }
         }
+        Button("New Habit…") { makeHabit() }
         Button("New Template…") { templateNote = session.newTemplateModel() }
         ForEach(DiagramFile.allCases, id: \.self) { language in
             Button(language.menuTitle) { makeDiagram(language) }
@@ -141,6 +143,10 @@ private struct QuickCaptureMenuModifier: ViewModifier {
 
     private func makeDiagram(_ language: DiagramFile) {
         templateNote = session.newItemModel(.diagram(language), in: newNote.folder)
+    }
+
+    private func makeHabit() {
+        templateNote = session.newItemModel(.habit, in: newNote.folder)
     }
 
     private func startDrawing() {

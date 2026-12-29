@@ -214,6 +214,7 @@ public enum PreviewLabels {
         labels["diagramZoomClose"] = string("diagram.zoom.close")
         labels["markmapEmpty"] = string("diagram.markmapEmpty")
         labels["properties"] = string("frontmatter.properties")
+        labels["habitRecord"] = string("habit.record")
         labels["transclusionLimit"] = string("transclusion.limit")
         labels["tasksPlaceholder"] = string("tasks.placeholder")
         labels["tasksEmpty"] = string("tasks.empty")
