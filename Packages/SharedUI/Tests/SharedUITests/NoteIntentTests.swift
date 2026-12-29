@@ -148,6 +148,48 @@ import VaultKit
         #expect(!folder.exists("Nowhere") && !folder.exists("Inbox/A.md"))
     }
 
+    @Test func aTemplateDoesNotLeadIntoAFolderClosedToShortcuts() async throws {
+        let folder = try TempFolder()
+        for (name, target) in [("Out", "Away"), ("Deep", "Away/New"), ("Safe", "Private"), ("Hidden", ".hidden")] {
+            try folder.write("Templates/\(name).md", "---\nfolder: \(target)\n---\n# {{title}}\n")
+        }
+        try folder.write("Away/c.md", "x\n")
+        try folder.write("Private/b.md", "x\n")
+        try LockedFolderStorage(vaultRoot: folder.url).mark("Private")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let excluding = SpotlightSettings(excludedFolders: ["Away"])
+        for template in ["Out", "Deep", "Safe"] {
+            await #expect(throws: NoteIntentFailure.folderGone) {
+                try await session.intentCreateNote(title: "N", text: "", template: template, settings: excluding)
+            }
+        }
+        #expect(!folder.exists("Away/N.md") && !folder.exists("Away/New") && !folder.exists("Private/N.md"))
+        // A hidden folder is no folder for a template anyway: the note goes to the Inbox.
+        let inbox = try await session.intentCreateNote(title: "N", text: "", template: "Hidden", settings: excluding)
+        #expect(inbox == "Inbox/N.md" && !folder.exists(".hidden"))
+        // A folder the person chose holds whatever the template says.
+        try folder.write("Open/a.md", "x\n")
+        #expect(await eventually { session.intentFolders().contains("Open") })
+        let made = try await session.intentCreateNote(
+            title: "N", text: "", folder: "Open", template: "Out", settings: excluding)
+        #expect(made == "Open/N.md")
+    }
+
+    @Test func aFolderDeletedAMomentAgoIsNotMadeAgain() async throws {
+        let folder = try TempFolder()
+        try folder.write("Work/a.md", "x\n")
+        let session = VaultSession(vault: try Vault.open(at: folder.url), watcherBackend: .polling(interval: 60))
+        await session.start()
+        defer { session.stop() }
+        try FileManager.default.removeItem(at: folder.url.appendingPathComponent("Work"))
+        #expect(session.intentFolders().contains("Work"))
+        await #expect(throws: NoteIntentFailure.folderGone) {
+            try await session.intentCreateNote(title: "N", text: "", folder: "Work")
+        }
+        #expect(!folder.exists("Work"))
+    }
+
     @Test func protectedAndExcludedFoldersAndTemplatesAreNotOffered() async throws {
         let folder = try TempFolder()
         for path in ["Open/a.md", "Private/Inside/b.md", "Away/c.md", "Templates/T.md"] {

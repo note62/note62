@@ -82,10 +82,10 @@ extension VaultSession {
     }
 
     /// ``createNote(fromTemplate:named:in:)`` that also says why no note was made. `text` is added as the last
-    /// paragraph.
+    /// paragraph. `allowing` is asked about the folder the template names, before anything is written.
     public func makeNote(
         fromTemplate template: String, named name: String, in folder: String = "", folderPicked: Bool = false,
-        adding text: String = ""
+        adding text: String = "", allowing: (@Sendable (String) -> Bool)? = nil
     ) async -> Result<String, TemplateNoteFailure> {
         guard !isHeldByMove(folder) else { return .failure(.notWritten) }
         let vault = vault
@@ -100,6 +100,9 @@ extension VaultSession {
                 return .failure(.unreadableTemplate(template))
             }
             let rendered = NoteTemplate.render(source, title: name, date: moment, now: moment, settings: settings)
+            if !folderPicked, let named = rendered.folder, let allowing, !allowing(named) {
+                return .failure(.folderNotAllowed)
+            }
             let target = folderPicked ? folder : rendered.folder ?? folder
             var key: LockPublicKey?
             if LockedFolderStorage.isLocked(folder: target, among: marked) {

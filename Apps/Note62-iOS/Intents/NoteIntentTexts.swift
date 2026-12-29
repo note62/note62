@@ -43,7 +43,10 @@ func performNoteIntent<T>(
         }
         try Task.checkCancellation()
         let result = try await action(session)
-        if opensNote { SceneOpenedNotes.announce(session) }
+        if opensNote {
+            SceneOpenedNotes.announce(session)
+            NoteIntentHost.bringForward(session)
+        }
         return result
     } catch let failure as NoteIntentFailure {
         throw NoteIntentError(failure: failure)

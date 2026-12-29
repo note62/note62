@@ -48,14 +48,14 @@ public struct IntentNote: Sendable, Equatable, Identifiable {
 extension VaultSession {
     /// The protected folders, or `nil` while it is not known which folders are protected (a mark is not downloaded or
     /// cannot be read): nothing is offered or written then. The journals with a lock are among them, open or closed.
-    private func foldersClosedToIntents() -> Set<String>? {
+    func foldersClosedToIntents() -> Set<String>? {
         refreshLockedFolders()
         guard let marked = JournalAgentAccess(vault: vault).protectedFolders() else { return nil }
         return lockedFolders.union(marked)
     }
 
     /// The folders left out of Spotlight are left out here too; its main switch speaks only of Spotlight.
-    private nonisolated static func isOffered(
+    nonisolated static func isOffered(
         _ path: String, closed: Set<String>, settings: SpotlightSettings
     ) -> Bool {
         let folders = SpotlightSettings(excludedFolders: settings.excludedFolders)
@@ -163,9 +163,12 @@ extension VaultSession {
     func usableFolder(_ folder: String, _ settings: SpotlightSettings) throws -> String {
         guard foldersClosedToIntents() != nil else { throw NoteIntentFailure.protectionUnclear }
         let key = VaultPath.folded(folder)
-        guard let known = intentFolders(settings: settings).first(where: { VaultPath.folded($0) == key }) else {
-            throw NoteIntentFailure.folderGone
-        }
+        // The tree may not know yet that the folder went away, and a write would make it again.
+        var isFolder: ObjCBool = false
+        guard let known = intentFolders(settings: settings).first(where: { VaultPath.folded($0) == key }),
+            let url = try? vault.url(for: known),
+            FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue
+        else { throw NoteIntentFailure.folderGone }
         return known
     }
 

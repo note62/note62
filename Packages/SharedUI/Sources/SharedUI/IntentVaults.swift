@@ -16,7 +16,8 @@ public final class IntentVaults {
         var didFail = false
         var isClosed = false
         var users = 0
-        var hasUnsent = false
+        /// The sessions that wrote and have not sent it: the one of `vault`, or of a window that was ready sooner.
+        var unsent: [VaultSession] = []
         var isFinishing = false
     }
 
@@ -61,13 +62,13 @@ public final class IntentVaults {
             return result
         }
         let hold = hold(vaultID)
-        var wrote = false
-        defer { release(hold, vaultID, wrote: wrote) }
+        var writer: VaultSession?
+        defer { release(hold, vaultID, writer: writer) }
         let session = try await ready(hold, vaultID, needsIndex: needsIndex)
         let result = try await work(session)
         if writes {
             session.saveOpenNote()
-            wrote = true
+            writer = session
         }
         return result
     }
@@ -113,15 +114,19 @@ public final class IntentVaults {
         return hold
     }
 
-    private func release(_ hold: Hold, _ vaultID: UUID, wrote: Bool) {
+    private func release(_ hold: Hold, _ vaultID: UUID, writer: VaultSession?) {
         hold.users -= 1
-        hold.hasUnsent = hold.hasUnsent || wrote
+        if let writer, !hold.unsent.contains(where: { $0 === writer }) { hold.unsent.append(writer) }
         guard hold.users == 0, !hold.isFinishing else { return }
         hold.isFinishing = true
         finish { [self] in
-            while hold.users == 0, hold.hasUnsent, let session = hold.vault?.session {
-                hold.hasUnsent = false
-                await service.withWindowless(session) { await service.sendWritten(session) }
+            while hold.users == 0, !hold.unsent.isEmpty {
+                let session = hold.unsent.removeFirst()
+                if session === hold.vault?.session {
+                    await service.withWindowless(session) { await service.sendWritten(session) }
+                } else {
+                    await service.sendWritten(session)
+                }
             }
             hold.isFinishing = false
             // Another intent took the vault meanwhile: it is closed after that one.
