@@ -145,7 +145,9 @@ public struct JournalPage<Unlock: View>: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
                 if journal.isProtected {
-                    Button("Lock") { session.closeJournal(containing: path) }
+                    Button("Lock") {
+                        Task { [session, path] in await session.leaveAndCloseJournal(containing: path) }
+                    }
                         .buttonStyle(AppButtonStyle(.secondary, palette: palette))
                 }
                 Button("Settings") { editSettings(path) }

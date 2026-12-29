@@ -50,17 +50,15 @@ struct JournalTimeline: View {
     private func date(_ date: JournalDate) -> some View {
         VStack(spacing: 2) {
             Text(date.day, format: .number).font(palette.font(20, .semibold))
-            Group {
-                Text(verbatim: JournalText.month(date))
-                if date.year != model.today?.year { Text(verbatim: String(date.year)) }
-            }
-            .font(palette.font(12))
-            .foregroundStyle(palette.muted)
+            Text(verbatim: JournalText.month(date, today: model.today, locale: .current))
+                .font(palette.font(12))
+                .foregroundStyle(palette.muted)
+                .multilineTextAlignment(.center)
         }
         .monospacedDigit()
         .frame(width: 46)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: JournalText.day(date)))
+        .accessibilityLabel(Text(verbatim: JournalText.day(date, locale: .current)))
         .accessibilityAddTraits(.isHeader)
     }
 

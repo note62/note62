@@ -27,7 +27,8 @@ struct PhoneJournalsTab: View {
                         switch route {
                         case .journal(let journal):
                             JournalScreen(
-                                session: session, path: journal, open: { openEntry($0, of: journal) },
+                                session: session, path: journal, isActive: isActive,
+                                open: { openEntry($0, of: journal) },
                                 moved: { path = $0.map { [.journal($0)] } ?? [] }
                             )
                             .id(journal)

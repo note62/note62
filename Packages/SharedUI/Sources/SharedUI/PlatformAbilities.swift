@@ -17,21 +17,27 @@ public struct PlatformAbilities: Sendable, Equatable {
     public var showsTabs: Bool
     /// The daily note of today that is there already opens to be written in, like a new one (the iPhone, docs/09).
     public var writesInToday: Bool
+    /// An entry of a journal that the person leaves without text is removed (ADR 0015).
+    public var removesEmptiedEntries: Bool
 
-    public init(showsViews: Bool, previewsFiles: Bool, showsTabs: Bool = true, writesInToday: Bool = false) {
+    public init(
+        showsViews: Bool, previewsFiles: Bool, showsTabs: Bool = true, writesInToday: Bool = false,
+        removesEmptiedEntries: Bool = false
+    ) {
         self.showsViews = showsViews
         self.previewsFiles = previewsFiles
         self.showsTabs = showsTabs
         self.writesInToday = writesInToday
+        self.removesEmptiedEntries = removesEmptiedEntries
     }
 
     @MainActor public static var current: PlatformAbilities {
         #if os(macOS)
-        PlatformAbilities(showsViews: true, previewsFiles: false)
+        PlatformAbilities(showsViews: true, previewsFiles: false, removesEmptiedEntries: true)
         #else
         PlatformAbilities(
             showsViews: true, previewsFiles: true, showsTabs: false,
-            writesInToday: UIDevice.current.userInterfaceIdiom == .phone)
+            writesInToday: UIDevice.current.userInterfaceIdiom == .phone, removesEmptiedEntries: true)
         #endif
     }
 }

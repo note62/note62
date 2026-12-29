@@ -8,7 +8,7 @@ import VaultKit
 
 // MARK: - Locked note screen
 
-/// The middle column for a locked note: the lock, Touch ID, the password and the way back with the recovery key.
+/// The middle column for a locked note: the lock, its name and the panel that unlocks it.
 struct LockedNoteView: View {
     let session: VaultSession
     let path: String
@@ -28,8 +28,8 @@ struct LockedNoteView: View {
     }
 }
 
-/// Touch ID, the password and the way back with the recovery key: the part of the locked note screen and of the
-/// dialog of the ribbon that unlocks all locked notes.
+/// Touch ID, and after a click on the link the password and the way back with the recovery key: the part of the
+/// locked note screen, of a closed journal and of the dialog of the ribbon that unlocks all locked notes.
 struct UnlockPanel: View {
     let session: VaultSession
 
@@ -42,6 +42,7 @@ struct UnlockPanel: View {
     }
 
     @State private var model: UnlockPanelModel
+    @FocusState private var passwordFocused: Bool
     @Environment(\.chrome) private var chrome
 
     private var locks: VaultLockModel { session.locks }
@@ -58,10 +59,11 @@ struct UnlockPanel: View {
             if locks.deviceKeyStoreFailed { DeviceKeyNotice() }
         }
         .onAppear { locks.refresh() }
+        // The Mac does not ask for Touch ID by itself.
+        .task { await model.comeUp(asksAtOnce: false) }
     }
 
     @ViewBuilder private var content: some View {
-        @Bindable var model = model
         if locks.state == .notConfigured {
             Text("This vault has no keys for locked notes on this device. Sync the vault or check again.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -73,7 +75,7 @@ struct UnlockPanel: View {
             Button("Check Again") { locks.refresh() }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         } else {
-            if locks.biometricsAvailable && !locks.deviceKeyStoreFailed {
+            if model.canUseBiometrics {
                 Button {
                     Task { await model.unlockWithBiometrics() }
                 } label: {
@@ -83,15 +85,29 @@ struct UnlockPanel: View {
                 .disabled(model.busy)
                 .padding(.vertical, 10)
             }
-            SecureField("Password", text: $model.password)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { Task { await model.unlockWithPassword() } }
-                .disabled(model.busy)
-            Button("Unlock") { Task { await model.unlockWithPassword() } }
-                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                .disabled(!model.canUnlockWithPassword)
-            recoverySection
+            if model.showsPassword {
+                passwordSection
+            } else {
+                // A link, by the wish of the owner (docs/09): Touch ID stays the one button of the screen.
+                Button(UnlockPanelModel.passwordLinkTitle) { model.showPassword() }
+                    .buttonStyle(.link)
+                    .disabled(model.busy)
+            }
         }
+    }
+
+    @ViewBuilder private var passwordSection: some View {
+        @Bindable var model = model
+        SecureField("Password", text: $model.password)
+            .textFieldStyle(.roundedBorder)
+            .focused($passwordFocused)
+            .onAppear { passwordFocused = model.typesPassword }
+            .onSubmit { Task { await model.unlockWithPassword() } }
+            .disabled(model.busy)
+        Button("Unlock") { Task { await model.unlockWithPassword() } }
+            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+            .disabled(!model.canUnlockWithPassword)
+        recoverySection
     }
 
     @ViewBuilder private var recoverySection: some View {

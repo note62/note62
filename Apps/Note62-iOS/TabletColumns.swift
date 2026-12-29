@@ -193,6 +193,8 @@ struct TabletLayout: View {
                     open: {
                         habit = nil
                         journal = JournalShown(path: $0)
+                        // The page lies over the note.
+                        session.openNoteWasLeft()
                         chosen.wrappedValue = .detail
                     }
                 )

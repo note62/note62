@@ -35,23 +35,26 @@ struct LockedNoteScreen: View {
     }
 }
 
-/// Face ID, the password and the way back with the recovery key: the part of the locked note screen and of the dialog
-/// that unlocks all locked notes.
+/// Face ID, and after a tap on the link the password and the way back with the recovery key: the part of the locked
+/// note screen and of the dialog that unlocks all locked notes.
 struct UnlockPanelView: View {
     let session: VaultSession
+    private let asksAtOnce: Bool
     @State private var model: UnlockPanelModel
+    @FocusState private var passwordFocused: Bool
     @Environment(\.themePalette) private var palette
 
     /// `path`: the locked content the panel stands for; `nil` unlocks the notes and opens no journal.
-    init(session: VaultSession, path: String? = nil, startsWithRecovery: Bool = false) {
+    /// `asksAtOnce`: Face ID comes without a tap.
+    init(session: VaultSession, path: String? = nil, startsWithRecovery: Bool = false, asksAtOnce: Bool = true) {
         self.session = session
+        self.asksAtOnce = asksAtOnce
         _model = State(
             initialValue: UnlockPanelModel(
                 session: session, path: path, startsWithRecovery: startsWithRecovery))
     }
 
     private var locks: VaultLockModel { session.locks }
-    private var canUseBiometrics: Bool { locks.biometricsAvailable && !locks.deviceKeyStoreFailed }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -66,8 +69,8 @@ struct UnlockPanelView: View {
         }
         .onAppear { locks.refresh() }
         // Face ID is asked for at once when the screen comes up, as the system apps do, but not in the flow of the
-        // recovery key. A failure only leaves the password field, and the hint says why.
-        .task { await model.unlockWithBiometricsOnShow() }
+        // recovery key. After a failure the hint says why, and the password is one tap away.
+        .task(id: asksAtOnce) { await model.comeUp(asksAtOnce: asksAtOnce) }
     }
 
     @ViewBuilder private var content: some View {
@@ -81,25 +84,41 @@ struct UnlockPanelView: View {
                 .font(.callout).foregroundStyle(palette.muted).multilineTextAlignment(.center)
             ActionButton(title: "Check Again") { locks.refresh() }
         } else {
-            if canUseBiometrics {
+            if model.canUseBiometrics {
                 let kind = LocalBiometrics.kind
                 Button {
                     Task { await model.unlockWithBiometrics() }
                 } label: {
-                    Label(kind.unlockTitle, icon: kind.symbol).frame(maxWidth: .infinity)
+                    Label(kind.unlockTitle, icon: kind.symbol)
                 }
-                .buttonStyle(TouchButtonStyle(base: AppButtonStyle(.primary, palette: palette)))
+                .buttonStyle(TouchButtonStyle(base: AppButtonStyle(.primary, palette: palette, isRoomy: true)))
                 .disabled(model.busy)
+                .padding(.vertical, 10)
             }
-            SecureField("Password", text: $model.password)
-                .textFieldStyle(.roundedBorder)
-                .submitLabel(.go)
-                .onSubmit { Task { await model.unlockWithPassword() } }
-                .disabled(model.busy)
-            ActionButton(title: "Unlock") { Task { await model.unlockWithPassword() } }
-                .disabled(!model.canUnlockWithPassword)
-            recoverySection
+            if model.showsPassword {
+                passwordSection
+            } else {
+                // A link, by the wish of the owner (docs/09): the biometry stays the one button of the screen.
+                Button(UnlockPanelModel.passwordLinkTitle) { model.showPassword() }
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: 44)
+                    .disabled(model.busy)
+            }
         }
+    }
+
+    @ViewBuilder private var passwordSection: some View {
+        @Bindable var model = model
+        SecureField("Password", text: $model.password)
+            .textFieldStyle(.roundedBorder)
+            .submitLabel(.go)
+            .focused($passwordFocused)
+            .onAppear { passwordFocused = model.typesPassword }
+            .onSubmit { Task { await model.unlockWithPassword() } }
+            .disabled(model.busy)
+        ActionButton(title: "Unlock") { Task { await model.unlockWithPassword() } }
+            .disabled(!model.canUnlockWithPassword)
+        recoverySection
     }
 
     @ViewBuilder private var recoverySection: some View {

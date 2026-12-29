@@ -20,6 +20,25 @@ public enum JournalText {
         }
     }
 
+    public static func message(_ notice: JournalEntryDraft.Notice) -> String {
+        switch notice {
+        case .failed(let error): message(error)
+        case .photoNotStored(let failure):
+            String(localized: "The picture could not be added, so the entry was not saved. \(failure.message)")
+        case .photoUnreadable: String(localized: "A picture could not be read, so it was not added.")
+        case .placeNotRecorded: String(localized: "This journal does not record places, so nothing was added.")
+        }
+    }
+
+    /// The name of a place: the part of the city and the city, each only when it is known.
+    public static func place(partOfCity: String?, city: String?) -> String? {
+        var parts: [String] = []
+        for part in [partOfCity, city].compactMap(\.self) where !part.isEmpty && !parts.contains(part) {
+            parts.append(part)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
     /// The name of an entry in a list: its day, with the number of a further entry of that day or with the title that
     /// follows the date in the name of the file.
     public static func title(of entry: JournalEntry, locale: Locale = .current) -> String {
@@ -35,9 +54,12 @@ public enum JournalText {
         }
     }
 
-    /// The day in full. The date has no time zone, so none may move it.
-    static func day(_ date: JournalDate, locale: Locale = .current) -> String {
-        format(date, Date.FormatStyle(date: .complete, time: .omitted, locale: locale))
+    /// The day in full, without the year when it is the one of `today`.
+    public static func day(_ date: JournalDate, today: JournalDate? = nil, locale: Locale) -> String {
+        text(of: date, locale: locale) {
+            let day = $0.weekday(.wide).day().month(.wide)
+            return date.year == today?.year ? day : day.year()
+        }
     }
 
     /// The day as the title of the page: with a capital letter also where the names of days have none.
@@ -46,20 +68,24 @@ public enum JournalText {
         return day.prefix(1).uppercased(with: locale) + day.dropFirst()
     }
 
-    /// The short name of the month for the column of the days.
-    static func month(_ date: JournalDate, locale: Locale = .current) -> String {
-        format(date, Date.FormatStyle(locale: locale).month(.abbreviated))
+    /// The month under the number of a day in the timeline, with the year when it is not the one of `today`.
+    public static func month(_ date: JournalDate, today: JournalDate?, locale: Locale) -> String {
+        // Asked for together, Czech writes the month in full, which does not fit there.
+        let month = text(of: date, locale: locale) { $0.month(.abbreviated) }
+        guard date.year != today?.year else { return month }
+        return month + " " + text(of: date, locale: locale) { $0.year() }
     }
 
-    private static func format(_ date: JournalDate, _ style: Date.FormatStyle) -> String {
+    /// The date has no time zone, so none may move it.
+    private static func text(
+        of date: JournalDate, locale: Locale, _ parts: (Date.FormatStyle) -> Date.FormatStyle
+    ) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
-        calendar.locale = style.locale
+        calendar.locale = locale
         let components = DateComponents(year: date.year, month: date.month, day: date.day)
         guard let moment = calendar.date(from: components) else { return date.description }
-        var style = style
-        style.calendar = calendar
-        style.timeZone = .gmt
-        return moment.formatted(style)
+        return moment.formatted(
+            parts(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: .gmt)))
     }
 }

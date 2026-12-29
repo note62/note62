@@ -22,6 +22,8 @@ struct ControlRulesSourceTests {
 
     /// Known deviations, fixed by area in #849 (part 2). Shrink it with every fix, never grow it.
     static let exceptions: [String: Int] = [
+        // “Unlock with Password” is a link by the wish of the owner (docs/09, #1289); it stays.
+        "Apps/Note62-macOS/LockUnlockViews.swift": 1,
         "Apps/Note62-macOS/PanelDivider.swift": 1,
         "Apps/Note62-macOS/SidebarView.swift": 1,
         "Apps/Note62-macOS/TabBarView.swift": 1,

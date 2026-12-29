@@ -24,6 +24,18 @@ import VaultKit
         #expect(try title("2026-12-29 .md") == "Tuesday, December 29, 2026")
     }
 
+    @Test func theMonthOfTheTimelineHasTheYearOnlyWhenItIsAnotherOne() throws {
+        let today = try #require(JournalDate(year: 2026, month: 12, day: 29))
+        let earlier = try #require(JournalDate(year: 2025, month: 1, day: 1))
+        let locale = Locale(identifier: "en_US")
+        #expect(JournalText.month(today, today: today, locale: locale) == "Dec")
+        #expect(JournalText.month(earlier, today: today, locale: locale) == "Jan 2025")
+        #expect(JournalText.month(earlier, today: nil, locale: locale) == "Jan 2025")
+        #expect(JournalText.month(earlier, today: today, locale: Locale(identifier: "cs_CZ")) == "led 2025")
+        #expect(JournalText.day(today, today: today, locale: locale) == "Tuesday, December 29")
+        #expect(JournalText.day(earlier, today: today, locale: locale) == "Wednesday, January 1, 2025")
+    }
+
     /// The calendar and the time zone of the device do not move the day.
     @Test func theDayIsTheOneOfTheName() throws {
         #expect(try title("2024-02-29.md", "en_US@calendar=buddhist") == "Thursday, February 29, 2024")
