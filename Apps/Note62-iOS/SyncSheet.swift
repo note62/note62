@@ -209,7 +209,7 @@ private struct ReportRows: View {
     let report: SyncReport
 
     var body: some View {
-        if report.madeNoChanges && report.failed.isEmpty && report.skipped.isEmpty {
+        if report.madeNoChanges && report.failed.isEmpty && report.skipped.isEmpty && report.journalIssue == nil {
             Text("Nothing to synchronize.").foregroundStyle(.secondary)
         }
         count("Uploaded", report.uploaded.count)
@@ -218,6 +218,13 @@ private struct ReportRows: View {
         count("Moved to the trash for the server's notes", report.trashedForServer.count)
         count("Merged", report.merged.count)
         count("Skipped, too large", report.skipped.count)
+        if let issue = report.journalIssue {
+            count("Journal settings not synchronized", issue.count)
+            if issue.needsServerUpdate {
+                Label("The server does not accept the settings of journals. Update Note62 on the server.", icon: .alert)
+                    .foregroundStyle(.orange)
+            }
+        }
         if !report.failed.isEmpty {
             Label("\(report.failed.count) files could not be synchronized.", icon: .alert)
                 .foregroundStyle(.orange)

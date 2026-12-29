@@ -16,6 +16,7 @@ extension SyncEngine {
             try await process(path)
         } catch let error as SyncAdapterError {
             if error.abortsRun { throw error }
+            if JournalPaths.isMark(path) { return noteUnsynchronizedMark(path, error) }
             report.failed.append(.init(path: path, message: "\(error)"))
         } catch is CancellationError {
             throw CancellationError()
@@ -81,6 +82,18 @@ extension SyncEngine {
             if result == .done { return }
         }
         report.deferred.append(path)
+    }
+
+    /// The run goes on and counts as finished. A change of the server that was not taken keeps the change token, or
+    /// no later listing would name it again.
+    private func noteUnsynchronizedMark(_ path: String, _ error: SyncAdapterError) {
+        report.journalFailures.append(.init(path: path, message: "\(error)"))
+        state.sending[path] = nil
+        if initialRemote(path) != .absent {
+            remoteScopeNarrowed = true
+        } else if case .rejected = error {
+            report.journalsRefused = true
+        }
     }
 
     /// A snippet that breaks the limits of the app (docs/14) is neither uploaded nor applied: the path is reported as
@@ -171,8 +184,8 @@ extension SyncEngine {
             guard let old = try? await local.read(localName(path)), ContentHash.sha256Hex(old) == hash else {
                 return .retry
             }
-            // The lock state is no content of the user: its old versions (wrapped keys) are not kept anywhere.
-            if !LockStatePaths.isSynced(path) {
+            // The lock state and the marks are no content of the user: their old versions are not kept anywhere.
+            if !SyncedMetadata.isConfiguration(path) {
                 try await history.preserve(path: path, data: old, reason: .replacedByRemote)
             }
             expected = hash
@@ -255,15 +268,16 @@ extension SyncEngine {
         guard let data = try? await local.read(localName(path)), ContentHash.sha256Hex(data) == hash else {
             return .retry
         }
-        let isLockState = LockStatePaths.isSynced(path)
-        if !isLockState { try await history.preserve(path: path, data: data, reason: .deletedByRemote) }
+        let isConfiguration = SyncedMetadata.isConfiguration(path)
+        if !isConfiguration { try await history.preserve(path: path, data: data, reason: .deletedByRemote) }
         // The history may take a while: a save in the meantime is a change, and a change beats a deletion.
         guard let again = try? await local.read(localName(path)), ContentHash.sha256Hex(again) == hash else {
             return .retry
         }
         do {
-            // The lock state goes nowhere (no trash): a removed marker or journal file is no note.
-            if isLockState { try await local.erase(localName(path)) } else { try await local.trash(localName(path)) }
+            // Configuration goes nowhere (no trash): a removed marker, journal file or mark is no note.
+            let name = localName(path)
+            if isConfiguration { try await local.erase(name) } else { try await local.trash(name) }
         } catch {
             if try await local.stat(localName(path)) == nil { return .retry }  // it vanished meanwhile
             throw error
@@ -299,9 +313,21 @@ extension SyncEngine {
                 remoteRacy: file.info.isRacy)
             return .done
         }
+        // Two changes of one mark become the more careful of the two (ADR 0015).
+        if JournalPaths.isMark(path), let merged = JournalStore.merged(localData, file.data) {
+            if merged != localData {
+                guard try await local.write(merged, to: localName(path), expectedHash: localHash) else { return .retry }
+                localInfos[path] = try await local.stat(localName(path))
+                localHashes[path] = nil
+            }
+            try await adoptRemoteAsBase(path, file: file, hash: remoteHash)
+            report.merged.append(path)
+            return .retry
+        }
         // The lock state is never merged and never copied (a copy of a key file would be a stray key): the version
         // on the server stands, as a password changed on two devices leaves the second one with the first one's file.
-        if LockStatePaths.isSynced(path) {
+        // A mark that cannot be understood is not copied either.
+        if SyncedMetadata.isConfiguration(path) {
             return try await takeRemoteLockState(path, file: file, hash: remoteHash, replacing: localHash)
         }
         if let merged = try await mergedText(path, local: localData, remote: file.data) {

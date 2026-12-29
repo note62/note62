@@ -539,6 +539,22 @@
         }
       }
     },
+    "Journal settings not synchronized": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení deníků se nesynchronizovalo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journal settings not synchronized"
+          }
+        }
+      }
+    },
     "Locks %lld minutes after you leave it": {
       "localizations": {
         "cs": {
@@ -1589,12 +1605,12 @@
         }
       }
     },
-    "The entry was changed elsewhere meanwhile. Your text was not written into it.": {
+    "The entry was changed elsewhere meanwhile, so the text was not written into it.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zápis se mezitím změnil jinde. Váš text se do něj nezapsal."
+            "value": "Zápis se mezitím změnil jinde, proto se do něj text nezapsal."
           }
         }
       }
@@ -1615,6 +1631,16 @@
         }
       }
     },
+    "The journal is protected and its keys cannot be read, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník je chráněný a jeho klíče nejde přečíst, proto se nic nezapsalo."
+          }
+        }
+      }
+    },
     "The key of the encrypted vault is not on this device. Set up the synchronization again.": {
       "localizations": {
         "cs": {
@@ -1631,22 +1657,28 @@
         }
       }
     },
-    "The keys of the protected notes cannot be read, so nothing was written.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Klíče chráněných poznámek nejde přečíst, takže se nic nezapsalo."
-          }
-        }
-      }
-    },
     "The picture could not be added, so the entry was not saved. %@": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
             "value": "Obrázek se nepodařilo přidat, takže se zápis neuložil. %@"
+          }
+        }
+      }
+    },
+    "The server does not accept the settings of journals. Update Note62 on the server.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server nepřijímá nastavení deníků. Aktualizujte Note62 na serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server does not accept the settings of journals. Update Note62 on the server."
           }
         }
       }
