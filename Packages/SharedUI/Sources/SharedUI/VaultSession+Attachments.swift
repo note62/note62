@@ -41,14 +41,12 @@ extension VaultSession {
         let folder = VaultPath.join(VaultPath.parent(of: note), AttachmentNaming.folderName)
         let noteName = LockedNoteName.stem(VaultPath.name(of: note))
         var key: LockPublicKey?
-        // Also a readable note that reached a protected folder from outside, and one at the top of the vault whose folder
-        // of attachments is protected: nothing readable is written there.
-        let isProtected = isProtectedNote(note) || isInLockedFolder(folder)
-        guard isProtected || !isProtectionUnclear(of: folder) else {
+        let protection = protectionOfAttachments(of: note)
+        guard protection != .unknown else {
             attachmentFailure = AttachmentFailure(name: nil, message: Self.unclearProtectionMessage)
             return []
         }
-        if isProtected {
+        if protection == .encrypted {
             locks.refresh()
             guard let publicKey = try? locks.publicKey() else {
                 attachmentFailure = AttachmentFailure(

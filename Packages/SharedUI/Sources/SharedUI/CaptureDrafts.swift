@@ -37,8 +37,11 @@ public struct CaptureDrafts: Sendable {
         if let note, let original = session.protectedOriginal(of: note) {
             return files.keepEncrypted(data, id: id, beside: original, to: session.draftKey)
         }
-        let isUnclear = note.map { session.isProtectionUnclear(of: VaultPath.parent(of: $0)) } ?? false
-        guard session.sealsKeptScans || isUnclear else { return files.keep(data, id: id) }
+        let protection = note.map { session.protectionOfAttachments(of: $0) } ?? .readable
+        if let note, protection == .encrypted {
+            return files.keepEncrypted(data, id: id, beside: note, to: session.draftKey)
+        }
+        guard session.sealsKeptScans || protection == .unknown else { return files.keep(data, id: id) }
         return files.keepEncrypted(data, id: id, beside: inbox, to: session.draftKey)
     }
 

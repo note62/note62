@@ -31,10 +31,10 @@ public struct ScanDrafts: Sendable {
 }
 
 extension VaultSession {
-    /// The Inbox, where a kept scan goes by itself, is protected (or may be): a scan that waits is only written
-    /// encrypted, and becomes a new protected note of the Inbox like the drawing of a protected note
+    /// The attachments of the Inbox, where a kept scan goes by itself, are protected (or may be): a scan that waits is
+    /// only written encrypted, and becomes a new protected note of the Inbox like the drawing of a protected note
     /// (``noteForKeptDrawing(ofProtected:beside:title:)``).
-    var sealsKeptScans: Bool { !captureFolderAcceptsAttachments || isProtectionUnclear(of: captureFolder) }
+    var sealsKeptScans: Bool { protectionOfAttachments(inFolder: captureFolder) != .readable }
 
     /// Writes the waiting scan encrypted, or keeps it as ``DrawingDrafts`` keeps it when the Inbox is not protected.
     /// `false` when nothing was written: without the keys nothing readable is added and nothing is removed.

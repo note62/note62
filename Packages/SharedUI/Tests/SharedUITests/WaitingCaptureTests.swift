@@ -134,6 +134,97 @@ import VaultKit
         #expect(session.attachmentFailure?.isPhotoLocation == true)
     }
 
+    // MARK: - A draft is protected like the attachment it becomes
+
+    /// The note is readable, the folder of its attachments is protected.
+    private func startWithProtectedAttachments(in parent: String) async throws -> (TempFolder, VaultSession) {
+        let (folder, session) = try await start()
+        let attachments = VaultPath.join(parent, "attachments")
+        try folder.write(attachments + "/Old.txt", "old")
+        await session.reload()
+        _ = try await session.lockFolder(attachments)
+        return (folder, session)
+    }
+
+    private func removeKeys(of folder: TempFolder) throws {
+        try folder.remove(".note62/locked.json")
+        try folder.remove(".note62/lock-keys")
+    }
+
+    @Test func aPhotoForProtectedAttachmentsIsNeverKeptReadable() async throws {
+        let (folder, session) = try await startWithProtectedAttachments(in: "")
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        let support = try TempFolder()
+        #expect(drafts(support, session).keep(.image(photo, fileExtension: "jpg"), for: session, note: "A.md"))
+        #expect(readable(support.url).isEmpty)
+        #expect(await drafts(support, session).recover(into: session, name: "Photo") == ["A – Photo.md.n62lock"])
+        #expect(readable(folder.url).isEmpty)
+        try removeKeys(of: folder)
+        #expect(!drafts(support, session).keep(.image(photo, fileExtension: "jpg"), for: session, note: "A.md"))
+        #expect(readable(support.url).isEmpty)
+    }
+
+    /// The Inbox itself is not protected.
+    @Test func aScanForProtectedAttachmentsOfTheInboxIsNeverKeptReadable() async throws {
+        let (folder, session) = try await startWithProtectedAttachments(in: "Inbox")
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        let support = try TempFolder()
+        let scans = ScanDrafts(applicationSupport: support.url, vaultID: session.vault.id)
+        let pdf = Data("%PDF synthetic".utf8)
+        #expect(session.sealKeptScan(pdf, id: UUID(), in: scans))
+        #expect(filesContaining("%PDF", below: support.url).isEmpty)
+        #expect(await scans.recover(into: session, name: "Scan") == ["Inbox/Scan.md.n62lock"])
+        #expect(filesContaining("%PDF", below: folder.url).isEmpty)
+        // A photo of quick capture goes there too.
+        #expect(drafts(support, session).keep(.image(photo, fileExtension: "jpg"), for: session))
+        #expect(readable(support.url).isEmpty)
+        try removeKeys(of: folder)
+        #expect(!session.sealKeptScan(pdf, id: UUID(), in: scans))
+        #expect(filesContaining("%PDF", below: support.url).isEmpty)
+    }
+
+    @Test(arguments: ["note", "folder"])
+    func aDrawingForProtectedAttachmentsIsNeverKeptReadable(place: String) async throws {
+        let (folder, session) = try await startWithProtectedAttachments(in: place == "note" ? "" : "Inbox")
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        let support = try TempFolder()
+        let kept = DrawingDrafts(applicationSupport: support.url, vaultID: session.vault.id)
+        let photo = photo
+        let drawing =
+            place == "note"
+            ? OpenDrawing(session: session, drafts: kept, target: "A.md") { photo }
+            : OpenDrawing(session: session, drafts: kept, newIn: "Inbox") { photo }
+        drawing.keep()
+        #expect(readable(support.url).isEmpty)
+        #expect(filesContaining("N62LOCK", below: support.url).count == 1)
+        drawing.finish()
+        try removeKeys(of: folder)
+        let other = OpenDrawing(session: session, drafts: kept, target: place == "note" ? "A.md" : "Inbox/Kept.md") {
+            photo
+        }
+        other.keep()
+        #expect(readable(support.url).isEmpty)
+        other.finish()
+    }
+
+    @Test func aDrawingIsKeptEncryptedUntilTheProtectedFoldersAreKnown() async throws {
+        let (folder, session) = try await start()
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        let support = try TempFolder()
+        let mark = try addUnclearMark(folder)
+        let kept = DrawingDrafts(applicationSupport: support.url, vaultID: session.vault.id)
+        let photo = photo
+        let drawing = OpenDrawing(session: session, drafts: kept, target: "A.md") { photo }
+        drawing.close()
+        #expect(readable(support.url).isEmpty)
+        #expect(await kept.recover(into: session, name: "Drawing").isEmpty)
+        #expect(filesContaining("N62LOCK", below: support.url).count == 1)
+
+        try FileManager.default.removeItem(at: mark)
+        #expect(await kept.recover(into: session, name: "Drawing") == ["A – Drawing.md.n62lock"])
+        #expect(filesContaining("N62LOCK", below: support.url).isEmpty)
+    }
+
     // MARK: - The app ended between the note and the removal of the draft
 
     @Test(arguments: [ScanDestination.note("A.md"), .inbox])

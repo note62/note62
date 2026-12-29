@@ -159,7 +159,7 @@ public struct DrawingDrafts: Sendable {
                 let place = (try? String(contentsOf: placeFile(id), encoding: .utf8)) ?? "/"
                 // It is not known where a protected note belongs: the draft waits.
                 session.refreshLockedFolders()
-                guard !session.isProtectionUnclear(of: VaultPath.parent(of: place + "x")) else { continue }
+                guard session.protectionOfAttachments(of: place + "x") != .unknown else { continue }
                 if let note = session.noteForKeptDrawing(ofProtected: url, beside: place, title: name) {
                     discard(id: id)
                     try? FileManager.default.removeItem(at: url)
@@ -234,9 +234,10 @@ public final class OpenDrawing {
     /// Keeps the draft as the drawing is now, or removes it.
     public func keep() {
         guard !closed, let session else { return }
-        session.refreshLockedFolders()
+        // As the attachment it becomes is written.
         let isProtected =
-            paths.contains { session.isDrawingProtected($0) } || folder.map(session.isInLockedFolder) == true
+            paths.contains { session.isDrawingProtected($0) || session.protectionOfAttachments(of: $0) != .readable }
+            || folder.map { session.protectionOfAttachments(inFolder: $0) != .readable } == true
         guard isProtected else {
             drafts.keep(picture(), id: id)
             return
