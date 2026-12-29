@@ -1,5 +1,6 @@
 import IconKit
 import Testing
+import VaultKit
 
 @testable import SharedUI
 
@@ -13,9 +14,9 @@ import Testing
         try folder.write("Read.md", habit)
         try folder.write("Plain.md", "Text.\n")
         try folder.write("Archive/Old.md", habit)
+        try Vault.open(at: folder.url).setFolderRole(.archive, to: "Archive")
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
-        try session.vault.setFolderRole(.archive, to: "Archive")
         #expect(await eventually { session.noteIcon(.note, atPath: "Read.md") == .target })
         #expect(session.noteIcon(.note, atPath: "Plain.md") == .note)
         #expect(session.noteIcon(.note, atPath: "Archive/Old.md") == .note, "the archive holds no habits")
