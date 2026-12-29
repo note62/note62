@@ -38,6 +38,12 @@ enum NoteIntentHost {
         entries.append(Entry(model))
     }
 
+    /// Shows the window of `session`, in which an intent opened a note: on the iPad another one may be in front.
+    static func bringForward(_ session: VaultSession) {
+        guard let model = entries.lazy.compactMap(\.model).first(where: { $0.session === session }) else { return }
+        NoteLinkWindows.bringForward(model)
+    }
+
     /// The session of an open vault that is ready for the intent (`needsIndex`: the index of the notes has settled).
     /// - Throws: ``NoteIntentFailure/noVault`` when there is none in time (``NoteIntentFailure/indexNotReady`` when
     ///   only the index is missing), and `CancellationError` when the intent is cancelled.
