@@ -147,9 +147,22 @@ struct ActionButton: View {
     var kind: AppButtonStyle.Kind = .secondary
     let action: () -> Void
     @Environment(\.themePalette) private var palette
+    @Environment(\.buttonsOnCard) private var onCard
 
     var body: some View {
         Button(action: action) { Text(title) }
-            .buttonStyle(TouchButtonStyle(base: AppButtonStyle(kind, palette: palette)))
+            .buttonStyle(TouchButtonStyle(base: AppButtonStyle(kind, colors: colors)))
     }
+
+    private var colors: AppButtonColors {
+        var colors = AppButtonColors(palette)
+        // The card of a form has about the color of the border of the theme.
+        if onCard { colors.border = palette.muted.opacity(0.55) }
+        return colors
+    }
+}
+
+extension EnvironmentValues {
+    /// Set on the sheets of forms: their buttons sit on the cards of the system.
+    @Entry var buttonsOnCard = false
 }

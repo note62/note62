@@ -245,6 +245,7 @@ private struct FilesSidebar: View {
         // The settings that style the tree (docs/14): bold and dimmed folders, the same for every theme.
         let folderStyle = TreeFolderStyle(settings: appearance.settings)
         VStack(spacing: 0) {
+            SelectedFolderReadableStrip(session: session)
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
@@ -337,8 +338,8 @@ private struct FilesSidebar: View {
             boldFolder: folderStyle.isBold(isFolder: row.item.isFolder), dimmed: folderStyle.isDimmed(row.id),
             nameField: nameField(for: row),
             isLockedFolder: session.isInLockedFolder(row.id),
-            hasLocalTasks: row.item.isFolder && session.hasLocalTasks(row.id), gitMark: gitMark(for: row),
-            icon: session.noteIcon(row.item.treeIcon, atPath: row.id)
+            isReadable: session.isReadableInProtected(row.item), icon: session.noteIcon(of: row.item),
+            hasLocalTasks: row.item.isFolder && session.hasLocalTasks(row.id), gitMark: gitMark(for: row)
         ) {
             let modifiers = NSEvent.modifierFlags
             // The second click of a double-click renames; the first one has selected (and opened) the item already.
@@ -368,8 +369,7 @@ private struct FilesSidebar: View {
         .contextMenu { contextMenu(for: row) }
         .modifier(
             TreeRowDrag(
-                vault: session.vault.id, path: row.id, title: row.item.treeTitle,
-                icon: session.noteIcon(row.item.treeIcon, atPath: row.id))
+                vault: session.vault.id, path: row.id, title: row.item.treeTitle, icon: session.noteIcon(of: row.item))
         )
         .dropDestination(for: DraggedItem.self) { items, _ in
             _ = move(items, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
@@ -430,6 +430,7 @@ private struct FilesSidebar: View {
             }
             Divider()
         }
+        ProtectReadableButton(session: session, path: row.id) { itemActions.fail($0) }
         let list = NoteActionList(session: session, items: itemActions, lockFlow: $lockFlow)
         NoteActionButtons(actions: list.actions(for: row.id), place: .contextMenu)
     }
@@ -508,12 +509,13 @@ struct SidebarRow: View {
     var nameField: InlineNameField?
     /// A folder whose new notes are locked (docs/16).
     var isLockedFolder = false
+    /// A readable file in a protected folder (docs/16).
+    var isReadable = false
+    var icon: AppIcon?  // Set for a habit.
     /// A folder with the role "Tasks only in notes" (docs/07).
     var hasLocalTasks = false
     /// The state of the file in Git, or of the files below the folder (docs/09); nil when unchanged.
     var gitMark: GitFileState?
-    /// The icon when it is not the one of the kind (a habit).
-    var icon: AppIcon?
     let choose: () -> Void
     let toggle: () -> Void
     @Environment(\.chrome) private var chrome
@@ -554,6 +556,11 @@ struct SidebarRow: View {
                 Text(row.item.treeTitle)
                     .lineLimit(1)
                     .truncationMode(.tail)
+            }
+            if isReadable {
+                AppIconView(.unlock, size: 10)
+                    .foregroundStyle(chrome.faint)
+                    .accessibilityLabel(Text("Not encrypted"))
             }
             if row.item.isFolder && isLockedFolder {
                 AppIconView(.lock, size: 10)

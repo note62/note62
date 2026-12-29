@@ -32,6 +32,7 @@ struct NoteColumn: View {
     @Environment(\.showsBarStatus) private var showsBarStatus
     @Environment(PhoneNoteScreens.self) private var noteScreens: PhoneNoteScreens?
     @Environment(\.noteBarShowsPath) private var showsPath
+    @Environment(\.noteCoveredWidth) private var coveredWidth
     /// What the path in the bar is fitted into (``NoteBarPath``).
     @State private var barWidth: CGFloat = 0
     @State private var pathWidth: CGFloat = 0
@@ -78,6 +79,7 @@ struct NoteColumn: View {
 
     var body: some View {
         content
+            .habitDetailDestination(session: session)
             .background(palette.background)
             .onGeometryChange(
                 for: CGFloat.self,
@@ -88,7 +90,7 @@ struct NoteColumn: View {
                 }
             )
             .background { if showsPath { barTexts } }
-            .navigationTitle(placeName ?? title)
+            .navigationTitle(barTitle)
             .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .dailyNoteTitleMenu(session, mode: $mode)
@@ -346,7 +348,7 @@ struct NoteColumn: View {
             pathText
                 .fixedSize()
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { pathWidth = $0 })
-            Text(verbatim: placeName ?? title)
+            Text(verbatim: barTitle)
                 .font(.headline)
                 .lineLimit(1)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -357,16 +359,33 @@ struct NoteColumn: View {
         .accessibilityHidden(true)
     }
 
-    private var shownPathWidth: CGFloat? {
+    /// The buttons at the right of the bar.
+    private var trailingWidth: CGFloat {
         let items = barItems
         var trailing: CGFloat = 0
         if !items.agentIsInMenu { trailing += Self.barButton }
         if items.modeControl == .picker { trailing += CGFloat(modes.count) * 44 + 8 }
         if case .toggle = items.modeControl { trailing += Self.barButton }
         if items.showsNoteMenu { trailing += Self.barButton }
+        return trailing
+    }
+
+    /// The title, short enough for the buttons beside it to stay in the bar (#1420).
+    private var barTitle: String {
+        let room = NoteBarPath.titleRoom(width: barWidth, leading: Self.barButton, trailing: trailingWidth)
+        // The font of the title of the bar, which grows with the text of the system up to a limit.
+        let size = min(UIApplication.shared.preferredContentSizeCategory, .extraExtraExtraLarge)
+        let font = UIFont.preferredFont(
+            forTextStyle: .headline, compatibleWith: UITraitCollection(preferredContentSizeCategory: size))
+        return NoteBarPath.shortened(placeName ?? title, room: room - Self.titleArrow) {
+            ($0 as NSString).size(withAttributes: [.font: font]).width
+        }
+    }
+
+    private var shownPathWidth: CGFloat? {
         // The button that hides the column is there only beside it, but its room is kept: it is never wrong to.
         let bar = NoteBarPath.Bar(
-            width: barWidth, leading: Self.barButton, title: titleWidth + Self.titleArrow, trailing: trailing,
+            width: barWidth, leading: Self.barButton, title: titleWidth + Self.titleArrow, trailing: trailingWidth,
             textScale: min(pathScale, 1.4))
         return NoteBarPath.width(bar, path: pathWidth.rounded(.up)).map { CGFloat($0) }
     }
@@ -401,7 +420,9 @@ struct NoteColumn: View {
                 ContentUnavailableView(
                     "No note selected",
                     icon: .note,
-                    description: Text("Pick a note in the list."))
+                    description: Text("Pick a note in the list.")
+                )
+                .padding(.leading, coveredWidth)
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .locked(let path):

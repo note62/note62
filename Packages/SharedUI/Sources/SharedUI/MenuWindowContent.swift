@@ -167,7 +167,8 @@ extension VaultSession {
 
     /// `sort` is the stored order of the favorites (``favoritesSortKey``).
     public func menuWindowFavoritesKey(sort: String) -> MenuWindow.FavoritesKey {
-        MenuWindow.FavoritesKey(paths: favoritePaths, sort: sort, revision: indexRevision, habits: enrichmentJob.habits.paths)
+        MenuWindow.FavoritesKey(
+            paths: favoritePaths, sort: sort, revision: indexRevision, habits: enrichmentJob.habits.paths)
     }
 
     /// The notes edited last, the newest first, by the rules of "Recent" of the sidebar (``shownRecentNotes(_:)``).

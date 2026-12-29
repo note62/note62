@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@: before the start": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: před začátkem"
+          }
+        }
+      }
+    },
+    "%@: done %lld×": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: splněno %2$lld×"
+          }
+        }
+      }
+    },
     "%lld notes": {
       "localizations": {
         "cs": {
@@ -137,6 +157,232 @@
         }
       }
     },
+    "before the start": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "před začátkem"
+          }
+        }
+      }
+    },
+    "done %lld×": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněno %lld×"
+          }
+        }
+      }
+    },
+    "Done, %lld× this month.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Splněno, tento měsíc %lld×."
+          }
+        }
+      }
+    },
+    "Done, %lld× this week.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Splněno, tento týden %lld×."
+          }
+        }
+      }
+    },
+    "Files of this folder that are in the trash stay as they are.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory z této složky, které jsou v koši, zůstanou, jak jsou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files of this folder that are in the trash stay as they are."
+          }
+        }
+      }
+    },
+    "Last 24 Months": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posledních 24 měsíců"
+          }
+        }
+      }
+    },
+    "Last 52 Weeks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posledních 52 týdnů"
+          }
+        }
+      }
+    },
+    "met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněno"
+          }
+        }
+      }
+    },
+    "not met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nesplněno"
+          }
+        }
+      }
+    },
+    "Notes to encrypt: %lld. Other files to encrypt: %lld.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámek k zašifrování: %1$lld. Dalších souborů k zašifrování: %2$lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes to encrypt: %1$lld. Other files to encrypt: %2$lld."
+          }
+        }
+      }
+    },
+    "partly met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněno částečně"
+          }
+        }
+      }
+    },
+    "Protect Readable Files": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zašifrovat čitelné soubory"
+          }
+        }
+      }
+    },
+    "Readable files: %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čitelné soubory: %lld"
+          }
+        }
+      }
+    },
+    "Remove Entry": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odstranit záznam"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Entry"
+          }
+        }
+      }
+    },
+    "Remove the entry of “%@” for %@?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odstranit záznam „%1$@“ ze dne %2$@?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the entry of “%@” for %@?"
+          }
+        }
+      }
+    },
+    "Show Overview": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit přehled"
+          }
+        }
+      }
+    },
+    "Some files stay readable (they could not be encrypted, or notes outside the folder use them): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé soubory zůstávají čitelné (nepodařilo se je zašifrovat, nebo je používají poznámky mimo složku): %@"
+          }
+        }
+      }
+    },
+    "Files that notes outside the folder use stay readable (%lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory, které používají poznámky mimo složku, zůstanou čitelné (%1$lld): %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files that notes outside the folder use stay readable (%1$lld): %2$@"
+          }
+        }
+      }
+    },
+    "Files over 50 MB stay readable (%lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory nad 50 MB zůstanou čitelné (%1$lld): %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files over 50 MB stay readable (%1$lld): %2$@"
+          }
+        }
+      }
+    },
     "Bottom Bar": {
       "localizations": {
         "cs": {
@@ -149,6 +395,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bottom Bar"
+          }
+        }
+      }
+    },
+    "Daily Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denní poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily Notes"
           }
         }
       }
@@ -229,6 +491,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move to Menu"
+          }
+        }
+      }
+    },
+    "Not encrypted in a protected folder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V zamčené složce bez šifrování"
           }
         }
       }
@@ -865,6 +1137,22 @@
         }
       }
     },
+    "The notes and files are decrypted and stored as readable files again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky a soubory se dešifrují a znovu uloží jako čitelné soubory."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes and files are decrypted and stored as readable files again."
+          }
+        }
+      }
+    },
     "The file was stored, but the note that should link it could not be made.": {
       "localizations": {
         "cs": {
@@ -893,6 +1181,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app."
+          }
+        }
+      }
+    },
+    "this month": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tento měsíc"
+          }
+        }
+      }
+    },
+    "This text will be deleted:\n%@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento text se smaže:\n%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This text will be deleted:\n%@"
+          }
+        }
+      }
+    },
+    "this week": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tento týden"
           }
         }
       }
@@ -2990,13 +3314,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Role říká, k čemu složka slouží. Úkoly se podle ní seskupují do oblastí a projektů. Oblastí je každá podsložka složky s rolí Oblasti, projektem každá podsložka složky s rolí Projekty. Denní poznámky se zakládají ve složce s rolí Deník; „Nepoužívat“ denní poznámky vypne (existující soubory se nemění). Role sleduje složku při přejmenování a přesunu."
+            "value": "Role říká, k čemu složka slouží. Úkoly se podle ní seskupují do oblastí a projektů. Oblastí je každá podsložka složky s rolí Oblasti, projektem každá podsložka složky s rolí Projekty. Denní poznámky se zakládají ve složce s rolí Denní poznámky; „Nepoužívat“ denní poznámky vypne (existující soubory se nemění). Role sleduje složku při přejmenování a přesunu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. Daily notes are created in the folder with the role Journal; “Don’t use” turns the daily notes off (existing files are not touched). A role follows its folder when it is renamed or moved."
+            "value": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. Daily notes are created in the folder with the role Daily Notes; “Don’t use” turns the daily notes off (existing files are not touched). A role follows its folder when it is renamed or moved."
           }
         }
       }
@@ -3077,22 +3401,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inbox"
-          }
-        }
-      }
-    },
-    "Journal": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deník"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Journal"
           }
         }
       }
@@ -26447,18 +26755,18 @@
         }
       }
     },
-    "Today's daily note is protected, and a protected note takes no attachments here.": {
+    "Today's daily note is protected. Open it to scan into it.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dnešní denní poznámka je chráněná a chráněná poznámka tady nepřijímá přílohy."
+            "value": "Dnešní denní poznámka je chráněná. Otevřete ji a skenujte přímo do ní."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Today's daily note is protected, and a protected note takes no attachments here."
+            "value": "Today's daily note is protected. Open it to scan into it."
           }
         }
       }

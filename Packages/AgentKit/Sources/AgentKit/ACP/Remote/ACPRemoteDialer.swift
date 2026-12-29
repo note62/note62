@@ -88,7 +88,9 @@ enum ACPRemoteDialer {
                 guard hello["protocol"]?.intValue == ACPRemoteEndpoint.protocolVersion else {
                     throw ACPRemoteLinkError.failed(.unsupportedProtocol)
                 }
-                return ACPRemoteServerInfo(protocolVersion: ACPRemoteEndpoint.protocolVersion)
+                return ACPRemoteServerInfo(
+                    protocolVersion: ACPRemoteEndpoint.protocolVersion,
+                    providesNoteTools: hello["tools"]?.boolValue ?? false)
             }
             group.addTask {
                 await sleep(timeout)

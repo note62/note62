@@ -108,7 +108,7 @@ public enum AgentVaultStructure {
             cs ? "dokončené projekty a neaktivní věci" : "finished projects and inactive things",
             cs ? "přesouvat sem jen na pokyn nebo po potvrzení" : "move things here only when asked or after I confirm")
         row(
-            layout.journal, cs ? "Deník" : "Journal",
+            layout.journal, cs ? "Denní poznámky" : "Daily notes",
             cs
                 ? "denní poznámky, pojmenované podle formátu z nastavení"
                 : "daily notes, named by the format in the settings",

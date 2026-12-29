@@ -40,23 +40,91 @@ enum HabitDetailText {
 
     /// The line under the name: the goal, how far the period is and the state.
     static func summary(_ habit: Habit, locale: Locale) -> String {
+        if let met = metPeriod(habit), let goal = goal(habit.goal, locale: locale) {
+            return goal + ". " + met
+        }
         var parts: [String] = []
         if let goal = goal(habit.goal, locale: locale) {
-            // A day has nothing to count.
-            switch habit.goal {
-            case .perWeek, .perMonth:
-                if let progress = habit.status.progress {
-                    parts.append(goal + ", " + String(localized: "now \(progress.done) of \(progress.target)") + ".")
-                } else {
-                    parts.append(goal + ".")
-                }
-            default: parts.append(goal + ".")
+            if let progress = progress(habit) {
+                parts.append(goal + ", " + progress + ".")
+            } else {
+                parts.append(goal + ".")
             }
-        } else if case .unreadable(let written) = habit.goal, !written.isEmpty {
-            parts.append("“\(written)”.")
+        } else if let written = goalWords(habit, locale: locale) {
+            parts.append(written + ".")
         }
         parts.append(state(habit.status))
         return parts.joined(separator: " ")
+    }
+
+    /// The goal as words; an unreadable one as it was written, nil when nothing was.
+    static func goalWords(_ habit: Habit, locale: Locale) -> String? {
+        if case .unreadable(let written) = habit.goal { return written.isEmpty ? nil : "“\(written)”" }
+        return goal(habit.goal, locale: locale)
+    }
+
+    /// What the strip of a habit note says below its goal, in the words of the detail.
+    static func stateWords(_ habit: Habit) -> String {
+        if case .unreadable = habit.goal { return unreadableHint }
+        if let met = metPeriod(habit) { return met }
+        guard let progress = progress(habit) else { return state(habit.status) }
+        return progress + ". " + state(habit.status)
+    }
+
+    static var unreadableHint: String {
+        String(
+            localized:
+                "The goal cannot be read, so there are no statistics. Write for example “every day”, “3x week” or “10x month”."
+        )
+    }
+
+    /// "now 1 of 3" of a week or a month; a day has nothing to count.
+    private static func progress(_ habit: Habit) -> String? {
+        switch habit.goal {
+        case .perWeek, .perMonth:
+            habit.status.progress.map { String(localized: "now \($0.done) of \($0.target)") }
+        case .daily, .weekdays, .unreadable: nil
+        }
+    }
+
+    /// A met week or month says how often it was done: "2 of 1" reads as a mistake.
+    private static func metPeriod(_ habit: Habit) -> String? {
+        guard habit.status.state == .done, let done = habit.status.progress?.done else { return nil }
+        switch habit.goal {
+        case .perWeek: return String(localized: "Done, \(done)× this week.")
+        case .perMonth: return String(localized: "Done, \(done)× this month.")
+        case .daily, .weekdays, .unreadable: return nil
+        }
+    }
+
+    /// What a box of a week or a month shows on hover or a tap: its range and how often it was done.
+    static func period(_ period: HabitOverviewPeriod, unit: HabitUnit, locale: Locale) -> String {
+        let range = range(period, unit: unit, locale: locale)
+        if period.mark == .beforeStart { return String(localized: "\(range): before the start") }
+        return String(localized: "\(range): done \(period.done)×")
+    }
+
+    /// What VoiceOver says of a box of a week or a month.
+    static func spokenPeriod(_ period: HabitOverviewPeriod, unit: HabitUnit, locale: Locale) -> String {
+        var parts = [range(period, unit: unit, locale: locale)]
+        if period.isRunning {
+            parts.append(unit == .months ? String(localized: "this month") : String(localized: "this week"))
+        }
+        switch period.mark {
+        case .met: parts.append(String(localized: "met"))
+        case .partlyMet: parts.append(String(localized: "partly met"))
+        case .notMet: parts.append(String(localized: "not met"))
+        case .beforeStart: parts.append(String(localized: "before the start"))
+        }
+        if period.mark != .beforeStart { parts.append(String(localized: "done \(period.done)×")) }
+        return parts.joined(separator: ", ")
+    }
+
+    private static func range(_ period: HabitOverviewPeriod, unit: HabitUnit, locale: Locale) -> String {
+        if unit == .months { return month(period.start, locale: locale) }
+        let start = date(period.start, .dateTime.day().month(.abbreviated), locale: locale)
+        let end = date(period.end, .dateTime.day().month(.abbreviated).year(), locale: locale)
+        return start + " – " + end
     }
 
     static func statistics(_ statistics: HabitStatistics) -> [Figure] {
@@ -76,7 +144,7 @@ enum HabitDetailText {
         }
         return [
             Figure(value: inARow, label: String(localized: "in a row")),
-            Figure(value: String(localized: "\(met) of \(finished)"), label: metLabel),
+            Figure(value: finished == 0 ? "–" : String(localized: "\(met) of \(finished)"), label: metLabel),
             Figure(value: "\(statistics.total)×", label: String(localized: "in total")),
         ]
     }
@@ -117,7 +185,7 @@ enum HabitDetailText {
         return parts.joined(separator: ", ")
     }
 
-    private static func date(_ day: TaskDate, _ style: Date.FormatStyle, locale: Locale) -> String {
+    static func date(_ day: TaskDate, _ style: Date.FormatStyle, locale: Locale) -> String {
         CalendarMonths.text(day, style, in: CalendarMonths.monday, locale: locale)
     }
 }

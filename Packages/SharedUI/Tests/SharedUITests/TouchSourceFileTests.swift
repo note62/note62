@@ -14,7 +14,7 @@ import VaultKit
     private nonisolated static let edited = [
         "flow.mermaid", "seq.puml", "table.csv", "data.json", "conf.yaml", "conf.yml",
     ]
-    private nonisolated static let viewed = ["page.html", "feed.xml", "picture.png", "flow.puml.n62lock"]
+    private nonisolated static let viewed = ["page.html", "feed.xml", "picture.png", "picture.png.n62lock"]
 
     private final class Opened {
         var paths: [String] = []

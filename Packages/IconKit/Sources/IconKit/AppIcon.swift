@@ -10,6 +10,7 @@ public enum AppIcon: String, CaseIterable, Sendable {
     case danger = "octagon-x"
     case check = "check"
     case checkCircle = "circle-check"
+    case target = "target"
     case close = "x"
     case closeCircle = "circle-x"
     case minus = "minus"
@@ -72,7 +73,6 @@ public enum AppIcon: String, CaseIterable, Sendable {
     // Content
     case folder = "folder"
     case note = "file-text"
-    case target = "target"
     case file = "file"
     case fileJson = "file-json"
     case fileCode = "file-code"

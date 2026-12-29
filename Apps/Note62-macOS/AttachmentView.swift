@@ -41,6 +41,7 @@ struct AttachmentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ReadableFilesStrip(session: session, path: path).id(path)
             HStack(spacing: 8) {
                 if session.openNote != nil {
                     Button {

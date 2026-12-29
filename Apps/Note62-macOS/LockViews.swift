@@ -123,7 +123,11 @@ struct LockFlowSheet: View {
     /// What happens to the attachments: encrypted with the note, shared ones asked about, too big ones named.
     @ViewBuilder private var attachmentSection: some View {
         @Bindable var model = model
-        if !model.plan.exclusive.isEmpty {
+        // A folder says how much is encrypted and which files are not; a note says it about its attachments.
+        ForEach(model.folderNotices, id: \.self) { notice in
+            Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
+        if model.folderScope == nil, !model.plan.exclusive.isEmpty {
             Text(
                 "Attachments used only by these notes (\(model.plan.exclusive.count)) are encrypted together with them."
             )
@@ -144,7 +148,7 @@ struct LockFlowSheet: View {
                 .accessibilityLabel("Shared attachments")
             }
         }
-        if !model.plan.tooLarge.isEmpty {
+        if model.folderScope == nil, !model.plan.tooLarge.isEmpty {
             Text("These attachments are over 50 MB and stay readable: \(Self.names(model.plan.tooLarge))")
                 .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
         }
@@ -290,7 +294,7 @@ private struct LockLifecycle: ViewModifier {
                     """)
             }
             .alert(
-                "Some notes are not protected",
+                "Some files are not protected",
                 isPresented: Binding(
                     get: { !session.unprotectedMovedNotes.isEmpty },
                     set: { if !$0 { session.unprotectedMovedNotes = [] } })
@@ -300,8 +304,8 @@ private struct LockLifecycle: ViewModifier {
                 let names = session.unprotectedMovedNotes.joined(separator: ", ")
                 Text(
                     """
-                    These notes were moved into a protected folder but could not be encrypted, \
-                    so they are plain files: \(names)
+                    These were moved into a protected folder but are not encrypted (they could not be, or \
+                    notes outside the folder use them): \(names)
                     """)
             }
     }
