@@ -52,7 +52,8 @@ public final class NewJournalEntryModel: Identifiable {
     /// is no text, or when it failed (see ``error``; the text stays in the field).
     @discardableResult
     public func save() async -> String? {
-        guard hasText || (made != nil && fields != written) else { return path }
+        // A field that was emptied does not empty the note.
+        guard hasText || (made != nil && written.text.isEmpty && fields != written) else { return path }
         guard !isSaving else { return nil }
         return await write()
     }
