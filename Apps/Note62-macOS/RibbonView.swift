@@ -10,6 +10,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case recent
     case tasks
     case views
+    case journals
     case tags
 
     /// Where the main window keeps the section between launches.
@@ -24,6 +25,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .recent: .history
         case .tasks: .tasks
         case .views: .views
+        case .journals: .journal
         case .tags: .tag
         }
     }
@@ -35,6 +37,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .recent: "Recent"
         case .tasks: "Tasks"
         case .views: "Views"
+        case .journals: "Journals"
         case .tags: "Tags"
         }
     }
@@ -118,6 +121,7 @@ struct RibbonView: View {
                     Task { await DailyNoteCommand.today.performAndReveal(in: session) }
                 }
             }
+            sectionButton(.journals, .journals, help: "Journals")
             sectionButton(.tags, .tags, help: "Tags")
             Spacer(minLength: 0)
             lockButton

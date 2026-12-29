@@ -19,8 +19,9 @@ extension VaultSession {
 
     public var activeTab: NoteTab? { activeTabIndex.map { tabs[$0] } }
 
+    /// Also the folder of a journal, which a tab shows as its page.
     private func noteExists(in root: TreeItem) -> (String) -> Bool {
-        { root.item(at: $0)?.opensInEditor == true }
+        { path in root.item(at: path).map { $0.opensInEditor || $0.isFolder } ?? false }
     }
 
     // MARK: Back and forward
@@ -144,9 +145,10 @@ extension VaultSession {
             return
         }
         recordCaret()
-        // An empty tab takes the view, and the tab of a habit takes the next habit.
+        // An empty tab takes the view, and the tab of a habit or a journal takes the next one.
         let takesIt = activeTab.map { tab in
             tab.history.entries.isEmpty || target.habitPath != nil && tab.view?.habitPath != nil
+                || target.journalPath != nil && tab.view?.journalPath != nil
         }
         if takesIt != true {
             insertTab()
@@ -186,8 +188,8 @@ extension VaultSession {
                 return
             }
             present(savedViewModel(name: name, text: saved.definition, definition: definition))
-        case .habit:
-            // The window shows the detail by ``shownHabitPath``; it reads the habit itself.
+        case .habit, .journal:
+            // The window shows them by ``shownHabitPath`` and ``shownJournalPath``; the pages read the vault themselves.
             taskView = nil
             openView = nil
         case .draft(let id):

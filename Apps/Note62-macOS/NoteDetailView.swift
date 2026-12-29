@@ -50,8 +50,8 @@ struct NoteDetailView: View {
     }
 
     private var showsNoteBar: Bool {
-        session.taskView == nil && session.openView == nil && session.shownHabitPath == nil && !session.tabs.isEmpty
-            && session.externalFile == nil
+        session.taskView == nil && session.openView == nil && session.shownHabitPath == nil
+            && session.shownJournalPath == nil && !session.tabs.isEmpty && session.externalFile == nil
     }
 
     /// The editor settings of a note: the text (docs/09): the size is the setting (13 pt by default); the lines and
@@ -109,6 +109,11 @@ struct NoteDetailView: View {
             HabitDetailView(session: session, path: habit) { session.open($0) }
                 .id(habit)
                 // On the page like the views; the detail is shared with iOS and takes the palette of SharedUI.
+                .environment(\.themePalette, palettes.palette(for: .viewPanel))
+                .environment(\.colorScheme, surfaceScheme)
+        } else if let journal = session.shownJournalPath {
+            JournalDetail(session: session, path: journal)
+                .id(journal)
                 .environment(\.themePalette, palettes.palette(for: .viewPanel))
                 .environment(\.colorScheme, surfaceScheme)
         } else if let attachment = session.openAttachmentPath {
