@@ -22,6 +22,11 @@ private struct HabitShown: Hashable {
     let path: String
 }
 
+/// What the entries of a journal are shown for.
+private struct JournalShown: Hashable {
+    let path: String
+}
+
 struct TabletLayout: View {
     let session: VaultSession
     let model: AppModel
@@ -48,6 +53,8 @@ struct TabletLayout: View {
     @State private var windowSize = CGSize.zero
     /// The habit whose detail lies over the note.
     @State private var habit: HabitShown?
+    /// The journal whose entries lie over the note.
+    @State private var journal: JournalShown?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.themePalette) private var palette
 
@@ -86,6 +93,17 @@ struct TabletLayout: View {
                             .flatBar()
                             .flatBack()
                         }
+                        .navigationDestination(item: $journal) { shown in
+                            JournalScreen(
+                                session: session, path: shown.path,
+                                open: { entry in
+                                    journal = nil
+                                    session.openFromList(entry, besideList: false) { session.open(entry) }
+                                }, moved: { journal = $0.map(JournalShown.init) }
+                            )
+                            .id(shown.path)
+                            .flatBack()
+                        }
                 }
                 .padding(.leading, beside && onScreen ? width : 0)
                 .accessibilityHidden(!beside && columnShown)
@@ -122,8 +140,11 @@ struct TabletLayout: View {
         }
         .environment(\.listsBesideNote, beside && onScreen)
         .onChange(of: beside, initial: true) { columnIsBeside = beside }
-        // Anything else asked for takes the place of the detail of a habit.
-        .onChange(of: session.placeShownCount) { habit = nil }
+        // Anything else asked for takes the place of the detail of a habit and of a journal.
+        .onChange(of: session.placeShownCount) {
+            habit = nil
+            journal = nil
+        }
         // ⌘K and a tag ask for the search field, which is in the column.
         .onChange(of: wantsSearchFocus) { if wantsSearchFocus && beside { columnHidden = false } }
         // Rename, move, delete and pin of the notes and folders of the tree.
@@ -165,6 +186,20 @@ struct TabletLayout: View {
             }
         case .tasks:
             NavigationStack { tasks.clearPageOverGradient() }
+        case .journals:
+            NavigationStack {
+                JournalsColumn(
+                    session: session, selected: journal?.path,
+                    open: {
+                        habit = nil
+                        journal = JournalShown(path: $0)
+                        // The page lies over the note.
+                        session.openNoteWasLeft()
+                        chosen.wrappedValue = .detail
+                    }
+                )
+                .clearPageOverGradient()
+            }
         case .tags:
             NavigationStack {
                 TagsColumn(session: session, openTag: openTag)
@@ -201,6 +236,7 @@ struct TabletLayout: View {
                 chosen.wrappedValue = .detail
             },
             openHabit: {
+                journal = nil
                 habit = HabitShown(path: $0.path)
                 chosen.wrappedValue = .detail
             },

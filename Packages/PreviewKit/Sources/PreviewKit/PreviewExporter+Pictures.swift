@@ -1,6 +1,13 @@
 import Foundation
 
 extension PreviewExporter {
+    /// The widest a picture of the vault goes into the document, in pixels; `nil` leaves the files as they are. A photo
+    /// is several times wider than a page can show, and a document of many photos would be hundreds of megabytes.
+    public var maxPictureWidth: Int? {
+        get { controller.schemeHandler.maxPictureWidth }
+        set { controller.schemeHandler.maxPictureWidth = newValue }
+    }
+
     /// Prepares the page, before it shows the note, so that no photo is missing on the paper.
     ///
     /// WebKit decodes a large picture beside the drawing and prints one that is not decoded yet as an empty place, so

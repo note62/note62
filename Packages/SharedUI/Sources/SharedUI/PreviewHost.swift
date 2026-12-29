@@ -292,23 +292,29 @@ public final class PreviewHost: PreviewControllerDelegate {
 
     /// An exporter for the open note: its own page with the given theme and the links of the
     /// vault, whatever the window shows (the preview may not even have been opened).
+    ///
+    /// - Parameters:
+    ///   - index: the links of the vault when the caller has them (an export of many notes); else they are collected.
+    ///   - opensProtected: false gives a page of what is readable without a password, also in an unlocked session.
     public func makeExporter(
-        session: VaultSession, note: String, text: String, theme: ActiveTheme
+        session: VaultSession, note: String, text: String, theme: ActiveTheme, index: NoteLinkIndex? = nil,
+        opensProtected: Bool = true
     ) -> PreviewExporter? {
         guard let css = theme.css else { return nil }
         var environment = PreviewEnvironment(
             labels: PreviewEnvironment.hostLabels(), strictLineBreaks: strictLineBreaks)
-        let index = NoteLinkIndex(root: session.root)
+        let index = index ?? NoteLinkIndex(root: session.root)
         let (files, texts) = Self.embedFiles(
-            in: text, from: note, index: index, vault: session.vault, session: session.locks.currentSession)
+            in: text, from: note, index: index, vault: session.vault,
+            session: opensProtected ? session.locks.currentSession : nil)
         environment.links = Self.links(of: index, from: note).merging(files.links) { _, new in new }
         environment.embeddedNotes = texts
         // The blocks the preview shows now (a block that was never evaluated is exported as a placeholder, like
         // a ```tasks block).
-        environment.viewBlocks = hasContent ? controller.environment.viewBlocks : [:]
+        environment.viewBlocks = hasContent && opensProtected ? controller.environment.viewBlocks : [:]
         // Answered from the text that is exported, whatever the preview has shown (it may never have been opened).
         environment.diagramIncludes = session.diagramIncludeAnswersNow(
-            text: text, path: note, embedded: environment.embeddedNotes)
+            text: text, path: note, embedded: environment.embeddedNotes, opensProtected: opensProtected)
         let exporter = PreviewExporter(
             vaultRoot: session.vault.rootURL, environment: environment,
             theme: theme.previewTheme(css: css, snippets: session.snippetCSS),
@@ -316,6 +322,7 @@ public final class PreviewHost: PreviewControllerDelegate {
         // The same authorized loading as in the window: a protected image is exported only while the preview may
         // show it (an unlocked session), a locked one gives the placeholder (PDF, print) or nothing (HTML).
         exporter.controller.protectedResourceLoader = { [weak session] path in
+            guard opensProtected else { return .locked }
             guard let session else { return .failed }
             return await session.previewResource(forProtectedAttachment: path)
         }

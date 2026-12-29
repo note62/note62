@@ -50,6 +50,37 @@ import VaultKit
         #expect(try everything(folder) == before, "nothing is cached on the disk")
     }
 
+    /// Only the marks change: neither the tree of the vault nor the index says so.
+    @Test func whileItIsShownTheListFollowsTheMarksOnTheDisk() async throws {
+        let folder = try TempFolder()
+        try folder.write("A/2026-12-29.md")
+        try folder.write("B/2026-12-29.md")
+        let session = try await makeSession(folder)
+        defer { session.stop() }
+        let store = JournalStore(vault: session.vault)
+        try store.save(JournalSettings(path: "A"))
+        let model = JournalsModel(session: session)
+        let following = Task { await model.follow(interval: .milliseconds(20)) }
+        #expect(await eventually { model.journals.map(\.path) == ["A"] })
+        let revision = model.marksRevision
+        try store.save(JournalSettings(path: "B"))
+        #expect(await eventually { model.journals.map(\.path) == ["A", "B"] })
+        #expect(model.marksRevision > revision, "the views read the numbers and the settings again")
+        try store.remove("A")
+        #expect(await eventually { model.journals.map(\.path) == ["B"] })
+        // An empty journal in a folder: its mark stays and the index does not change.
+        try FileManager.default.createDirectory(
+            at: folder.url.appendingPathComponent("Life/Diary"), withIntermediateDirectories: true)
+        try store.save(JournalSettings(path: "Life/Diary"))
+        #expect(await eventually { model.journals.map(\.path).contains("Life/Diary") })
+        try folder.remove("Life/Diary")
+        #expect(await eventually { model.journals.map(\.path) == ["B"] })
+        try folder.write(".note62/journals/broken.json", "{")
+        #expect(await eventually { model.list?.isDamaged == true })
+        following.cancel()
+        await following.value
+    }
+
     @Test func theListFollowsMarksAndFoldersAndSaysWhenAMarkIsDamaged() async throws {
         let folder = try TempFolder()
         try folder.write("B/2026-12-29.md")
@@ -160,8 +191,9 @@ import VaultKit
         try await session.saveJournalSettings(JournalSettings(path: "Diary", agents: true))
         #expect(await session.journalSettings(of: "Diary")?.agents == false)
 
-        // The mark and the protection follow a rename, and come back from the trash.
+        // The mark and the protection follow a rename, and come back from the trash (a closed journal refuses both).
         try await session.locks.unlock(password: "pw")
+        session.openJournal(containing: "Diary")
         let rename = try #require(session.renameModel(for: "Diary"))
         rename.name = "Private"
         await rename.submit()

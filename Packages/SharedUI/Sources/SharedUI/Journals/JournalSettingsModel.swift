@@ -57,6 +57,23 @@ public final class JournalSettingsModel: Identifiable {
 
     public var canSubmit: Bool { !isWorking && !name.allSatisfy(\.isWhitespace) }
 
+    /// Whether the journal is protected now or, a new one, is to be.
+    public func isProtected(in session: VaultSession) -> Bool { path.map(session.isInLockedFolder) ?? protects }
+
+    /// The protection of an existing journal can be removed only while the notes are unlocked.
+    public func cannotUnprotect(in session: VaultSession) -> Bool {
+        path != nil && isProtected(in: session) && session.locks.state != .unlocked
+    }
+
+    /// The switch of the protection. Of an existing journal it changes nothing here, it returns the dialog that does.
+    public func setProtection(_ isOn: Bool) -> LockFlow? {
+        guard let path else {
+            protects = isOn
+            return nil
+        }
+        return isOn ? .lock(path: path, isFolder: true) : .unlockForGood(path: path, isFolder: true)
+    }
+
     /// Makes the journal, or writes its settings and renames it when the name changed. `nil`: it failed, see
     /// ``error``.
     public func submit() async -> Outcome? {

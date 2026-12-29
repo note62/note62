@@ -8,7 +8,7 @@ import Testing
     @Test func withoutAChoiceTheBarIsAsBefore() {
         let choice = PhoneBarChoice()
         #expect(choice.bar == standard)
-        #expect(choice.menu == [.search, .recent, .tags])
+        #expect(choice.menu == [.journals, .search, .recent, .tags])
         #expect(choice.rows.count == AppPlace.allCases.count + 1)
     }
 
@@ -79,7 +79,9 @@ import Testing
     @Test func whatTheVaultCannotShowIsNowhere() {
         let choice = PhoneBarChoice(stored: "home,notes,tasks")
         #expect(choice.bar(hasHomePage: false, dailyNotes: false) == [.notes, .tasks])
-        #expect(choice.menu(hasHomePage: false, dailyNotes: false) == [.favorites, .search, .recent, .tags])
+        #expect(
+            choice.menu(hasHomePage: false, dailyNotes: false)
+                == [.favorites, .journals, .search, .recent, .tags])
         #expect(choice.menu(hasHomePage: true, dailyNotes: true).first == .today)
     }
 

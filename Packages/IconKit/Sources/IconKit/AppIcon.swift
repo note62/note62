@@ -79,6 +79,7 @@ public enum AppIcon: String, CaseIterable, Sendable {
     case codeXml = "code-xml"
     case inbox = "inbox"
     case dailyNote = "calendar-1"
+    case journal = "book-heart"
     case home = "house"
     case welcome = "notebook-text"
     case favorite = "star"

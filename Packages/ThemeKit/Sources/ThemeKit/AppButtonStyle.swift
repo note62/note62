@@ -59,37 +59,46 @@ public struct AppButtonStyle: ButtonStyle {
     }
 
     public static let height: CGFloat = 24
+    /// The one button a screen is about (Unlock with Face ID) has more space inside.
+    public static let roomyHeight: CGFloat = 36
     public static let radius: CGFloat = 6
 
     let kind: Kind
     let colors: AppButtonColors
+    let isRoomy: Bool
 
-    public init(_ kind: Kind = .secondary, colors: AppButtonColors) {
+    public init(_ kind: Kind = .secondary, colors: AppButtonColors, isRoomy: Bool = false) {
         self.kind = kind
         self.colors = colors
+        self.isRoomy = isRoomy
     }
 
     public func makeBody(configuration: Configuration) -> some View {
-        StyledButton(configuration: configuration, kind: kind, colors: colors)
+        StyledButton(configuration: configuration, kind: kind, colors: colors, isRoomy: isRoomy)
     }
 
     private struct StyledButton: View {
         let configuration: Configuration
         let kind: Kind
         let colors: AppButtonColors
+        let isRoomy: Bool
         @State private var hovering = false
         @Environment(\.isEnabled) private var isEnabled
         #if os(iOS)
         // iPhone and iPad: the button grows with the text size of the system (at Large it is 12 and 24 pt).
         @ScaledMetric(relativeTo: .caption) private var textSize: CGFloat = 12
-        @ScaledMetric(relativeTo: .caption) private var height: CGFloat = AppButtonStyle.height
+        @ScaledMetric(relativeTo: .caption) private var baseHeight: CGFloat = AppButtonStyle.height
         @Environment(\.dynamicTypeSize) private var dynamicTypeSize
         private var lineLimit: Int { dynamicTypeSize.isAccessibilitySize ? 3 : 1 }
         #else
         private let textSize: CGFloat = 12
-        private let height = AppButtonStyle.height
+        private let baseHeight = AppButtonStyle.height
         private let lineLimit = 1
         #endif
+
+        private var height: CGFloat {
+            isRoomy ? baseHeight * AppButtonStyle.roomyHeight / AppButtonStyle.height : baseHeight
+        }
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous)
@@ -97,7 +106,7 @@ public struct AppButtonStyle: ButtonStyle {
                 .font(colors.font(textSize, .medium))
                 .foregroundStyle(foreground)
                 .lineLimit(lineLimit)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, isRoomy ? 20 : 10)
                 .frame(minHeight: height, maxHeight: lineLimit == 1 ? height : nil)
                 .background(shape.fill(background))
                 .overlay(shape.strokeBorder(border))

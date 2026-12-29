@@ -69,7 +69,7 @@ public final class VaultSession {
     /// The attachment (an image or a PDF) shown in the middle column instead of the note; `nil` shows the note.
     public internal(set) var openAttachmentPath: String? {
         willSet { if newValue != nil { commitPendingForms() } }
-        didSet { if openAttachmentPath != nil { taskView = nil } }
+        didSet { attachmentPlaceDidChange() }
     }
     /// Counts the changes of the file of ``openAttachmentPath``: a view that holds its content loads it again.
     public internal(set) var attachmentGeneration = 0
@@ -129,7 +129,7 @@ public final class VaultSession {
         didSet { if showsAttachmentFolders != oldValue { attachmentFoldersDidChange() } }
     }
     @ObservationIgnored let preferences: UserDefaults?
-    public internal(set) var note: NoteState = .none
+    public internal(set) var note: NoteState = .none { didSet { noteDidChange(from: oldValue) } }
     /// The note in the editor (text, saving, conflicts); `nil` while no note is loaded.
     public internal(set) var openNote: OpenNote?
     /// Counts the notes opened by the person (a click, a link, a tab, a history step, a view that gave way to a
@@ -314,8 +314,7 @@ public final class VaultSession {
         self.gitSyncNotice = GitSyncNotice(vault: vault.id, root: vault.rootURL, store: gitSyncNoticeStore)
         self.recentPaths = recentsStore?.load(vault: vault.id) ?? []
         self.root = .emptyRoot(name: vault.name)
-        locks.willLock = { [weak self] in self?.mayLockNotes() ?? true }
-        locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
+        followLocks()
         keepVersionsWhenSaving()
         registerAsLive()
     }
@@ -391,7 +390,7 @@ public final class VaultSession {
         openNote?.close(finally: true)
         for kept in unsavedClosedNotes { kept.close(finally: true) }
         unsavedClosedNotes = []
-        locks.lock()
+        lockNotesOfClosingWindow()
         if syncAttached { sync?.detach() }
         syncAttached = false
         watchTask?.cancel()
@@ -431,9 +430,9 @@ public final class VaultSession {
 
     func setRoot(_ newRoot: TreeItem) {
         guard newRoot != root else { return }
+        linkIndexCache = nil  // first: the observers of the root resolve names
         root = newRoot
         linkRevision += 1
-        linkIndexCache = nil
         suggestionNamesCache = nil
         rebuildRows()
         openNote?.editor.linkStatesDidChange()

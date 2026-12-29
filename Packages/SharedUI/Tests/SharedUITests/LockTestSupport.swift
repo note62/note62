@@ -18,7 +18,14 @@ actor MemoryKeyStore: LockDeviceKeyStore {
         if failsToStore { throw LockError.io("no keychain") }
         items[kid] = rawPrivateKey
     }
-    func load(kid: String) async throws -> Data? { items[kid] }
+    /// What `load` throws: the person cancelled, or the biometry failed.
+    private var loadError: (any Error)?
+    func setLoadError(_ error: any Error) { loadError = error }
+    func holds(kid: String) async -> Bool { has(kid) }
+    func load(kid: String) async throws -> Data? {
+        if let loadError { throw loadError }
+        return items[kid]
+    }
     func remove(kid: String) async throws { items[kid] = nil }
 }
 

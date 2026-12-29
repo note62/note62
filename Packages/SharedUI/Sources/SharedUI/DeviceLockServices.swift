@@ -63,9 +63,24 @@ public struct KeychainLockKeyStore: LockDeviceKeyStore {
             var result: CFTypeRef?
             let status = SecItemCopyMatching(request as CFDictionary, &result)
             if status == errSecItemNotFound { return nil }
+            if status == errSecUserCanceled { throw LockDeviceKeyCancelled() }
             guard status == errSecSuccess, let data = result as? Data else { throw Failure(status: status) }
             return data
         }
+    }
+
+    public func holds(kid: String) async -> Bool {
+        let status = try? await Self.background {
+            let context = LAContext()
+            context.interactionNotAllowed = true
+            var request = Self.query(kid: kid)
+            request[kSecReturnAttributes as String] = true
+            request[kSecUseAuthenticationContext as String] = context
+            var result: CFTypeRef?
+            return SecItemCopyMatching(request as CFDictionary, &result)
+        }
+        // It is there, but reading it needs the biometry.
+        return status == errSecSuccess || status == errSecInteractionNotAllowed
     }
 
     public func remove(kid: String) async throws {

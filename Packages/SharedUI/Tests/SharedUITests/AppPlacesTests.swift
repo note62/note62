@@ -7,7 +7,7 @@ import Testing
     @Test func barAndMenuHaveTheirOrder() {
         #expect(
             AppPlace.shown(hasHomePage: true, dailyNotes: true) == [.home, .today, .notes, .tasks, .favorites])
-        #expect(AppPlace.menu == [.search, .recent, .tags])
+        #expect(AppPlace.menu == [.journals, .search, .recent, .tags])
     }
 
     @Test func homeAndTodayOnlyWhenTurnedOn() {
@@ -47,7 +47,7 @@ import Testing
     @Test func aPlaceHasOnlyTheCaptureThatBelongsToIt() {
         #expect(AppPlace.notes.capture == .newNote)
         #expect(AppPlace.tasks.capture == .newTask)
-        for place in [AppPlace.home, .today, .favorites, .search, .recent, .tags] {
+        for place in [AppPlace.home, .today, .journals, .favorites, .search, .recent, .tags] {
             #expect(place.capture == nil)
         }
     }
