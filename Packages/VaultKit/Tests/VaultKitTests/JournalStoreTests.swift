@@ -197,6 +197,34 @@ import Testing
         }
     }
 
+    /// On a case-sensitive volume (Linux) `Trips` and `trips` may be two folders; elsewhere they are one, and its
+    /// journals move whatever the case of their marks.
+    @Test func aFolderThatDiffersOnlyInCaseKeepsItsMarks() throws {
+        try withVault { vault, folder in
+            let store = JournalStore(vault: vault)
+            try folder.write("Trips/A/2026-12-29.md", "x")
+            let isOneFolder = folder.exists("trips/A/2026-12-29.md")
+            try folder.write("trips/B/2026-12-29.md", "x")
+            try store.save(JournalSettings(path: "Trips/A"))
+            try store.save(JournalSettings(path: "trips/B"))
+            try store.moving(from: "Trips", to: "Travel") {}
+            #expect(
+                store.marks().journals.map(\.path)
+                    == (isOneFolder ? ["Travel/A", "Travel/B"] : ["Travel/A", "trips/B"]))
+        }
+    }
+
+    /// A mark in another case whose folder is not there under that name means the folder that moves.
+    @Test func aMarkInAnotherCaseMovesWithItsFolder() throws {
+        try withVault { vault, folder in
+            let store = JournalStore(vault: vault)
+            try folder.write("Trips/B/2026-12-29.md", "x")
+            try store.save(JournalSettings(path: "trips/B"))
+            try store.moving(from: "Trips", to: "Travel") {}
+            #expect(store.marks().journals.map(\.path) == ["Travel/B"])
+        }
+    }
+
     @Test func nothingIsMovedWhenTheMarksCannotFollow() throws {
         try withVault { vault, folder in
             let store = JournalStore(vault: vault)

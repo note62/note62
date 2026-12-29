@@ -162,6 +162,16 @@ public struct JournalStore: Sendable {
         }
     }
 
+    /// Whether `components`, which differ from `folder` at most in case, name another folder: only a case-sensitive
+    /// volume has both. A name that is not there means `folder`.
+    private func isAnotherFolder(_ components: ArraySlice<String>, than folder: [String]) -> Bool {
+        guard !components.elementsEqual(folder) else { return false }
+        var (first, second) = (stat(), stat())
+        let path = { (parts: [String]) in vault.rootURL.appendingPathComponent(parts.joined(separator: "/")).path }
+        guard lstat(path(Array(components)), &first) == 0, lstat(path(folder), &second) == 0 else { return false }
+        return first.st_ino != second.st_ino || first.st_dev != second.st_dev
+    }
+
     private struct MovedMark {
         let from: String
         let path: String
@@ -182,6 +192,7 @@ public struct JournalStore: Sendable {
         let new = VaultPath.components(destination)
         let isMoved = { (journal: JournalSettings) in
             Self.isWithin(Self.comparable(journal.path), Self.comparable(source))
+                && !isAnotherFolder(VaultPath.components(journal.path).prefix(old.count), than: old)
         }
         let journals = marks.journals.filter(isMoved).map { journal in
             let below = VaultPath.components(journal.path).dropFirst(old.count)
