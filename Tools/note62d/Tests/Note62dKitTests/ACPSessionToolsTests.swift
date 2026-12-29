@@ -25,14 +25,14 @@ struct ACPSessionToolsTests {
         done
         """#
 
-    private struct Given {
+    struct Given {
         var address: String
         var token: String
         var command: String
         var arguments: [String]
     }
 
-    private static func server(
+    static func server(
         tools: Bool = true, record: URL, log: @escaping @Sendable (String) -> Void = { _ in }
     ) async throws -> Env {
         let script = record.appendingPathExtension("sh")
@@ -40,13 +40,14 @@ struct ACPSessionToolsTests {
         return try await Env.withAgent(
             adjust: { configuration in
                 configuration.acp.tools = tools
+                configuration.limits.writesPerMinute = 1_000
                 configuration.acp.agents = [
                     ACPAgentConfiguration(name: "fake", command: "/bin/sh", arguments: [script.path, record.path])
                 ]
             }, log: log)
     }
 
-    private static func temporaryFile() -> URL {
+    static func temporaryFile() -> URL {
         URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("note62d-tools-\(UUID().uuidString)")
     }
 
@@ -55,7 +56,7 @@ struct ACPSessionToolsTests {
         return try #require(line["params"]?["mcpServers"]?.arrayValue)
     }
 
-    private static func given(_ record: URL) throws -> Given {
+    static func given(_ record: URL) throws -> Given {
         let server = try #require(try servers(record).first)
         var environment: [String: String] = [:]
         for variable in server["env"]?.arrayValue ?? [] {
@@ -69,7 +70,7 @@ struct ACPSessionToolsTests {
     }
 
     /// One message to the tools, as the bridge sends it.
-    private static func call(_ given: Given, _ body: String, token: String? = nil) async throws -> (Int, String) {
+    static func call(_ given: Given, _ body: String, token: String? = nil) async throws -> (Int, String) {
         // The test server listens on `localhost`, whichever loopback address that is.
         let address = given.address.replacingOccurrences(of: "127.0.0.1", with: "localhost")
         var request = URLRequest(url: try #require(URL(string: address)))
@@ -82,11 +83,11 @@ struct ACPSessionToolsTests {
         return (status, String(bytes: data, encoding: .utf8) ?? "")
     }
 
-    private static func message(_ method: String, _ params: [String: JSONValue] = [:]) -> String {
+    static func message(_ method: String, _ params: [String: JSONValue] = [:]) -> String {
         String(buffer: rpc(method, params))
     }
 
-    private static func tool(_ name: String, _ arguments: [String: JSONValue]) -> String {
+    static func tool(_ name: String, _ arguments: [String: JSONValue]) -> String {
         message("tools/call", ["name": .string(name), "arguments": .object(arguments)])
     }
 
