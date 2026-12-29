@@ -53,6 +53,38 @@
         }
       }
     },
+    "Remove Entry": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odstranit záznam"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Entry"
+          }
+        }
+      }
+    },
+    "Remove the entry of “%@” for %@?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odstranit záznam „%1$@“ ze dne %2$@?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the entry of “%@” for %@?"
+          }
+        }
+      }
+    },
     "Synced %@": {
       "localizations": {
         "cs": {
@@ -537,6 +569,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "This agent runs on the server of your encrypted synchronization: the connection is encrypted with the key of the vault."
+          }
+        }
+      }
+    },
+    "This text will be deleted:\n%@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento text se smaže:\n%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This text will be deleted:\n%@"
           }
         }
       }
