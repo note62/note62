@@ -98,7 +98,7 @@ extension VaultSession {
         openNote?.editor.linkStatesDidChange()
     }
 
-    private var linkIndex: NoteLinkIndex {
+    var linkIndex: NoteLinkIndex {
         if let cached = linkIndexCache { return cached }
         let built = NoteLinkIndex(root: root)
         linkIndexCache = built
