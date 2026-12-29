@@ -136,6 +136,13 @@ import VaultKit
         #expect(names.count == 1)
     }
 
+    @Test func aPhotoTurnedAnotherWayIsNotTheStoredOne() throws {
+        let photo = try SyntheticPhoto.data(.jpeg)
+        let stored = try PhotoLocation.removed(from: photo)
+        #expect(PhotoLocation.isStoredCopy(stored, of: photo))
+        #expect(!PhotoLocation.isStoredCopy(stored, of: try SyntheticPhoto.data(.jpeg, orientation: 3)))
+    }
+
     @Test func aSharedPhotoThatIsRefusedWaitsAndIsSaidOnce() async throws {
         let (folder, session) = try await start()
         defer { session.stop() }
@@ -166,9 +173,19 @@ import VaultKit
             switch type {
             case "tEXt": keyword + profile
             case "zTXt": keyword + [0, 0x78, 0x9C] + deflated
-            default: keyword + [1, 0, 0, 0, 0x78, 0x9C] + deflated
+            default: keyword + [1, 0, 0, 0, 0x78, 0x9C] + deflated + [1, 2, 3, 4]  // the checksum
             }
         let photo = try png(adding: PNGLocation.chunk(type, content))
+        #expect(throws: PhotoLocation.CannotRemove.self) { try PhotoLocation.removed(from: photo) }
+    }
+
+    /// A few kilobytes of compressed text can be hundreds of megabytes: it is not unpacked past the limit.
+    @Test func aCompressedTextOverTheLimitIsRefused() throws {
+        let text = Data(repeating: 0x20, count: PNGLocation.longestText + 1)
+        let deflated = [UInt8](try (text as NSData).compressed(using: .zlib) as Data)
+        let photo = try png(
+            adding: PNGLocation.chunk("zTXt", Array("Raw profile type xmp".utf8) + [0, 0, 0x78, 0x9C] + deflated))
+        #expect(photo.count < 100_000)
         #expect(throws: PhotoLocation.CannotRemove.self) { try PhotoLocation.removed(from: photo) }
     }
 
@@ -255,7 +272,7 @@ enum SyntheticPhoto {
     static let city = "Nowhereville"
 
     /// A small picture in Display P3, taken on 4 May 2026, turned on its side, with coordinates and place names.
-    static func data(_ type: UTType, located: Bool = true) throws -> Data {
+    static func data(_ type: UTType, located: Bool = true, orientation: Int = 6) throws -> Data {
         let space = try #require(CGColorSpace(name: CGColorSpace.displayP3))
         let context = try #require(
             CGContext(
@@ -266,7 +283,7 @@ enum SyntheticPhoto {
             context.fill(CGRect(x: x, y: 0, width: 1, height: 48))
         }
         var properties: [CFString: Any] = [
-            kCGImagePropertyOrientation: 6,
+            kCGImagePropertyOrientation: orientation,
             kCGImagePropertyExifDictionary: [
                 kCGImagePropertyExifDateTimeOriginal: "2026:05:04 03:02:01", kCGImagePropertyExifLensModel: "Lens",
             ],

@@ -34,12 +34,15 @@ enum PhotoLocation {
         return hasMetadataLocation(source) || MotionPhoto.hasLocation(data)
     }
 
-    /// Whether `stored` is `original` put into the vault: the same bytes, or the same picture without the location
-    /// (the order of the rewritten metadata is not always the same, so its bytes cannot be compared).
+    /// Whether `stored` is `original` put into the vault: the same bytes, or the same picture with the
+    /// same properties, only without the location (the order of the rewritten metadata is not always the same, so its
+    /// bytes cannot be compared).
     static func isStoredCopy(_ stored: Data, of original: Data) -> Bool {
         if stored == original { return true }
-        guard hasLocation(original), !hasLocation(stored), let first = pixels(stored) else { return false }
-        return first == pixels(original)
+        guard hasLocation(original), let cleaned = try? removed(from: original),
+            let first = properties(stored), first == properties(cleaned), let picture = pixels(stored)
+        else { return false }
+        return picture == pixels(cleaned)
     }
 
     // MARK: - Reading
@@ -50,6 +53,11 @@ enum PhotoLocation {
             let type = (CGImageSourceGetType(source) as String?).flatMap({ UTType($0) }), type.conforms(to: .image)
         else { return nil }
         return source
+    }
+
+    /// The orientation, the date and everything else that is kept.
+    private static func properties(_ data: Data) -> NSDictionary? {
+        picture(data).flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) }
     }
 
     private static func pixels(_ data: Data) -> Data? {

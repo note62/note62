@@ -1,3 +1,4 @@
+import Compression
 import Foundation
 import ImageIO
 
@@ -5,8 +6,8 @@ import ImageIO
 /// a PNG, so the chunks are changed here: every other chunk, the picture first of all, keeps its bytes.
 enum PNGLocation {
     private static let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
-    /// The most text of a chunk that is looked into (compressed); more is refused, not skipped.
-    private static let longestText = 4 << 20
+    /// The most text of a chunk that is looked into, packed or unpacked; more is refused, not skipped.
+    static let longestText = 4 << 20
 
     static func removed(from data: Data) throws(PhotoLocation.CannotRemove) -> Data {
         let bytes = [UInt8](data)
@@ -87,9 +88,26 @@ enum PNGLocation {
         }
     }
 
+    /// Unpacked piece by piece and only up to the limit: a few kilobytes can hold hundreds of megabytes.
     private static func inflated(_ data: ArraySlice<UInt8>) -> [UInt8]? {
         // The system takes the deflated data without the two bytes of the zlib header.
-        (try? (Data(data.dropFirst(2)) as NSData).decompressed(using: .zlib)).map { [UInt8]($0 as Data) }
+        var rest = Data(data.dropFirst(2))
+        let filter = try? InputFilter(.decompress, using: .zlib) { (count: Int) -> Data? in
+            let part = rest.prefix(count)
+            rest = rest.dropFirst(count)
+            return part.isEmpty ? nil : part
+        }
+        guard let filter else { return nil }
+        var text: [UInt8] = []
+        do {
+            while let part = try filter.readData(ofLength: 1 << 16), !part.isEmpty {
+                text += part
+                guard text.count <= longestText else { return nil }
+            }
+        } catch {
+            return nil
+        }
+        return text
     }
 
     /// `\n<name>\n<length>\n<hexadecimal bytes in lines>`.
