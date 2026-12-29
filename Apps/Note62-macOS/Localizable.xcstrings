@@ -639,6 +639,16 @@
         }
       }
     },
+    "The entry was changed elsewhere meanwhile, so the text was not written into it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zápis se mezitím změnil jinde, proto se do něj text nezapsal."
+          }
+        }
+      }
+    },
     "The file was stored, but the note that should link it could not be made.": {
       "localizations": {
         "cs": {
@@ -1017,6 +1027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Still time"
+          }
+        }
+      }
+    },
+    "The journal is protected and its keys cannot be read, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník je chráněný a jeho klíče nejde přečíst, proto se nic nezapsalo."
           }
         }
       }
@@ -36216,6 +36236,42 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "“%@” is the folder of the archive, the templates or the daily notes.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ je složka archivu, šablon nebo denních poznámek."
+          }
+        }
+      }
+    },
+    "The journal is being changed right now. Try again in a moment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník se právě mění. Zkuste to za chvíli znovu."
+          }
+        }
+      }
+    },
+    "ribbon.label.journals": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deníky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journals"
           }
         }
       }
