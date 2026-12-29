@@ -4,6 +4,11 @@ import SwiftUI
 import ThemeKit
 import VaultKit
 
+extension EnvironmentValues {
+    /// How much of the note area the column of a place lies over, at its left (iPad in portrait).
+    @Entry var noteCoveredWidth: CGFloat = 0
+}
+
 // The wide window of the iPad (docs/09, "iPad"): the rail, the column of the place chosen there and the note. In
 // landscape the column is beside the note; in portrait it slides over it and hides once something is chosen.
 
@@ -64,6 +69,7 @@ struct TabletLayout: View {
                 NavigationStack {
                     NoteOrView(session: session, host: host, mode: $mode)
                         .environment(\.noteBarShowsPath, true)
+                        .environment(\.noteCoveredWidth, !beside && columnShown ? width : 0)
                         .toolbar {
                             if beside {
                                 FlatToolbarItem(placement: .topBarLeading) { columnButton }
@@ -75,6 +81,7 @@ struct TabletLayout: View {
                                 session.openFromList(notePath, besideList: false) { session.open(notePath) }
                             }
                             .id(shown.path)
+                            .navigationTitle("Habit")
                             .navigationBarTitleDisplayMode(.inline)
                             .flatBar()
                             .flatBack()

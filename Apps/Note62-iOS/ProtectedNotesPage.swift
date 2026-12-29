@@ -96,6 +96,8 @@ struct ProtectedNotesPage: View {
             }
             ActionButton(title: "Create Recovery Key…") { flow = .recoveryKey }
                 .disabled(locks.state != .unlocked)
+                // The two buttons are one group.
+                .listRowSeparator(.hidden, edges: .bottom)
             ActionButton(title: "Reset Password with Recovery Key…") { flow = .resetPassword }
                 .disabled(!locks.hasRecoveryKey)
         } header: {

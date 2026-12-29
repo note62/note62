@@ -150,7 +150,8 @@ private struct BoardCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             details
             if card.line != nil {
-                Text(card.notePath).font(.caption).foregroundStyle(palette.muted).lineLimit(1)
+                Text(verbatim: TaskNoteLink(notePath: card.notePath).text).font(.caption).foregroundStyle(palette.muted)
+                    .lineLimit(1)
             }
         }
         .padding(10)

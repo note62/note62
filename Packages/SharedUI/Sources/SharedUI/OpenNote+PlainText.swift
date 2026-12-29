@@ -19,13 +19,13 @@ extension EditorConfiguration {
 
 extension OpenNote {
     /// The language of the file when it is a diagram source (docs/03): plain text that is drawn as one diagram.
-    public var diagram: DiagramFile? { DiagramFile(fileName: path) }
+    public var diagram: DiagramFile? { DiagramFile(fileName: DiagramEmbeds.shownPath(path)) }
 
     /// A CSV file (docs/22): plain text that is drawn as one table.
-    public var isCSV: Bool { CSVFile.isCSV(path) }
+    public var isCSV: Bool { CSVFile.isCSV(DiagramEmbeds.shownPath(path)) }
 
     /// A JSON or YAML file (#832): plain text that is edited as code and shown as a block of code.
-    public var dataFile: DataFile? { DataFile(fileName: path) }
+    public var dataFile: DataFile? { DataFile(fileName: DiagramEmbeds.shownPath(path)) }
 
     /// Plain text that is not Markdown: a diagram source, a CSV file or a data file.
     public var isPlainText: Bool { diagram != nil || isCSV || dataFile != nil }

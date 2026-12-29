@@ -67,6 +67,7 @@ struct SyncSheet: View {
                     }
             }
         }
+        .environment(\.buttonsOnCard, true)
     }
 }
 

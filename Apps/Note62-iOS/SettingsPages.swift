@@ -125,7 +125,9 @@ struct FolderRolesSettingsPage: View {
         Section {
             let folder = binding(session.settings.templatesFolder, session.setTemplatesFolder)
             Picker("Templates folder", selection: folder) {
-                ForEach(session.templateFolderChoices, id: \.self) { Label($0, icon: .folder).tag($0) }
+                // The value of the picker draws the icon against the text, without any space: an en space keeps them
+                // apart.
+                ForEach(session.templateFolderChoices, id: \.self) { Label("\u{2002}" + $0, icon: .folder).tag($0) }
             }
             Picker("Daily note template", selection: binding(session.dailyTemplatePath, session.setDailyTemplate)) {
                 Text("None").tag("")
@@ -171,7 +173,7 @@ struct FolderRolesSettingsPage: View {
         case .areas: "Areas"
         case .resources: "Resources"
         case .archive: "Archive"
-        case .journal: "Journal"
+        case .journal: "Daily Notes"
         }
     }
 }

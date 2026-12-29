@@ -58,6 +58,7 @@ struct AgentSettingsSheet: View {
             // A vault that has no settings of its own yet gets them, as on the Mac.
             .task { settings.ensureOwnSettings(for: vaultID) }
         }
+        .environment(\.buttonsOnCard, true)
     }
 }
 

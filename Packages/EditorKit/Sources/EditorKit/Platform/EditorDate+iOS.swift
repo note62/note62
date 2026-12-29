@@ -58,7 +58,7 @@ extension EditorController {
         weak var host: UIHostingController<DateSheet>?
         let sheet = DateSheet(
             value: request.startValue(today: todayDate), allowsRecurrence: request.context.allowsRecurrence,
-            openEditor: false,
+            openEditor: false, colors: core.style.dateSheetColors,
             set: { [weak self] value in
                 // The caret goes behind the date (the buffer keeps the old selection for other edits): typing on
                 // after the sheet must not land inside the new date.
@@ -84,6 +84,15 @@ extension EditorController {
             responder = current.next
         }
         return nil
+    }
+}
+
+extension EditorStyle {
+    fileprivate var dateSheetColors: DateSheetColors {
+        DateSheetColors(
+            background: Color(tokens[.background].platformColor), bar: Color(tokens[.chrome].platformColor),
+            accent: Color(tokens[.accent].platformColor),
+            scheme: appearance == .dark ? .dark : .light)
     }
 }
 #endif

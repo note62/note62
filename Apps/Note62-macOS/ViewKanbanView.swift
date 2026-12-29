@@ -122,7 +122,8 @@ private struct CardView: View {
                 }
             }
             if card.line != nil {
-                Text(card.notePath).chromeFont(11).foregroundStyle(chrome.muted).lineLimit(1)
+                Text(verbatim: TaskNoteLink(notePath: card.notePath).text).chromeFont(11).foregroundStyle(chrome.muted)
+                    .lineLimit(1)
             }
         }
         .padding(10)

@@ -154,6 +154,7 @@ struct TaskRowView: View {
             value: DatePickerValue(
                 date: task.due?.date ?? today, time: task.due?.time, recurrence: task.recurrence),
             allowsRecurrence: true, openEditor: fromRepeatMenu,
+            colors: palette.dateSheetColors,
             set: { value in model.setSchedule(value, of: row, fromRepeatMenu: fromRepeatMenu) },
             remove: task.due == nil ? nil : { model.setDue(nil, of: row) })
     }
