@@ -68,6 +68,13 @@ import VaultKit
         #expect(model.marksRevision > revision, "the views read the numbers and the settings again")
         try store.remove("A")
         #expect(await eventually { model.journals.map(\.path) == ["B"] })
+        // An empty journal in a folder: its mark stays and the index does not change.
+        try FileManager.default.createDirectory(
+            at: folder.url.appendingPathComponent("Life/Diary"), withIntermediateDirectories: true)
+        try store.save(JournalSettings(path: "Life/Diary"))
+        #expect(await eventually { model.journals.map(\.path).contains("Life/Diary") })
+        try folder.remove("Life/Diary")
+        #expect(await eventually { model.journals.map(\.path) == ["B"] })
         try folder.write(".note62/journals/broken.json", "{")
         #expect(await eventually { model.list?.isDamaged == true })
         following.cancel()
