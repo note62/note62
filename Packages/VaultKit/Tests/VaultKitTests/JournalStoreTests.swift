@@ -76,7 +76,8 @@ import Testing
         }
     }
 
-    @Test func marksThatCannotBeReachedAreReportedNotTakenForNone() throws {
+    @Test(.enabled(if: geteuid() != 0, "root ignores the permissions"))
+    func marksThatCannotBeReachedAreReportedNotTakenForNone() throws {
         try withVault { vault, folder in
             try JournalStore(vault: vault).save(JournalSettings(path: "Trip"))
             let metadata = folder.path(".note62")

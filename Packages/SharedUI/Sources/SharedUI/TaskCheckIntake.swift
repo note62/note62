@@ -148,7 +148,7 @@ public final class TaskCheckIntake {
 
     /// Where the note of the record is now.
     private func locate(_ check: TaskCheck, in session: VaultSession) async -> Location {
-        let access = AgentNoteAccess(vault: session.vault, excludedFolders: [])
+        let access = AgentNoteAccess(vault: session.vault, closesJournals: false)
         // A file that cannot be read now says nothing about the check: the record waits.
         guard !isUnreadable(check.path, in: session) else { return .stop(.kept) }
         if access.canUseNow(check.path), isNote(of: check, at: check.path, in: session) { return .at(check.path) }

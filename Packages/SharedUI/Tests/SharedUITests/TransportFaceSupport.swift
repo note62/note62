@@ -1,6 +1,7 @@
 import Foundation
 import LockKit
 import SyncKit
+import Testing
 import VaultKit
 
 @testable import SharedUI
@@ -152,6 +153,9 @@ final class StoreTraffic: @unchecked Sendable {
 @MainActor
 struct ConversionClient {
     let folder: TempFolder
+    /// Holds the account file. It is kept here because a ``TempFolder`` nobody holds removes itself in the background,
+    /// while the service writes the account into it.
+    let support: TempFolder
     let vault: Vault
     let server = InMemoryRemoteServer()
     let face = TransportFace()
@@ -165,6 +169,7 @@ struct ConversionClient {
         let support = try TempFolder()
         for (path, text) in files { try folder.write(path, text) }
         self.folder = folder
+        self.support = support
         let vault = try Vault.open(at: folder.url)
         self.vault = vault
         let hooks = AdapterHooks()
@@ -188,6 +193,7 @@ struct ConversionClient {
         model.user = "tester"
         model.password = "correct-horse-battery"
         await model.setEnabled(true)
+        #expect(model.setupError == nil)
     }
 
     func text(_ path: String) -> String? {
