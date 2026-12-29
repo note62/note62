@@ -58,11 +58,12 @@ extension Vault {
     private func listTrash(now: Date, locked: Bool) throws -> [TrashEntry] {
         let raw: [RawTrashEntry]
         var live: [String: TrashLedger.Identity] = [:]
+        var isComplete = true
         do {
             let root = try openDirectory([Self.trashFolderName], create: false, path: Self.trashFolderName)
             defer { close(root) }
             var found: [RawTrashEntry] = []
-            try walkTrash(root, prefix: [], into: &found, identities: &live)
+            try walkTrash(root, prefix: [], into: &found, identities: &live, isComplete: &isComplete)
             raw = found
         } catch VaultError.notFound {
             return []
@@ -84,7 +85,8 @@ extension Vault {
             for key in keys { times[key] = moment }
         } else {
             // An empty folder is there too: the undo and the mark of an empty journal need to know where it was.
-            ledger.prune(keeping: TrashLedger.withAncestors(of: keys).union(live.keys))
+            // What is in a folder that could not be read is not known to be gone.
+            if isComplete { ledger.prune(keeping: TrashLedger.withAncestors(of: keys).union(live.keys)) }
             for key in keys { times[key] = ledger.time(for: key) ?? moment }
             if locked && (changed || ledger != before || logExists()) { try? storeTrashLedger(ledger) }
         }
@@ -388,10 +390,11 @@ extension Vault {
         var origins = TrashOrigins()
         var raw: [RawTrashEntry] = []
         var live: [String: TrashLedger.Identity] = [:]
+        var isComplete = true
         do {
             let root = try openDirectory([Self.trashFolderName], create: false, path: Self.trashFolderName)
             defer { close(root) }
-            try walkTrash(root, prefix: [], into: &raw, identities: &live)
+            try walkTrash(root, prefix: [], into: &raw, identities: &live, isComplete: &isComplete)
         } catch VaultError.notFound {
             return origins
         } catch {
@@ -399,6 +402,9 @@ extension Vault {
             return origins
         }
         let ledger = loadTrashLedger()
+        // What could not be read counts as something of any journal; so does a folder without a file when a newer
+        // version wrote the notes.
+        origins.hasUnknown = !isComplete || ledger.isIncomplete || (ledger.isForeign && !live.isEmpty)
         origins.present = Set(live.keys)
         for (key, record) in ledger.moved where live[key] == record.identity {
             guard let origin = record.origin.map(JournalStore.comparable) else { continue }
@@ -425,21 +431,30 @@ extension Vault {
         var recordIdentity: TrashLedger.Identity
     }
 
+    /// `isComplete` becomes false when something is there and cannot be looked at (it is left out).
     private func walkTrash(
         _ directory: Int32, prefix: [String], into found: inout [RawTrashEntry],
-        identities: inout [String: TrashLedger.Identity]
+        identities: inout [String: TrashLedger.Identity], isComplete: inout Bool
     ) throws {
         for name in try Self.names(in: directory).sorted() {
             var info = stat()
-            guard fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { continue }
             if prefix.isEmpty && TrashLedger.isReserved(name) { continue }
+            guard fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
+                if errno != ENOENT { isComplete = false }
+                continue
+            }
             if info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) {
                 let child = openat(directory, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-                guard child >= 0 else { continue }
-                defer { close(child) }
+                if child < 0 && errno == ENOENT { continue }
                 let folder = ([Self.trashFolderName] + prefix + [name]).joined(separator: "/")
                 Self.addIdentity(of: info, at: folder, to: &identities)
-                try walkTrash(child, prefix: prefix + [name], into: &found, identities: &identities)
+                guard child >= 0 else {
+                    isComplete = false
+                    continue
+                }
+                defer { close(child) }
+                try walkTrash(
+                    child, prefix: prefix + [name], into: &found, identities: &identities, isComplete: &isComplete)
             } else {
                 let entryIdentity = Self.identity(of: info)
                 let path = ([Self.trashFolderName] + prefix + [name]).joined(separator: "/")
@@ -492,7 +507,13 @@ extension Vault {
         }
         defer { closedir(stream) }
         var names: [String] = []
-        while let entry = readdir(stream) {
+        while true {
+            errno = 0
+            guard let entry = readdir(stream) else {
+                // A folder read half way is not one with fewer items.
+                guard errno == 0 else { throw VaultError.io(Self.trashFolderName, AtomicFile.posixError()) }
+                break
+            }
             let name = withUnsafePointer(to: &entry.pointee.d_name) {
                 $0.withMemoryRebound(to: CChar.self, capacity: Int(NAME_MAX) + 1) { String(cString: $0) }
             }

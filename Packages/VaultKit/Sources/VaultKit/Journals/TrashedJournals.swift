@@ -187,7 +187,7 @@ extension Vault {
     private func returning(
         _ trashPath: String, to destination: String, isFolder: Bool, kept: JournalStore
     ) throws -> [(from: String, to: String)] {
-        let origin = originInTrash(trashPath)
+        let origin = try originInTrash(trashPath)
         let parts = VaultPath.components(origin)
         let target = VaultPath.components(destination)
         let marks = kept.marks()
@@ -214,7 +214,7 @@ extension Vault {
             let below = VaultPath.components(journal.path).dropFirst(parts.count)
             // A journal of the folder that went to the trash by itself is another item.
             let inTrash = rootURL.path + "/" + ([trashPath] + below).joined(separator: "/")
-            guard FileKind.of(path: inTrash) == .directory else { return nil }
+            guard try FileKind.inspect(path: inTrash) == .directory else { return nil }
             return (journal.path, (target + below).joined(separator: "/"))
         }
     }
@@ -252,15 +252,17 @@ extension Vault {
     }
 
     /// The path the item had before it went to the trash; the one it has there when nobody noted it.
-    private func originInTrash(_ trashPath: String) -> String {
+    private func originInTrash(_ trashPath: String) throws -> String {
         let parts = VaultPath.components(trashPath)
         let below = Array(parts.dropFirst())
         var names = NameIndex()
-        guard let (directory, live) = try? openTrashChain(parts, names: &names) else {
-            return below.joined(separator: "/")
-        }
+        let (directory, live) = try openTrashChain(parts, names: &names)
         close(directory)
-        return loadTrashLedger().origin(ofTrashed: below, live: live) ?? below.joined(separator: "/")
+        let ledger = loadTrashLedger()
+        guard !ledger.isIncomplete else {
+            throw VaultError.io(path: trashPath, message: "The notes of the trash cannot be read.")
+        }
+        return ledger.origin(ofTrashed: below, live: live) ?? below.joined(separator: "/")
     }
 
     // MARK: - What is left

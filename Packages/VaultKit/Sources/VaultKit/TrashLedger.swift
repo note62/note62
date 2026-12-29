@@ -103,6 +103,8 @@ struct TrashLedger: Equatable {
     private(set) var seen: [String: Record] = [:]
     /// The snapshot was written by a newer version: it is read as unknown and never written over.
     private(set) var isForeign = false
+    /// A file of the ledger is there and could not be read, so this ledger may miss notes: it is never written over.
+    var isIncomplete = false
     /// How many bytes of the log this ledger was built from (see ``Vault/storeTrashLedger(_:)``).
     private(set) var logBytes = 0
 
@@ -327,15 +329,25 @@ extension Vault {
 
     /// The ledger as it is on disk: the snapshot and the log, folded.
     func loadTrashLedger() -> TrashLedger {
+        var isIncomplete = false
         func read(_ name: String) -> Data? {
-            try? readFileData(components: [Self.trashFolderName, name], path: name)
+            do {
+                return try readFileData(components: [Self.trashFolderName, name], path: name)
+            } catch VaultError.notFound {
+                return nil
+            } catch {
+                isIncomplete = true
+                return nil
+            }
         }
-        return TrashLedger(snapshot: read(TrashLedger.fileName), log: read(TrashLedger.logName))
+        var ledger = TrashLedger(snapshot: read(TrashLedger.fileName), log: read(TrashLedger.logName))
+        ledger.isIncomplete = isIncomplete
+        return ledger
     }
 
     /// Writes the snapshot and drops the log that is part of it now. Call under the lock.
     func storeTrashLedger(_ ledger: TrashLedger) throws {
-        guard !ledger.isForeign else { return }
+        guard !ledger.isForeign, !ledger.isIncomplete else { return }
         let directory = try openDirectory([Self.trashFolderName], create: false, path: Self.trashFolderName)
         defer { close(directory) }
         try AtomicFile.write(

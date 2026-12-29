@@ -239,6 +239,33 @@ import Testing
         }
     }
 
+    /// What cannot be read is not empty: neither a listing nor a clean-up forgets a journal because of it.
+    @Test(
+        .enabled(if: geteuid() != 0, "root ignores the permissions"),
+        arguments: [".trash/Life 2", ".trash/Life 2/Trip", ".trash/.trash-times.log"])
+    func aTrashThatCannotBeReadIsNotEmpty(unreadable: String) throws {
+        try withJournal(at("Life/Trip")) { vault, folder, journals in
+            // The name in the trash is another one, so only the note of the ledger tells the place.
+            try folder.write("Life/x.md")
+            _ = try vault.moveToTrash("Life/x.md")
+            let trashed = try vault.moveToTrash("Life")
+            #expect(trashed == ".trash/Life 2")
+            chmod(folder.path(unreadable), 0)
+            defer { chmod(folder.path(unreadable), 0o700) }
+            _ = try vault.listTrash()
+            vault.removeEmptyTrashFolders()
+            if unreadable != ".trash/Life 2/Trip" {
+                #expect(throws: VaultError.self) { try vault.restoreFromTrash(trashed, to: "Life") }
+                #expect(!folder.exists("Life/Trip") && journals.marks().journals.isEmpty)
+            }
+
+            chmod(folder.path(unreadable), 0o700)
+            _ = try vault.listTrash()
+            try vault.restoreFromTrash(trashed, to: "Life")
+            #expect(journals.marks().journals == [at("Life/Trip")])
+        }
+    }
+
     @Test func theMarksOfTheTrashAreNoItems() throws {
         try withJournal { vault, folder, _ in
             _ = try vault.moveToTrash("Trip")
