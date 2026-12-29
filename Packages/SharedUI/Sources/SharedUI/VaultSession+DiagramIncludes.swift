@@ -18,6 +18,7 @@ extension VaultSession {
             if unlocked == nil, LockedFolderStorage.isLocked(folder: VaultPath.parent(of: path), among: folders) {
                 return .locked
             }
+            if vault.isInClosedJournal(path) { return .locked }
             return Self.includedFile(path, vault: vault, session: unlocked)
         }
     }

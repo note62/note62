@@ -17,6 +17,19 @@ Jednotlivá poznámka nebo celá složka může být zamčená: obsah je na disk
 - **Odemknout trvale:** poznámku jde vrátit do běžného stavu (dešifrovat).
 - V seznamech a stromu je u zamčené poznámky ikona zámku. Název souboru zůstává viditelný (návrh), obsah ne.
 
+## Lock of one journal
+
+A protected journal ([ADR 0015](adr/0015-journals.md)) is a protected folder with a gate of its own in front of the one key of the vault (`JournalGate`, `VaultSession.session(for:)` in SharedUI). Its content is readable only while the notes are unlocked **and** the journal is open.
+
+- **Opening.** Unlocking the notes opens no journal. In place of an entry the window shows the lock screen and asks for Face ID, Touch ID or the password, also when the notes are unlocked already; only the journal of that entry opens (and the other locked notes unlock with it). Which journals are open is shared by all windows of the vault.
+- **What asks the gate:** the editor (whatever opened the entry: tree, search, quick switcher, link, tab, history), protected attachments in their own view, in the preview and in an export, embedded diagrams and CSV tables, `!include`, drawings, printing, the conflict window and the encryption state in the information of a note. The index, Spotlight, widgets and the menu bar know only the names of locked notes, and there is no version history of them to show.
+- **Changes.** An entry, the journal or a folder that holds it is not renamed, moved, trashed or unprotected while the journal is closed. A rename elsewhere fixes the links in its entries; the dialog shows how many, not their text. The use of attachments and the recovery of an interrupted protection read entries in memory and show nothing.
+- **Closing.** What is typed in the journal is saved in every window first, then its editors, previews and caches are dropped. When a save fails, nothing is dropped, the journal stays open everywhere and the window says so. Locking the notes in one window closes the journals in all of them; a window that only goes away leaves open the journal that another one shows.
+- **A mark that cannot be read** (`.note62/journals/`) does not say which folder it names. Until it can be read, every protected folder behaves as a journal and asks.
+- **Limits.** A file that stays readable in the folder (see below) is not behind the gate. A conversation of the agent that was encrypted when an earlier unprotected journal became protected opens with the unlocked notes: its list does not say which notes it held.
+
+The gate protects against somebody who looks at an unlocked app; it is not a second layer of encryption.
+
 ## Protecting a folder
 
 Protecting a folder encrypts every note and every other file in it and in its subfolders (#1393), whether a note links to the file or not. Attachments of those notes that lie elsewhere are handled as for a single note.

@@ -314,8 +314,7 @@ public final class VaultSession {
         self.gitSyncNotice = GitSyncNotice(vault: vault.id, root: vault.rootURL, store: gitSyncNoticeStore)
         self.recentPaths = recentsStore?.load(vault: vault.id) ?? []
         self.root = .emptyRoot(name: vault.name)
-        locks.willLock = { [weak self] in self?.mayLockNotes() ?? true }
-        locks.didUnlock = { [weak self] in self?.notesDidUnlock() }
+        followLocks()
         keepVersionsWhenSaving()
         registerAsLive()
     }
@@ -391,7 +390,7 @@ public final class VaultSession {
         openNote?.close(finally: true)
         for kept in unsavedClosedNotes { kept.close(finally: true) }
         unsavedClosedNotes = []
-        locks.lock()
+        lockNotesOfClosingWindow()
         if syncAttached { sync?.detach() }
         syncAttached = false
         watchTask?.cancel()
