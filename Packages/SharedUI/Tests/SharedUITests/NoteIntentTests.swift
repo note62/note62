@@ -112,6 +112,22 @@ import VaultKit
         #expect(session.openNote?.editor.text == withID("- [ ] old\n- [ ] new\n"))
     }
 
+    @Test func aTaskGoesThroughTheEditorOfAnotherWindowToo() async throws {
+        let folder = try TempFolder()
+        try folder.write("Inbox/Tasks.md", "- [ ] old\n")
+        let window = try await makeSession(folder)
+        defer { window.stop() }
+        window.open("Inbox/Tasks.md")
+        #expect(await eventually { window.openNote?.path == "Inbox/Tasks.md" })
+        window.openNote?.editor.applyTextChange(to: "- [ ] old\n- [ ] typed\n")
+        let other = try await makeSession(folder)
+        defer { other.stop() }
+        _ = try await other.intentAddTask("new")
+        #expect(window.openNote?.editor.text == withID("- [ ] old\n- [ ] typed\n- [ ] new\n"))
+        #expect(window.openNote?.conflict == nil)
+        #expect(try withoutNewID(window.vault.readNote(at: "Inbox/Tasks.md")) == "- [ ] old\n- [ ] typed\n- [ ] new\n")
+    }
+
     @Test func newNoteIsMadeAndOpened() async throws {
         let folder = try TempFolder()
         let session = try await makeSession(folder)

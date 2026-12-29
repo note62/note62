@@ -419,6 +419,86 @@
         }
       }
     },
+    "Add Task": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat úkol"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Task"
+          }
+        }
+      }
+    },
+    "Add to Inbox": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidat do Inboxu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Inbox"
+          }
+        }
+      }
+    },
+    "Added to the Inbox.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidáno do Inboxu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to the Inbox."
+          }
+        }
+      }
+    },
+    "Adds a task to a note, or to the Inbox when you choose none.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidá úkol do poznámky, nebo do Inboxu, když žádnou nevyberete."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds a task to a note, or to the Inbox when you choose none."
+          }
+        }
+      }
+    },
+    "Adds a text to the end of a note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přidá text na konec poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds a text to the end of a note."
+          }
+        }
+      }
+    },
     "After %lld minutes": {
       "localizations": {
         "cs": {
@@ -445,6 +525,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agenti smějí tento deník číst"
+          }
+        }
+      }
+    },
+    "Append ${text} to ${note}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připsat ${text} do poznámky ${note}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Append ${text} to ${note}"
+          }
+        }
+      }
+    },
+    "Append to Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připsat do poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Append to Note"
           }
         }
       }
@@ -481,6 +593,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Change Day…"
+          }
+        }
+      }
+    },
+    "Check ${habit}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odškrtnout ${habit}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check ${habit}"
+          }
+        }
+      }
+    },
+    "Check Habit": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odškrtnout návyk"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Habit"
+          }
+        }
+      }
+    },
+    "Checks a habit for a day, today when you choose none. A habit with values in its record asks for one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odškrtne návyk pro vybraný den, bez výběru pro dnešek. Návyk s hodnotami v záznamu se na hodnotu zeptá."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks a habit for a day, today when you choose none. A habit with values in its record asks for one."
           }
         }
       }
@@ -561,6 +721,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copy Token"
+          }
+        }
+      }
+    },
+    "Daily notes are switched off in this vault.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denní poznámky jsou v tomto vaultu vypnuté."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily notes are switched off in this vault."
           }
         }
       }
@@ -655,6 +831,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enter a name."
+          }
+        }
+      }
+    },
+    "Find Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najít poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Notes"
+          }
+        }
+      }
+    },
+    "Find notes with ${text}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najít poznámky s textem ${text}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find notes with ${text}"
+          }
+        }
+      }
+    },
+    "Finds the notes that contain all the words and returns them.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najde poznámky, které obsahují všechna slova, a vrátí je."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finds the notes that contain all the words and returns them."
           }
         }
       }
@@ -941,6 +1165,22 @@
         }
       }
     },
+    "Makes a note and opens it. Without a folder it goes to the Inbox, or where the template says.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vytvoří poznámku a otevře ji. Bez složky ji uloží do Inboxu, nebo tam, kam určí šablona."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Makes a note and opens it. Without a folder it goes to the Inbox, or where the template says."
+          }
+        }
+      }
+    },
     "met": {
       "localizations": {
         "cs": {
@@ -1065,6 +1305,86 @@
         }
       }
     },
+    "Open ${note}": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít poznámku ${note}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open ${note}"
+          }
+        }
+      }
+    },
+    "Open Daily Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít denní poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Daily Note"
+          }
+        }
+      }
+    },
+    "Open Today’s Note": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít dnešní poznámku"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Today’s Note"
+          }
+        }
+      }
+    },
+    "Opens a note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevře poznámku."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens a note."
+          }
+        }
+      }
+    },
+    "Opens the daily note of a day, today when you choose none, and makes it when it does not exist.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevře denní poznámku vybraného dne, bez výběru dnešní. Když neexistuje, vytvoří ji."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the daily note of a day, today when you choose none, and makes it when it does not exist."
+          }
+        }
+      }
+    },
     "partly met": {
       "localizations": {
         "cs": {
@@ -1181,12 +1501,60 @@
         }
       }
     },
+    "Returns the open tasks due today and earlier.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vrátí otevřené úkoly s termínem dnes a dříve."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Returns the open tasks due today and earlier."
+          }
+        }
+      }
+    },
     "Right after leaving it": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
             "value": "Hned po odchodu"
+          }
+        }
+      }
+    },
+    "Saved. Note62 adds it after you unlock the device.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uloženo. Note62 to přidá, až zařízení odemknete."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved. Note62 adds it after you unlock the device."
+          }
+        }
+      }
+    },
+    "Saves a text as a new note in the Inbox.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uloží text jako novou poznámku v Inboxu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves a text as a new note in the Inbox."
           }
         }
       }
@@ -1455,6 +1823,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Task Views"
+          }
+        }
+      }
+    },
+    "Tasks for today: %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dnešní úkoly: %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks for today: %lld"
           }
         }
       }
@@ -1883,12 +2267,76 @@
         }
       }
     },
+    "The folder is not there any more, or Shortcuts may not use it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka už neexistuje, nebo ji Zkratky nesmějí použít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder is not there any more, or Shortcuts may not use it."
+          }
+        }
+      }
+    },
     "The folder of the journal has the same name.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
             "value": "Stejně se jmenuje i složka deníku."
+          }
+        }
+      }
+    },
+    "The habit is already checked for that day. The value was not written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návyk je pro ten den už odškrtnutý. Hodnota se nezapsala."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The habit is already checked for that day. The value was not written."
+          }
+        }
+      }
+    },
+    "The habit was checked.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Návyk je odškrtnutý."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The habit was checked."
+          }
+        }
+      }
+    },
+    "The Inbox is locked. Nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inbox je zamčený. Nic se nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Inbox is locked. Nothing was written."
           }
         }
       }
@@ -1915,6 +2363,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deník je chráněný a jeho klíče nejde přečíst, proto se nic nezapsalo."
+          }
+        }
+      }
+    },
+    "The note could not be written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámku se nepodařilo zapsat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note could not be written."
+          }
+        }
+      }
+    },
+    "The note is not there any more, or Shortcuts may not use it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka už neexistuje, nebo ji Zkratky nesmějí použít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is not there any more, or Shortcuts may not use it."
+          }
+        }
+      }
+    },
+    "The note is open and cannot be saved. Open it in Note62 and try again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka je otevřená a nejde uložit. Otevřete ji v Note62 a zkuste to znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note is open and cannot be saved. Open it in Note62 and try again."
+          }
+        }
+      }
+    },
+    "The note was created.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámka je vytvořená."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The note was created."
           }
         }
       }
@@ -1963,6 +2475,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The key of the encrypted vault is not on this device. Set up the synchronization again."
+          }
+        }
+      }
+    },
+    "The notes are still being indexed. Try again in a moment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky se ještě indexují. Zkuste to za chvíli znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes are still being indexed. Try again in a moment."
           }
         }
       }
@@ -2019,6 +2547,54 @@
         }
       }
     },
+    "The task was added.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úkol je přidaný."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task was added."
+          }
+        }
+      }
+    },
+    "The template is not there any more, or Shortcuts may not use it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Šablona už neexistuje, nebo ji Zkratky nesmějí použít."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The template is not there any more, or Shortcuts may not use it."
+          }
+        }
+      }
+    },
+    "The text was added to the note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text je připsaný do poznámky."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text was added to the note."
+          }
+        }
+      }
+    },
     "The token cannot be read from the Keychain. Create a new one.": {
       "localizations": {
         "cs": {
@@ -2051,6 +2627,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nastavení některého deníku nejde přečíst"
+          }
+        }
+      }
+    },
+    "There is nothing to write.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Není co zapsat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to write."
           }
         }
       }
@@ -2161,6 +2753,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "tento týden"
+          }
+        }
+      }
+    },
+    "Title": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Název"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
           }
         }
       }
@@ -2277,6 +2885,22 @@
         }
       }
     },
+    "Unlock the device and try again. Nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemkněte zařízení a zkuste to znovu. Nic se nezapsalo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the device and try again. Nothing was written."
+          }
+        }
+      }
+    },
     "Unlock the notes first to remove the protection.": {
       "localizations": {
         "cs": {
@@ -2309,6 +2933,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "What do you want to remember about this day?"
+          }
+        }
+      }
+    },
+    "What should be recorded?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Co se má zapsat?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What should be recorded?"
           }
         }
       }

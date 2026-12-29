@@ -50,7 +50,7 @@ Aplikace `Apps/Note62-iOS` sdílí s Macem modely ze `SharedUI`, vlastní má je
 | Agent | přímé API (Anthropic, OpenAI, Gemini) a vzdálení ACP agenti, historie konverzací, rychlé akce AI, návrhy úprav; bez lokálních agentů, Ollamy a serveru MCP | `AgentSheet.swift`, `SharedUI/AgentPlatformPolicy.swift` |
 | Sdílení do Note62 | webová adresa, text, fotky, videa, PDF a soubory; místo, tagy a komentář | `Apps/Note62-iOS-ShareExtension`, `ShareTakeover.swift` |
 | Widgety | Dnes, Návyky, Rychlá tlačítka a zamykací obrazovka; odškrtnutí úkolu a návyku přímo ve widgetu | `Apps/Note62-iOS-Widgets`, `TaskCheckTakeover.swift` ([ADR 0013](../adr/0013-widget-checking.md)) |
-| Zkratky a Spotlight | záměry Nová poznámka, Přidat do Inboxu, Přidat úkol, Otevřít dnešní poznámku a Otevřít poznámku (všechny otevřou aplikaci); poznámky ve Spotlightu | `Apps/Note62-iOS/Intents/` |
+| Zkratky a Spotlight | záměry Nová poznámka, Přidat do Inboxu, Přidat úkol, Připsat do poznámky, Otevřít denní poznámku, Otevřít poznámku, Najít poznámky, Dnešní úkoly a Odškrtnout návyk (aplikaci otevřou jen ty, které ukazují poznámku); ovládací prvky Nová poznámka a Nový úkol pro Control Center; poznámky ve Spotlightu | `Apps/Note62-Intents/`, `QuickCaptureControls.swift`, `CoreSpotlightIndexer.swift` |
 | Vzhled | stejná témata jako na Macu, import tématu, ikona aplikace | `ThemeSettingsSections.swift`, `AppIconSection.swift` |
 
 Sdílení a widgety potřebují App Group. Ve výchozím stavu je vypnutá (`NOTE62_IOS_SHARING = NO`), zapíná ji vlastník při podepisování ([11](../11-distribuce.md#sharing-to-note62-owner-once)); bez ní okno sdílení i widgety jen řeknou, co chybí.
@@ -93,7 +93,7 @@ Kód je na `main`, ale tohle nejde potvrdit testy ani sestavením bez podpisu:
 Podle číslovaných dokumentů `docs/`, ověřeno hledáním v kódu:
 
 - **Synchronizace** (`docs/06`, `docs/13`): adaptér CloudKit; `note62d` jako klient jiného serveru; nastavitelný limit velikosti souboru (pevně 100 MiB); průběh a pozastavení velkého nahrávání v aplikaci; synchronizace uložených pohledů a oblíbených.
-- **Systémové integrace** (`docs/10`): web clipper a rozšíření Safari ([#1047](https://github.com/note62/note62/issues/1047), odloženo); widgety na Macu; záměry Najít poznámky a Úkoly na dnes, složka a šablona u nové poznámky, poznámky a úkoly jako entity Zkratek, ovládací prvek pro Control Center; Připomínky a Kalendář (EventKit); Handoff.
+- **Systémové integrace** (`docs/10`): web clipper a rozšíření Safari ([#1047](https://github.com/note62/note62/issues/1047), odloženo); widgety na Macu; záměr Nový zápis do deníku; ovládací prvky pro Control Center na Macu; Připomínky a Kalendář (EventKit); Handoff.
 - **Editor** (`docs/03`): barvení kódových bloků podle jazyka, sbalování sekcí, vložení HTML jako Markdown, vložení URL nad výběrem jako odkaz, kalendář denních poznámek.
 - **Náhled a export** (`docs/04`): export „Markdown pro sdílení“, záložní PlantUML server.
 - **Přílohy** (`docs/05`): příkaz „Nepoužité přílohy“, odstranění polohy z fotek.

@@ -95,6 +95,44 @@ import VaultKit
         }
     }
 
+    /// The Mac: a button of a notification waits for a window there, so the service opens nothing by itself.
+    @Test func theAppMayOpenTheVaultInAWayOfItsOwn() async throws {
+        let harness = try await Harness(["a.md": "a\n"])
+        defer { harness.stop() }
+        var closed = 0
+        let later = Later()
+        let vaults = IntentVaults(
+            service: harness.service, open: { _ in BackgroundVault(session: harness.session) { closed += 1 } },
+            attempts: 200, pause: { try await Task.sleep(for: .milliseconds(5)) }, finish: { later.jobs.append($0) })
+        let used = try await vaults.run(in: harness.session.vault.id, needsIndex: false, writes: false) { $0 }
+        #expect(used === harness.session && harness.service.openForAction == nil)
+        await later.run()
+        #expect(closed == 1)
+    }
+
+    @Test func aVaultOpenedWithoutAWindowDoesNotMakeTheDailyNoteOfItsHomePage() async throws {
+        let folder = try TempFolder()
+        try folder.write("A.md", "# A\n")
+        try Vault.open(at: folder.url).setHomePage(.dailyNote)
+        let store = InMemoryVaultStore()
+        let bookmarks = FakeBookmarks()
+        let vault = try Vault.open(at: folder.url)
+        store.recents = [
+            RecentVault(
+                id: vault.id, name: vault.name, bookmark: try bookmarks.service.make(folder.url), lastOpened: Date())
+        ]
+        let model = AppModel(
+            store: store, bookmarks: bookmarks.service, welcomeNote: { WelcomeNote(fileName: "Welcome.md", text: "") },
+            watcherBackend: .polling(interval: 0.1))
+        let opened = try #require(await model.openWindowless(vault.id))
+        await opened.session.homeStartTask?.value
+        #expect(opened.session.root.item(at: "A.md") != nil && opened.session.openNote == nil)
+        #expect(!folder.exists("Journal"))
+        #expect(store.lastVaultID == nil)
+        opened.close()
+        #expect(opened.session.isStopped)
+    }
+
     @Test func aVaultThatOpensTooLateIsClosedAndTheIntentDoesNothing() async throws {
         let harness = try await Harness(["a.md": "a\n"])
         defer { harness.stop() }

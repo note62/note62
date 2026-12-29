@@ -22,7 +22,7 @@ struct NewNoteIntent: AppIntent {
         _ = try await performNoteIntent(opensNote: true) {
             try await $0.intentCreateNote(
                 title: noteTitle, text: text ?? "", folder: folder, template: template,
-                settings: SpotlightService.settings())
+                settings: IntentPlatform.exclusions())
         }
         return .result(dialog: "The note was created.")
     }
@@ -62,7 +62,7 @@ struct AddTaskIntent: AppIntent {
         let write: @MainActor (VaultSession) async throws -> Void = {
             _ = try await $0.intentAddTask(
                 text, due: date, priority: priority?.value, tag: tag, note: target,
-                settings: SpotlightService.settings())
+                settings: IntentPlatform.exclusions())
         }
         var waits = false
         let line = NoteIntentPlanner.taskLine(from: text, due: date, priority: priority?.value, tag: tag)
@@ -93,7 +93,7 @@ struct AppendToNoteIntent: AppIntent {
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         guard let id = IntentNoteID(note.id) else { throw NoteIntentError(failure: .noteGone) }
         _ = try await performInBackground(vault: id.vault, needsIndex: true, writes: true) {
-            try await $0.intentAppend(text, to: id, settings: SpotlightService.settings())
+            try await $0.intentAppend(text, to: id, settings: IntentPlatform.exclusions())
         }
         return .result(dialog: "The text was added to the note.")
     }
@@ -127,7 +127,7 @@ struct OpenNoteIntent: AppIntent {
     @MainActor func perform() async throws -> some IntentResult {
         guard let id = IntentNoteID(note.id) else { throw NoteIntentError(failure: .noteGone) }
         _ = try await performNoteIntent(vault: id.vault, opensNote: true) {
-            try await $0.intentOpenNote(id, settings: SpotlightService.settings())
+            try await $0.intentOpenNote(id, settings: IntentPlatform.exclusions())
         }
         return .result()
     }

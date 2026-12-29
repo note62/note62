@@ -1,6 +1,5 @@
 import AppIntents
 import SharedUI
-import UIKit
 
 /// A note as Shortcuts and Siri know it (docs/10, "App Intents"). What may be offered, and whether a note may still be
 /// used when it comes back, is `VaultSession+IntentNotes.swift`, tested without the system.
@@ -38,14 +37,14 @@ struct NoteEntity: AppEntity {
 /// are for the unlocked device only; a query has no authentication policy, so it asks by itself.
 struct NoteEntityQuery: EntityStringQuery {
     @MainActor func entities(for identifiers: [String]) async throws -> [NoteEntity] {
-        guard UIApplication.shared.isProtectedDataAvailable else { return identifiers.map(NoteEntity.init(unnamed:)) }
+        guard IntentPlatform.isUnlocked else { return identifiers.map(NoteEntity.init(unnamed:)) }
         let ids = identifiers.compactMap(IntentNoteID.init)
         var found: [String: NoteEntity] = [:]
         for vault in Set(ids.map(\.vault)) {
             let wanted = ids.filter { $0.vault == vault }
             do {
                 let notes = try await performInBackground(vault: vault, needsIndex: true, writes: false) {
-                    await $0.intentNotes(with: wanted, settings: SpotlightService.settings())
+                    await $0.intentNotes(with: wanted, settings: IntentPlatform.exclusions())
                 }
                 for note in notes { found[note.id.string] = NoteEntity(note) }
             } catch let error as NoteIntentError where error.failure == .noVault {
@@ -57,9 +56,9 @@ struct NoteEntityQuery: EntityStringQuery {
     }
 
     @MainActor func entities(matching string: String) async throws -> [NoteEntity] {
-        guard UIApplication.shared.isProtectedDataAvailable else { return [] }
+        guard IntentPlatform.isUnlocked else { return [] }
         return try await performInBackground(needsIndex: true, writes: false) {
-            await $0.intentNotes(matching: string, settings: SpotlightService.settings()).map(NoteEntity.init)
+            await $0.intentNotes(matching: string, settings: IntentPlatform.exclusions()).map(NoteEntity.init)
         }
     }
 

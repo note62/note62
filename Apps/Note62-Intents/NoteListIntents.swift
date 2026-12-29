@@ -20,7 +20,7 @@ struct FindNotesIntent: AppIntent {
 
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<[NoteEntity]> {
         let notes = try await performInBackground(needsIndex: true, writes: false) {
-            try await $0.intentFindNotes(text, limit: limit, settings: SpotlightService.settings())
+            try await $0.intentFindNotes(text, limit: limit, settings: IntentPlatform.exclusions())
         }
         return .result(value: notes.map(NoteEntity.init))
     }
@@ -34,7 +34,7 @@ struct TasksForTodayIntent: AppIntent {
 
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<[TaskEntity]> & ProvidesDialog {
         let tasks = try await performInBackground(needsIndex: true, writes: false) {
-            try await $0.intentTasksForToday(settings: SpotlightService.settings())
+            try await $0.intentTasksForToday(settings: IntentPlatform.exclusions())
         }
         return .result(value: tasks.map(TaskEntity.init), dialog: "Tasks for today: \(tasks.count)")
     }

@@ -121,10 +121,8 @@ extension VaultSession {
             root.item(at: path + "." + LockedFile.pathExtension) == nil
         else { throw NoteIntentFailure.locked }
         guard !isHeldByMove(path), !isHeldByMove(folder) else { throw NoteIntentFailure.failed }
-        let key = VaultPath.normalized(path)
-        let editor = ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
-            .first { VaultPath.normalized($0.path) == key }
-        if let editor {
+        // The editor may be the one of another window, or of the window under the icon in the menu bar.
+        if let editor = intentWriter(of: path).note {
             try await Self.savedChange(of: editor) {
                 let updated = NoteIntentPlanner.appending(line, to: editor.editor.text)
                 guard editor.editor.applyTextChange(to: updated) else { throw NoteIntentFailure.failed }

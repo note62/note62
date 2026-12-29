@@ -144,9 +144,10 @@ Four buttons: **New Note**, **New Task**, **New Scan** and **Open Note62**. They
 - App Shortcuts s frázemi („Přidej úkol do Note62“) anglicky i česky. Siri česky neumí ([seznam jazyků](https://www.apple.com/ios/feature-availability/), ověřeno 29. 12. 2026), české názvy a fráze proto platí v aplikaci Zkratky a ve Spotlightu, hlasem jen v jazyce, který Siri podporuje. Fráze neobsahují názvy poznámek.
 - Akční tlačítko na iPhonu a ovládací prvky v Control Center: Rychlé zachycení. Hotové: ovládací prvky Nová poznámka a Nový úkol (`QuickCaptureControls`), které si uživatel sám přidá do Control Center, na zamykací obrazovku nebo na Akční tlačítko. Otevřou aplikaci stejnou cestou jako tlačítka widgetu a nabídka ikony; samy nic nezapisují.
 
-### Stav na iOS
+### Stav
 
-- Hotové záměry: Nová poznámka (název, text, složka, šablona), Přidat do Inboxu, Přidat úkol (text, termín, priorita, tag, poznámka), Otevřít denní poznámku (datum), Otevřít poznámku a Připsat do poznámky (poznámka ze seznamu nebo z hledání), Najít poznámky (text, počet), Dnešní úkoly a Odškrtnout návyk (den, hodnota). `AppShortcutsProvider` je v `Apps/Note62-iOS/Intents/`, fráze jsou v `AppShortcuts.xcstrings` (cs, en).
+- **iPhone, iPad and Mac (#1508):** the same intents, in `Apps/Note62-Intents`, which the iOS app and both Mac apps compile. What differs is `IntentPlatform` of each app; for the Mac see the end of this section.
+- Hotové záměry: Nová poznámka (název, text, složka, šablona), Přidat do Inboxu, Přidat úkol (text, termín, priorita, tag, poznámka), Otevřít denní poznámku (datum), Otevřít poznámku a Připsat do poznámky (poznámka ze seznamu nebo z hledání), Najít poznámky (text, počet), Dnešní úkoly a Odškrtnout návyk (den, hodnota). `AppShortcutsProvider` je v `Apps/Note62-Intents/`, fráze jsou tamtéž v `AppShortcuts.xcstrings` (cs, en).
 - Záměry běží v procesu aplikace a zapisují přes `VaultSession`, žádná druhá cesta zápisu. Nová poznámka a Inbox míří do složky s rolí Inbox (jinak `Inbox/`), úkol na konec `Tasks.md` v ní (jako agentní nástroj `add_task`). Vlastní rozšíření App Intents není: z rozšíření se dá dostat jen k App Group, ne k vaultu.
 - **On screen or in the background (#1508):** an intent that shows a note opens the app; Add to Inbox, Add Task and Append to Note run in the background (`supportedModes` `.background`). They use the window that has the vault, else the vault used last is opened without a window, as for a button of a notification (`IntentVaults`). A window that opens the same vault meanwhile has its own session and shares the one synchronization.
 - **Lists:** Find Notes (full text, all the words, at most 50) and Tasks for Today (the open tasks of the view Today, with those from before) return notes and tasks for the next steps. They run in the background, ask for the unlocked device and leave out what the rules for notes below leave out. When it is not known which folders are protected they fail with a message: an empty list would say that there is nothing. A task carries its text, due date, priority, tags and note; no step takes a task as a parameter.
@@ -159,6 +160,12 @@ Four buttons: **New Note**, **New Task**, **New Scan** and **Open Note62**. They
 - **Locked device:** names of notes are given only on the unlocked device, and Append to Note asks to unlock it. Add to Inbox and Add Task run on the locked device too; they say nothing about the content of the vault.
 - Do zamčené složky ani zamčené poznámky záměr nikdy nezapíše prostý text.
 - Pravidla (titulek z textu, řádek úkolu) jsou v `NoteIntentPlanner`, nabízené poznámky ve `VaultSession+IntentNotes.swift`, provedení ve `VaultSession+Intents.swift`, běh bez okna v `IntentVaults`; vše má testy bez systémových služeb.
+- **On the Mac:**
+  - An intent that shows a note uses the window the user works in, or opens the main window when the app runs without one (the icon in the menu bar only), and brings that window forward.
+  - The others run in the session of a window that has the vault, else in one opened without a window. A task for `Tasks.md` that is open in another window, or in the window under the icon in the menu bar, goes through that editor, so typed text stays.
+  - No record is kept for a locked device: the vault can be written while the screen is locked.
+  - The Mac has no page Spotlight and no list of folders excluded from it, so only protected and hidden folders are left out (`IntentPlatform.exclusions`).
+  - The buttons of task notifications still wait for a window, and there are no controls for Control Center: the Mac app has no widget extension.
 
 ## Spotlight
 

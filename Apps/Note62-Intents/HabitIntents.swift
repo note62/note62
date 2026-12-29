@@ -1,7 +1,6 @@
 import AppIntents
 import SharedUI
 import TasksKit
-import UIKit
 
 /// A habit as Shortcuts and Siri know it (docs/10): a note, so with the identifier of one.
 struct HabitEntity: AppEntity {
@@ -18,7 +17,7 @@ struct HabitEntity: AppEntity {
 /// Finds habits for a parameter. Their names are for the unlocked device only, like those of notes.
 struct HabitEntityQuery: EntityStringQuery {
     @MainActor func entities(for identifiers: [String]) async throws -> [HabitEntity] {
-        guard UIApplication.shared.isProtectedDataAvailable else {
+        guard IntentPlatform.isUnlocked else {
             return identifiers.map { HabitEntity(id: $0, name: String(localized: "Habit")) }
         }
         let ids = identifiers.compactMap(IntentNoteID.init)
@@ -27,7 +26,7 @@ struct HabitEntityQuery: EntityStringQuery {
             let wanted = ids.filter { $0.vault == vault }
             do {
                 let habits = try await performInBackground(vault: vault, needsIndex: true, writes: false) {
-                    await $0.intentHabits(with: wanted, settings: SpotlightService.settings())
+                    await $0.intentHabits(with: wanted, settings: IntentPlatform.exclusions())
                 }
                 for habit in habits { found[habit.id.string] = HabitEntity(id: habit.id.string, name: habit.title) }
             } catch let error as NoteIntentError where error.failure == .noVault {
@@ -38,9 +37,9 @@ struct HabitEntityQuery: EntityStringQuery {
     }
 
     @MainActor func entities(matching string: String) async throws -> [HabitEntity] {
-        guard UIApplication.shared.isProtectedDataAvailable else { return [] }
+        guard IntentPlatform.isUnlocked else { return [] }
         return try await performInBackground(needsIndex: true, writes: false) {
-            await $0.intentHabits(matching: string, settings: SpotlightService.settings())
+            await $0.intentHabits(matching: string, settings: IntentPlatform.exclusions())
                 .map { HabitEntity(id: $0.id.string, name: $0.title) }
         }
     }
@@ -74,13 +73,13 @@ struct RecordHabitIntent: AppIntent {
         var text = value ?? ""
         if value == nil {
             let asks = try await performInBackground(vault: id.vault, needsIndex: true, writes: false) {
-                try await $0.intentHabitTakesValue(id, on: day, settings: SpotlightService.settings())
+                try await $0.intentHabitTakesValue(id, on: day, settings: IntentPlatform.exclusions())
             }
             if asks { text = try await $value.requestValue("What should be recorded?") }
         }
         let written = text
         _ = try await performInBackground(vault: id.vault, needsIndex: true, writes: true) {
-            try await $0.intentCheckHabit(id, on: day, value: written, settings: SpotlightService.settings())
+            try await $0.intentCheckHabit(id, on: day, value: written, settings: IntentPlatform.exclusions())
         }
         return .result(dialog: "The habit was checked.")
     }

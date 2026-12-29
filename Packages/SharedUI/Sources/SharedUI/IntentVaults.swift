@@ -1,6 +1,21 @@
 import Foundation
 import VaultKit
 
+extension AppModel {
+    /// Opens the remembered vault `id` in this model, made for it, without a window: for an App Intent or a button of a
+    /// notification. It does not become the vault used last. Its home page is not opened: a daily note must not be made
+    /// because a shortcut looked something up.
+    /// - Returns: `nil` when the vault did not open; the model is shut down then.
+    public func openWindowless(_ id: UUID) async -> BackgroundVault? {
+        remembersOpenedVaults = false
+        guard await open(recentID: id, start: .restoreTabs), let session else {
+            shutdown()
+            return nil
+        }
+        return BackgroundVault(session: session) { self.shutdown() }
+    }
+}
+
 /// Gives an App Intent that shows nothing the session of its vault (docs/10, "App Intents"): the one of a window that
 /// is ready, else one opened without a window, the way a button of a notification gets it (``TaskNotificationService``).
 ///
@@ -22,21 +37,25 @@ public final class IntentVaults {
     }
 
     private let service: TaskNotificationService
+    private let open: @MainActor (UUID) async -> BackgroundVault?
     private let attempts: Int
     private let pause: @MainActor () async throws -> Void
     private let finish: @MainActor (@escaping @MainActor () async -> Void) -> Void
     private var holds: [UUID: Hold] = [:]
 
     /// - Parameters:
+    ///   - open: opens a vault that no window shows; without it `openForAction` of the service does.
     ///   - attempts: how many times to look whether the vault is ready, with `pause` between the looks. Together they
     ///     have to stay well below the 30 seconds of the system.
     ///   - finish: runs what is left after the result (the app asks the system for time for it).
     public init(
-        service: TaskNotificationService, attempts: Int = 100,
+        service: TaskNotificationService, open: (@MainActor (UUID) async -> BackgroundVault?)? = nil,
+        attempts: Int = 100,
         pause: @escaping @MainActor () async throws -> Void = { try await Task.sleep(for: .milliseconds(150)) },
         finish: @escaping @MainActor (@escaping @MainActor () async -> Void) -> Void
     ) {
         self.service = service
+        self.open = open ?? { [service] in await service.openForAction?($0) }
         self.attempts = attempts
         self.pause = pause
         self.finish = finish
@@ -102,7 +121,7 @@ public final class IntentVaults {
         hold.users = 1
         holds[vaultID] = hold
         Task {
-            let opened = await service.openForAction?(vaultID)
+            let opened = await open(vaultID)
             // The intent gave up while the vault was opening.
             guard !hold.isClosed else {
                 opened?.close()

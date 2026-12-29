@@ -409,7 +409,7 @@ final class MenuBarController: NSObject {
     }
 
     private func openStandalone() async -> VaultSession? {
-        let model = standalone ?? makeStandalone()
+        let model = standalone ?? Self.makeWindowless()
         standalone = model
         model.refreshRecents()
         // No window: the stored tabs are not changed, the start of a window decides about them.
@@ -444,7 +444,8 @@ final class MenuBarController: NSObject {
         self.standalone = nil
     }
 
-    private func makeStandalone() -> AppModel {
+    /// A model without a window, for the desk and for the App Intents.
+    static func makeWindowless() -> AppModel {
         AppModel(
             store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
             enrichment: SearchSettings.enrichment, readsAttachments: SearchSettings.readsAttachments,
@@ -497,6 +498,12 @@ final class MenuBarController: NSObject {
     private func showApp(window: Bool = true) {
         NSApp.activate(ignoringOtherApps: true)
         guard window, NoteLinkOpener.shared.openModels.isEmpty else { return }
+        openMainWindowScene()
+    }
+
+    /// Opens the main window scene. Without a window so far there is no action of SwiftUI for it: the app is then opened
+    /// like from Finder.
+    func openMainWindowScene() {
         if let openMainWindow {
             openMainWindow()
         } else {

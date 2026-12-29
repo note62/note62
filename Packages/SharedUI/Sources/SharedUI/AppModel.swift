@@ -422,11 +422,11 @@ public final class AppModel {
     /// after this model was made).
     /// - Returns: whether that vault is open now.
     @discardableResult
-    public func open(recentID id: UUID) async -> Bool {
+    public func open(recentID id: UUID, start: VaultStart = .byHand) async -> Bool {
         refreshRecents()
         if session?.vault.id == id { return true }
         guard let recent = recents.first(where: { $0.id == id }) else { return false }
-        await open(recent: recent)
+        await open(recent: recent, start: start)
         return session?.vault.id == id
     }
 

@@ -15,7 +15,8 @@ Note62/
 ├── Apps/
 │   ├── Note62-macOS/          # AppKit + SwiftUI shell, menu, okna
 │   ├── Note62-iOS/            # SwiftUI shell, iPhone + iPad
-│   └── Extensions/            # Share, Widget, App Intents
+│   ├── Note62-Intents/        # App Intents, společné pro Mac i iOS
+│   └── Extensions/            # Share, Widget
 └── Packages/
     ├── VaultKit/              # vault, soubory, sledování změn, bookmarky
     ├── MarkdownKit/           # tokenizér pro zvýraznění, parser rozšíření, odkazy
