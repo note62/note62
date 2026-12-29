@@ -41,7 +41,8 @@ import VaultKit
         #expect(!(try await overview(env)).contains("entrytask"))
     }
 
-    @Test func aMoveIsRefusedWhenTheMarksCannotBeWritten() async throws {
+    @Test(.enabled(if: geteuid() != 0, "root ignores the permissions"))
+    func aMoveIsRefusedWhenTheMarksCannotBeWritten() async throws {
         let env = try await vault()
         let marks = env.root.appendingPathComponent(".note62/journals").path
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: marks)
