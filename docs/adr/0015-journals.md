@@ -1,6 +1,6 @@
 # ADR 0015: Journals
 
-- Status: proposed (issue #1289). Nothing of it is implemented; the questions at the end are for the owner.
+- Status: accepted (issue #1289). Nothing of it is implemented yet.
 - Date: 2026-12-29
 
 ## Context
@@ -28,6 +28,8 @@ One file per journal, `.note62/journals/<id>.json`, where `<id>` is the same has
 
 Journals cannot be nested and cannot be the vault root, the trash, the archive, the templates or the folder of daily notes.
 
+**New Journal** creates the folder in the root of the vault. In the first version an existing folder cannot become a journal and a journal cannot stop being one.
+
 ## Entries
 
 - An entry is a `.md` or `.md.n62lock` file in the journal folder or below it (not in `attachments/`) whose name starts with a date: `YYYY-MM-DD`, followed by nothing or by a space.
@@ -46,8 +48,8 @@ Journals cannot be nested and cannot be the vault root, the trash, the archive, 
 There is one password, one key and one `LockSession` per vault; a journal does not get a key of its own. The lock of a journal is a gate of the app in front of that session.
 
 - The app keeps, per vault and shared by all windows (like `LockActivity`), which protected journals are **open**. A path in a protected journal is readable only when the session is unlocked **and** that journal is open: `session(for: path)` answers instead of `currentSession` wherever content is read to be shown, searched, exported or printed. It covers every way in: timeline, tree, search, quick switcher, links, embeds, preview.
-- Opening a locked journal asks for Face ID / Touch ID or the password. It unlocks the session if needed and opens only that journal.
-- A journal closes `lockAfter` seconds after no window shows it or one of its entries; with 0 at once. While it is shown, the general lock of the notes (5 minutes without activity, background, screen lock, ⌘L) applies, and locking the session closes all journals.
+- A protected journal asks for Face ID, Touch ID or the password every time it is closed, also when the notes are already unlocked. It unlocks the session if needed and opens only that journal: the other locked notes unlock with it (one session), other protected journals stay closed.
+- A journal closes `lockAfter` seconds after it is left, that is after no window shows it or one of its entries (the 1 and 5 minutes count from then); with 0 at once. While it is shown, the general lock of the notes (5 minutes without activity, background, screen lock, ⌘L) applies, and locking the session closes all journals.
 - Closing follows the lock of the session: open text of the journal is saved in every window first, then its editors, previews and caches are dropped. When a save fails, the journal stays open and says so.
 - Writing a new entry never needs the key: the public key is enough (docs/16), but the timeline of a locked journal shows nothing and offers to unlock.
 
@@ -73,7 +75,7 @@ One function in VaultKit answers which folders are **closed to agents**: every p
 
 Closed means like an excluded folder: not listed, searched, read or written, including its `attachments/`.
 
-**Limit:** an agent or a program that runs with the rights of the user (local ACP agents, `n62`, any editor) reads the files of an unprotected journal directly; Note62 cannot prevent that (docs/08). Only protection keeps a journal from them. The text of the switch has to say this.
+**Limit:** an agent or a program that runs with the rights of the user (local ACP agents, `n62`, any editor) reads the files of an unprotected journal directly; Note62 cannot prevent that (docs/08). Only protection keeps a journal from them. The switch stays; its description says that it cannot stop programs with the rights of the user and recommends protection.
 
 Synchronization and WebDAV tokens are not agents: they carry the whole journal (ciphertext when protected).
 
@@ -104,10 +106,9 @@ Verified in the code (`main` of 29 December 2026):
 
 Missing, needed before a protected journal is complete:
 
-1. The editor of the Mac takes no photo or file into a protected note (docs/05).
-2. #1393 part 2 is not in `main` yet (#1418, #1423, #1424, #1431): files that reach a protected folder from outside, existing files of a folder being protected, and marking what stayed readable.
-3. A picture in a locked journal is readable only up to 50 MB; a larger file is refused at insertion (stays so).
-4. New code of the journal must not add readable copies: the entry file is created (encrypted) before a picture is attached to it, suggestions are read into memory, the quick-capture scan draft (`ScanDrafts`, readable with file protection) is not used for a protected entry, and timeline pictures stay in memory.
+1. The editor of the Mac takes no photo or file into a protected note (docs/05); #1446 adds it and is not merged yet.
+2. A picture in a locked journal is readable only up to 50 MB; a larger file is refused at insertion (stays so).
+3. New code of the journal must not add readable copies: the entry file is created (encrypted) before a picture is attached to it, suggestions are read into memory, the quick-capture scan draft (`ScanDrafts`, readable with file protection) is not used for a protected entry, and timeline pictures stay in memory.
 
 ## Screens and settings
 
@@ -115,15 +116,15 @@ Missing, needed before a protected journal is complete:
 - The list of journals has **New Journal**; the settings sheet holds the rows of the issue. Turning protection on or off runs the existing protection of the folder with its dialog, which also says that a lost password and recovery key mean a lost journal.
 - **New Entry** opens an empty field. Nothing is created until there is text or a picture; an entry left empty is removed.
 - Suggestions: on iPhone the Journaling Suggestions picker (the app gets only what was picked; it needs the entitlement `com.apple.developer.journal.allow`, to be verified with the signing of the public repository). None on the Mac.
-- Export of a trip: the existing export of notes, joined for a journal.
+- Export of a trip: the existing export of notes, joined for a journal. A protected journal can be exported as PDF after unlocking and a confirmation (docs/16), although the app refuses the export of other protected content today.
 
 ## Split into pull requests
 
-Prerequisite: #1418, #1423, #1424, #1431 are merged.
+Prerequisite: the protection of all files of a folder (#1393 part 2) is in `main`.
 
 | # | Content | Main files | Tests |
 | --- | --- | --- | --- |
-| J0 | Photos and files into a protected note in the Mac editor | `Apps/Note62-macOS` editor insertion, `SharedUI/VaultSession+LockAttachments.swift` | SharedUI: inserted file is encrypted, no readable copy, over 50 MB refused |
+| J0 | Photos and files into a protected note in the Mac editor (#1446) | `Apps/Note62-macOS` editor insertion, `SharedUI/VaultSession+LockAttachments.swift` | SharedUI: inserted file is encrypted, no readable copy, over 50 MB refused |
 | J1 | Journal marks and entry names | `VaultKit/Journals/` (`JournalStore`, `JournalEntryName`), `GitIgnoreRecommendation.swift` | VaultKit: read, write, merge, damaged file, rename and delete, names and dates |
 | J2 | Synchronization of the marks | `SyncKit` (`SyncedMetadata`, `SyncLocalStore`, journal path rules), `note62d/LockMetadata.swift`, docs/06, 13 | SyncKit: round trip, merge, server that refuses; note62d: accepted paths |
 | J3 | Tasks and agents stay out | `IndexKit/VaultIndex+TaskScope.swift`, `ViewsKit/ViewEngine.swift`, `ViewsKit/ViewData.swift`, `AgentKit/NoteAccess.swift`, `MCPKit/NoteAccess.swift`, `NoteWriteSupport.swift`, `note62d/ACPWorkingCopy.swift`, `ACPSessionTools.swift`, docs/07, 08 | each package: counts, views, saved boards, calendars and table counts, habits; every surface refuses a closed journal |
@@ -137,13 +138,15 @@ Prerequisite: #1418, #1423, #1424, #1431 are merged.
 
 Each is at most about 800 added lines; J5 to J7 are split further when they grow. Order: J0 and J1 first (independent), J2 to J4 after J1, J5 after J3 and J4, then J6 and J7, then J8 to J10. note62d with J2 and J3 has to be deployed before journals are used with a server.
 
-## Questions for the owner
+## Decisions of the owner
 
-1. Where does **New Journal** create the folder? Recommended: in the root of the vault.
-2. Can an existing folder become a journal and a journal stop being one? Recommended: not in the first version.
-3. Does a protected journal ask for Face ID or the password even when the notes are already unlocked? Recommended: yes (the design assumes it).
-4. Does unlocking a journal also unlock the other locked notes? Recommended: no visible difference from unlocking a note: yes, they unlock (one session).
-5. Do "after 1 minute" and "after 5 minutes" count from leaving the journal? Recommended: yes (assumed).
-6. The switch "Agents may read this journal" cannot stop programs with the rights of the user. Recommended: keep the switch, say it in its description and recommend protection.
-7. Can a protected journal be exported as PDF? docs/16 allows export of protected content after unlocking and a confirmation, the app refuses it today. Recommended: allow it for journals with the confirmation.
-8. A new Czech vault from the PARA template creates a folder "Deník". Recommended: create "Denní poznámky" in new vaults, keep existing ones.
+Decided on 29 December 2026 (issue #1289).
+
+1. New Journal creates the folder in the root of the vault.
+2. An existing folder cannot become a journal, and a journal cannot stop being one, in the first version.
+3. A protected journal asks for Face ID, Touch ID or the password every time it is closed, also when the notes are already unlocked, and closes again by its own time after it is left.
+4. Unlocking a journal also unlocks the other locked notes; other protected journals stay closed.
+5. The 1 and 5 minutes count from leaving the journal.
+6. The switch for agents stays; its description says that it cannot stop programs with the rights of the user and recommends protection.
+7. A protected journal can be exported as PDF after a confirmation.
+8. New vaults from the PARA template create the folder of daily notes as "Denní poznámky" (Czech) and "Daily Notes" (English) instead of "Deník" and "Journal"; existing vaults do not change.

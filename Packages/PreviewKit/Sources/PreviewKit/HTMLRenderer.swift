@@ -53,6 +53,12 @@ public final class HTMLRenderer: NSObject {
     /// How long a change of the text waits for the next one before the page is drawn again.
     static let debounce: Duration = .milliseconds(250)
 
+    /// Decrypts a protected file the page asks for, as in the preview of a note.
+    public var protectedResourceLoader: ProtectedResourceLoader? {
+        get { handler.protectedResourceLoader }
+        set { handler.protectedResourceLoader = newValue }
+    }
+
     public convenience init(vaultRoot: URL?) {
         self.init(vaultRoot: vaultRoot, protections: .all)
     }
@@ -96,6 +102,12 @@ public final class HTMLRenderer: NSObject {
             guard !Task.isCancelled else { return }
             self.load(html: html, path: path)
         }
+    }
+
+    /// What was decrypted for the page is not available any more (the vault was locked) or became available: the
+    /// next `render` draws the page again, also with the same text.
+    public func discardProtectedResources() {
+        loadedHTML = nil
     }
 
     /// Waits until the page that was asked for is loaded (for tests).
@@ -239,6 +251,11 @@ private final class RenderSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     var document: Document?
+
+    var protectedResourceLoader: ProtectedResourceLoader? {
+        get { vault.protectedResourceLoader }
+        set { vault.protectedResourceLoader = newValue }
+    }
 
     init(vaultRoot: URL?) {
         // The folder of the app files is empty: nothing of `note62://app/…` is ever served.

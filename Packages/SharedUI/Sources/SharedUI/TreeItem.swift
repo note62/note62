@@ -40,15 +40,18 @@ public struct TreeItem: Identifiable, Hashable, Sendable {
 
     /// The language of a diagram source file (`.mermaid`, `.mmd`, `.puml`, `.plantuml`), `nil` for everything else.
     /// Such a file is an attachment for the vault (renaming, moving, the trash), but it opens in the editor.
-    public var diagramLanguage: DiagramFile? { kind == .attachment ? DiagramFile(fileName: name) : nil }
+    public var diagramLanguage: DiagramFile? { kind == .attachment ? DiagramFile(fileName: sourceName) : nil }
 
     public var isDiagram: Bool { diagramLanguage != nil }
 
     /// A CSV file (docs/22): an attachment for the vault like a diagram file, and it opens in the editor as plain text.
-    public var isCSV: Bool { kind == .attachment && CSVFile.isCSV(name) }
+    public var isCSV: Bool { kind == .attachment && CSVFile.isCSV(sourceName) }
 
     /// The language of a JSON or YAML file (#832): an attachment for the vault, and it opens in the editor as code.
-    public var dataFile: DataFile? { kind == .attachment ? DataFile(fileName: name) : nil }
+    public var dataFile: DataFile? { kind == .attachment ? DataFile(fileName: sourceName) : nil }
+
+    /// The name that tells what the file holds: `flow.puml` also for the encrypted `flow.puml.n62lock`.
+    private var sourceName: String { LockedAttachment.plainName(of: name) ?? name }
 
     public var isDataFile: Bool { dataFile != nil }
 
@@ -254,6 +257,14 @@ public enum LockedNoteName {
     /// True for `Note.md.n62lock` (the vault scan reports it as a plain file).
     public static func isLocked(_ name: String) -> Bool {
         name.lowercased().hasSuffix(suffix) && name.count > suffix.count
+    }
+
+    /// Whether the editor holds decrypted text for the file `name`: a locked note, or an encrypted diagram, CSV or
+    /// data file (#1393). What it writes is encrypted again and no readable form of it is kept.
+    static func holdsLockedText(_ name: String) -> Bool {
+        if isLocked(name) { return true }
+        guard let plain = LockedAttachment.plainName(of: name) else { return false }
+        return DiagramFile.isDiagram(plain) || CSVFile.isCSV(plain) || DataFile.isDataFile(plain)
     }
 
     /// The name without the note extension: `Note.md` and `Note.md.n62lock` both give `Note`. A diagram file keeps its

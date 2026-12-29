@@ -37,7 +37,11 @@ struct HTMLPreviewPane: View {
             .environment(\.chrome, chrome)
             switch mode {
             case .source: source
-            case .rendered: HTMLRenderView(html: note.text, path: note.path, vaultRoot: session.vault.rootURL)
+            case .rendered:
+                HTMLRenderView(
+                    html: note.text, path: note.path, vaultRoot: session.vault.rootURL,
+                    protectedResources: session.protectedResourceLoader,
+                    protectedResourcesAreAvailable: session.locks.state == .unlocked)
             }
         }
     }

@@ -45,6 +45,7 @@ struct ConnectServerVaultSheet: View {
                 FlatToolbarItem(placement: .confirmationAction) { confirmation }
             }
         }
+        .environment(\.buttonsOnCard, true)
         // A swipe would cancel a test or a download that is being set up without saying so.
         .interactiveDismissDisabled(model?.isWorking == true)
         .task { await model?.prepare() }

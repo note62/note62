@@ -129,6 +129,8 @@ public struct ACPRemoteConflict: Sendable, Equatable {
 /// What the server said in its hello.
 public struct ACPRemoteServerInfo: Sendable, Equatable {
     public var protocolVersion: Int
+    /// The server gives its agent the Note62 tools of the vault on the server (docs/13); an older one says nothing.
+    public var providesNoteTools = false
 }
 
 /// What a socket throws. The real socket maps the answer of the server to these; nothing here holds a credential.
