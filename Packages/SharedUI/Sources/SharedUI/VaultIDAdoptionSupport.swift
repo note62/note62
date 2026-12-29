@@ -10,7 +10,7 @@ import VaultKit
 /// - `UserDefaults` (``defaultsStep(_:)``, a journaled step): every key that names the vault (`workspace.<ID>`,
 ///   `notes.recent.<ID>`, `trash.swept.<ID>`, `showsAttachmentFolders.<ID>`, `git.syncNotice.<ID>`,
 ///   `cssSnippets.enabled.<ID>`, the agent settings of the vault, ...), values that are the ID (the last vault, the
-///   dismissed offers) and the remembered vaults.
+///   dismissed offers), dictionaries by the ID (the journals offered in Shortcuts) and the remembered vaults.
 /// - The Keychain (``copySecrets(from:to:sync:)``, ``removeSecrets(of:sync:)``): the secret and the header values of
 ///   the sync account and the key of an encrypted vault. They are copied before the journal is written and the old
 ///   ones removed after the adoption ended, so every crash leaves a working secret under the ID `vault.json` has.
@@ -51,6 +51,14 @@ public enum VaultIDAdoptionSupport {
             if let list = value as? [String], list.contains(where: { item in pairs.contains { $0.0 == item } }) {
                 var seen = Set<String>()
                 return list.map(renamed).filter { seen.insert($0).inserted }
+            }
+            // Values by the ID (the journals offered in Shortcuts); one the new ID has already stays.
+            if var values = value as? [String: Any], pairs.contains(where: { values[$0.0] != nil }) {
+                for (old, new) in pairs {
+                    guard let moved = values.removeValue(forKey: old) else { continue }
+                    if values[new] == nil { values[new] = moved }
+                }
+                return values
             }
             return nil
         }

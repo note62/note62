@@ -23,17 +23,34 @@ public enum SharedLeftovers {
         }
     }
 
-    /// The vault `from` has the ID `to` now: what shortcuts left for it is written into it under the new one. It can run
-    /// again, and it has to after it threw: a record left under the old ID would go as one of a removed vault.
+    /// The vault `from` has the ID `to` now: what shortcuts and the taps in the widgets left for it is written into it
+    /// under the new one, and what was shared to one of its folders still goes there. It can run again, and it has to
+    /// after it threw: a record left under the old ID would go as one of a removed vault.
     public static func move(from: UUID, to: UUID, in container: URL) throws {
-        let records: IntentRecordMailbox = mailbox(in: container)
+        try move(mailbox(in: container) as IntentRecordMailbox) { record in
+            guard record.vaultID == from else { return false }
+            record.vaultID = to
+            return true
+        }
+        try move(mailbox(in: container) as TaskCheckMailbox) { check in
+            guard check.vaultID == from else { return false }
+            check.vaultID = to
+            return true
+        }
+        try move(mailbox(in: container) as ShareClipMailbox) { clip in
+            guard clip.vault == from else { return false }
+            clip.vault = to
+            return true
+        }
+    }
+
+    /// Writes the records `change` changed back in their place.
+    private static func move<Record>(_ records: RecordMailbox<Record>, change: (inout Record) -> Bool) throws {
         for entry in records.pending() {
-            var record: IntentRecord
+            var record: Record
             // One that is no record is put aside by the intake.
             do { record = try records.read(entry) } catch is DecodingError { continue }
-            guard record.vaultID == from else { continue }
-            record.vaultID = to
-            try records.replace(entry, with: record)
+            if change(&record) { try records.replace(entry, with: record) }
         }
     }
 
