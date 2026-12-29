@@ -106,7 +106,7 @@ final class VaultService: Sendable {
         excludedFolders = vaultConfiguration.excludedFolders
         self.inotifyLimit = inotifyLimit
         var notes = NoteToolsConfiguration(
-            vault: vault, index: index, excludedFolders: vaultConfiguration.excludedFolders)
+            vault: vault, index: index, excludedFolders: vaultConfiguration.excludedFolders, linksNotes: false)
         notes.timeZone = server.timeZone
         toolConfiguration = notes
         changes = ChangeLog()

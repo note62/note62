@@ -135,7 +135,8 @@ struct MCPPermissionTests {
             #expect(
                 read == [
                     "search_notes", "read_note", "list_notes", "get_backlinks", "list_tasks", "list_tags",
-                    "get_outline", "list_habits", "get_habit",
+                    "get_outline", "list_recent_notes", "list_favorites", "count_tasks", "list_journals",
+                    "list_habits", "get_habit",
                 ])
             let write = toolNames(try await post(client, rpc("tools/list"), secret: writeSecret))
             #expect(

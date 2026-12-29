@@ -227,6 +227,19 @@ struct ProtocolTests {
                 == true)
     }
 
+    @Test func fieldsOnlyForProgramsCountIntoTheSizeOfAResult() async throws {
+        var limits = MCPLimits()
+        limits.maxToolOutputBytes = 100
+        let server = stubServer(limits: limits) { _ in
+            var output = ToolOutput(["link": .string(String(repeating: "x", count: 500))])
+            output.structuredOnly = ["link"]
+            return output
+        }
+        let response = await call(server, ["name": "stub"])
+        #expect(response?["result"]?["isError"] == true)
+        #expect(response?["result"]?["structuredContent"] == nil)
+    }
+
     // MARK: Cancellation
 
     @Test func cancelledRequestGetsNoResponse() async throws {

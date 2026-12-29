@@ -37,7 +37,8 @@ private func listHabitsTool(_ configuration: NoteToolsConfiguration, _ access: N
             + "'checkedToday'. Habits of locked notes are not listed.",
         inputSchema: objectSchema([
             "limit": Paging.limitProperty(configuration), "cursor": Paging.cursorProperty,
-        ])
+        ]),
+        outputSchema: OutputSchema.habits
     ) { arguments in
         try arguments.requireOnly(["limit", "cursor"])
         let paging = try Paging(arguments, configuration: configuration)
@@ -53,9 +54,14 @@ private func listHabitsTool(_ configuration: NoteToolsConfiguration, _ access: N
             return names == .orderedSame ? $0.path < $1.path : names == .orderedAscending
         }
         let (page, next) = paging.slice(habits)
+        var items: [JSONValue] = []
+        for habit in page {
+            var item = summary(habit.path, habit.goal, habit.days, today)
+            item["link"] = configuration.link(noteID: try await configuration.index.note(atPath: habit.path)?.stableID)
+            items.append(.object(item))
+        }
         return pageResult(
-            page.map { .object(summary($0.path, $0.goal, $0.days, today)) }, next: next,
-            extra: ["today": .string(today.description)])
+            items, next: next, extra: ["today": .string(today.description)], structuredOnly: ["link"])
     }
 }
 

@@ -86,6 +86,8 @@ Closed means like an excluded folder: not listed, searched, read or written, inc
 
 **Limit:** an agent or a program that runs with the rights of the user (local ACP agents, `n62`, any editor) reads the files of an unprotected journal directly; Note62 cannot prevent that (docs/08). Only protection keeps a journal from them. The switch stays; its description says that it cannot stop programs with the rights of the user and recommends protection.
 
+**A client with the permission "Journals: names and new entries" (#1046).** A person who adds a program of their own as a named client (docs/08), such as the Raycast extension, can allow it this permission; it is off by default. The client then learns the names of all journals and whether each is open to agents, closed or locked, and can add entries to them. It still cannot list, search, read, change or delete anything in a closed or locked journal. Without the permission, and always for the shared token of external agents, the agent in the app and note62d, everything above holds: a closed journal does not appear, takes no entry, and no answer tells that it exists.
+
 Synchronization and WebDAV tokens are not agents: they carry the whole journal (ciphertext when protected).
 
 ## Search and Spotlight
