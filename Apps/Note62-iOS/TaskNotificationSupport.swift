@@ -31,7 +31,7 @@ enum TaskNotifications {
     /// Sends what a button changed, under background time. The refresh asked for before sends what is left when the
     /// time runs out.
     private static func send(_ session: VaultSession) async -> Bool {
-        let time = BackgroundTime()
+        let time = AppBackgroundTime()
         defer { time.end() }
         return await session.sync?.sendWrittenChanges() ?? true
     }
@@ -62,7 +62,7 @@ private struct SceneTaskNotifications: ViewModifier {
     /// What was just typed belongs to the plan: the note is written and indexed before the app is suspended.
     private func planBeforeSuspension() {
         model.session?.saveOpenNote()
-        let time = BackgroundTime()
+        let time = AppBackgroundTime()
         Task {
             await service.replanFromDisk()
             // Without taking the badge over: another window may be in front by now.
@@ -77,7 +77,7 @@ private struct SceneTaskNotifications: ViewModifier {
 
 /// The time the system gives the app to finish something after it left the screen.
 @MainActor
-private final class BackgroundTime {
+final class AppBackgroundTime {
     private var identifier = UIBackgroundTaskIdentifier.invalid
 
     init() {

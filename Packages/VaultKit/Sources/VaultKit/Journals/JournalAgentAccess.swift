@@ -83,7 +83,7 @@ public struct JournalAgentAccess: Sendable {
 
     /// The folders protected with the password (docs/16), or `nil` when that cannot be told: every journal counts as
     /// protected then.
-    func protectedFolders() -> [String]? {
+    public func protectedFolders() -> [String]? {
         struct Mark: Decodable { var path: String }
         let folder = url(Self.protected)
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else {

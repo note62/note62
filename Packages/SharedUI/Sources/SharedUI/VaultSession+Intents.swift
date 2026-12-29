@@ -10,7 +10,7 @@ import VaultKit
 ///
 /// Note for the merge with the quick capture (issue #339): `addToInbox` and `addTask` write the same things as
 /// `captureToInbox` and `captureTask` there (a note in the Inbox folder, a line in `Tasks.md` there). Once that is on
-/// `main`, these two should call it and this file keeps only `createNote`, `openDaily` and `openNote`.
+/// `main`, these two should call it and this file keeps only `createNote` and `openDaily`.
 extension VaultSession {
     /// The folder of the capture: the folder with the role Inbox, else a folder called `Inbox`.
     var intentInboxFolder: String {
@@ -104,20 +104,5 @@ extension VaultSession {
         guard !vault.folderRoles.isUnused(.journal) else { throw NoteIntentFailure.dailyNotesOff }
         guard let path = await openDailyNote() else { throw NoteIntentFailure.failed }
         return path
-    }
-
-    /// Opens the note that `name` means.
-    /// - Returns: the path of the note.
-    @discardableResult
-    public func intentOpenNote(named name: String) async throws -> String {
-        switch NoteIntentPlanner.resolve(name, in: await quickOpenCandidates()) {
-        case .found(let path):
-            open(path)
-            return path
-        case .ambiguous(let titles):
-            throw NoteIntentFailure.ambiguous(name, titles: titles)
-        case .none:
-            throw NoteIntentFailure.notFound(name)
-        }
     }
 }

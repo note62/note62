@@ -1,8 +1,9 @@
 import Foundation
 import SharedUI
 
-/// Gives the App Intents the vault the app has open. Every window registers its model; an intent uses the newest
-/// one that has a vault, and waits a little for the vault to open when the intent started the app.
+/// Gives the App Intents their vault. An intent that shows a note takes a window: every window registers its model, and
+/// the intent uses the newest one that has a vault and waits a little for the vault to open when the intent started
+/// the app. An intent that shows nothing runs without a window (``background``).
 @MainActor
 enum NoteIntentHost {
     private final class Entry {
@@ -15,6 +16,21 @@ enum NoteIntentHost {
     /// How long an intent waits for the vault (`attempts` looks, `pause` apart).
     private static let attempts = 100
     private static let pause = Duration.milliseconds(150)
+
+    /// For the intents that show nothing. What they leave to be sent gets the time the system has for an app that left
+    /// the screen; the background refresh sends what does not fit in.
+    static let background = IntentVaults(service: TaskNotifications.service) { work in
+        let time = AppBackgroundTime()
+        Task {
+            await work()
+            time.end()
+        }
+    }
+
+    /// The vault an intent means when it names none: the one of the window the user works in, else the one used last.
+    static var currentVaultID: UUID? {
+        NoteLinkOpener.shared.activeModel?.session?.vault.id ?? UserDefaultsVaultStore().lastVaultID
+    }
 
     static func register(_ model: AppModel) {
         entries.removeAll { $0.model == nil }
@@ -37,5 +53,26 @@ enum NoteIntentHost {
         if let found { return found }
         let loaded = entries.contains { $0.model?.session.map { $0.isReadyForIntent(needsIndex: false) } == true }
         throw loaded ? NoteIntentFailure.indexNotReady : NoteIntentFailure.noVault
+    }
+
+    /// The session of a window that shows the vault `vaultID`. When none does, the window the user works in opens it,
+    /// like for a link to a note.
+    static func session(of vaultID: UUID) async throws -> VaultSession {
+        let any = try await session(needsIndex: false)
+        let models = entries.compactMap(\.model)
+        if !models.contains(where: { $0.session?.vault.id == vaultID }) {
+            let used = NoteLinkOpener.shared.activeModel ?? models.first { $0.session === any }
+            guard let used, await used.open(recentID: vaultID) else { throw NoteIntentFailure.noVault }
+        }
+        let found = try await NoteIntentWaiting.firstValue(
+            attempts: attempts,
+            poll: {
+                let active = NoteLinkOpener.shared.activeModel?.session
+                return ([active] + entries.reversed().map { $0.model?.session }).lazy.compactMap { $0 }
+                    .first { $0.vault.id == vaultID && $0.isReadyForIntent(needsIndex: true) }
+            },
+            pause: { try await Task.sleep(for: pause) })
+        guard let found else { throw NoteIntentFailure.indexNotReady }
+        return found
     }
 }
