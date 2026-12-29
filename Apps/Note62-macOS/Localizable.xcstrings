@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@: before the start": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: před začátkem"
+          }
+        }
+      }
+    },
+    "%@: done %lld×": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: splněno %2$lld×"
+          }
+        }
+      }
+    },
     "%lld notes": {
       "localizations": {
         "cs": {
@@ -117,6 +137,16 @@
         }
       }
     },
+    "before the start": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "před začátkem"
+          }
+        }
+      }
+    },
     "Choose at least one day.": {
       "localizations": {
         "cs": {
@@ -145,22 +175,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chosen days"
-          }
-        }
-      }
-    },
-    "Daily Notes": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Denní poznámky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Daily Notes"
           }
         }
       }
@@ -197,6 +211,36 @@
         }
       }
     },
+    "done %lld×": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněno %lld×"
+          }
+        }
+      }
+    },
+    "Done, %lld× this month.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Splněno, tento měsíc %lld×."
+          }
+        }
+      }
+    },
+    "Done, %lld× this week.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Splněno, tento týden %lld×."
+          }
+        }
+      }
+    },
     "Every week": {
       "localizations": {
         "cs": {
@@ -213,22 +257,6 @@
         }
       }
     },
-    "Files of this folder that are in the trash stay as they are.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Soubory z této složky, které jsou v koši, zůstanou, jak jsou."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Files of this folder that are in the trash stay as they are."
-          }
-        }
-      }
-    },
     "How often": {
       "localizations": {
         "cs": {
@@ -241,6 +269,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "How often"
+          }
+        }
+      }
+    },
+    "Last 24 Months": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posledních 24 měsíců"
+          }
+        }
+      }
+    },
+    "Last 52 Weeks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posledních 52 týdnů"
+          }
+        }
+      }
+    },
+    "met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněno"
           }
         }
       }
@@ -273,6 +331,90 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Habit…"
+          }
+        }
+      }
+    },
+    "not met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nesplněno"
+          }
+        }
+      }
+    },
+    "partly met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněno částečně"
+          }
+        }
+      }
+    },
+    "Remove Entry": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odstranit záznam"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Entry"
+          }
+        }
+      }
+    },
+    "Remove the entry of “%@” for %@?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odstranit záznam „%1$@“ ze dne %2$@?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the entry of “%@” for %@?"
+          }
+        }
+      }
+    },
+    "Daily Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denní poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily Notes"
+          }
+        }
+      }
+    },
+    "Files of this folder that are in the trash stay as they are.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory z této složky, které jsou v koši, zůstanou, jak jsou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files of this folder that are in the trash stay as they are."
           }
         }
       }
@@ -913,6 +1055,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "This agent runs on the server of your encrypted synchronization: the connection is encrypted with the key of the vault."
+          }
+        }
+      }
+    },
+    "this month": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tento měsíc"
+          }
+        }
+      }
+    },
+    "This text will be deleted:\n%@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento text se smaže:\n%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This text will be deleted:\n%@"
+          }
+        }
+      }
+    },
+    "this week": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tento týden"
           }
         }
       }

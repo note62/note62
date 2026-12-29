@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@: before the start": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: před začátkem"
+          }
+        }
+      }
+    },
+    "%@: done %lld×": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: splněno %2$lld×"
+          }
+        }
+      }
+    },
     "%lld notes": {
       "localizations": {
         "cs": {
@@ -197,6 +217,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "A template cannot be a habit."
+          }
+        }
+      }
+    },
+    "before the start": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "před začátkem"
           }
         }
       }
@@ -439,6 +469,36 @@
         }
       }
     },
+    "done %lld×": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněno %lld×"
+          }
+        }
+      }
+    },
+    "Done, %lld× this month.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Splněno, tento měsíc %lld×."
+          }
+        }
+      }
+    },
+    "Done, %lld× this week.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Splněno, tento týden %lld×."
+          }
+        }
+      }
+    },
     "Daily Notes": {
       "localizations": {
         "cs": {
@@ -503,6 +563,36 @@
         }
       }
     },
+    "Last 24 Months": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posledních 24 měsíců"
+          }
+        }
+      }
+    },
+    "Last 52 Weeks": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posledních 52 týdnů"
+          }
+        }
+      }
+    },
+    "met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněno"
+          }
+        }
+      }
+    },
     "Move to Bar": {
       "localizations": {
         "cs": {
@@ -531,6 +621,58 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move to Menu"
+          }
+        }
+      }
+    },
+    "not met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nesplněno"
+          }
+        }
+      }
+    },
+    "partly met": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "splněno částečně"
+          }
+        }
+      }
+    },
+    "Remove Entry": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odstranit záznam"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Entry"
+          }
+        }
+      }
+    },
+    "Remove the entry of “%@” for %@?": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odstranit záznam „%1$@“ ze dne %2$@?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the entry of “%@” for %@?"
           }
         }
       }
@@ -1221,6 +1363,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app."
+          }
+        }
+      }
+    },
+    "this month": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tento měsíc"
+          }
+        }
+      }
+    },
+    "This text will be deleted:\n%@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento text se smaže:\n%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This text will be deleted:\n%@"
+          }
+        }
+      }
+    },
+    "this week": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tento týden"
           }
         }
       }

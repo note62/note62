@@ -105,12 +105,47 @@ extension VaultSession {
         if habits != store.habits { store.habits = habits }
     }
 
+    /// What a click on the box of a day does (today by default): a check is written at once, a removal is only
+    /// asked about. Returns the question to show; ``removeHabitDay(_:)`` removes the day.
+    public func toggleHabit(atPath path: String, checked: Bool, on day: TaskDate? = nil) -> HabitRemoval? {
+        // A locked or moving note is refused by the write below, with its reason.
+        guard !checked, !isLockedPath(path), !isHeldByMove(path) else {
+            setHabit(atPath: path, checked: checked, on: day)
+            return nil
+        }
+        let store = enrichmentJob.habits
+        store.failure = nil
+        guard let day = day ?? habitToday else { return nil }
+        guard let text = editor(holding: path)?.editor.text ?? (try? vault.readNote(at: path)) else {
+            store.failure = .unavailable
+            return nil
+        }
+        let notes = HabitRecord(note: text).entries.filter { $0.date == day }.map(\.note)
+        guard !notes.isEmpty else {
+            // Removed meanwhile: there is nothing to ask about.
+            refreshHabits()
+            return nil
+        }
+        let name = store.habits.first { $0.path == path }?.name ?? Habit(path: path, text: text, today: day)?.name
+        return HabitRemoval(path: path, name: name ?? path, day: day, notes: notes)
+    }
+
+    /// Removes the day after the question, only while its lines still say what the question showed.
+    @discardableResult
+    public func removeHabitDay(_ removal: HabitRemoval) -> Bool {
+        setHabit(atPath: removal.path, checked: false, on: removal.day, expecting: removal.notes)
+    }
+
     /// Checks or unchecks a day of a habit (today by default; never a day to come). The line of the record changes
     /// like a task in a view does: an open note in its editor (one edit that can be undone, so its unsaved changes
     /// are kept), any other note on disk, only while it is still the text that was read. A locked note is never
     /// written. Returns whether the note holds what was asked for; if not, ``habitFailure`` says why.
     @discardableResult
     public func setHabit(atPath path: String, checked: Bool, on day: TaskDate? = nil) -> Bool {
+        setHabit(atPath: path, checked: checked, on: day, expecting: nil)
+    }
+
+    private func setHabit(atPath path: String, checked: Bool, on day: TaskDate?, expecting notes: [String]?) -> Bool {
         let store = enrichmentJob.habits
         store.failure = nil
         guard let today = habitToday else { return false }
@@ -125,7 +160,7 @@ extension VaultSession {
             return false
         }
         do {
-            let text = try writeHabit(atPath: path, checked: checked, on: day)
+            let text = try writeHabit(atPath: path, checked: checked, on: day, expecting: notes)
             store.generation += 1
             let changed = Habit(path: path, text: text, today: today)
             if let changed, let index = store.habits.firstIndex(where: { $0.path == path }) {
@@ -148,10 +183,16 @@ extension VaultSession {
     }
 
     /// Returns the text of the note after the change.
-    private func writeHabit(atPath path: String, checked: Bool, on day: TaskDate) throws -> String {
+    private func writeHabit(
+        atPath path: String, checked: Bool, on day: TaskDate, expecting notes: [String]?
+    ) throws -> String {
         let change = { (text: String) throws -> String in
             // The note may not be a habit any more: nothing is added to it.
             guard HabitGoal.of(note: text) != nil else { throw ViewEditError.stale(path) }
+            // Nothing is removed unseen: an edit or a sync may have changed the lines since the question.
+            if let notes, HabitRecord(note: text).entries.filter({ $0.date == day }).map(\.note) != notes {
+                throw ViewEditError.stale(path)
+            }
             let updated = checked ? HabitRecord.checking(day, in: text) : HabitRecord.unchecking(day, in: text)
             guard let updated else { throw ViewEditError.taskEditFailed("The day could not be saved") }
             return updated
