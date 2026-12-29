@@ -396,6 +396,7 @@ struct WritePolicy: Sendable {
     /// A place an agent may write to (the note may or may not exist).
     /// `isDirectory` is for a folder: a pattern that ignores only folders (`Private/`) applies to it too.
     func allowed(_ path: String, isDirectory: Bool = false) throws {
+        try access.requireReadableJournals()
         if access.isHidden(path, isDirectory: isDirectory) { throw ToolError(Self.unavailable) }
         if try ProtectedFolders(vault: vault).contains(path) { throw ToolError(Self.protectedMessage) }
         if try lockedTwin(path) { throw ToolError(lockedMessage) }

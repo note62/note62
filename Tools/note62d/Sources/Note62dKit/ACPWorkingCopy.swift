@@ -10,22 +10,25 @@ import Glibc
 #endif
 
 /// What an agent may see of a vault: the vault without what the owner excluded in the configuration, without the metadata
-/// of the server and the vault, the trash, protected folders and locked notes. One place decides it for the working
+/// of the server and the vault, the trash, protected folders, journals closed to agents and locked notes. One place decides it for the working
 /// copy that is made at the start and for the paths that are applied back to the vault.
 struct ACPViewPolicy: Sendable {
     let vault: Vault
     private let excluded: [String]
     private let protectedFolders: ProtectedFolders
+    private let journals: JournalAgentAccess
 
     /// - Parameters:
     ///   - serverExclusions: the exclusions of the vault in the configuration.
-    /// - Throws: when the protected folders of the vault cannot be read (no agent is given a vault it cannot judge).
+    /// - Throws: when the protected folders or the journals of the vault cannot be read (no agent is given a vault it cannot judge).
     init(vault: Vault, serverExclusions: [String]) throws {
         self.vault = vault
         excluded = serverExclusions.map {
             NoteAccess.key(VaultPath.components($0).joined(separator: "/"))
         }.filter { !$0.isEmpty }
         protectedFolders = try ProtectedFolders(vault: vault)
+        journals = JournalAgentAccess(vault: vault)
+        if journals.closed().isWholeVault { throw ToolError(JournalAgentAccess.unreadableMessage) }
     }
 
     func isHidden(_ path: String, isDirectory: Bool) -> Bool {
@@ -36,7 +39,8 @@ struct ACPViewPolicy: Sendable {
         if vault.isExcluded(path, isDirectory: isDirectory) { return true }
         let key = NoteAccess.key(path)
         if excluded.contains(where: { VaultPath.isDescendant(key, of: $0) }) { return true }
-        return protectedFolders.contains(path)
+        // Asked anew each time: a journal closed while the agent runs takes no change from it.
+        return protectedFolders.contains(path) || journals.isClosed(path)
     }
 }
 
