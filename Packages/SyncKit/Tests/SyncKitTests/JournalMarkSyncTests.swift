@@ -201,7 +201,7 @@ import VaultKit
 
         let report = try await mac.sync()
         #expect(report.failed.isEmpty)
-        #expect(report.journalFailures.map(\.path) == [Self.mark])
+        #expect(report.journalFailures.map(\.path) == [Self.mark] && report.journalsRefused)
         #expect(report.uploaded == ["Note.md"])
         #expect(mac.settings != nil)
 
@@ -209,7 +209,7 @@ import VaultKit
         hooks.setFault(nil)
         let later = try await mac.sync()
         #expect(later.uploaded == [Self.mark])
-        #expect(later.journalFailures.isEmpty)
+        #expect(later.journalFailures.isEmpty && !later.journalsRefused)
     }
 
     /// A conversion switches the account to the new place, so it must not leave the marks behind unsaid.
@@ -247,7 +247,8 @@ import VaultKit
             operation == "read" && path.hasPrefix(".note62/journals/") ? .refused : nil
         }
         let refused = try await phone.sync()
-        #expect(refused.journalFailures.map(\.path) == [Self.mark])
+        // The server knows the marks: an update would not help.
+        #expect(refused.journalFailures.map(\.path) == [Self.mark] && !refused.journalsRefused)
         #expect(refused.failed.isEmpty)
 
         hooks.setFault(nil)

@@ -89,7 +89,11 @@ extension SyncEngine {
     private func noteUnsynchronizedMark(_ path: String, _ error: SyncAdapterError) {
         report.journalFailures.append(.init(path: path, message: "\(error)"))
         state.sending[path] = nil
-        if initialRemote(path) != .absent { remoteScopeNarrowed = true }
+        if initialRemote(path) != .absent {
+            remoteScopeNarrowed = true
+        } else if case .rejected = error {
+            report.journalsRefused = true
+        }
     }
 
     /// A snippet that breaks the limits of the app (docs/14) is neither uploaded nor applied: the path is reported as
