@@ -133,9 +133,9 @@ extension VaultSession {
         guard !vault.isInClosedJournal(path), !isEncrypted || (opensProtected && key != nil) else {
             throw JournalPDFError.journalClosed
         }
-        if let open = ([self] + siblingSessions()).lazy.compactMap(\.openNote).first(where: { $0.path == path }) {
-            return open.text
-        }
+        // Also an editor kept after a failed save; the one with a change has the newest text.
+        let editors = ([self] + siblingSessions()).compactMap { $0.editor(holding: path) }
+        if let newest = editors.first(where: \.isDirty) ?? editors.first { return newest.text }
         let vault = vault
         let text = await OffMain.job { () -> String? in
             guard isEncrypted else { return try? vault.readNote(at: path) }
@@ -143,6 +143,23 @@ extension VaultSession {
         }.value
         guard let text else { throw JournalPDFError.unreadable(path) }
         return text
+    }
+}
+
+/// Whether an export may go on. Once its journal was seen closed it never may again, also when the journal is opened
+/// a moment later.
+final class JournalExportPermit: @unchecked Sendable {
+    private let isOpen: @Sendable () -> Bool
+    private let lock = NSLock()
+    private var wasClosed = false
+
+    init(isOpen: @escaping @Sendable () -> Bool) { self.isOpen = isOpen }
+
+    func isValid() -> Bool {
+        lock.withLock {
+            if !wasClosed { wasClosed = !isOpen() }
+            return !wasClosed
+        }
     }
 }
 
@@ -155,19 +172,19 @@ extension PreviewHost {
     ) async throws {
         let vault = session.vault
         let keys = session.locks.sessionHolder
-        let mayExport: @Sendable () -> Bool = {
+        let permit = JournalExportPermit {
             (!opensProtected || keys.current != nil) && !vault.isInClosedJournal(journal)
         }
-        guard mayExport() else { throw JournalPDFError.journalClosed }
+        guard permit.isValid() else { throw JournalPDFError.journalClosed }
         let content = JournalPDFContent(
             title: VaultPath.name(of: journal), paths: try await session.journalEntries(of: journal).map(\.path),
-            opensProtected: opensProtected, mayExport: mayExport,
+            opensProtected: opensProtected, mayExport: { permit.isValid() },
             read: { try await session.journalEntryText($0, opensProtected: opensProtected) })
         let export = Task {
             try await writeJournalPDF(
                 content, to: url, session: session, theme: theme, temporary: temporary, progress: progress)
         }
-        let stopObserving = session.locks.onLocked { if !mayExport() { export.cancel() } }
+        let stopObserving = session.locks.onLocked { if !permit.isValid() { export.cancel() } }
         defer { stopObserving() }
         do {
             try await withTaskCancellationHandler {
@@ -175,8 +192,7 @@ extension PreviewHost {
             } onCancel: {
                 export.cancel()
             }
-        } catch is CancellationError where export.isCancelled && !Task.isCancelled {
-            // Also when it was opened again meanwhile.
+        } catch is CancellationError where !permit.isValid() {
             throw JournalPDFError.journalClosed
         }
     }

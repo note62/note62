@@ -198,6 +198,50 @@ import VaultKit
         await #expect(throws: JournalPDFError.journalClosed) {
             try await trip.session.journalEntryText(entry, opensProtected: false)
         }
+        // The note was left and its save failed: the editor that is kept has the newest text.
+        trip.session.unsavedClosedNotes.append(note)
+        trip.session.openNote = nil
+        trip.session.note = .none
+        #expect(try await trip.session.journalEntryText(entry, opensProtected: true).contains("just-typed"))
+    }
+
+    /// The window that did not change the entry has the older text.
+    @Test func theTextOfTheWindowWithTheChangeIsExported() async throws {
+        let trip = try await Trip(protected: true)
+        defer { trip.session.stop() }
+        let second = try await makeLockSession(trip.folder, services: lockServices())
+        defer { second.stop() }
+        try await second.locks.unlock(password: "pw")
+        let entry = "Trip/2026-12-30.md.n62lock"
+        for window in [trip.session, second] {
+            window.open(entry)
+            #expect(await eventually { window.openNote?.path == entry })
+        }
+        let note = try #require(second.openNote)
+        let buffer = FakeBuffer()
+        note.editor.attach(buffer)
+        buffer.type("just-typed", in: note)
+        #expect(try await trip.session.journalEntryText(entry, opensProtected: true).contains("just-typed"))
+    }
+
+    /// An export that was stopped does not go on when the journal is opened again while its file is being placed.
+    @Test func aStoppedExportDoesNotGoOnWhenTheJournalOpensAgain() async throws {
+        let trip = try await Trip(protected: true)
+        defer { trip.session.stop() }
+        let vault = trip.session.vault
+        let permit = JournalExportPermit { !vault.isInClosedJournal("Trip") }
+        #expect(permit.isValid())
+        let stopObserving = trip.session.locks.onLocked { _ = permit.isValid() }
+        defer { stopObserving() }
+        trip.session.closeJournal(containing: "Trip")
+        trip.session.openJournal(containing: "Trip")
+        #expect(trip.session.canExportJournal("Trip") && !permit.isValid())
+        try trip.folder.write("new.pdf", "new")
+        #expect(throws: JournalPDFError.journalClosed) {
+            try JournalPDFExport.place(
+                trip.folder.url.appendingPathComponent("new.pdf"), at: trip.url, mayExport: permit.isValid)
+        }
+        #expect(!FileManager.default.fileExists(atPath: trip.url.path))
     }
 
     @Test func aFailureIsToldAndTheNextExportWorks() async throws {
