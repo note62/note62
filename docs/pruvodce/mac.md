@@ -18,11 +18,12 @@ Návod odpovídá stavu na větvi `main`. Požadavky: macOS 26 nebo novější; 
 8. [Pohledy](#pohledy)
 9. [Denní poznámky, šablony a role složek](#denní-poznámky-šablony-a-role-složek)
 10. [Zamčené poznámky](#zamčené-poznámky)
-11. [Synchronizace a šifrování](#synchronizace-a-šifrování)
-12. [Agenti a AI](#agenti-a-ai)
-13. [Server MCP](#server-mcp)
-14. [Koš](#koš)
-15. [Vzhled a nastavení](#vzhled-a-nastavení)
+11. [Deníky](#deníky)
+12. [Synchronizace a šifrování](#synchronizace-a-šifrování)
+13. [Agenti a AI](#agenti-a-ai)
+14. [Server MCP](#server-mcp)
+15. [Koš](#koš)
+16. [Vzhled a nastavení](#vzhled-a-nastavení)
 
 ## První spuštění
 
@@ -42,8 +43,8 @@ Index pro hledání se vytvoří na pozadí; u velkého vaultu chvíli trvá (�
 
 Zleva doprava:
 
-1. **Lišta ikon** (ribbon): „Soubory“, „Hledání“, „Úkoly“, „Pohledy“, „Denní poznámka“, „Tagy“; dole zámek („Zamknout vše“ / „Odemknout vše…“, jen když vault má zamčené poznámky) a „Nastavení“.
-2. **Postranní panel** – obsah podle ikony: strom složek, seznam pohledů úkolů, uložené pohledy nebo tagy (všechny tagy vaultu s počtem poznámek; číslo s ikonou úkolu u tagu s otevřenými úkoly otevře jejich výpis). Skryjete ho ⌃⌘S.
+1. **Lišta ikon** (ribbon): „Soubory“, „Hledání“, „Úkoly“, „Pohledy“, „Denní poznámka“, „Deníky“, „Tagy“; dole zámek („Zamknout vše“ / „Odemknout vše…“, jen když vault má zamčené poznámky) a „Nastavení“.
+2. **Postranní panel** – obsah podle ikony: strom složek, seznam pohledů úkolů, uložené pohledy, [deníky](#deníky) nebo tagy (všechny tagy vaultu s počtem poznámek; číslo s ikonou úkolu u tagu s otevřenými úkoly otevře jejich výpis). Skryjete ho ⌃⌘S.
 3. **Poznámka** – nahoře karty (nová karta vznikne otevřením poznámky, třeba ⌘klikem), pod nimi lišta poznámky s cestou, zámkem a přepínačem zobrazení Editor / Vedle sebe / Náhled.
 4. **Pravý panel** (⇧⌘A) se záložkami „Agent“, „Zpětné odkazy“, „Osnova“, „Vlastnosti“ a „Informace“.
 5. **Stavový pruh** dole: vaulty, stav synchronizace, stav uložení („Uloženo“ / „Ukládání…“ / „Neuloženo“), indexace, počet zpětných odkazů, slova a znaky, pozice kurzoru, stav agenta a přepínač světlého a tmavého vzhledu.
@@ -182,9 +183,89 @@ Zamčená poznámka je na disku zašifrovaná (soubor `Název.md.n62lock`). Otev
 **Co vědět:**
 
 - Zamčené poznámky se nehledají, agenti a server MCP vidí jen jejich název, úkoly z nich nevyvolají notifikaci.
-- Název souboru, velikost a datum zůstávají čitelné. Přílohy v zamčené poznámce se zatím nešifrují (rozpracováno, #235).
-- Klíče zamčených poznámek leží ve složce `.note62` vaultu, která se nesynchronizuje. Na jiném zařízení se zamčené soubory objeví, ale otevřít je tam zatím nejde (#230). Na iPhonu a iPadu zamčené poznámky otevřít nejdou.
+- Název souboru, velikost a datum zůstávají čitelné. Přílohy zamčené poznámky a soubory v chráněné složce se šifrují také. Čitelné zůstanou soubory nad 50 MB a ty, které používají i nechráněné poznámky; dialog je vyjmenuje.
+- Klíče zamčených poznámek leží ve složce `.note62` vaultu, zabalené heslem, a synchronizují se s vaultem. Na jiném zařízení zamčené poznámky otevřete stejným heslem.
 - Technické podrobnosti a omezení: [šifrování v příručce](../prirucka/04-sifrovani.md).
+
+## Deníky
+
+Deník je složka vaultu, do které píšete zápisy podle dnů: deník z cesty, pracovní deník, osobní deník. Deníků může být ve vaultu víc a každý má vlastní nastavení. Zápis je obyčejná poznámka, jejíž název začíná datem (`2026-12-29.md`, další zápis téhož dne `2026-12-29 2.md`). Soubory zůstávají v Markdownu a přečte je i jiný editor, pokud deník nechráníte heslem.
+
+Deník není totéž co [denní poznámka](#denní-poznámky-šablony-a-role-složek): ta je ve vaultu na každý den jedna a patří do složky s rolí Denní poznámky.
+
+Úkoly v zápisech zůstávají jen v zápisu. V Úkolech, v počtech, v notifikacích ani ve widgetech se neukazují.
+
+### Nový deník
+
+1. V liště ikon klikněte na „Deníky“ a v postranním panelu na „Nový deník“.
+2. Zadejte název a případně změňte [nastavení](#nastavení-deníku). Potvrďte „Vytvořit“.
+3. Když jste zapnuli „Chránit heslem“, otevře se dialog ochrany složky. Pokud ho zrušíte, deník vznikne, ale **bez ochrany**.
+
+Deník vznikne jako nová složka v kořeni vaultu. Z existující složky deník udělat nejde a z deníku nejde udělat obyčejná složka. Deník nemůže být uvnitř jiného deníku ani být složkou archivu, šablon nebo denních poznámek.
+
+Seznam ukazuje u deníku počet zápisů, u chráněného „zamčený“ nebo „odemčený“. Kliknutím otevřete stránku deníku.
+
+### Nastavení deníku
+
+Otevřete ho tlačítkem na stránce deníku, nebo v seznamu z kontextové nabídky („Nastavení deníku…“).
+
+| Nastavení | Co dělá |
+| --- | --- |
+| Název | Stejně se jmenuje i složka. Přejmenování deníku přejmenuje složku a opraví odkazy v ostatních poznámkách. |
+| „Chránit heslem“ | Zašifruje celou složku, viz [Ochrana deníku](#ochrana-deníku). Výchozí je vypnuto. |
+| „Zamknout“ | Jen u chráněného deníku: „Hned po odchodu“, „Po 1 minutě“ (výchozí) nebo „Po 5 minutách“. |
+| „Nabídnout fotky a místa z toho dne“ | Návrhy pro nový zápis. Nabízí je iPhone, Mac ne. |
+| „Zapisovat místo“ | Uloží k zápisu místo, kde vznikl. Výchozí je vypnuto. |
+| „Agenti smějí tento deník číst“ | Jen u nechráněného deníku, viz [Deníky a agenti](#deníky-a-agenti). Výchozí je vypnuto. |
+
+Nastavení je uložené ve vaultu a synchronizuje se. Když ho změníte na dvou zařízeních najednou, platí opatrnější volba: agenti a místo jen tehdy, když je povolují obě zařízení, a kratší doba zamknutí.
+
+**Přejmenování mimo Note62:** přejmenujte a přesouvejte deník v aplikaci. Když jeho složku přejmenujete nebo přesunete ve Finderu, přijde o nastavení a stane se obyčejnou složkou. Agenti ji pak smějí číst, pokud není chráněná.
+
+### Ochrana deníku
+
+Ochrana deníku je [ochrana složky heslem](#zamčené-poznámky). Zašifrují se všechny zápisy i ostatní soubory ve složce, nové zápisy se šifrují hned.
+
+- **Jedno heslo pro celý vault.** Deník nemá vlastní heslo ani vlastní klíč pro obnovení. Platí pro něj stejné jako pro ostatní zamčené poznámky.
+- **Deník se zeptá pokaždé, když je zavřený**, i když už máte zamčené poznámky odemčené. Otevřete ho přes Touch ID nebo heslem. Odemknou se tím i ostatní zamčené poznámky, jiné chráněné deníky zůstanou zavřené.
+- **Zavře se sám** po době z nastavení „Zamknout“. Počítá se od chvíle, kdy deník ani žádný jeho zápis neukazuje žádné okno. Dokud ho máte otevřený, platí obecné zamykání: nečinnost, ⌘L, uspání nebo zamčení obrazovky.
+- **Rozepsaný text se před zavřením uloží.** Když se uložení nepovede, deník zůstane otevřený a okno to řekne.
+- **Zrušit ochranu** jde, jen když jsou poznámky odemčené.
+
+**Co zůstane čitelné:** název deníku, názvy souborů (nový zápis v něm má jen datum), jejich počet a velikost a nastavení deníku. Dále soubory větší než 50 MB a soubory, které používají i poznámky mimo deník (dialog ochrany je vyjmenuje). Ochrana také nezmění kopie, které vznikly před ní: soubory v koši, zálohy a starší verze na serveru.
+
+**Před čím ochrana nechrání:** zavřený deník chrání před tím, kdo se dostane k odemčené aplikaci. Není to druhá vrstva šifrování, všechny zamčené poznámky vaultu mají jeden klíč.
+
+#### Když ztratíte heslo
+
+- **Máte klíč pro obnovení (24 slov):** zvolte „Zapomněli jste heslo?“ u odemknutí, nebo Nastavení › Zabezpečení › „Obnovit heslo klíčem pro obnovení…“, a nastavte nové heslo. O nic nepřijdete.
+- **Nemáte heslo ani klíč pro obnovení:** text a obrázky deníku jsou **nenávratně ztracené**, stejně jako ostatní zamčené poznámky vaultu. Nikdo je neotevře, ani autoři Note62. Zůstane jen to, co ochrana nechává čitelné (výše).
+
+Touch ID heslo nenahrazuje: po změně otisků si aplikace heslo znovu vyžádá. Než do chráněného deníku začnete psát, zkontrolujte v Nastavení › Zabezpečení, že vault klíč pro obnovení má, a uložte ho mimo počítač.
+
+### Deníky a agenti
+
+Agent v Note62, server MCP a agenti serveru `note62d`:
+
+- **chráněný deník** nikdy nečtou ani nemění,
+- **nechráněný deník** čtou a mění, jen když zapnete „Agenti smějí tento deník číst“.
+
+Zavřený deník pro ně vypadá jako vyloučená složka včetně příloh: nenajdou ho, nevypíšou a nic do něj nezapíšou. Změna platí hned, i pro agenta, který právě běží. Co už si přečetl, tím ale nezapomene.
+
+**Co přepínač nedokáže:** nezabrání programu, který na Macu běží s vašimi právy, aby soubory nechráněného deníku četl přímo. Týká se to lokálních agentů (Claude Code, Codex a dalších), nástroje `n62` i každého editoru. Pokud deník nesmí číst nikdo jiný, ochraňte ho heslem.
+
+**„Nastavení některého deníku nejde přečíst“:** aplikace neví, který deník má agentům zavřít, a proto agenti nemají přístup k celému vaultu, dokud se soubor s nastavením nepodaří přečíst. Některý deník může zatím v seznamu chybět a všechny chráněné složky se ptají na odemknutí jako chráněný deník.
+
+### Deníky a synchronizace
+
+Zápisy se synchronizují jako ostatní poznámky, chráněné jen zašifrované.
+
+**Server `note62d` aktualizujte dřív, než deníky začnete používat** ([postup](note62d.md#aktualizace)). Starší server o denících neví:
+
+- Odmítne jejich nastavení. Zápisy se synchronizují dál, ale synchronizace ohlásí „Nastavení deníků se nesynchronizovalo“ a „Server nepřijímá nastavení deníků. Aktualizujte Note62 na serveru.“ Na dalším zařízení je deník do té doby obyčejná složka.
+- Jeho agenti a server MCP čtou nechráněný deník, i když je přepínač vypnutý. Chráněný deník zůstane zašifrovaný.
+
+Aktualizujte i aplikaci na všech zařízeních. Ve starší verzi je deník obyčejná složka: ochrana platí, ale chybí vlastní doba zamknutí, úkoly z nechráněného deníku se ukazují v Úkolech a agenti ho smějí číst.
 
 ## Synchronizace a šifrování
 
@@ -205,7 +286,7 @@ Nastavení › Synchronizace:
 
 ### Kdy a jak se synchronizuje
 
-Několik sekund po každé změně, při přepnutí do aplikace, každých 5 minut a ručně („Synchronizovat teď“). Se serverem `note62d` přijde změna z jiného zařízení hned (server ji oznámí). Soubory větší než 100 MiB se přeskočí. Nesynchronizují se složky `.note62` a `.trash` vaultu.
+Několik sekund po každé změně, při přepnutí do aplikace, každých 5 minut a ručně („Synchronizovat teď“). Se serverem `note62d` přijde změna z jiného zařízení hned (server ji oznámí). Soubory větší než 100 MiB se přeskočí. Nesynchronizuje se koš (`.trash`) a složka `.note62`, kromě klíčů a stavu zamčených poznámek a nastavení deníků.
 
 Stav ukazuje štítek ve stavovém pruhu: „Synchronizace vypnuta“, „Synchronizováno“, „Synchronizuje se…“, „Chyba synchronizace“, „Konflikty synchronizace“, „Není zcela synchronizováno“. Kliknutím otevřete podrobnosti (poslední synchronizace, kolik se nahrálo, stáhlo, smazalo, sloučilo).
 
@@ -248,7 +329,7 @@ Do pole „Zeptejte se agenta…“ napište otázku; agent vidí otevřenou poz
 - **„Přímé API“:** Anthropic (Claude), OpenAI, Google Gemini, Ollama (jen na tomto počítači). Klíč API se ukládá do Klíčenky.
 - **„Vzdálení agenti“:** adresa `wss://…`, agent na serveru, token, „Otestovat spojení“. Server pro ně umí `note62d` (viz [provoz note62d](note62d.md#vzdálení-agenti)). V panelu je zatím vybrat nejde (rozpracováno, #302).
 - **„Pravidla vaultu“:** tlačítko „Upravit pokyny pro agenty“ otevře `AGENTS.md` v kořeni vaultu (když ho nemáš, vytvoří ho a otevře). Platí pro všechny agenty a synchronizuje se jako každá poznámka.
-- **„Soukromí“:** složky vyloučené pro agenty – agent je nevidí ani přes server MCP. Seznam se zapisuje i do bloku v `AGENTS.md` v kořeni vaultu (zbytek souboru se nemění).
+- **„Soukromí“:** složky vyloučené pro agenty – agent je nevidí ani přes server MCP. Deníky mají [vlastní přepínač](#deníky-a-agenti). Seznam se zapisuje i do bloku v `AGENTS.md` v kořeni vaultu (zbytek souboru se nemění).
 
 ### Rychlé akce AI
 

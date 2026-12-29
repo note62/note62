@@ -218,6 +218,8 @@ Automatickou noční zálohu `note62d` nedělá (návrh v `docs/13` není implem
 
 Změňte verzi v `compose.yaml` a `docker compose pull && docker compose up -d`. Před větší změnou zálohujte stav. Při nové verzi schématu indexu se index přestaví sám (první start trvá déle). Návrat na starší verzi je stejný postup s původní značkou.
 
+**Deníky:** aktualizujte server dřív, než v aplikaci začnete používat [deníky](mac.md#deníky-a-synchronizace). Starší server odmítne jejich nastavení (`.note62/journals/`, HTTP 403) a jeho MCP a vzdálení agenti čtou nechráněný deník bez ohledu na přepínač „Agenti smějí tento deník číst“. Totéž platí po návratu na starší verzi. Nová verze agentům zavře chráněné deníky a ty, které přepínač nepovoluje; když nastavení některého deníku nejde přečíst, agenti nemají přístup k celému vaultu a nástroje řeknou proč. Tokeny pro synchronizaci (WebDAV) přenášejí deník vždy celý, chráněný jen zašifrovaný.
+
 ## Bez kontejneru (systemd)
 
 Šablona jednotky `Tools/note62d/note62d@.service`: binárka v `/usr/local/bin/note62d`, uživatel `note62d`, konfigurace `/etc/note62d/<instance>.toml`, stavová složka `/var/lib/note62d/<instance>` (`StateDirectory`), zpevnění (`ProtectSystem=strict`, `ProtectHome`, `NoNewPrivileges` …).
