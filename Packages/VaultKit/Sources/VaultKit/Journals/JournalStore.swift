@@ -309,7 +309,7 @@ public struct JournalStore: Sendable {
             || path.unicodeScalars.starts(with: (folder + "/").unicodeScalars)
     }
 
-    private static func settings(_ data: Data) -> JournalSettings? {
+    static func settings(_ data: Data) -> JournalSettings? {
         struct Stored: Decodable {
             var version: Int
             var path: String
@@ -336,7 +336,7 @@ public struct JournalStore: Sendable {
             + Data("\n".utf8)
     }
 
-    private func read(_ name: String) throws -> Data {
+    func read(_ name: String) throws -> Data {
         let file = components + [name]
         return try vault.readFileData(
             components: file, path: file.joined(separator: "/"), maxBytes: Self.maximumSize)

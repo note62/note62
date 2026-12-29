@@ -457,6 +457,8 @@ struct NoteWriter: Sendable {
         case .fileTooLarge: ToolError("The note is too large.")
         case .notUTF8: ToolError("The note is not valid UTF-8 text.")
         case .noteBeingLocked: ToolError("The note is being locked right now. Nothing was changed.")
+        case .journalMarksUnavailable:
+            ToolError("The settings of a journal cannot be read or saved now. Nothing was moved.")
         default: ToolError("The vault could not be written.")
         }
     }

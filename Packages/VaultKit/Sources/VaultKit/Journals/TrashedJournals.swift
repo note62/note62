@@ -11,6 +11,9 @@ import Glibc
 // Every way into the trash and out of it goes through `Vault.moveToTrash` and `Vault.restoreFromTrash`, so the app,
 // the synchronization and the servers follow one rule. A single entry of a journal that is still there needs nothing:
 // the mark of the vault speaks for it.
+//
+// What cannot be read or written means refuse and change nothing (`VaultError.journalMarksUnavailable`). Only what
+// comes after the move is best effort, and there a failure leaves a mark too many, never one too few.
 
 extension JournalStore {
     static func trashed(in vault: Vault) -> JournalStore {
@@ -28,34 +31,67 @@ extension JournalStore {
         return !marks().journals.contains { $0.path == VaultPath.components(path).joined(separator: "/") }
     }
 
+    /// The mark of the journal at `path`; empty only when it is confirmed that there is none.
+    func mark(of path: String) throws -> [String: Any] {
+        let data: Data
+        do {
+            data = try read(Self.identifier(for: path) + ".json")
+        } catch VaultError.notFound {
+            return [:]
+        } catch {
+            throw VaultError.journalMarksUnavailable(path)
+        }
+        guard Self.settings(data)?.path == VaultPath.components(path).joined(separator: "/"),
+            let mark = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { throw VaultError.journalMarksUnavailable(path) }
+        return mark
+    }
+
+    /// Writes the mark, or says that it cannot be.
+    func put(_ mark: [String: Any], of path: String) throws {
+        do { try write(mark, for: path) } catch { throw VaultError.journalMarksUnavailable(path) }
+    }
+
     /// Puts the mark of a journal that leaves the vault among those of the trash (`self`). A mark of the same path that
     /// something in the trash still needs is another journal of that name: the more careful of the two holds.
     func keep(_ mark: [String: Any], of path: String) throws {
-        let old = object(of: path)
-        let kept = vault.trashOrigins().holds(path) ? Self.careful(old, mark) : mark
+        let kept = vault.trashOrigins().holds(path) ? try Self.careful(self.mark(of: path), mark, at: path) : mark
         // A clean-up may remove the empty folder of the marks right now: once more.
-        do { try write(kept, for: path) } catch { try write(kept, for: path) }
+        do { try put(kept, of: path) } catch { try put(kept, of: path) }
     }
 
-    /// The more careful of two marks of one path; one that is not there does not count.
-    static func careful(_ first: [String: Any], _ second: [String: Any]) -> [String: Any] {
-        guard !first.isEmpty, let a = try? encode(first), let b = try? encode(second), let both = merged(a, b),
-            let object = try? JSONSerialization.jsonObject(with: both) as? [String: Any]
-        else { return second }
+    /// The more careful of two marks of the path; one that is not there does not count.
+    static func careful(
+        _ first: [String: Any], _ second: [String: Any], at path: String
+    ) throws -> [String: Any] {
+        guard !first.isEmpty else { return second }
+        guard let both = merged(try encode(first), try encode(second)),
+            let object = try JSONSerialization.jsonObject(with: both) as? [String: Any]
+        else { throw VaultError.journalMarksUnavailable(path) }
         return object
     }
 
     /// Call before the file `name` of `.note62/journals/` is removed because the journal went away on another device:
-    /// what of the journal is in the trash keeps the mark.
+    /// what of the journal is in the trash keeps the mark. Throws when it cannot, also when the mark cannot be read and
+    /// something in the trash may need it: the file must stay then.
     public func keepForTrash(markNamed name: String) throws {
-        guard let journal = marks().journals.first(where: { Self.identifier(for: $0.path) + ".json" == name })
-        else { return }
-        try keepForTrash(journal.path)
+        let data: Data
+        do {
+            data = try read(name)
+        } catch VaultError.notFound {
+            return
+        } catch {
+            throw VaultError.journalMarksUnavailable(name)
+        }
+        if let journal = Self.settings(data), Self.identifier(for: journal.path) + ".json" == name {
+            return try keepForTrash(journal.path)
+        }
+        guard vault.trashOrigins().isEmpty else { throw VaultError.journalMarksUnavailable(name) }
     }
 
     /// Leaves the mark to what is in the trash of the journal, if anything is.
     func keepForTrash(_ path: String) throws {
-        let mark = object(of: path)
+        let mark = try mark(of: path)
         guard !mark.isEmpty, vault.trashOrigins().holds(path) else { return }
         try Self.trashed(in: vault).keep(mark, of: path)
     }
@@ -74,6 +110,11 @@ extension JournalStore {
         }
         defer { close(parent) }
         _ = unlinkat(parent, components[components.count - 1], AT_REMOVEDIR)
+    }
+
+    func hasMark(of path: String) -> Bool {
+        guard let mark = try? mark(of: path) else { return false }
+        return !mark.isEmpty
     }
 
     /// The files of the folder; `nil` when it is there and cannot be listed.
@@ -115,30 +156,52 @@ extension Vault {
 
     /// Runs `move`, which moves the item at `path` into the trash, and takes the marks of the journals in it along: they
     /// are among the marks of the trash before the folder is there, and leave the vault after it. A mark that cannot
-    /// be kept stops the move.
-    func takingJournals(of path: String, locked: Bool, _ move: () throws -> String) throws -> String {
+    /// be read or kept stops the move. `move` is told whether the item may only go when its place is noted: without the
+    /// note nobody would find the mark that belongs to it.
+    func takingJournals(
+        of path: String, locked: Bool, _ move: (_ mustNote: Bool) throws -> String
+    ) throws -> String {
         let live = JournalStore(vault: self)
-        let going = live.journals(atOrBelow: path).map { (path: $0, mark: live.object(of: $0)) }
-        guard !going.isEmpty else { return try move() }
+        let marks = live.marks()
+        guard FileKind.of(path: rootURL.path + "/" + path) == .directory else {
+            return try move(isInJournal(path, marks: marks))
+        }
+        // Which folder an unreadable mark belongs to is not known.
+        guard !marks.isDamaged else { throw VaultError.journalMarksUnavailable(path) }
+        let going = try live.journals(atOrBelow: path).map { (path: $0, mark: try live.mark(of: $0)) }
+        guard !going.isEmpty else { return try move(isInJournal(path, marks: marks)) }
+        // The place could be noted, but not found again.
+        let ledger = loadTrashLedger()
+        guard !ledger.isIncomplete, !ledger.isForeign else { throw VaultError.journalMarksUnavailable(path) }
         let kept = JournalStore.trashed(in: self)
         var before: [(path: String, mark: [String: Any])] = []
         let target: String
         do {
             for journal in going {
-                before.append((journal.path, kept.object(of: journal.path)))
+                before.append((journal.path, try kept.mark(of: journal.path)))
                 try kept.keep(journal.mark, of: journal.path)
             }
-            target = try move()
+            target = try move(true)
         } catch {
             for old in before { kept.putBack(old.mark, of: old.path) }
             kept.removeEmptyFolder()
             throw error
         }
-        // Without the lock a clean-up may have found the mark before its folder was there.
-        if !locked { for journal in going { try? kept.keep(journal.mark, of: journal.path) } }
-        // A mark that cannot be removed does no harm: a mark without a folder is no journal.
-        for journal in going { try? live.delete(journal.path) }
+        for journal in going {
+            // Without the lock a clean-up may have found the mark before its folder was there.
+            if !locked && !kept.hasMark(of: journal.path) { try? kept.keep(journal.mark, of: journal.path) }
+            // The mark of the vault goes only when the trash has it. One that stays does no harm: a mark without a folder
+            // is no journal, and the folder finds it when it comes back.
+            if kept.hasMark(of: journal.path) { try? live.delete(journal.path) }
+        }
         return target
+    }
+
+    /// Whether the item is, or lies in, a journal. When the marks cannot be read, it may be.
+    func isInJournal(_ path: String, marks: JournalMarks) -> Bool {
+        let path = JournalStore.comparable(path)
+        return marks.isDamaged
+            || marks.journals.contains { JournalStore.isWithin(path, JournalStore.comparable($0.path)) }
     }
 
     // MARK: - Out of the trash
@@ -160,14 +223,15 @@ extension Vault {
         do {
             for journal in try returning(trashPath, to: destination, isFolder: isFolder, kept: kept) {
                 guard let place = try placeForMark(of: journal.to, live: live) else { continue }
-                let old = live.object(of: place)
-                var mark = kept.object(of: journal.from)
+                let old = try live.mark(of: place)
+                var mark = try kept.mark(of: journal.from)
+                guard !mark.isEmpty else { throw VaultError.journalMarksUnavailable(journal.from) }
                 mark["path"] = place
                 takeBack.append { live.putBack(old, of: place) }
-                try live.write(JournalStore.careful(old, mark), for: place)
-                if let protection = protectionToFollow(from: journal.from, to: place) {
+                try live.put(try JournalStore.careful(old, mark, at: place), of: place)
+                if let protection = try protectionToFollow(from: journal.from, to: place) {
                     takeBack.append { protection.putBack([:], of: place) }
-                    try protection.write(["version": 1, "path": place], for: place)
+                    try protection.put(["version": 1, "path": place], of: place)
                 }
                 if JournalStore.comparable(journal.from) == JournalStore.comparable(place) {
                     settled.append(journal.from)
@@ -199,7 +263,7 @@ extension Vault {
                     kept.isUnreadable(parts.prefix($0).joined(separator: "/"))
                 })
         guard !isUnclear else {
-            throw VaultError.io(path: trashPath, message: "The settings of a journal in the trash cannot be read.")
+            throw VaultError.journalMarksUnavailable(trashPath)
         }
         return try marks.journals.compactMap { journal in
             let count = VaultPath.components(journal.path).count
@@ -214,7 +278,11 @@ extension Vault {
             let below = VaultPath.components(journal.path).dropFirst(parts.count)
             // A journal of the folder that went to the trash by itself is another item.
             let inTrash = rootURL.path + "/" + ([trashPath] + below).joined(separator: "/")
-            guard try FileKind.inspect(path: inTrash) == .directory else { return nil }
+            let kind: FileKind
+            do { kind = try FileKind.inspect(path: inTrash) } catch {
+                throw VaultError.journalMarksUnavailable(trashPath)
+            }
+            guard kind == .directory else { return nil }
             return (journal.path, (target + below).joined(separator: "/"))
         }
     }
@@ -222,30 +290,35 @@ extension Vault {
     /// Where the mark of a journal that comes to `path` is written; `nil` when it needs none, because the place is a
     /// journal, or lies in one, whose settings stay.
     private func placeForMark(of path: String, live: JournalStore) throws -> String? {
-        guard live.fileNames() != nil else {
-            throw VaultError.io(path: path, message: "The settings of the journals cannot be read.")
-        }
+        let marks = live.marks()
+        guard !marks.isDamaged else { throw VaultError.journalMarksUnavailable(path) }
         let target = JournalStore.comparable(path)
-        if let there = live.marks().journals.first(where: {
+        if let there = marks.journals.first(where: {
             JournalStore.isWithin(target, JournalStore.comparable($0.path))
         }) {
             // A mark that lost its folder is no journal: the two marks meet.
             let isLeft = JournalStore.comparable(there.path) == target && live.isGone(there.path)
             return isLeft ? there.path : nil
         }
-        if live.isUnreadable(path) { return nil }
+        guard !live.isGone(path) else { return path }
         let folder = rootURL.path + "/" + path
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+        guard FileKind.of(path: folder) == .directory else { throw VaultError.alreadyExists(path) }
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else {
+            throw VaultError.journalMarksUnavailable(path)
+        }
         if names.contains(where: { $0 != ".DS_Store" }) { throw VaultError.alreadyExists(path) }
         return path
     }
 
     /// The store of the protected folders (docs/16) when the journal was protected and its new place is not. Its marks
     /// have the same names as those of the journals.
-    private func protectionToFollow(from old: String, to new: String) -> JournalStore? {
-        let access = JournalAgentAccess(vault: self)
-        guard let folders = access.protectedFolders(),
-            folders.contains(where: { JournalAgentAccess.isWithin(old, $0) }),
+    private func protectionToFollow(from old: String, to new: String) throws -> JournalStore? {
+        // At its old place the mark of the protection is still there.
+        guard JournalStore.comparable(old) != JournalStore.comparable(new) else { return nil }
+        guard let folders = JournalAgentAccess(vault: self).protectedFolders() else {
+            throw VaultError.journalMarksUnavailable(old)
+        }
+        guard folders.contains(where: { JournalAgentAccess.isWithin(old, $0) }),
             !folders.contains(where: { JournalAgentAccess.isWithin(new, $0) })
         else { return nil }
         return JournalStore(vault: self, components: [Self.metadataFolderName, "locked-folders"])
@@ -259,9 +332,8 @@ extension Vault {
         let (directory, live) = try openTrashChain(parts, names: &names)
         close(directory)
         let ledger = loadTrashLedger()
-        guard !ledger.isIncomplete else {
-            throw VaultError.io(path: trashPath, message: "The notes of the trash cannot be read.")
-        }
+        // Notes of a newer version cannot be read either.
+        guard !ledger.isIncomplete, !ledger.isForeign else { throw VaultError.journalMarksUnavailable(trashPath) }
         return ledger.origin(ofTrashed: below, live: live) ?? below.joined(separator: "/")
     }
 
@@ -284,32 +356,29 @@ extension Vault {
     public func restoreFromTrash(
         _ trashPath: String, near original: String, isFree: (String) throws -> Bool = { _ in true }
     ) throws -> String {
-        var (base, path, level, counter) = (original, original, 0, 0)
+        // How many times the name at each level of the path was taken. A folder never gets a number again that it had,
+        // and what is in it starts with its own name in every new one, so no path is tried twice.
+        var taken: [Int: Int] = [:]
         for _ in 0..<1000 {
+            let path = taken.reduce(original) { Self.restoredPath($0, level: $1.key, number: $1.value) }
             do {
                 guard try isFree(path) else { throw VaultError.alreadyExists(path) }
                 try restoreFromTrash(trashPath, to: path)
                 removeEmptyTrashFolders()
                 return path
-            } catch VaultError.alreadyExists(let taken) {
-                let takenLevel = VaultPath.components(taken).count
-                if takenLevel != level {
-                    // A folder above gets another name: what is in it can have its own again.
-                    base = takenLevel < level ? original : path
-                    (level, counter) = (takenLevel, 0)
-                }
-                counter += 1
-                let name = VaultPath.components(base).prefix(level).joined(separator: "/")
-                path = Self.restoredPath(base, taken: name, counter)
+            } catch VaultError.alreadyExists(let name) {
+                let level = VaultPath.components(name).count
+                taken = taken.filter { $0.key <= level }
+                taken[level, default: 0] += 1
             }
         }
         throw VaultError.noFreeName(original)
     }
 
-    /// `path` with another name for `taken`, which is the path itself or a folder above it.
-    static func restoredPath(_ path: String, taken: String, _ counter: Int) -> String {
+    /// `path` with another name at `level` (1 is the top one): the name of the item or of a folder above it.
+    static func restoredPath(_ path: String, level: Int, number counter: Int) -> String {
         var parts = VaultPath.components(path)
-        let index = VaultPath.components(taken).count - 1
+        let index = level - 1
         guard parts.indices.contains(index) else { return path }
         let name = parts[index]
         let label = counter == 1 ? " (obnoveno)" : " (obnoveno \(counter))"

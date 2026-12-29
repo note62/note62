@@ -377,23 +377,25 @@ extension Vault {
             directory, TrashLedger.logName, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC, 0o644)
         guard descriptor >= 0 else { return nil }
         defer { close(descriptor) }
-        _ = data.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
+        guard data.withUnsafeBytes({ write(descriptor, $0.baseAddress, $0.count) }) == data.count else { return nil }
         var info = stat()
         return fstat(descriptor, &info) == 0 ? Int64(info.st_size) : nil
     }
 
     /// Notes that an item is about to go (or has gone) to `trashPath` at `moment`: one line appended to the log.
     /// It is written **before** the rename, so there is no moment when the item is in the trash without its note.
-    /// Best effort and never an error of the move: without a note the item is first seen later, which only delays
-    /// its emptying. With the lock (`locked`) a log that grew past ``logLimit`` is folded into the snapshot.
+    /// Best effort: without a note an ordinary item is first seen later, which only delays its emptying. With the lock (`locked`) a log that grew past ``logLimit`` is folded into the snapshot. Returns
+    /// whether the note was written: a journal goes only with it.
+    @discardableResult
     func noteTrashed(
         _ trashPath: String, at moment: Date, identity: TrashLedger.Identity, origin: String? = nil, locked: Bool,
         limit: Int64 = Vault.logLimit
-    ) {
+    ) -> Bool {
         let line = TrashLedger.logLine(
             for: VaultPath.folded(trashPath), at: moment.timeIntervalSince1970, identity: identity, origin: origin)
-        guard let size = appendToTrashLog(line), locked, size > limit else { return }
-        try? storeTrashLedger(loadTrashLedger())
+        guard let size = appendToTrashLog(line) else { return false }
+        if locked, size > limit { try? storeTrashLedger(loadTrashLedger()) }
+        return true
     }
 
     /// A log bigger than this (1 MiB, some 8 000 notes) is folded into the snapshot by the next writer under the lock.
