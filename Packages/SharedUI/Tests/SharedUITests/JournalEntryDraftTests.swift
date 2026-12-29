@@ -133,10 +133,15 @@ import VaultKit
         let draft = try await draft(session, recordPlace: true)
         let today = try #require(JournalDate(session.now()))
         draft.date = JournalDate(year: 1999, month: 5, day: 1)!
+        #expect(!draft.wantsCurrentPlace, "the position is not read")
         draft.offerCurrentPlace("Old Town")
         #expect(draft.place.isEmpty)
         draft.date = today
+        #expect(draft.wantsCurrentPlace)
+        draft.offerCurrentPlace(" ")
+        #expect(draft.wantsCurrentPlace)
         draft.offerCurrentPlace("Old Town")
+        #expect(!draft.wantsCurrentPlace, "it is read once")
         #expect(draft.place == "Old Town" && !draft.canFinish, "a place alone makes no entry")
         draft.date = JournalDate(year: 1999, month: 5, day: 1)!
         #expect(draft.place.isEmpty)
@@ -147,8 +152,30 @@ import VaultKit
         #expect(draft.place == "Harbor")
         draft.writePlace("")
         draft.add(JournalSuggestion(title: "Visit", places: ["Harbor"]))
+        #expect(!draft.wantsCurrentPlace)
         draft.offerCurrentPlace("Old Town")
         #expect(draft.place.isEmpty, "the user deleted it")
+    }
+
+    @Test func thePositionIsNotReadBeforeTheSettingsOrWithoutThePlace() async throws {
+        let folder = try TempFolder()
+        let session = try await journalSession(folder)
+        defer { session.stop() }
+        try set(session, recordPlace: true)
+        let draft = try #require(session.journalEntryDraft(in: "Diary"))
+        #expect(!draft.wantsCurrentPlace)
+        await draft.load()
+        #expect(draft.wantsCurrentPlace)
+        let without = try await self.draft(session, recordPlace: false)
+        without.date = try #require(JournalDate(session.now()))
+        #expect(!without.wantsCurrentPlace)
+    }
+
+    @Test func aPlaceIsNamedByThePartOfTheCityAndTheCity() {
+        #expect(JournalText.place(partOfCity: "Old Town", city: "Prague") == "Old Town, Prague")
+        #expect(JournalText.place(partOfCity: nil, city: "Prague") == "Prague")
+        #expect(JournalText.place(partOfCity: "Prague", city: "Prague") == "Prague")
+        #expect(JournalText.place(partOfCity: "", city: nil) == nil)
     }
 
     @Test func aPlaceIsNotWrittenWhenTheJournalStoppedRecordingItMeanwhile() async throws {

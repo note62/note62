@@ -12,9 +12,9 @@ public enum JournalText {
         case .notFound(let path): String(localized: "“\(path)” no longer exists.")
         case .busy: String(localized: "The journal is being changed right now. Try again in a moment.")
         case .keysUnavailable:
-            String(localized: "The keys of the protected notes cannot be read, so nothing was written.")
+            String(localized: "The journal is protected and its keys cannot be read, so nothing was written.")
         case .entryChanged:
-            String(localized: "The entry was changed elsewhere meanwhile. Your text was not written into it.")
+            String(localized: "The entry was changed elsewhere meanwhile, so the text was not written into it.")
         case .other(let message): message
         }
     }
@@ -27,6 +27,15 @@ public enum JournalText {
         case .photoUnreadable: String(localized: "A picture could not be read, so it was not added.")
         case .placeNotRecorded: String(localized: "This journal does not record places, so nothing was added.")
         }
+    }
+
+    /// The name of a place: the part of the city and the city, each only when it is known.
+    public static func place(partOfCity: String?, city: String?) -> String? {
+        var parts: [String] = []
+        for part in [partOfCity, city].compactMap(\.self) where !part.isEmpty && !parts.contains(part) {
+            parts.append(part)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
     /// The name of an entry in a list: its day, with the number of a further entry of that day or with the title that

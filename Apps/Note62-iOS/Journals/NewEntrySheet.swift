@@ -51,6 +51,11 @@ struct NewEntrySheet: View {
         .interactiveDismissDisabled(draft.hasContent || draft.isWorking)
         .journalSuggestions(isPresented: $picksSuggestion) { draft.add($0) }
         .task { await draft.load() }
+        // Ends when the place is written or picked meanwhile.
+        .task(id: draft.wantsCurrentPlace) {
+            guard draft.wantsCurrentPlace, let name = await CurrentPlace.name(locale: locale) else { return }
+            draft.offerCurrentPlace(name)
+        }
         .onAppear { textFocused = true }
     }
 

@@ -1399,12 +1399,12 @@
         }
       }
     },
-    "The entry was changed elsewhere meanwhile. Your text was not written into it.": {
+    "The entry was changed elsewhere meanwhile, so the text was not written into it.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zápis se mezitím změnil jinde. Váš text se do něj nezapsal."
+            "value": "Zápis se mezitím změnil jinde, proto se do něj text nezapsal."
           }
         }
       }
@@ -1425,12 +1425,12 @@
         }
       }
     },
-    "The keys of the protected notes cannot be read, so nothing was written.": {
+    "The journal is protected and its keys cannot be read, so nothing was written.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klíče chráněných poznámek nejde přečíst, takže se nic nezapsalo."
+            "value": "Deník je chráněný a jeho klíče nejde přečíst, proto se nic nezapsalo."
           }
         }
       }

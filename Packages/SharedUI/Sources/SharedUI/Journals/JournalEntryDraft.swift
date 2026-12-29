@@ -79,7 +79,7 @@ public final class JournalEntryDraft: Identifiable {
     /// Where the place comes from; what the user wrote is never replaced.
     private enum PlaceSource { case nothing, current, suggestion, user }
 
-    @ObservationIgnored private var placeSource = PlaceSource.nothing
+    private var placeSource = PlaceSource.nothing
     @ObservationIgnored private weak var session: VaultSession?
     @ObservationIgnored private let entry: NewJournalEntryModel
     /// The links of the pictures that are stored already, when writing the entry has failed after them.
@@ -139,11 +139,18 @@ public final class JournalEntryDraft: Identifiable {
         setPlace(name, from: .user)
     }
 
-    /// The name of the place where the user is now. It is taken only for an entry of today in a journal that records
-    /// places, and never over something else.
+    /// Whether the position of the user may be read: only for an entry of today in a journal that records places, and
+    /// only while no other place is there.
+    public var wantsCurrentPlace: Bool {
+        guard recordsPlace, placeSource == .nothing, let session else { return false }
+        return date == JournalDate(session.now())
+    }
+
+    /// The name of the place where the user is now.
     public func offerCurrentPlace(_ name: String) {
-        guard recordsPlace, placeSource == .nothing, let session, date == JournalDate(session.now()) else { return }
-        setPlace(Self.line(name), from: .current)
+        let name = Self.line(name)
+        guard wantsCurrentPlace, !name.isEmpty else { return }
+        setPlace(name, from: .current)
     }
 
     private func setPlace(_ name: String, from source: PlaceSource) {
