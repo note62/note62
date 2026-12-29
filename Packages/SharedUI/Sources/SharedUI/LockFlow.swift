@@ -43,6 +43,8 @@ public final class LockFlowModel {
     public private(set) var finished = false
     /// What protecting would do to the attachments of the notes (docs/16), read when the dialog opens.
     public private(set) var plan = AttachmentProtectionPlan()
+    /// The readable notes of the folder being protected, `nil` for a note or before the plan is read.
+    private(set) var folderNotes: Int?
     /// The plan is not read yet (a flow that locks starts so, and `loadPlan` ends it whatever comes of it): protecting
     /// waits for it, or a shared attachment would be copied with no word about it.
     public private(set) var isPlanning = false
@@ -75,6 +77,7 @@ public final class LockFlowModel {
         defer { isPlanning = false }
         await whilePlanning?()
         plan = await currentPlan(path, isFolder: isFolder)
+        folderNotes = isFolder ? readableNotes(inFolder: path) : nil
     }
 
     /// The plan of the text as it is in the editor: unsaved changes are written first, so that a link typed a moment
@@ -150,8 +153,12 @@ public final class LockFlowModel {
                     of this note is encrypted too and opens only while the notes are unlocked. The records an agent \
                     program keeps on its own and what an API provider received are out of the reach of Note62.
                     """)
-        case .unlockForGood:
-            String(localized: "The notes are decrypted and stored as plain Markdown files again.")
+        case .unlockForGood(_, let isFolder):
+            if isFolder {
+                String(localized: "The notes and files are decrypted and stored as readable files again.")
+            } else {
+                String(localized: "The notes are decrypted and stored as plain Markdown files again.")
+            }
         case .unlockAll, .resetPassword: ""
         case .recoveryKey:
             String(

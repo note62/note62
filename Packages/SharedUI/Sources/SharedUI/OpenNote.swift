@@ -354,7 +354,10 @@ public final class OpenNote {
     }
 
     /// The text as the vault stores it for this file: a data file (#832) keeps the lines at its end.
-    func normalizedText(_ text: String) -> String { NoteText.normalized(text, at: path) }
+    func normalizedText(_ text: String) -> String {
+        // By the path of the readable file: an encrypted data file keeps its end like a readable one.
+        NoteText.normalized(text, at: DiagramEmbeds.shownPath(path))
+    }
 
     private func expectEcho(of written: String) {
         saves.record(written, at: path)

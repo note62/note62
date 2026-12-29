@@ -212,6 +212,9 @@ struct LockFlowSheet: View {
         @Bindable var model = model
         Text(model.title).font(.headline)
         Text(model.message).fixedSize(horizontal: false, vertical: true)
+        ForEach(model.folderNotices, id: \.self) { notice in
+            Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
         if model.needsSetUp {
             Text(
                 """

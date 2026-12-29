@@ -20,9 +20,10 @@ extension VaultSession {
     /// handed to the system.
     public func attachmentOpening(for path: String) -> AttachmentOpening {
         guard let item = root.item(at: path) else { return .missing }
+        // An encrypted source file is an attachment: it is shown from memory like any other protected one.
+        if item.isAttachment, item.isProtectedAttachment { return .protected(item.id) }
         guard !item.isLocked, !isLockedPath(item.id) else { return .locked }
         guard item.isAttachment else { return .missing }
-        if item.isProtectedAttachment { return .protected(item.id) }
         guard let url = try? vault.url(for: item.id), FileManager.default.fileExists(atPath: url.path) else {
             return .missing
         }

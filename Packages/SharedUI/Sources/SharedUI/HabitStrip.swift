@@ -60,18 +60,23 @@ final class HabitStripModel {
     }
 }
 
+extension EnvironmentValues {
+    /// Opens the detail of the habit of the path, from the strip of its note. Without it the middle column of the
+    /// session shows it, which only the Mac has.
+    @Entry public var openHabitDetail: (@MainActor (String) -> Void)?
+}
+
 /// The strip above the text of a habit note, in the editor and in the preview. Only the app shows it: nothing of it
 /// is in the file, a copy, a print or an export.
 struct HabitStrip: View {
     @State private var model: HabitStripModel
     private let palette: ThemePalette
-    private let openDetail: (String) -> Void
+    @Environment(\.openHabitDetail) private var openDetail
     @Environment(\.locale) private var locale
 
-    init(session: VaultSession, note: OpenNote, palette: ThemePalette, openDetail: @escaping (String) -> Void) {
+    init(session: VaultSession, note: OpenNote, palette: ThemePalette) {
         _model = State(initialValue: HabitStripModel(session: session, note: note))
         self.palette = palette
-        self.openDetail = openDetail
     }
 
     var body: some View {
@@ -114,6 +119,11 @@ struct HabitStrip: View {
         AppIconView(.target).foregroundStyle(palette.accent).accessibilityHidden(true)
     }
 
+    private func showOverview() {
+        let path = model.note.path
+        if let openDetail { openDetail(path) } else { model.session.showHabit(atPath: path) }
+    }
+
     private func words(_ habit: Habit) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -152,7 +162,7 @@ struct HabitStrip: View {
             .buttonStyle(.plain)
             .accessibilityLabel(checked ? Text("Uncheck Today") : Text("Check Today"))
             .accessibilityValue(Text(verbatim: HabitText.state(mark)))
-            Button("Show Overview") { openDetail(model.note.path) }
+            Button("Show Overview") { showOverview() }
                 .buttonStyle(AppButtonStyle(.secondary, palette: palette))
         }
     }

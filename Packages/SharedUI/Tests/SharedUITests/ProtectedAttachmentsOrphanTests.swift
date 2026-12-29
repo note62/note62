@@ -20,6 +20,8 @@ import VaultKit
         session.lockDeviceID = "mac-test"
         _ = try await session.locks.setUp(password: "pw", withRecovery: false)
         _ = try await session.lockFolder("Private")
+        // The notes stay locked, the folder mark goes: in a folder that stays protected nothing is released.
+        try LockedFolderStorage(vaultRoot: folder.url).unmark("Private")
         try await session.locks.unlock(password: "pw")
         try Data("not a container".utf8).write(to: folder.url.appendingPathComponent("Private/Two.md.n62lock"))
         await session.reload()

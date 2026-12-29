@@ -39,7 +39,7 @@ extension VaultSession {
         let id = vault.id
         return ConflictEnvironment(
             // By the name alone, so that it stays true (safe) whatever happens to the session.
-            isLocked: { path in LockedNoteName.isLocked(VaultPath.name(of: path)) },
+            isLocked: { path in LockedNoteName.holdsLockedText(VaultPath.name(of: path)) },
             decrypt: { [weak self] in
                 guard let holder = self?.locks.sessionHolder, holder.current != nil else { return nil }
                 // Asks the holder at the time of use: a closure kept past `lock()` decrypts nothing.
