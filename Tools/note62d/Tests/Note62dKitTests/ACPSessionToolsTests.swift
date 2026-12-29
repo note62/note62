@@ -301,6 +301,32 @@ struct ACPSessionToolsTests {
         #expect(copy.pendingChange(at: "Other.md") == nil)
     }
 
+    @Test("a folder renamed only in the case of its name is renamed in the copy too", arguments: [false, true])
+    func caseOnlyRename(agentFile: Bool) async throws {
+        let env = try await Env()
+        try Env.write(env.root, "Folder/Note.md", "given\n")
+        let policy = try ACPViewPolicy(vault: try Vault.open(at: env.root), serverExclusions: [])
+        let copy = try ACPWorkingCopy(
+            policy: policy, limits: ACPConfiguration(), workDirectory: Self.temporaryFile())
+        defer { copy.remove() }
+        // Something of the agent that keeps the old folder from being removed.
+        if agentFile { try Env.write(copy.workspace, "Folder/scratch.txt", "mine") }
+        try FileManager.default.moveItem(
+            at: env.root.appendingPathComponent("Folder"), to: env.root.appendingPathComponent("folder"))
+
+        copy.refresh(["Folder", "folder"], maxFileBytes: 1_000)
+
+        let names = try FileManager.default.contentsOfDirectory(atPath: copy.workspace.path)
+        #expect(names.contains("folder"))
+        // On a volume that tells the cases apart, the old folder stays with what the agent has in it.
+        if !FileManager.default.fileExists(atPath: env.root.appendingPathComponent("Folder").path) {
+            #expect(!names.contains("Folder") || agentFile)
+        }
+        #expect(copy.base(of: "folder/Note.md") != nil)
+        #expect(copy.base(of: "Folder/Note.md") == nil)
+        #expect(copy.pendingChange(at: "folder") == nil)
+    }
+
     @Test("a revoked token stops every write tool")
     func revoked() async throws {
         let env = try await Env()

@@ -171,7 +171,7 @@ extension ACPWorkingCopy {
         var info = stat()
         let url = policy.vault.rootURL.appendingPathComponent(path)
         guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
-            !policy.isHidden(path, isDirectory: true)
+            vaultSpells(path), !policy.isHidden(path, isDirectory: true)
         else { return }
         folders.insert(path)
         for name in (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? [] {
@@ -186,6 +186,18 @@ extension ACPWorkingCopy {
         }
     }
 
+    /// Whether the vault has something at `path` under exactly this spelling. A volume that does not tell the cases
+    /// apart also answers to the old name of what was renamed only in them.
+    private func vaultSpells(_ path: String) -> Bool {
+        var folder = policy.vault.rootURL
+        for part in VaultPath.components(path) {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            guard names.contains(part) else { return false }
+            folder.appendPathComponent(part)
+        }
+        return true
+    }
+
     /// Whether the vault has a file of exactly this spelling that the copy shows.
     private func isShown(_ path: String, maxFileBytes: Int) -> Bool {
         var folder = policy.vault.rootURL
@@ -196,7 +208,7 @@ extension ACPWorkingCopy {
         }
         let name = (path as NSString).lastPathComponent
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        guard names.contains(name), lstat(folder.appendingPathComponent(name).path, &info) == 0,
+        guard vaultSpells(path), lstat(folder.appendingPathComponent(name).path, &info) == 0,
             info.st_mode & S_IFMT == S_IFREG, Int(info.st_size) <= maxFileBytes
         else { return false }
         let lockedName = NoteAccess.key(name + Vault.lockedSuffix)
@@ -206,14 +218,20 @@ extension ACPWorkingCopy {
         return !Self.isLocked(name) && !policy.isHidden(path, isDirectory: false)
     }
 
-    /// Makes the folders of the copy, one by one; false when one of them is something else (a link of the agent).
+    /// Makes the folders of the copy, one by one, with the spelling of `parts`; false when one of them is something
+    /// else (a link of the agent).
     private func makeFolders(_ parts: some Sequence<String>) -> Bool {
         var folder = workspace
         for part in parts {
+            let parent = folder
             folder.appendPathComponent(part)
             var info = stat()
             if lstat(folder.path, &info) == 0 {
                 guard info.st_mode & S_IFMT == S_IFDIR else { return false }
+                // Found under another spelling: the folder was renamed only in the cases of its name.
+                let names = (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
+                let old = names.contains(part) ? nil : names.first { NoteAccess.key($0) == NoteAccess.key(part) }
+                if let old, rename(parent.appendingPathComponent(old).path, folder.path) != 0 { return false }
             } else if mkdir(folder.path, 0o700) != 0 {
                 return false
             }
@@ -230,8 +248,7 @@ extension ACPWorkingCopy {
             for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
                 remove(VaultPath.join(path, name))
             }
-            let vaultFolder = policy.vault.rootURL.appendingPathComponent(path)
-            if !FileManager.default.fileExists(atPath: vaultFolder.path) { rmdir(folder.path) }
+            if !vaultSpells(path) { rmdir(folder.path) }
         }
         paths.forEach(remove)
     }
