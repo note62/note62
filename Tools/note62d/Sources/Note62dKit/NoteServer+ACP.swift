@@ -121,9 +121,10 @@ extension NoteServer {
     ) async throws {
         switch admission {
         case .refuse(let code, let reason):
-            // A workaround, not a fix: the close comes a moment after the handshake because a client that is still
-            // taking the upgrade response loses the frame that follows it in the same read and waits for a close that
-            // never comes. The real fix (reading on past the upgrade response) belongs to the client library.
+            // A workaround, not a fix: the close comes a moment after the handshake because a client library
+            // (swift-websocket, which our tests use) never learns about the end of a connection that comes while it
+            // still takes the upgrade response, and waits for it for ever. A client that is held up for longer still
+            // runs into it. The real fix belongs to that library; the client of the app is not affected.
             try? await Task.sleep(for: .milliseconds(50))
             await closeSocket(outbound, code, reason)
         case .incompatible:

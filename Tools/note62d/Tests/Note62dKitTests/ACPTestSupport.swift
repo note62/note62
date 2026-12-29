@@ -5,6 +5,7 @@ import HummingbirdTesting
 import Logging
 import MCPKit
 import NIOCore
+import NIOPosix
 import WSClient
 
 @testable import Note62dKit
@@ -216,7 +217,8 @@ func drain(_ link: AgentLink) async throws {
 @discardableResult
 func connectAgent(
     port: Int, token: String? = acpWriteSecret, agent: String? = nil, path: String = "/.note62d/acp",
-    version: String? = "1", _ body: @escaping @Sendable (AgentLink) async throws -> Void
+    version: String? = "1", on group: any EventLoopGroup = MultiThreadedEventLoopGroup.singleton,
+    _ body: @escaping @Sendable (AgentLink) async throws -> Void
 ) async throws -> UInt16? {
     var headers = HTTPFields()
     if let token { headers[.authorization] = "Bearer \(token)" }
@@ -225,6 +227,7 @@ func connectAgent(
     let frame = try await WebSocketClient.connect(
         url: "ws://localhost:\(port)\(path)",
         configuration: .init(maxFrameSize: 1 << 24 + 4096, additionalHeaders: headers),
+        eventLoopGroup: group,
         logger: Logger(label: "test")
     ) { inbound, outbound, _ in
         try await body(AgentLink(inbound, outbound))
@@ -233,36 +236,40 @@ func connectAgent(
 }
 
 /// `connectAgent` for a connection that the server is expected to close at once (a refusal): returns the close code.
-///
-/// The WebSocket client library can lose a frame that arrives in the same read as the response to the upgrade and then
-/// waits for a close that never comes. How often the two arrive together depends on how busy the machine is, so a
-/// connection that stays silent for `attemptTimeout` is dropped and made again; only the retries fail the test. The
-/// timeout is not a bound on the server: it is the time after which a lost frame is told from a slow one.
 @discardableResult
 func connectRefused(
     port: Int, token: String? = acpWriteSecret, agent: String? = nil, path: String = "/.note62d/acp",
-    version: String? = "1", attempts: Int = 4, attemptTimeout: Duration = .seconds(5),
+    version: String? = "1", attempts: Int = 4, on group: any EventLoopGroup = MultiThreadedEventLoopGroup.singleton,
     _ body: @escaping @Sendable (AgentLink) async throws -> Void = { try await drain($0) }
 ) async throws -> UInt16? {
-    enum Outcome: Sendable {
-        case closed(UInt16?)
-        case silent
+    try await untilClosed(attempts: attempts) {
+        try await connectAgent(
+            port: port, token: token, agent: agent, path: path, version: version, on: group, body)
     }
+}
+
+/// Runs `connect`, a connection that the server closes by itself soon after the upgrade, and makes it again when it
+/// does not end.
+///
+/// The WebSocket client library never learns about the end of a connection that comes while it takes up the WebSocket
+/// (`RefusedConnectionTests`), and then waits for it for ever. Whether the end comes that early depends on how busy
+/// the machine is, so a connection that stays silent for `attemptTimeout` is dropped and made again; only the retries
+/// fail the test. The timeout is not a bound on the server: it is the time after which a missed end is told from a
+/// slow one. A dropped attempt reads the end of its messages.
+func untilClosed<Closed: Sendable>(
+    attempts: Int = 4, attemptTimeout: Duration = .seconds(5), _ connect: @escaping @Sendable () async throws -> Closed
+) async throws -> Closed {
     for _ in 0..<attempts {
-        let outcome = try await withThrowingTaskGroup(of: Outcome.self) { group in
-            group.addTask {
-                .closed(
-                    try await connectAgent(
-                        port: port, token: token, agent: agent, path: path, version: version, body))
-            }
+        let closed = try await withThrowingTaskGroup(of: Closed?.self) { group in
+            group.addTask { try await connect() }
             group.addTask {
                 try await Task.sleep(for: attemptTimeout)
-                return .silent
+                return nil
             }
             defer { group.cancelAll() }
-            return try await group.next() ?? .silent
+            return try await group.next() ?? nil
         }
-        if case .closed(let code) = outcome { return code }
+        if let closed { return closed }
     }
     throw TestFailure("the server did not close the refused connection in \(attempts) attempts")
 }
