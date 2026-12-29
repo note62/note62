@@ -111,7 +111,9 @@ enum IndexWriter {
             rowID = db.lastInsertedRowID
         }
         state.affectedKeys.insert(nameKey)
-        try db.run("INSERT INTO notes_fts(rowid, title, body) VALUES (?,?,?)", [rowID, note.title, note.body])
+        try db.run(
+            "INSERT INTO notes_fts(rowid, title, body) VALUES (?,?,?)",
+            [rowID, UnspacedText.separated(note.title), UnspacedText.separated(note.body)])
         try replaceChunks(note.chunks, noteID: rowID, db: db)
 
         for alias in note.aliases {
