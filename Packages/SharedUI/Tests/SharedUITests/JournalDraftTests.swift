@@ -88,6 +88,17 @@ import VaultKit
         #expect(stored.range(of: Data("Private words".utf8)) == nil)
     }
 
+    @Test func thePageCountsAsShowingItsJournal() async throws {
+        let fixture = try await JournalFixture()
+        defer { fixture.session.stop() }
+        fixture.session.openJournal(containing: "Trip")
+        #expect(!fixture.session.shows("Trip"))
+        let showing = fixture.session.beginShowingFile("Trip")
+        #expect(fixture.session.shows("Trip"))
+        fixture.session.endShowingFile(showing)
+        #expect(!fixture.session.shows("Trip"))
+    }
+
     @Test func photosGoToTheEndOfTheEntryInTheEditor() async throws {
         let fixture = try await JournalFixture()
         let session = fixture.session
