@@ -3,11 +3,12 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The "About Note62" window (docs/09): logo, version and copyright, centered, without buttons (Licenses and Website
-/// are items of the app menu).
+/// The "About Note62" window (docs/09): logo, version, copyright and the button of the voluntary support, centered
+/// (Licenses and Website are items of the app menu).
 /// A single fixed-size window without a title bar, always in the dark look on the glow background of the website.
 struct AboutWindowView: View {
     @Environment(AppearanceModel.self) private var appearance
+    @Environment(SupportModel.self) private var support
     @Environment(\.colorSchemeContrast) private var contrast
 
     private let info = AboutInfo(infoDictionary: Bundle.main.infoDictionary)
@@ -26,9 +27,10 @@ struct AboutWindowView: View {
                 .foregroundStyle(chrome.text)
                 .textSelection(.enabled)
             Text(info.copyright).font(chrome.font(11, .regular)).foregroundStyle(chrome.muted)
+            SupportAboutPart(model: support, palette: chrome).padding(.top, 6)
         }
         .padding(.horizontal, 28)
-        // The fixed size of the window (the height it had with the buttons); the content is centered in it.
+        // The fixed size of the window; the content is centered in it.
         .frame(width: 400, height: 260)
         // The background ignores the safe area itself: the window is taller than the content by the hidden title bar,
         // and a background kept inside the safe area leaves a strip of the window (white) under the content.

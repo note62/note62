@@ -1,6 +1,46 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Contribute to Development": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přispět na vývoj"
+          }
+        }
+      }
+    },
+    "Contribution": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Příspěvek"
+          }
+        }
+      }
+    },
+    "Copy the link and open it in your browser.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zkopírujte odkaz a otevřete ho v prohlížeči."
+          }
+        }
+      }
+    },
+    "Don't Show Again": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Už nezobrazovat"
+          }
+        }
+      }
+    },
     "It could not be saved now. It is kept on this device and becomes a note of the Inbox as soon as possible.": {
       "localizations": {
         "cs": {
@@ -1093,6 +1133,16 @@
         }
       }
     },
+    "Later": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Později"
+          }
+        }
+      }
+    },
     "Lock": {
       "localizations": {
         "cs": {
@@ -1295,6 +1345,16 @@
         }
       }
     },
+    "Note62 is free and a contribution is voluntary. It helps pay for the development and unlocks nothing.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 je zdarma a příspěvek je dobrovolný. Pomáhá zaplatit vývoj a nic neodemyká."
+          }
+        }
+      }
+    },
     "Nothing here yet. The first entry can be a single sentence.": {
       "localizations": {
         "cs": {
@@ -1433,12 +1493,42 @@
         }
       }
     },
+    "Opens the website in your browser and turns the reminder off. Note62 does not learn whether you contributed.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevře web v prohlížeči a vypne připomínku. Note62 se nedozví, jestli jste přispěli."
+          }
+        }
+      }
+    },
     "partly met": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
             "value": "splněno částečně"
+          }
+        }
+      }
+    },
+    "Remind me that I can contribute": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připomínat, že mohu přispět"
+          }
+        }
+      }
+    },
+    "Reminder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připomínka"
           }
         }
       }
@@ -1827,6 +1917,36 @@
         }
       }
     },
+    "Support": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podpora"
+          }
+        }
+      }
+    },
+    "Support Development": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podpořit vývoj"
+          }
+        }
+      }
+    },
+    "Support Note62": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podpořte Note62"
+          }
+        }
+      }
+    },
     "Synced %@": {
       "localizations": {
         "cs": {
@@ -1935,6 +2055,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Text of the entry"
+          }
+        }
+      }
+    },
+    "Thank you for wanting to support Note62.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Děkuji, že chcete podpořit Note62."
           }
         }
       }
@@ -2495,6 +2625,16 @@
         }
       }
     },
+    "The next reminder can appear on %@ at the earliest.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Další připomínka se může ukázat nejdříve %@."
+          }
+        }
+      }
+    },
     "The note could not be written.": {
       "localizations": {
         "cs": {
@@ -2623,6 +2763,16 @@
         }
       }
     },
+    "The page could not be opened": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stránku se nepodařilo otevřít"
+          }
+        }
+      }
+    },
     "The picture could not be added, so the entry was not saved. %@": {
       "localizations": {
         "cs": {
@@ -2645,6 +2795,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The program can learn the names of all journals, also of closed and locked ones, and add entries to them, but never read them."
+          }
+        }
+      }
+    },
+    "The reminder is off. It stays off until you turn it on here.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Připomínka je vypnutá. Zůstane vypnutá, dokud ji tady nezapnete."
           }
         }
       }

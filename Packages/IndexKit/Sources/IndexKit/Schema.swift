@@ -35,7 +35,32 @@ enum Schema {
         migrator.registerMigration("v7") { db in
             try db.execute(sql: v7)
         }
+        migrator.registerMigration("v8") { db in
+            try separateStoredText(db: db)
+        }
         return migrator
+    }
+
+    /// Texts without spaces between words are stored with separators (`UnspacedText`, #1518). A migration and not a new
+    /// content version, so that the identities, the vectors and the text of the attachments stay. The attachments are
+    /// not read again, so their stored text is rewritten here; the notes are read again once by the next run of the
+    /// indexer (the same mark as for the chunks of `v2`), in batches and only when there is such a text among them.
+    private static func separateStoredText(db: Database) throws {
+        let attachments = try Int64.fetchAll(db, sql: "SELECT rowid FROM attachment_fts")
+        for id in attachments {
+            let sql = "SELECT text FROM attachment_fts WHERE rowid = ?"
+            guard let text = try String.fetchOne(db, sql: sql, arguments: [id]) else { continue }
+            let separated = UnspacedText.separated(text)
+            // Compared by bytes: `==` compares characters.
+            guard !separated.utf8.elementsEqual(text.utf8) else { continue }
+            try db.execute(sql: "UPDATE attachment_fts SET text = ? WHERE rowid = ?", arguments: [separated, id])
+        }
+        let notes = try Row.fetchCursor(db, sql: "SELECT title, body FROM notes_fts")
+        while let row = try notes.next() {
+            guard UnspacedText.contains(row["title"]) || UnspacedText.contains(row["body"]) else { continue }
+            try db.execute(sql: "INSERT OR REPLACE INTO meta(key, value) VALUES ('chunksPending', '1')")
+            return
+        }
     }
 
     /// The badges of the notes (docs/03). The notes of an existing index are read again once (the same mark as for

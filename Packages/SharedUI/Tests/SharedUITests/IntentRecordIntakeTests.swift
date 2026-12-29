@@ -32,6 +32,23 @@ import VaultKit
             try mailbox.submit(IntentRecord(vaultID: vault ?? session.vault.id, kind: kind, text: text))
         }
 
+        /// The Inbox is protected and the vault locked again.
+        func protectInbox() async throws {
+            _ = try await session.locks.setUp(password: "pw", withRecovery: false)
+            _ = try await session.lockFolder("Inbox")
+            session.locks.lock()
+        }
+
+        /// A run of an app that ended after it wrote a note and before it marked the record.
+        func drainEndingAfterTheWrite() async {
+            let mailbox = mailbox
+            let ending = IntentRecordIntake(mailbox: mailbox) {
+                try? mailbox.clearDone($0)
+                throw CocoaError(.userCancelled)
+            }
+            _ = await ending.drain(into: session)
+        }
+
         func files() throws -> [String] {
             let inbox = vault.url.appending(path: "Inbox").path
             return try FileManager.default.contentsOfDirectory(atPath: inbox).sorted()
@@ -69,6 +86,62 @@ import VaultKit
         #expect(try setup.files() == ["Idea.md", "Tasks.md"])
         #expect(try setup.tasks() == ["- [ ] call", "- [ ] call"])
         #expect(setup.mailbox.pending().isEmpty)
+    }
+
+    /// The stable ID of an encrypted note is not in the index, so the note is found by what the record says about it.
+    @Test func aRunThatEndedRightAfterTheWriteIntoALockedInboxDoesNotWriteTwice() async throws {
+        let setup = try await Setup { try $0.write("Inbox/a.md", "a\n") }
+        defer { setup.session.stop() }
+        try await setup.protectInbox()
+        try setup.leave(.inbox, "Idea")
+        try setup.leave(.inbox, "Idea")
+        await setup.drainEndingAfterTheWrite()
+        let written = try setup.files()
+        #expect(written == ["Idea 2.md.n62lock", "Idea.md.n62lock", "a.md.n62lock"])
+        #expect(setup.mailbox.pending().count == 2)
+        #expect(await setup.intake.drain(into: setup.session).kept == 0)
+        #expect(try setup.files() == written)
+        #expect(setup.mailbox.pending().isEmpty && setup.session.locks.state == .locked)
+    }
+
+    /// The app ended before the write and somebody else took the name, even with the same text.
+    @Test func aFileOfSomebodyElseWithThePlannedNameSwallowsNoNote() async throws {
+        let setup = try await Setup { try $0.write("Inbox/a.md", "a\n") }
+        defer { setup.session.stop() }
+        try await setup.protectInbox()
+        try setup.leave(.inbox, "Idea")
+        await setup.drainEndingAfterTheWrite()
+        try FileManager.default.removeItem(at: setup.vault.url.appending(path: "Inbox/Idea.md.n62lock"))
+        #expect(try await setup.session.intentAddToInbox("Idea") == "Inbox/Idea.md.n62lock")
+        #expect(await setup.intake.drain(into: setup.session) == .init(written: 1, kept: 0))
+        #expect(try setup.files() == ["Idea 2.md.n62lock", "Idea.md.n62lock", "a.md.n62lock"])
+    }
+
+    @Test func aPlannedFileThatCannotBeReadKeepsTheRecord() async throws {
+        let setup = try await Setup { try $0.write("Inbox/a.md", "a\n") }
+        defer { setup.session.stop() }
+        try await setup.protectInbox()
+        try setup.leave(.inbox, "Idea")
+        await setup.drainEndingAfterTheWrite()
+        let written = try setup.files()
+        let file = setup.vault.url.appending(path: "Inbox/Idea.md.n62lock").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file)
+        #expect(await setup.intake.drain(into: setup.session) == .init(written: 0, kept: 1))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file)
+        #expect(await setup.intake.drain(into: setup.session).kept == 0)
+        #expect(try setup.files() == written)
+    }
+
+    @Test func nothingIsWrittenWhenTheRecordCannotRememberIt() async throws {
+        let setup = try await Setup()
+        defer { setup.session.stop() }
+        try setup.leave(.inbox, "Idea")
+        let mailbox = setup.mailbox.directory.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: mailbox)
+        #expect(await setup.intake.drain(into: setup.session) == .init(written: 0, kept: 1))
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: mailbox)
+        #expect(await setup.intake.drain(into: setup.session) == .init(written: 1, kept: 0))
+        #expect(try setup.files() == ["Idea.md"])
     }
 
     @Test func aMarkWithoutTheLineMeansItWasNotWritten() async throws {

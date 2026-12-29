@@ -18,10 +18,13 @@ public final class IntentRecordIntake {
     private static let log = Logger(subsystem: "app.note62", category: "intent-records")
 
     private let mailbox: IntentRecordMailbox
+    /// Deletes a handled record (a seam for tests; the mailbox does it).
+    private let remove: (IntentRecordMailbox.Entry) throws -> Void
     private var last: Task<Result, Never>?
 
-    public init(mailbox: IntentRecordMailbox) {
+    public init(mailbox: IntentRecordMailbox, remove: ((IntentRecordMailbox.Entry) throws -> Void)? = nil) {
         self.mailbox = mailbox
+        self.remove = remove ?? { try mailbox.remove($0) }
     }
 
     /// The vaults something waits for.
@@ -60,7 +63,7 @@ public final class IntentRecordIntake {
             }
             do {
                 switch record.kind {
-                case .inbox: try await writeNote(record.text, entry, session)
+                case .inbox: try await writeNote(record, entry, session)
                 case .task: try await writeTask(record.text, entry, session)
                 }
                 result.written += 1
@@ -70,7 +73,7 @@ public final class IntentRecordIntake {
                 result.kept += 1
                 continue
             }
-            do { try mailbox.remove(entry) } catch {
+            do { try remove(entry) } catch {
                 // It is found written the next time.
                 Self.log.error("A record of a shortcut was not deleted: \(error.localizedDescription)")
             }
@@ -79,12 +82,40 @@ public final class IntentRecordIntake {
     }
 
     /// The note gets the identity of the record as its stable ID: a run after one that ended before the mark finds it.
-    private func writeNote(_ text: String, _ entry: IntentRecordMailbox.Entry, _ session: VaultSession) async throws {
+    /// The ID of an encrypted note cannot be read, so the record also remembers the file before it is written.
+    private func writeNote(
+        _ record: IntentRecord, _ entry: IntentRecordMailbox.Entry, _ session: VaultSession
+    ) async throws {
         guard mailbox.doneNote(for: entry) == nil else { return }
         let id = UUID(uuidString: entry.id) ?? UUID()
         if try await session.index?.note(stableID: id.uuidString.lowercased()) != nil { return }
-        let path = try await session.intentAddToInbox(text, id: id)
+        let vault = session.vault
+        if let planned = record.planned {
+            let isWritten = try await OffMain.job { try Self.isWritten(planned, in: vault) }.value
+            if isWritten { return }
+        }
+        let mailbox = mailbox
+        let path = try await session.intentAddToInbox(record.text, id: id) { path, data in
+            var planning = record
+            planning.planned = .init(path: path, digest: StoringMark.digest(of: data))
+            try mailbox.replace(entry, with: planning)
+        }
         try? mailbox.markDone(entry, note: path)
+    }
+
+    /// Whether an earlier run wrote the planned file. Another file with its name says no: the note is written under
+    /// the next one.
+    /// - Throws: when the file is there and cannot be read now: that is not "no".
+    private nonisolated static func isWritten(_ planned: IntentRecord.PlannedFile, in vault: Vault) throws -> Bool {
+        guard vault.isDownloaded(planned.path) else {
+            vault.requestDownload(planned.path)
+            throw NoteIntentFailure.failed
+        }
+        var isFolder: ObjCBool = false
+        guard let url = try? vault.url(for: planned.path),
+            FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), !isFolder.boolValue
+        else { return false }
+        return StoringMark.digest(of: try Data(contentsOf: url)) == planned.digest
     }
 
     /// A line has no identity, so the mark is made before the write and says how many such lines there were: more of

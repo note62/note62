@@ -65,7 +65,10 @@ extension IndexWriter {
         if !found.text.isEmpty {
             try db.run(
                 "INSERT INTO attachment_fts(rowid, text) VALUES (?,?)",
-                [db.lastInsertedRowID, found.text.precomposedStringWithCanonicalMapping])
+                [
+                    db.lastInsertedRowID,
+                    UnspacedText.separated(found.text.precomposedStringWithCanonicalMapping),
+                ])
         }
     }
 }

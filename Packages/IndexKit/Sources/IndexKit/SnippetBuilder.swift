@@ -17,10 +17,15 @@ struct SnippetBuilder {
     /// Which ASCII letters (lowercased) a token may start with; a token that starts with another ASCII character is
     /// skipped without making a `String` of it.
     private let startsWith: [Bool]
+    /// The same for the characters of `UnspacedText`.
+    private let unspacedStarts: Set<Unicode.Scalar>
 
-    static let windowTokens = 16
+    /// How many words an excerpt has. In a text without spaces every character is a word (`UnspacedText`), so a query
+    /// with such characters gets a longer one (at most 64, the limit of `snippet()`).
+    static func windowTokens(for query: String) -> Int { UnspacedText.contains(query) ? 40 : 16 }
+    private let windowTokens: Int
     /// How many words before the first match are shown.
-    static let leadTokens = 5
+    private let leadTokens: Int
 
     init?(query: String, prefixLast: Bool) {
         let terms = FTSQuery.terms(query)
@@ -41,10 +46,16 @@ struct SnippetBuilder {
         self.prefixLast = prefixLast && terms.last.map { !$0.phrase } == true
         self.lastSequence = sequences.count - 1
         var starts = [Bool](repeating: false, count: 128)
+        var unspaced: Set<Unicode.Scalar> = []
         for sequence in sequences {
-            if let first = sequence[0].unicodeScalars.first, first.isASCII { starts[Int(first.value)] = true }
+            guard let first = sequence[0].unicodeScalars.first else { continue }
+            if first.isASCII { starts[Int(first.value)] = true }
+            if UnspacedText.isUnspaced(first) { unspaced.insert(first) }
         }
         self.startsWith = starts
+        self.unspacedStarts = unspaced
+        self.windowTokens = Self.windowTokens(for: query)
+        self.leadTokens = windowTokens / 3
     }
 
     /// The marked snippet of `text`, or nil when no term is in it.
@@ -79,7 +90,7 @@ struct SnippetBuilder {
                     if counts[match.term] == 0 { distinct += 1 }
                     counts[match.term] += 1
                 }
-                while matches[oldest].token <= number - Self.windowTokens {
+                while matches[oldest].token <= number - windowTokens {
                     counts[matches[oldest].term] -= 1
                     if counts[matches[oldest].term] == 0 { distinct -= 1 }
                     oldest += 1
@@ -90,7 +101,7 @@ struct SnippetBuilder {
         }
         guard !matches.isEmpty else { return nil }
         let (first, last) = bestWindow(of: matches)
-        let lead = max(0, min(Self.leadTokens, Self.windowTokens - (last - first + 1)))
+        let lead = max(0, min(leadTokens, windowTokens - (last - first + 1)))
         let startToken = max(0, first - lead)
         let start = startToken == 0 ? scanner.scalars.startIndex : starts[startToken]
         return window(from: start, scanner: &scanner, cache: &cache)
@@ -105,7 +116,7 @@ struct SnippetBuilder {
         var distinct = 0
         var end = 0
         for (index, match) in matches.enumerated() {
-            while end < matches.count, matches[end].token < match.token + Self.windowTokens {
+            while end < matches.count, matches[end].token < match.token + windowTokens {
                 if counts[matches[end].term] == 0 { distinct += 1 }
                 counts[matches[end].term] += 1
                 end += 1
@@ -121,7 +132,7 @@ struct SnippetBuilder {
         let first = matches[best].token
         var last = first
         for other in matches[best...] {
-            if other.token >= first + Self.windowTokens { break }
+            if other.token >= first + windowTokens { break }
             last = other.token
         }
         return (first, last)
@@ -140,7 +151,7 @@ struct SnippetBuilder {
                 return window(from: start, scanner: &scanner, cache: &cache)
             }
             lead.append(range.lowerBound)
-            if lead.count > Self.leadTokens {
+            if lead.count > leadTokens {
                 lead.removeFirst()
                 cut = true
             }
@@ -149,7 +160,7 @@ struct SnippetBuilder {
     }
 
     /// The text after the first words, without marks, for a note where only the title matched.
-    static func opening(of text: String) -> String {
+    func opening(of text: String) -> String {
         var scanner = Scanner(text)
         var end = scanner.scalars.startIndex
         var count = 0
@@ -190,6 +201,7 @@ struct SnippetBuilder {
         if head.isASCII, !startsWith[Int(head.value | (head.value >= 0x41 && head.value <= 0x5A ? 0x20 : 0))] {
             return []
         }
+        if UnspacedText.isUnspaced(head), !unspacedStarts.contains(head) { return [] }
         var found: [Match] = []
         let token = Self.fold(scanner.string(first), cache: &cache)
         for (index, sequence) in sequences.enumerated() {
@@ -236,7 +248,7 @@ struct SnippetBuilder {
         var tokens = 0
         var end = start
         scanner.position = start
-        while tokens < Self.windowTokens, let range = scanner.next() {
+        while tokens < windowTokens, let range = scanner.next() {
             tokens += 1
             end = max(end, range.upperBound)
             if let found = matchLength(at: range, in: &scanner, cache: &cache) {
@@ -292,13 +304,14 @@ struct SnippetBuilder {
 
     /// The marks that SQLite's tokenizer takes off any letter (`sqlite3Fts5UnicodeIsdiacritic`: a part of
     /// U+0300...U+0331). Other marks separate words there.
-    private static func isDiacritic(_ scalar: Unicode.Scalar) -> Bool {
+    static func isDiacritic(_ scalar: Unicode.Scalar) -> Bool {
         let value = scalar.value
         guard value >= 768, value <= 817 else { return false }
         return value < 800 ? (0x0802_9FDF & (1 << (value - 768))) != 0 : (0x0003_61F8 & (1 << (value - 800))) != 0
     }
 
-    /// Walks over the words of a text: runs of letters, digits and the marks that belong to them.
+    /// Walks over the words of a text: runs of letters, digits and the marks that belong to them, and single characters
+    /// of the scripts that put no spaces between words (`UnspacedText`).
     struct Scanner {
         let scalars: String.UnicodeScalarView
         private let bytes: String.UTF8View
@@ -310,7 +323,7 @@ struct SnippetBuilder {
             position = scalars.startIndex
         }
 
-        private static func isTokenScalar(_ scalar: Unicode.Scalar) -> Bool {
+        static func isTokenScalar(_ scalar: Unicode.Scalar) -> Bool {
             if scalar.isASCII {
                 switch scalar.value {
                 case 0x30...0x39, 0x41...0x5A, 0x61...0x7A: return true
@@ -349,13 +362,21 @@ struct SnippetBuilder {
             }
             guard position < end else { return nil }
             let start = position
+            if UnspacedText.isUnspaced(scalars[start]) {
+                position = scalars.index(after: position)
+                while position < end, SnippetBuilder.isDiacritic(scalars[position]) {
+                    position = scalars.index(after: position)
+                }
+                return start..<position
+            }
             while position < end {
                 let byte = bytes[position]
                 if byte < 0x80 {
                     if !Self.asciiToken[Int(byte)] { break }
                     position = bytes.index(after: position)
                 } else {
-                    if !Self.isTokenScalar(scalars[position]) { break }
+                    let scalar = scalars[position]
+                    if !Self.isTokenScalar(scalar) || UnspacedText.isUnspaced(scalar) { break }
                     position = scalars.index(after: position)
                 }
             }
