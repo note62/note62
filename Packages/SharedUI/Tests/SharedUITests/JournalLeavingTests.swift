@@ -145,7 +145,7 @@ extension VaultSession {
     /// Leaves the note for a list and waits until everything that belongs to it is done; then it is on screen again.
     fileprivate func leaveAndWait() async {
         noteIsOnScreen = false
-        #expect(await eventually { self.items.shownFiles.isEmpty })
+        #expect(await eventually { self.items.entriesBeingLeft.isEmpty })
         noteIsOnScreen = true
     }
 }

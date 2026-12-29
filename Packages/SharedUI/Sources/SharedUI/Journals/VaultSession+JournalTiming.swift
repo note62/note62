@@ -32,7 +32,8 @@ extension VaultSession {
         guard !isStopped, !gate.openJournals.isEmpty else { return }
         noteWhichJournalsAreShown()
         let settings = JournalStore(vault: vault).marks().journals
-        for journal in gate.openJournals {
+        let leaving = windowsOfVault.flatMap(\.items.entriesBeingLeft.values)
+        for journal in gate.openJournals where !leaving.contains(where: { isIn($0, [journal]) }) {
             guard let left = gate.leftSince(journal) else { continue }
             // A damaged mark has no settings: the standard time.
             let own = settings.first { JournalGate.comparable($0.path) == journal }

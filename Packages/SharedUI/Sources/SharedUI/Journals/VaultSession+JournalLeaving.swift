@@ -30,11 +30,13 @@ extension VaultSession {
 
     private func entryWasLeft(_ path: String) {
         guard isPossibleEntry(path) else { return }
-        // Its journal does not count as left before the entry is dealt with.
-        let hold = beginShowingFile(path)
+        // Its journal counts as left now, but closes only after the entry is dealt with.
+        let id = UUID()
+        items.entriesBeingLeft[id] = path
         Task {
             await removeLeftEntry(path)
-            endShowingFile(hold)
+            items.entriesBeingLeft[id] = nil
+            closeLeftJournals()
         }
     }
 

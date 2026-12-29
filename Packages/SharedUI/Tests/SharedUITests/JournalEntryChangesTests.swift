@@ -144,6 +144,8 @@ import VaultKit
         defer { session.stop() }
         let second = try await makeLockSession(folder, services: lockServices())
         defer { second.stop() }
+        // Here it is removed by the call alone, not by itself when it is left.
+        for window in [session, second] { window.abilities.removesEmptiedEntries = false }
         let path = "Diary/2026-12-29.md"
         second.open(path)
         #expect(await eventually { second.openNote?.path == path })
