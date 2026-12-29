@@ -67,7 +67,7 @@ extension VaultSession {
         return try key.map { try LockedFile.encrypt(plain, to: $0) } ?? plain
     }
 
-    /// Writes `text` into an entry that was made empty, only while its file is as it was made.
+    /// Writes `text` into an entry, only while its file is as this session wrote it.
     func writeJournalEntry(_ entry: NewJournalEntry, text: String) async throws -> NewJournalEntry {
         guard busyError(for: entry.path) == nil else { throw JournalError.busy }
         guard let key = keyForNewNote(in: VaultPath.parent(of: entry.path)) else {
@@ -108,13 +108,24 @@ extension VaultSession {
     func removeUntouchedJournalEntry(_ entry: NewJournalEntry) async -> Bool {
         guard let data = entry.data, !isBeingWritten(entry.path), !isHeldByMove(entry.path) else { return false }
         let vault = vault
-        let removed = await OffMain.job {
-            guard let url = try? vault.url(for: entry.path), (try? Data(contentsOf: url)) == data else {
-                return false
-            }
-            return unlink(url.path) == 0
-        }.value
+        let removed = await OffMain.job { Self.remove(entry.path, ifItHolds: data, in: vault) }.value
         if removed { await handle([.changed(entry.path)]) }
         return removed
+    }
+
+    /// Another window or a synchronization may write the file at any moment, so it is taken out of the journal in one
+    /// step first, and what was really taken is compared: something else goes back (or stays in the trash when its
+    /// place was taken meanwhile), so nothing written is ever deleted.
+    nonisolated static func remove(_ path: String, ifItHolds data: Data, in vault: Vault) -> Bool {
+        let holds = { (path: String) in
+            (try? Data(contentsOf: vault.rootURL.appendingPathComponent(path))) == data
+        }
+        guard holds(path), let taken = try? vault.moveToTrash(path) else { return false }
+        guard holds(taken) else {
+            try? vault.restoreFromTrash(taken, to: path)
+            return false
+        }
+        unlink(vault.rootURL.appendingPathComponent(taken).path)
+        return true
     }
 }

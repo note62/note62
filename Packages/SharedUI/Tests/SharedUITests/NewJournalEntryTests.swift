@@ -64,6 +64,36 @@ import VaultKit
         #expect(try session.vault.readNote(at: other) == "![](attachments/a.png)\n")
     }
 
+    @Test func textTypedWhileTheEntryIsBeingWrittenIsWrittenToo() async throws {
+        let folder = try TempFolder()
+        let session = try await journalSession(folder)
+        defer { session.stop() }
+        let model = try #require(session.newJournalEntry(in: "Diary", on: day))
+        model.text = "First"
+        let saving = Task { await model.save() }
+        while !model.isSaving { await Task.yield() }
+        model.text = "First and second"
+        let path = try #require(await saving.value)
+        #expect(withoutNewID(try session.vault.readNote(at: path)) == "First and second\n")
+        model.text = "Third"
+        #expect(await model.save() == path)
+        #expect(withoutNewID(try session.vault.readNote(at: path)) == "Third\n")
+    }
+
+    @Test func removingAnEmptyEntryNeverDeletesWhatSomebodyElseWritesIntoIt() async throws {
+        let folder = try TempFolder()
+        let vault = try Vault.open(at: folder.url)
+        let (empty, path) = (Data("empty\n".utf8), "Diary/2026-12-29.md")
+        for round in 0..<200 {
+            try folder.write(path, "empty\n")
+            let text = "written \(round)\n"
+            let writer = Task.detached { try folder.replace(path, text) }
+            _ = await OffMain.job { VaultSession.remove(path, ifItHolds: empty, in: vault) }.value
+            try await writer.value
+            #expect(!filesContaining(text, below: folder.url).isEmpty)
+        }
+    }
+
     @Test func twoWindowsNeverTakeTheSameNameNorRemoveWhatTheOtherOneWrites() async throws {
         let folder = try TempFolder()
         let session = try await journalSession(folder)
@@ -141,5 +171,12 @@ import VaultKit
         #expect(await failed.save() == nil)
         #expect(failed.error == .keysUnavailable)
         #expect(try everything(folder) == before)
+    }
+}
+
+extension TempFolder {
+    /// Replaces the file in one step, like a synchronization does.
+    fileprivate func replace(_ path: String, _ text: String) throws {
+        try Data(text.utf8).write(to: url.appendingPathComponent(path), options: .atomic)
     }
 }

@@ -18,8 +18,9 @@ public final class NewJournalEntryModel: Identifiable {
     public private(set) var path: String?
 
     @ObservationIgnored private weak var session: VaultSession?
-    /// The entry that was made without text, for a picture.
-    @ObservationIgnored private var madeEmpty: VaultSession.NewJournalEntry?
+    /// The entry that was made, and the text of the field that is in it.
+    @ObservationIgnored private var made: VaultSession.NewJournalEntry?
+    @ObservationIgnored private var written = ""
 
     init(session: VaultSession, journal: String, date: JournalDate) {
         self.session = session
@@ -29,24 +30,14 @@ public final class NewJournalEntryModel: Identifiable {
 
     public var hasText: Bool { !text.allSatisfy(\.isWhitespace) }
 
-    /// Writes the entry, also into the note that was made for a picture. Returns the path of the note; `nil` when
-    /// there is no text, or when it failed (see ``error``; the text stays in the field).
+    /// Writes the entry, with what is typed until it is written; also into the note that was made for a picture.
+    /// Returns the path of the note; `nil` when there is no text, or when it failed (see ``error``; the text stays
+    /// in the field).
     @discardableResult
     public func save() async -> String? {
         guard hasText else { return path }
-        guard let entry = madeEmpty else { return await make() }
-        guard !isSaving, let session else { return nil }
-        isSaving = true
-        defer { isSaving = false }
-        error = nil
-        do {
-            _ = try await session.writeJournalEntry(entry, text: text)
-            madeEmpty = nil
-            return entry.path
-        } catch {
-            self.error = JournalError(error)
-            return nil
-        }
+        guard !isSaving else { return nil }
+        return await write()
     }
 
     /// Makes the entry before a picture is put into it, with or without text: a picture of a protected journal goes
@@ -57,35 +48,46 @@ public final class NewJournalEntryModel: Identifiable {
             error = .busy
             return nil
         }
-        return await make()
+        if let path { return path }
+        return await write()
     }
 
     /// The user left. An entry that was made for a picture and got neither the picture nor a text is removed; one that
     /// changed since stays, and so does one whose text waits in the field. Returns whether something was removed.
     @discardableResult
     public func discardIfEmpty() async -> Bool {
-        guard !isSaving, !hasText, let entry = madeEmpty, let session else { return false }
-        guard await session.removeUntouchedJournalEntry(entry) else { return false }
-        madeEmpty = nil
+        guard !isSaving, !hasText, written.isEmpty, let made, let session else { return false }
+        guard await session.removeUntouchedJournalEntry(made) else { return false }
+        self.made = nil
         path = nil
         return true
     }
 
-    private func make() async -> String? {
-        if let path { return path }
-        guard !isSaving, let session else { return nil }
+    private var textToWrite: String { hasText ? text : "" }
+
+    /// Makes the entry, or writes the text into it while its file is as it was made.
+    private func write() async -> String? {
+        guard let session else { return nil }
         isSaving = true
         defer { isSaving = false }
         error = nil
-        let isEmpty = !hasText
         do {
-            let entry = try await session.createJournalEntry(in: journal, on: date, text: isEmpty ? "" : text)
-            if isEmpty { madeEmpty = entry }
-            path = entry.path
+            // Again when something was typed meanwhile: the editor that takes over reads the file.
+            while made == nil || textToWrite != written {
+                let current = textToWrite
+                if let made {
+                    self.made = try await session.writeJournalEntry(made, text: current)
+                } else {
+                    made = try await session.createJournalEntry(in: journal, on: date, text: current)
+                }
+                written = current
+                path = made?.path
+            }
+            return path
         } catch {
             self.error = JournalError(error)
+            return nil
         }
-        return path
     }
 }
 
