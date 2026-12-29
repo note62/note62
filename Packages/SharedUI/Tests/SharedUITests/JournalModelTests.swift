@@ -66,7 +66,9 @@ import VaultKit
         let revision = model.marksRevision
         try store.save(JournalSettings(path: "B"))
         #expect(await eventually { model.journals.map(\.path) == ["A", "B"] })
-        #expect(model.marksRevision > revision, "the views read the numbers and the settings again")
+        // The list may have read the new mark one round before the marks were compared.
+        #expect(
+            await eventually { model.marksRevision > revision }, "the views read the numbers and the settings again")
         try store.remove("A")
         #expect(await eventually { model.journals.map(\.path) == ["B"] })
         // An empty journal in a folder: its mark stays and the index does not change.
