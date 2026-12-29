@@ -48,6 +48,13 @@ import VaultKit
             _ = try await session.journalDateChange(
                 of: try entry("Diary/2026-12-29 Why?.md"), in: "Diary", to: try date("2021-01-01"))
         }
+        // Nor would it keep a title that ends like the extension.
+        try folder.write("Diary/2026-12-29 Readme.md.md")
+        await session.reload()
+        await #expect(throws: JournalError.invalidName) {
+            _ = try await session.journalDateChange(
+                of: try entry("Diary/2026-12-29 Readme.md.md"), in: "Diary", to: try date("2021-01-01"))
+        }
     }
 
     @Test func theLinksToTheEntryFollowItsDate() async throws {
@@ -102,7 +109,8 @@ import VaultKit
             "x", "---\n\(id)\n---\n![](attachments/a.png)\n", "---\n\(id)\ntags: [a]\n---\n", "%% hidden %%\n",
             "---\n\(id)\n# mine\n---\n", "---\n[mine]: x\n---\n", "---\nplace: |\n  Long\n  text\n---\n",
             "---\nplace: {a: mine}\n---\n", "---\nid: [mine]\n---\n", "---\nplace: Lake # mine\n---\n",
-            "---\n\(id)\n\n", "---\nid: [\n---\n",
+            "---\n\(id)\n\n", "---\nid: [\n---\n", "---\nplace: \"Lake\nid: a memory I wrote\"\n---\n",
+            "---\nplace: \"Lake\nplace: a memory I wrote\"\n---\n",
         ]
         let path = "Diary/2020-01-01.md"
         for text in empty {
@@ -157,6 +165,28 @@ import VaultKit
         #expect(await session.removeEmptiedJournalEntry(at: path))
         #expect(!folder.exists(path))
         withExtendedLifetime(buffer) {}
+    }
+
+    @Test func nothingOpensAnEntryThatIsBeingRemoved() async throws {
+        let folder = try TempFolder()
+        let session = try await journalSession(folder)
+        defer { session.stop() }
+        let second = try await makeLockSession(folder, services: lockServices())
+        defer { second.stop() }
+        let path = "Diary/2020-01-01.md"
+        try folder.write(path, "")
+        for window in [session, second] { await window.reload() }
+        let removed = await session.removeEmptiedJournalEntry(at: path) {
+            session.open(path)
+            second.open(path)
+            #expect(session.note.path != path && second.note.path != path)
+        }
+        #expect(removed && !folder.exists(path))
+        // The name is free again.
+        try folder.write(path, "New")
+        for window in [session, second] { await window.reload() }
+        second.open(path)
+        #expect(await eventually { second.openNote?.path == path })
     }
 
     @Test func anEmptyEntryOfAClosedJournalIsNotReadAndStays() async throws {
