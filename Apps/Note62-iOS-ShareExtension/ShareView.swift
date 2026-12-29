@@ -104,17 +104,16 @@ struct ShareView: View {
 
     @ViewBuilder private func preview(_ palette: SharePalette) -> some View {
         Section {
-            if !model.files.isEmpty {
-                ForEach(Array(model.files.enumerated()), id: \.offset) { _, name in
-                    quoted(.attachment, Text(verbatim: name), label: Text("File"), lines: 1)
-                }
-            } else if let text = model.draft.text {
-                quoted(.quote, Text(verbatim: String(text.prefix(2000))), label: Text("Text"), lines: 8)
-            } else {
+            if model.isWebClip {
                 quoted(.globe, Text(verbatim: model.draft.url), label: Text("Address"), lines: 2)
                 if let selection = model.draft.selection {
                     quoted(.quote, Text(verbatim: selection), label: Text("Selected text"), lines: 4)
                 }
+            } else if model.files.isEmpty, let text = model.draft.text {
+                quoted(.quote, Text(verbatim: String(text.prefix(2000))), label: Text("Text"), lines: 8)
+            }
+            ForEach(Array(model.files.enumerated()), id: \.offset) { _, name in
+                quoted(.attachment, Text(verbatim: name), label: Text("File"), lines: 1)
             }
         }
         .foregroundStyle(palette.muted)

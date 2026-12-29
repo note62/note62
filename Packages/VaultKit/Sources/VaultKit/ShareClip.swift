@@ -76,6 +76,7 @@ public struct ShareClip: Codable, Equatable, Sendable {
 
     /// What the note of a record is made of.
     public enum Content: Equatable, Sendable {
+        /// A web clip; the contact cards that came with the address are its ``files``.
         case link(URL)
         case text(String)
         case files([ShareClipFile])
@@ -83,8 +84,10 @@ public struct ShareClip: Codable, Equatable, Sendable {
 
     /// `nil` when the record holds neither files, nor a web address, nor a text.
     public var content: Content? {
-        if let files, !files.isEmpty { return .files(files) }
-        if let address = WebClipNote.address(of: self) { return .link(address) }
+        let address = WebClipNote.address(of: self)
+        // A card beside an address belongs to it: the address is what was shared.
+        if let files, !files.isEmpty, address == nil || !files.allSatisfy(\.isCard) { return .files(files) }
+        if let address { return .link(address) }
         guard url.isEmpty, let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return .text(text)
     }
@@ -141,8 +144,8 @@ public enum WebClipNote {
     /// The text of the note: the frontmatter (`source_url`, `captured`, `type: source`, `tags`), the link and the
     /// selection as a quote.
     /// `id` (the identity of the record in the mailbox) is written as `share_id`, so an interrupted import is
-    /// recognized by the note it already made.
-    public static func text(for clip: ShareClip, url: URL, id: String? = nil) -> String {
+    /// recognized by the note it already made. `files`: the links to the contact cards that came with the address.
+    public static func text(for clip: ShareClip, url: URL, id: String? = nil, files: [String] = []) -> String {
         var lines = frontmatter(
             for: clip, id: id, source: ["source_url: \(quoted(url.absoluteString))"], type: ["type: source"])
         lines.append(link(title: displayTitle(clip, url: url), url: url))
@@ -153,6 +156,10 @@ public enum WebClipNote {
         if let quote = quote(clip.selection) {
             lines.append("")
             lines.append(quote)
+        }
+        if !files.isEmpty {
+            lines.append("")
+            lines += files
         }
         return lines.joined(separator: "\n") + "\n"
     }

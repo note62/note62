@@ -178,8 +178,8 @@ extension VaultSession {
     /// The folder the note of `clip` goes to. A chosen folder is used only while it is a folder of this vault;
     /// otherwise (another vault, renamed, deleted) the note goes where its content goes by default.
     func shareFolder(for clip: ShareClip) -> String {
-        let fallback: ShareClipPlace =
-            WebClipNote.address(of: clip) == nil || clip.files?.isEmpty == false ? .inbox : .webClips
+        let fallback: ShareClipPlace
+        if case .link = clip.content { fallback = .webClips } else { fallback = .inbox }
         switch clip.place ?? fallback {
         case .inbox: return captureFolder
         case .webClips: return webClipFolder
@@ -206,25 +206,29 @@ extension VaultSession {
         let folder = shareFolder(for: clip)
         // An earlier run may have written the note and been interrupted before the record was marked or deleted.
         if let existing = await existingWebClip(id: id, in: folder, since: clip.captured) { return existing }
+        // The attachments of a protected folder would lie next to its encrypted notes in plain form (docs/05).
+        guard clip.files?.isEmpty != false || !isInLockedFolder(folder) else { throw QuickCaptureError.locked }
+        guard attachments.count == clip.files?.count ?? 0 else { throw QuickCaptureError.failed(message: "") }
         let name: String
         let text: String
+        /// Stores the files for the note called `name`; the links to them.
+        func stored(for name: String) throws -> [String] {
+            try storeShared(
+                attachments, forNote: VaultPath.join(folder, VaultSession.fileName(forTitle: name) + ".md"),
+                since: clip.captured, id: id)
+        }
         switch content {
         case .link(let url):
             name = WebClipNote.fileName(title: clip.title, url: url)
-            text = WebClipNote.text(for: clip, url: url, id: id)
+            text = WebClipNote.text(for: clip, url: url, id: id, files: try stored(for: name))
         case .text(let shared):
             name = WebClipNote.fileName(title: clip.title, text: shared)
             text = WebClipNote.note(for: clip, text: shared, id: id)
         case .files(let files):
-            // The attachments of a protected folder would lie next to its encrypted notes in plain form (docs/05).
-            guard !isInLockedFolder(folder) else { throw QuickCaptureError.locked }
-            guard attachments.count == files.count else { throw QuickCaptureError.failed(message: "") }
             let first = (files[0].path as NSString).lastPathComponent
             name = WebClipNote.fileName(
                 title: clip.title, text: files[0].photo ? "Shared photo" : (first as NSString).deletingPathExtension)
-            let links = try storeShared(
-                attachments, forNote: VaultPath.join(folder, VaultSession.fileName(forTitle: name) + ".md"),
-                since: clip.captured, id: id)
+            let links = try stored(for: name)
             // The address or the text that came with the files is kept under them.
             let extra = [links.joined(separator: "\n"), clip.url, clip.text ?? ""].filter { !$0.isEmpty }
             text = WebClipNote.note(for: clip, text: extra.joined(separator: "\n\n"), id: id)
