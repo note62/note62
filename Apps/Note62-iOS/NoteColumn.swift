@@ -36,6 +36,8 @@ struct NoteColumn: View {
     @State private var barWidth: CGFloat = 0
     @State private var pathWidth: CGFloat = 0
     @State private var titleWidth: CGFloat = 0
+    /// The habit whose detail the strip of its note opened.
+    @State private var shownHabit: String?
     /// The width of a button of the bar, the arrow of the title menu and the text size the path grows with.
     private static let barButton: CGFloat = 52
     private static let titleArrow: CGFloat = 28
@@ -377,11 +379,31 @@ struct NoteColumn: View {
     }
 
     @ViewBuilder private var content: some View {
+        noteOrState
+            .navigationDestination(isPresented: isShowingHabit) {
+                if let habit = shownHabit {
+                    HabitDetailView(session: session, path: habit) { path in
+                        shownHabit = nil
+                        if path != session.openNotePath { session.open(path) }
+                    }
+                    .navigationBarTitleDisplayMode(.inline)
+                    .flatBar()
+                    .flatBack()
+                }
+            }
+    }
+
+    private var isShowingHabit: Binding<Bool> {
+        Binding(get: { shownHabit != nil }, set: { if !$0 { shownHabit = nil } })
+    }
+
+    @ViewBuilder private var noteOrState: some View {
         if let note = session.openNote {
             VStack(spacing: 0) {
                 NoteWorkspace(
                     session: session, note: note, mode: effectiveMode, host: host,
-                    minimumSplitWidth: NoteLayoutPolicy.minimumSplitWidth
+                    minimumSplitWidth: NoteLayoutPolicy.minimumSplitWidth,
+                    openHabit: { shownHabit = $0 }
                 ) { theme in
                     EditorConfiguration(
                         theme: theme.theme, fontSize: SystemTextSize.editorPoints(for: textSize, textSize: noteSize),

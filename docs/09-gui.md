@@ -633,6 +633,8 @@ Pravidla pro všechny ovládací prvky na Macu; platí pro nový i upravovaný k
 
 ## Habit detail (#1052)
 
+A note that is a habit has a strip above its text (`HabitStrip`, content in [07](07-ukoly.md#strip-of-a-habit-note)) with the look of the strips above a note, stacked above them. Where it does not fit one line, the box and the button go below the words.
+
 `HabitDetailView` (content in [07](07-ukoly.md#detail-of-a-habit)) uses the palette of the page. The calendar and the overview stand side by side where there is room, otherwise one below the other. No state is told by color alone: a done day is filled and has a check, a missed one is outlined in the danger color with a cross, today has a ring, a day to come is dimmed; in the 12 weeks an empty day is a small dot. Day cells are `.plain` buttons drawn from the theme, their VoiceOver label is the full date with the state; a week of the overview is one element. The boxes of weeks and months differ by lightness, the dot and the dashed outline, have a fixed size and shrink on a narrow screen without breaking a row; each is one VoiceOver element with its range, state and count. The overview of days stops growing with the text size at `xxxLarge`.
 
 ## Přístupnost

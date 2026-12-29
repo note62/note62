@@ -45,21 +45,46 @@ enum HabitDetailText {
         }
         var parts: [String] = []
         if let goal = goal(habit.goal, locale: locale) {
-            // A day has nothing to count.
-            switch habit.goal {
-            case .perWeek, .perMonth:
-                if let progress = habit.status.progress {
-                    parts.append(goal + ", " + String(localized: "now \(progress.done) of \(progress.target)") + ".")
-                } else {
-                    parts.append(goal + ".")
-                }
-            default: parts.append(goal + ".")
+            if let progress = progress(habit) {
+                parts.append(goal + ", " + progress + ".")
+            } else {
+                parts.append(goal + ".")
             }
-        } else if case .unreadable(let written) = habit.goal, !written.isEmpty {
-            parts.append("“\(written)”.")
+        } else if let written = goalWords(habit, locale: locale) {
+            parts.append(written + ".")
         }
         parts.append(state(habit.status))
         return parts.joined(separator: " ")
+    }
+
+    /// The goal as words; an unreadable one as it was written, nil when nothing was.
+    static func goalWords(_ habit: Habit, locale: Locale) -> String? {
+        if case .unreadable(let written) = habit.goal { return written.isEmpty ? nil : "“\(written)”" }
+        return goal(habit.goal, locale: locale)
+    }
+
+    /// What the strip of a habit note says below its goal, in the words of the detail.
+    static func stateWords(_ habit: Habit) -> String {
+        if case .unreadable = habit.goal { return unreadableHint }
+        if let met = metPeriod(habit) { return met }
+        guard let progress = progress(habit) else { return state(habit.status) }
+        return progress + ". " + state(habit.status)
+    }
+
+    static var unreadableHint: String {
+        String(
+            localized:
+                "The goal cannot be read, so there are no statistics. Write for example “every day”, “3x week” or “10x month”."
+        )
+    }
+
+    /// "now 1 of 3" of a week or a month; a day has nothing to count.
+    private static func progress(_ habit: Habit) -> String? {
+        switch habit.goal {
+        case .perWeek, .perMonth:
+            habit.status.progress.map { String(localized: "now \($0.done) of \($0.target)") }
+        case .daily, .weekdays, .unreadable: nil
+        }
     }
 
     /// A met week or month says how often it was done: "2 of 1" reads as a mistake.

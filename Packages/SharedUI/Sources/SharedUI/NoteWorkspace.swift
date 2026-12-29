@@ -20,6 +20,9 @@ public struct NoteWorkspace: View {
     /// The preview of an HTML file with the switch "Source / Render" (#832): gets the source preview and wraps it. The
     /// app that has no such switch leaves it out, and the file is shown as its source.
     let htmlPreview: ((OpenNote, PreviewView) -> AnyView)?
+    /// Opens the detail of the habit of the path, from the strip of a habit note. Without it the middle column of
+    /// the session shows it, which only the Mac has.
+    let openHabit: ((String) -> Void)?
 
     @Environment(AppearanceModel.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
@@ -35,6 +38,7 @@ public struct NoteWorkspace: View {
     ///     that narrow cannot be read (and a preview over the editor would take its touches).
     public init(
         session: VaultSession, note: OpenNote, mode: ViewMode, host: PreviewHost, minimumSplitWidth: CGFloat = 0,
+        openHabit: ((String) -> Void)? = nil,
         configuration: @escaping (ActiveTheme) -> EditorConfiguration,
         htmlPreview: ((OpenNote, PreviewView) -> AnyView)? = nil
     ) {
@@ -44,6 +48,7 @@ public struct NoteWorkspace: View {
         self.host = host
         self.minimumSplitWidth = minimumSplitWidth
         self.htmlPreview = htmlPreview
+        self.openHabit = openHabit
         self.configuration = configuration
     }
 
@@ -53,6 +58,10 @@ public struct NoteWorkspace: View {
             let split = shown == .split
             let half = geometry.size.width / 2
             VStack(spacing: 0) {
+                HabitStrip(session: session, note: note, palette: ThemePalette(theme)) { path in
+                    if let openHabit { openHabit(path) } else { session.showHabit(atPath: path) }
+                }
+                .id(ObjectIdentifier(note))
                 if shown != .preview { MergeConflictStrip(note: note, palette: ThemePalette(theme)) }
                 if shown != .editor, !note.isPlainText {
                     RemoteImagesStrip(session: session, note: note, host: host, palette: ThemePalette(theme))
