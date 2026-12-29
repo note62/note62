@@ -23,7 +23,10 @@ public struct CaptureDrafts: Sendable {
     /// Inbox is protected, or when that is not known. `false` when nothing was written.
     @MainActor
     func keep(_ source: AttachmentSource, for session: VaultSession, note: String? = nil) -> Bool {
-        guard case .image(let data, let fileExtension) = source, !data.isEmpty else { return false }
+        // Without its location, as in the vault: the content of an encrypted draft is stored as it is.
+        guard case .image(let original, let fileExtension) = source, !original.isEmpty,
+            let data = session.withoutPhotoLocation(original, name: "photo." + fileExtension)
+        else { return false }
         let clean = AttachmentNaming.cleanExtension(fileExtension)
         // A scan waits with the others.
         let files =

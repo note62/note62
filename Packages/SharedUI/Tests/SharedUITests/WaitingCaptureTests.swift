@@ -114,6 +114,26 @@ import VaultKit
         #expect(readable(support.url).isEmpty)
     }
 
+    /// Also in the encrypted draft, whose content nobody can change later.
+    @Test func aKeptPhotoHasNoLocation() async throws {
+        let (folder, session) = try await start(protecting: "Inbox")
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        let support = try TempFolder()
+        let located = try SyntheticPhoto.data(.jpeg)
+        #expect(!SyntheticPhoto.places(in: located).isEmpty)
+        #expect(drafts(support, session).keep(.image(located, fileExtension: "jpg"), for: session))
+        _ = try await session.locks.unlock(password: "pw")
+        let key = try #require(session.locks.currentSession)
+        let kept = try FileManager.default.subpathsOfDirectory(atPath: support.url.path)
+            .first { $0.hasSuffix(".jpg.n62lock") }
+        let sealed = try Data(contentsOf: support.url.appending(path: #require(kept)))
+        #expect(SyntheticPhoto.places(in: try key.decrypt(sealed)) == [])
+        // One whose location cannot be removed is refused, as everywhere.
+        let refused = try SyntheticPhoto.data(.tiff)
+        #expect(!drafts(support, session).keep(.image(refused, fileExtension: "tiff"), for: session))
+        #expect(session.attachmentFailure?.isPhotoLocation == true)
+    }
+
     // MARK: - The app ended between the note and the removal of the draft
 
     @Test(arguments: [ScanDestination.note("A.md"), .inbox])
