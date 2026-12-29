@@ -52,6 +52,11 @@ public final class JournalTimelineModel {
     /// How many views show the card of an entry: it can be in the timeline and in "A year ago".
     @ObservationIgnored private var onScreen: [String: Int] = [:]
     @ObservationIgnored private var reads: [String: (id: UUID, task: Task<Void, Never>)] = [:]
+    /// The entries that waited for the key or the journal, for their text or for a picture.
+    @ObservationIgnored private var lockedReads: Set<String> = []
+    /// Lists after a change of the files; a change that comes meanwhile asks for one more round.
+    @ObservationIgnored private var following: Task<Void, Never>?
+    @ObservationIgnored private var changedAgain = false
     /// Counts the listings; only the last one is shown.
     @ObservationIgnored private var listing = 0
     /// A seam for tests: runs after a file (its path) or the list (the journal) was read, before it is shown.
@@ -65,7 +70,7 @@ public final class JournalTimelineModel {
         stopLock = session.locks.onLocked { [weak self] in self?.contentDidLock() }
         VaultSession.followLock(
             of: session.locks, isAlive: { [weak self] in self?.isStopped == false },
-            react: { [weak self] in await self?.refresh() })
+            react: { [weak self] in await self?.lockDidChange() })
         let id = UUID()
         observer = id
         session.observers.files[id] = { [weak self] changes in self?.filesDidChange(changes) }
@@ -112,10 +117,7 @@ public final class JournalTimelineModel {
         let paths = Set(entries.map(\.path))
         for path in Set(cards.keys).union(reads.keys) where !paths.contains(path) { forget(path) }
         for path in onScreen.keys where paths.contains(path) && reads[path] == nil {
-            switch cards[path] {
-            case nil, .locked: read(path)
-            case .card, .failed: break
-            }
+            if cards[path] == nil { read(path) }
         }
     }
 
@@ -157,11 +159,13 @@ public final class JournalTimelineModel {
 
     private func forget(_ path: String) {
         reads.removeValue(forKey: path)?.task.cancel()
+        lockedReads.remove(path)
         cards[path] = nil
     }
 
     private func read(_ path: String) {
         reads[path]?.task.cancel()
+        lockedReads.remove(path)
         let id = UUID()
         let task = Task { [weak self] in
             await self?.load(path, id: id)
@@ -194,25 +198,37 @@ public final class JournalTimelineModel {
         }.value
         await afterReading?(path)
         guard isCurrent(path, id) else { return }
-        guard reader.canRead(path) else { return cards[path] = .locked }
-        guard case .card(var card) = read else { return cards[path] = read }
+        guard reader.canRead(path) else { return showLocked(path) }
+        guard case .card(var card) = read else {
+            if case .locked = read { return showLocked(path) }
+            return cards[path] = read
+        }
         // The pictures that are shown stay until the new ones are read.
-        card.images = (cards[path]?.card?.images ?? [:]).filter { card.pictures.contains($0.key) }
+        let pictures = card.pictures.prefix(pictureLimit)
+        card.images = (cards[path]?.card?.images ?? [:]).filter { pictures.contains($0.key) }
         cards[path] = .card(card)
 
         let size = pictureSize
-        for picture in card.pictures.prefix(pictureLimit) {
+        for picture in pictures {
             let image = await OffMain.job { reader.picture(at: picture, maxPixels: size) }.value
             await afterReading?(picture)
             guard isCurrent(path, id) else { return }
-            guard reader.canRead(path) else { return cards[path] = .locked }
-            if case .content(let image) = image, reader.canRead(picture) {
-                card.images[picture] = image
-            } else {
+            let readable = reader.readable([path, picture])
+            guard readable.contains(path) else { return showLocked(path) }
+            switch image {
+            case .content(let image) where readable.contains(picture): card.images[picture] = image
+            case .failed: card.images[picture] = nil
+            case .content, .locked:
                 card.images[picture] = nil
+                lockedReads.insert(path)
             }
             cards[path] = .card(card)
         }
+    }
+
+    private func showLocked(_ path: String) {
+        cards[path] = .locked
+        lockedReads.insert(path)
     }
 
     // MARK: - The lock and changes
@@ -224,6 +240,7 @@ public final class JournalTimelineModel {
         listing += 1
         for read in reads.values { read.task.cancel() }
         reads = [:]
+        lockedReads = []
         cards = [:]
         days = []
         earlierYears = []
@@ -234,12 +251,21 @@ public final class JournalTimelineModel {
     private func contentDidLock() {
         guard !isStopped else { return }
         guard !isClosed else { return drop(to: .locked) }
-        for path in onScreen.keys {
-            let pictures = cards[path]?.card.map { Array($0.images.keys) } ?? []
-            guard !([path] + pictures).allSatisfy(reader.canRead) else { continue }
+        let content = onScreen.keys.map { path in
+            (path: path, files: [path] + (cards[path]?.card.map { Array($0.images.keys) } ?? []))
+        }
+        let readable = reader.readable(content.flatMap(\.files))
+        for (path, files) in content where !readable.isSuperset(of: files) {
             cards[path] = nil
             read(path)
         }
+    }
+
+    /// Something was locked or unlocked: what waited for it is read again, and so is what was being read, because it
+    /// may have met the old state.
+    private func lockDidChange() async {
+        for path in lockedReads.union(reads.keys) where phase == .shown && onScreen[path] != nil { read(path) }
+        await refresh()
     }
 
     private func filesDidChange(_ changes: (String) -> Bool) {
@@ -250,6 +276,14 @@ public final class JournalTimelineModel {
                 read(path)
             }
         }
-        Task { await refresh() }
+        changedAgain = true
+        guard following == nil else { return }
+        following = Task { [weak self] in
+            while let self, changedAgain {
+                changedAgain = false
+                await refresh()
+            }
+            self?.following = nil
+        }
     }
 }

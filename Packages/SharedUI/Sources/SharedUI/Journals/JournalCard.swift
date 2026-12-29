@@ -45,8 +45,16 @@ public struct JournalCard: Sendable {
         for token in document.tokens {
             switch token.kind {
             case .frontmatter, .comment, .embed, .image, .imageReference, .inlineHTML, .badgeAttributes, .blockID, .toc,
-                .headingMarker, .quoteMarker, .calloutMarker, .syntaxMarker, .thematicBreak, .tableDelimiter:
+                .footnoteReference, .headingMarker, .quoteMarker, .calloutMarker, .syntaxMarker, .thematicBreak,
+                .tableDelimiter:
                 hide(token.range)
+            case .linkReference:
+                // `[text][label]`: the text stays.
+                let written = Array(document.substring(token.range).utf16)
+                let end = written.indices.dropLast().first { written[$0] == 0x5D && written[$0 + 1] == 0x5B }
+                let start = token.range.lowerBound
+                hide(start..<start + 1)
+                hide(start + (end ?? written.count - 1)..<token.range.upperBound)
             case .codeFence, .linkDefinition:
                 hide(document.lineRange(document.line(at: token.range.lowerBound)))
             default: break

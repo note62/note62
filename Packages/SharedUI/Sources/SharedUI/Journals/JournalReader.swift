@@ -23,11 +23,23 @@ struct JournalReader: Sendable {
 
     /// Whether the content of `path` may be shown now. Of a protected journal nothing is shown while it is closed, also
     /// not a file that is still readable on the disk (it came from another app and is not encrypted yet).
-    func canRead(_ path: String) -> Bool {
-        let journals = vault.protectedJournals(containing: path)
-        if journals.isEmpty, !Self.isEncrypted(path) { return true }
-        return keys.current != nil && journals.allSatisfy(vault.journalGate.isOpen)
+    func canRead(_ path: String) -> Bool { !readable([path]).isEmpty }
+
+    /// Those of `paths` whose content may be shown now; the marks of the journals are read once for all of them.
+    func readable(_ paths: [String]) -> Set<String> {
+        guard !paths.isEmpty else { return [] }
+        let journals = vault.protectedJournals().map { (path: JournalGate.comparable($0), isOpen: isOpen($0)) }
+        let hasKey = keys.current != nil
+        return Set(
+            paths.filter { path in
+                let compared = JournalGate.comparable(path)
+                let around = journals.filter { JournalGate.isWithin(compared, $0.path) }
+                if around.isEmpty, !Self.isEncrypted(path) { return true }
+                return hasKey && around.allSatisfy(\.isOpen)
+            })
     }
+
+    private func isOpen(_ journal: String) -> Bool { vault.journalGate.isOpen(journal) }
 
     func text(of path: String) -> Content<String> {
         guarded(path) { key in

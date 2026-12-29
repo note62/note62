@@ -127,12 +127,33 @@ private func isEmpty(_ model: JournalTimelineModel) -> Bool {
         #expect(await eventually { model.cards[path]?.card?.pictures == [TimelineFixture.picture] })
         await model.settle()
         #expect(model.cards[path]?.card?.images.isEmpty == true)
+        // The picture comes when its journal opens, and goes and comes back with the lock.
         fixture.session.openJournal(containing: TimelineFixture.entry)
-        model.hide(try #require(model.days.first?.entries.first))
-        model.show(try #require(model.days.first?.entries.first))
         #expect(await eventually { model.cards[path]?.card?.images.count == 1 })
         #expect(fixture.session.closeJournal(containing: TimelineFixture.entry))
         #expect(model.phase == .shown && model.cards[path]?.card?.images.isEmpty != false)
+        #expect(await eventually { model.cards[path]?.card != nil })
+        fixture.session.openJournal(containing: TimelineFixture.entry)
+        #expect(await eventually { model.cards[path]?.card?.images.count == 1 })
+    }
+
+    /// The text was asked for while the notes were locked, and they are unlocked before the answer is shown.
+    @Test func aReadThatMetTheOldLockIsDoneAgain() async throws {
+        let fixture = try await TimelineFixture()
+        let session = fixture.session
+        defer { session.stop() }
+        let single = "Diary/2026-12-28.md.n62lock"
+        #expect(session.lockNotes())
+        let model = fixture.model("Diary")
+        await model.refresh()
+        var unlocked = false
+        model.afterReading = { path in
+            guard path == single, !unlocked else { return }
+            try? await session.locks.unlock(password: "pw")
+            unlocked = true
+        }
+        model.show(try #require(model.days.last?.entries.first))
+        #expect(await eventually { model.cards[single]?.card?.text == "Single \(secret)" })
     }
 
     @Test func closingDropsEverythingInTheSameTurn() async throws {
@@ -346,18 +367,20 @@ private func isEmpty(_ model: JournalTimelineModel) -> Bool {
             ---
             # A **good** day
 
-            Met [Ann](https://example.com/a) at [[Cafe|the cafe]] and [[Lake]].
+            Met [Ann](https://example.com/a) and [Bob][b], [b][] at [[Cafe|the cafe]] and [[Lake]].
             ![[a.png|300]] ![b](b%20c.jpg) ![web](https://example.com/x.png) ![[a.png]] ![[gone.png]] ![[doc.pdf]]
             %% hidden %%
 
             ```swift
             let x = 1
             ```
+
+            [b]: https://example.com/b
             """
         let card = JournalCard(source) { $0.target == "gone.png" ? nil : "attachments/" + $0.target }
         #expect(card.place == "Old Town")
         #expect(card.pictures == ["attachments/a.png", "attachments/b c.jpg"] && card.missesPicture)
-        #expect(card.text == "A good day\n\nMet Ann at the cafe and Lake.\n\nlet x = 1")
+        #expect(card.text == "A good day\n\nMet Ann and Bob, b at the cafe and Lake.\n\nlet x = 1")
         #expect(JournalCard("---\nplace: [a]\n---\n") { _ in nil }.place == nil)
         #expect(JournalCard(String(repeating: "word ", count: 5000)) { _ in nil }.text.count == JournalCard.textLimit)
     }
