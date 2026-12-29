@@ -14,7 +14,7 @@ extension VaultSession {
 
     /// The person left the note of the editor without opening another one: a list or the page of a journal is on
     /// screen. An entry without text closes then; any other note stays in the editor.
-    public func openNoteWasLeft() {
+    func openNoteWasLeft() {
         if let path = openNote?.path { entryWasLeft(path) }
     }
 

@@ -8,6 +8,8 @@ struct JournalScreen: View {
     let path: String
     /// Whether the place of the journals is the one on screen; the iPhone keeps the others under it.
     var isActive = true
+    /// The page is on screen, and its journal already counts as shown.
+    var onShown: () -> Void = {}
     /// Opens the note of an entry.
     let open: (String) -> Void
     /// The journal was renamed (its new path) or is not there any more (`nil`).
@@ -154,6 +156,7 @@ struct JournalScreen: View {
         wasOpen = shown && model?.phase == .shown
         if shown, showing == nil {
             showing = session.beginShowingFile(path)
+            onShown()
         } else if !shown, let showing {
             session.endShowingFile(showing)
             self.showing = nil

@@ -60,6 +60,33 @@ import VaultKit
         #expect(journal.folder.exists(entry))
     }
 
+    /// On the iPad the page of a journal lies over the entry, which stays in the editor.
+    @Test(arguments: ["Trip", "Diary"])
+    func underThePageOfAJournalOnlyThatJournalStaysOpen(_ page: String) async throws {
+        let journal = try await JournalFixture(clock: TestClock(), lockAfter: 0)
+        let session = journal.session
+        defer { session.stop() }
+        session.abilities = Self.phone
+        session.openJournal(containing: entry)
+        await journal.show(entry)
+        let showing = session.beginShowingFile(page)
+        session.closeLeftJournals()
+        #expect(session.canRead(entry), "the entry is still on screen")
+        session.noteIsOnScreen = false
+        #expect(await eventually { self.isDealtWith(session) })
+        session.closeLeftJournals()
+        #expect(session.canRead(entry) == (page == "Trip"))
+
+        // Back from the page to the entry.
+        session.noteIsOnScreen = true
+        session.endShowingFile(showing)
+        session.closeLeftJournals()
+        #expect(session.canRead(entry) == (page == "Trip"))
+    }
+
+    /// Only the page still holds a journal: what left the editor is dealt with.
+    private func isDealtWith(_ session: VaultSession) -> Bool { session.items.shownFiles.count == 1 }
+
     /// On the iPhone the note stays in the editor behind a list: only an entry without text is closed there.
     @Test func behindAListOnlyAnEmptiedEntryIsClosed() async throws {
         let folder = try TempFolder()
