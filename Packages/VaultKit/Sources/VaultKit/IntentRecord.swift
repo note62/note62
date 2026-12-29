@@ -11,9 +11,24 @@ public struct IntentRecord: MailboxRecord, Equatable {
         case task
     }
 
+    /// The file a run is about to write for the record.
+    public struct PlannedFile: Codable, Equatable, Sendable {
+        /// Its vault path.
+        public var path: String
+        /// SHA-256 of its bytes, which tells it from a file somebody else gave the same name.
+        public var digest: String
+
+        public init(path: String, digest: String) {
+            self.path = path
+            self.digest = digest
+        }
+    }
+
     public var vaultID: UUID
     public var kind: Kind
     public var text: String
+    /// Stored before the write, so a run after one that ended right after it does not write the note again.
+    public var planned: PlannedFile?
 
     public init(vaultID: UUID, kind: Kind, text: String) {
         self.vaultID = vaultID
