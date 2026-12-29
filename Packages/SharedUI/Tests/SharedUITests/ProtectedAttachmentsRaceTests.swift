@@ -152,6 +152,8 @@ import VaultKit
         let session = try await start(folder)
         defer { session.stop() }
         _ = try await session.lockFolder("Private")
+        // The notes stay locked, the folder mark goes: in a folder that stays protected nothing is released.
+        try LockedFolderStorage(vaultRoot: folder.url).unmark("Private")
         try await session.locks.unlock(password: "pw")
         let unlocked = try #require(session.locks.currentSession)
         let release = AttachmentProtection.planRelease(

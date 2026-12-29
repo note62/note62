@@ -53,6 +53,142 @@
         }
       }
     },
+    "Daily Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denní poznámky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily Notes"
+          }
+        }
+      }
+    },
+    "Files of this folder that are in the trash stay as they are.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory z této složky, které jsou v koši, zůstanou, jak jsou."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files of this folder that are in the trash stay as they are."
+          }
+        }
+      }
+    },
+    "Notes to encrypt: %lld. Other files to encrypt: %lld.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámek k zašifrování: %1$lld. Dalších souborů k zašifrování: %2$lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes to encrypt: %1$lld. Other files to encrypt: %2$lld."
+          }
+        }
+      }
+    },
+    "Protect Readable Files": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zašifrovat čitelné soubory"
+          }
+        }
+      }
+    },
+    "Readable files: %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čitelné soubory: %lld"
+          }
+        }
+      }
+    },
+    "Files that notes outside the folder use stay readable (%lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory, které používají poznámky mimo složku, zůstanou čitelné (%1$lld): %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files that notes outside the folder use stay readable (%1$lld): %2$@"
+          }
+        }
+      }
+    },
+    "Not encrypted in a protected folder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V zamčené složce bez šifrování"
+          }
+        }
+      }
+    },
+    "Files over 50 MB stay readable (%lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soubory nad 50 MB zůstanou čitelné (%1$lld): %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files over 50 MB stay readable (%1$lld): %2$@"
+          }
+        }
+      }
+    },
+    "Some files are not protected": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé soubory nejsou chráněné"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some files are not protected"
+          }
+        }
+      }
+    },
+    "Some files stay readable (they could not be encrypted, or notes outside the folder use them): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé soubory zůstávají čitelné (nepodařilo se je zašifrovat, nebo je používají poznámky mimo složku): %@"
+          }
+        }
+      }
+    },
     "Synced %@": {
       "localizations": {
         "cs": {
@@ -483,6 +619,22 @@
         }
       }
     },
+    "The notes and files are decrypted and stored as readable files again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky a soubory se dešifrují a znovu uloží jako čitelné soubory."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes and files are decrypted and stored as readable files again."
+          }
+        }
+      }
+    },
     "The connection to a remote agent is protected by TLS only, unless it runs on the server of the encrypted synchronization of the vault. Whoever ends TLS on the way (a reverse proxy, the inspection of a network) can otherwise read the notes the agent works with.": {
       "localizations": {
         "cs": {
@@ -521,6 +673,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vyhledávací index tohoto vaultu selhal."
+          }
+        }
+      }
+    },
+    "These were moved into a protected folder but are not encrypted (they could not be, or notes outside the folder use them): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toto bylo přesunuto do chráněné složky, ale není zašifrované (nešlo to, nebo to používají poznámky mimo složku): %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These were moved into a protected folder but are not encrypted (they could not be, or notes outside the folder use them): %@"
           }
         }
       }
@@ -11765,13 +11933,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Role říká, k čemu složka slouží. Úkoly se podle ní seskupují do oblastí a projektů. Oblastí je každá podsložka složky s rolí Oblasti, projektem každá podsložka složky s rolí Projekty. Denní poznámky se zakládají ve složce s rolí Deník; „Nepoužívat“ denní poznámky vypne (existující soubory se nemění). Role sleduje složku při přejmenování a přesunu."
+            "value": "Role říká, k čemu složka slouží. Úkoly se podle ní seskupují do oblastí a projektů. Oblastí je každá podsložka složky s rolí Oblasti, projektem každá podsložka složky s rolí Projekty. Denní poznámky se zakládají ve složce s rolí Denní poznámky; „Nepoužívat“ denní poznámky vypne (existující soubory se nemění). Role sleduje složku při přejmenování a přesunu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. Daily notes are created in the folder with the role Journal; “Don’t use” turns the daily notes off (existing files are not touched). A role follows its folder when it is renamed or moved."
+            "value": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. Daily notes are created in the folder with the role Daily Notes; “Don’t use” turns the daily notes off (existing files are not touched). A role follows its folder when it is renamed or moved."
           }
         }
       }
@@ -12380,22 +12548,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Into folder"
-          }
-        }
-      }
-    },
-    "Journal": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deník"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Journal"
           }
         }
       }
@@ -19044,22 +19196,6 @@
         }
       }
     },
-    "Some notes are not protected": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Některé poznámky nejsou chráněné"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Some notes are not protected"
-          }
-        }
-      }
-    },
     "Some Notes Are Not Synchronized": {
       "localizations": {
         "cs": {
@@ -22064,22 +22200,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "These notes are skipped: a Mac treats names that differ only in letter case as one file. Rename all but one in each group."
-          }
-        }
-      }
-    },
-    "These notes were moved into a protected folder but could not be encrypted, so they are plain files: %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tyto poznámky se přesunuly do chráněné složky, ale nepodařilo se je zašifrovat, takže zůstaly prostými soubory: %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "These notes were moved into a protected folder but could not be encrypted, so they are plain files: %@"
           }
         }
       }

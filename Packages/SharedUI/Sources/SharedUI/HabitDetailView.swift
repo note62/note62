@@ -61,11 +61,12 @@ public struct HabitDetailView: View {
                     // Side by side where there is room, as in the design; otherwise one below the other.
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .top, spacing: 32) {
-                            calendar(figures)
+                            calendar(figures, cell: 40)
                             overview(habit, figures)
                         }
                         VStack(alignment: .leading, spacing: 20) {
-                            calendar(figures)
+                            // Alone in its row the calendar takes the width of a phone.
+                            calendar(figures, cell: 60)
                             overview(habit, figures)
                         }
                     }
@@ -109,7 +110,7 @@ public struct HabitDetailView: View {
 
     // MARK: - The month
 
-    private func calendar(_ figures: HabitDetailFigures) -> some View {
+    private func calendar(_ figures: HabitDetailFigures, cell: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             monthBar(figures.request.month)
             Grid(horizontalSpacing: 4, verticalSpacing: 4) {
@@ -139,7 +140,7 @@ public struct HabitDetailView: View {
                 .padding(.top, 4)
         }
         // The ideal width decides whether the overview fits beside it.
-        .frame(minWidth: 7 * 30, idealWidth: 7 * 40 * scale, maxWidth: 7 * 40 * scale)
+        .frame(minWidth: 7 * 30, idealWidth: 7 * 40 * scale, maxWidth: 7 * cell * scale)
     }
 
     private func monthBar(_ month: TaskDate) -> some View {

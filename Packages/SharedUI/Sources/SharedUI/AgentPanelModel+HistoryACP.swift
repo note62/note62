@@ -14,8 +14,8 @@ extension AgentPanelModel {
         return loaded ? earlier : nil
     }
 
-    /// The MCP servers a session of this client really gets: none for a remote agent, which the client sends none
-    /// to and note62d gives none either (docs/08, #1088), so the panel does not claim tools that never reached it.
+    /// The MCP servers this client sends a session: none for a remote agent (docs/08, #1088). What note62d gives it
+    /// on its own is `serverNoteTools`.
     func sessionMCPServers(client: ACPClient, capabilities: ACPAgentCapabilities) -> [ACPMCPServer] {
         client.configuration.isRemote ? [] : acpMCPServers(capabilities)
     }
@@ -30,7 +30,7 @@ extension AgentPanelModel {
             try await client.loadSession(id, mcpServers: servers)
             sessionMCP = (servers, capabilities)
             noteToolsRefused = false
-            hasNoteTools = !servers.isEmpty
+            hasNoteTools = serverNoteTools || !servers.isEmpty
             mcpConfigurationChanged()
             return true
         } catch ACPError.unsupported {
