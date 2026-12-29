@@ -58,10 +58,12 @@ extension VaultSession {
     }
 
     /// Stores `text` as a new note in the Inbox folder, named after its first line, with `id` as its stable ID. The
-    /// note is not opened.
+    /// note is not opened. `willWrite` gets its path and bytes right before the write, which it stops by throwing.
     /// - Returns: the path of the note.
     @discardableResult
-    public func intentAddToInbox(_ text: String, id: UUID = UUID()) async throws -> String {
+    public func intentAddToInbox(
+        _ text: String, id: UUID = UUID(), willWrite: @escaping @Sendable (String, Data) throws -> Void = { _, _ in }
+    ) async throws -> String {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoteIntentFailure.empty }
         let folder = intentInboxFolder
         guard !isHeldByMove(folder) else { throw NoteIntentFailure.failed }
@@ -73,7 +75,8 @@ extension VaultSession {
         let title = NoteIntentPlanner.title(from: text, fallback: "Inbox")
         let vault = vault
         let path = await OffMain.job {
-            Self.writeNewNote(vault: vault, name: title, folder: folder, text: text, key: key, id: id)
+            Self.writeNewNote(
+                vault: vault, name: title, folder: folder, text: text, key: key, id: id, willWrite: willWrite)
         }.value
         guard let path else { throw NoteIntentFailure.failed }
         await handle([.changed(path)])
