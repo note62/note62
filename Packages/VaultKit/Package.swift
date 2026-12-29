@@ -7,8 +7,16 @@ let package = Package(
     products: [
         .library(name: "VaultKit", targets: ["VaultKit"])
     ],
+    dependencies: [
+        // CryptoKit is Apple only; swift-crypto has the same API on Linux (like LockKit).
+        .package(url: "https://github.com/apple/swift-crypto.git", "4.0.0"..<"5.0.0")
+    ],
     targets: [
-        .target(name: "VaultKit"),
+        .target(
+            name: "VaultKit",
+            dependencies: [
+                .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux]))
+            ]),
         .testTarget(name: "VaultKitTests", dependencies: ["VaultKit"]),
     ]
 )

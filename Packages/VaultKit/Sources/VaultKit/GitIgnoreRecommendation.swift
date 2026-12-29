@@ -23,6 +23,7 @@ public enum GitIgnoreRecommendation {
         ".note62/lock-erased/",
         ".note62/locked.json",
         ".note62/locked-folders/",
+        ".note62/journals/",
         ".note62/encryption-required",
     ]
 
