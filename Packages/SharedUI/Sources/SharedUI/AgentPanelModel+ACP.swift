@@ -223,6 +223,7 @@ extension AgentPanelModel {
             throw CancellationError()
         }
         let excluded = effective.excludedFolders
+        serverNoteTools = launched.hasServerNoteTools
         let runID = UUID()
         var configuration = ACPClientConfiguration()
         configuration.isRemote = launched.isRemote
@@ -340,7 +341,7 @@ extension AgentPanelModel {
             let id = try await client.newSession(mcpServers: servers)
             sessionMCP = (servers, capabilities)
             noteToolsRefused = false
-            hasNoteTools = !servers.isEmpty
+            hasNoteTools = serverNoteTools || !servers.isEmpty
             // The settings may have changed while the agent was answering.
             mcpConfigurationChanged()
             return id

@@ -22,6 +22,8 @@ struct ItemActions {
     var drop: ([DraggedItem], String) -> Bool = { _, _ in false }
     /// Says that no folder has the role Archive, with the way to choose one.
     var explainArchive: () -> Void = {}
+    /// Says why an action of a menu could not be done in full.
+    var fail: (String) -> Void = { _ in }
 }
 
 extension EnvironmentValues {
@@ -130,7 +132,8 @@ struct ItemManagement: ViewModifier {
                 completedTasks = CompletedTasks(path: path, count: count)
             },
             drop: drop,
-            explainArchive: { archiveUnset = true })
+            explainArchive: { archiveUnset = true },
+            fail: { failure = $0 })
     }
 
     private func drop(_ items: [DraggedItem], into folder: String) -> Bool {

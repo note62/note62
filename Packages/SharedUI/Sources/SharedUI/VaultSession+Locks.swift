@@ -60,8 +60,8 @@ public struct FolderLockResult: Equatable, Sendable {
 }
 
 extension VaultSession {
-    /// True for `Note.md.n62lock`.
-    func isLockedPath(_ path: String) -> Bool { LockedNoteName.isLocked(VaultPath.name(of: path)) }
+    /// True for `Note.md.n62lock` and for an encrypted file the editor takes (`data.json.n62lock`).
+    func isLockedPath(_ path: String) -> Bool { LockedNoteName.holdsLockedText(VaultPath.name(of: path)) }
 
     // MARK: - Opening
 
@@ -115,6 +115,10 @@ extension VaultSession {
     nonisolated static func lockedAccess(
         vault: Vault, path: String, key: LockPublicKey, sessions: LockSessionHolder, state: LockedFileState
     ) -> OpenNote.Access {
+        // The path of the readable file: it tells how the text is written (a data file keeps its end).
+        let shown = DiagramEmbeds.shownPath(
+            LockedNoteName.isLocked(VaultPath.name(of: path))
+                ? String(path.dropLast(Vault.lockedSuffix.count)) : path)
         let writer: OpenNote.GuardedWriter = { text, _ in
             let url = try vault.url(for: path)
             switch Self.kind(of: url) {
@@ -131,9 +135,9 @@ extension VaultSession {
             case .other:
                 throw VaultError.invalidPath(path)
             }
-            let normalized = NoteText.normalized(text)
+            let normalized = NoteText.normalized(text, at: shown)
             // The note keeps the BOM and line endings of the plain text that was read or written last (issue 252).
-            let plain = NoteText.stored(text, like: state.plain)
+            let plain = NoteText.stored(text, like: state.plain, at: shown)
             let encrypted = try LockedFile.encrypt(plain, to: key)
             try encrypted.write(to: url, options: .atomic)
             state.set(encrypted, plain: plain)
@@ -244,29 +248,6 @@ extension VaultSession {
         return .some(key)
     }
 
-    /// Notes moved into a locked folder get locked (the plain file was moved, so it is still plain).
-    /// Returns what was locked and the notes that could not be (they stay plain, the user is told).
-    func lockMovedNotes(_ moves: [(from: String, to: String)]) async -> (locked: Int, failed: [String]) {
-        refreshLockedFolders()
-        guard !lockedFolders.isEmpty else { return (0, []) }
-        var paths: [String] = []
-        for move in moves {
-            guard let item = root.item(at: move.to) else { continue }
-            if item.isFolder {
-                paths += Self.plainNotePaths(in: item).filter { isInLockedFolder(VaultPath.parent(of: $0)) }
-            } else if item.kind == .note, !item.isLocked, isInLockedFolder(VaultPath.parent(of: move.to)) {
-                paths.append(move.to)
-            }
-        }
-        guard !paths.isEmpty else { return (0, []) }
-        do {
-            let result = try await lockNotes(at: paths, lockSession: false)
-            return (result.succeeded.count, result.failures.map(\.path))
-        } catch {
-            return (0, paths)
-        }
-    }
-
     /// The marks follow a renamed or moved folder.
     /// The new mark is written first and the old one removed after it; a folder whose mark could not be written
     /// keeps the old one and is returned (it is not protected at its new place).
@@ -362,7 +343,7 @@ extension VaultSession {
 
     /// `lockSession`: the whole session locks afterwards (docs/16), so the locked text does not stay on the screen.
     func lockNotes(
-        at paths: [String], lockSession: Bool = true, shared: SharedAttachmentChoice = .copy
+        at paths: [String], lockSession: Bool = true, shared: SharedAttachmentChoice = .copy, files: [String] = []
     ) async throws -> FolderLockResult {
         for path in paths {
             guard let item = root.item(at: path), item.kind == .note, !item.isLocked else {
@@ -392,7 +373,7 @@ extension VaultSession {
         let unlocked = locks.currentSession
         // The attachments are looked at on the saved notes, off the main thread.
         let plan = await OffMain.job {
-            AttachmentProtection.planProtection(vault: vault, tree: tree, notes: paths)
+            AttachmentProtection.planProtection(vault: vault, tree: tree, notes: paths, files: files)
         }.value
         let names = shared == .copy ? copyNames(for: plan.shared) : [:]
         // An attachment that only these notes use is encrypted and removed: its editor (a diagram file) is settled
@@ -448,10 +429,10 @@ extension VaultSession {
             throw NoteLockFailure.failed("the mark of the locked folder cannot be removed")
         }
         refreshLockedFolders()
-        return try await unlockNotes(at: Self.lockedNotePaths(in: folder))
+        return try await unlockNotes(at: Self.lockedNotePaths(in: folder), folder: path)
     }
 
-    private func unlockNotes(at paths: [String]) async throws -> FolderLockResult {
+    private func unlockNotes(at paths: [String], folder: String? = nil) async throws -> FolderLockResult {
         for path in paths {
             guard let item = root.item(at: path), item.isLocked else { throw NoteLockFailure.notAvailable(path) }
         }
@@ -466,8 +447,17 @@ extension VaultSession {
         let device = lockDeviceID
         // Which attachments only these notes use is read while the notes are still encrypted.
         let release = await OffMain.job {
-            AttachmentProtection.planRelease(vault: vault, tree: tree, notes: paths, session: unlocked)
+            AttachmentProtection.planRelease(vault: vault, tree: tree, notes: paths, session: unlocked, folder: folder)
         }.value
+        // The editor of a file that is decrypted is settled first, as the editor of a note is.
+        let sourceEditor: String?
+        do {
+            try settleClosedNotes(in: release.release)
+            sourceEditor = try closeOpenNote(in: release.release)
+        } catch {
+            if let reopened { startOpening(reopened) }  // nothing was changed
+            throw error
+        }
         let job = await runningTransition {
             await OffMain.job {
                 Self.runUnlock(
@@ -477,10 +467,11 @@ extension VaultSession {
             }.value
         }
         guard case .done(let outcomes, let attachments) = job else {
-            if let reopened { startOpening(reopened) }  // nothing was changed
+            if let reopen = reopened ?? sourceEditor { startOpening(reopen) }  // nothing was changed
             throw NoteLockFailure.failed("the transition journal cannot be written")
         }
-        return await finish(outcomes, attachments: attachments, reopen: reopened)
+        return await finish(
+            outcomes, attachments: attachments, reopen: reopened ?? sourceEditor, released: release.release)
     }
 
     /// Closes the open note when it is one of `paths` (its unsaved changes are written first). Returns it, to be
@@ -504,7 +495,7 @@ extension VaultSession {
 
     /// Notes of `paths` that were closed with a failed write are written (or the locking is refused): their retry
     /// would otherwise write the plain file after it was replaced.
-    private func settleClosedNotes(in paths: [String]) throws {
+    func settleClosedNotes(in paths: [String]) throws {
         let keys = Set(paths.map(VaultPath.normalized))
         let kept = unsavedClosedNotes.filter { keys.contains(VaultPath.normalized($0.path)) }
         for note in kept {
@@ -517,7 +508,7 @@ extension VaultSession {
 
     func finish(
         _ outcomes: [(String, NoteLockOutcome)], attachments: AttachmentProtectionReport, reopen: String?,
-        lockSession: Bool = false
+        lockSession: Bool = false, released: [String] = []
     ) async -> FolderLockResult {
         var result = FolderLockResult()
         result.attachments = attachments
@@ -538,6 +529,7 @@ extension VaultSession {
         }
         mergeDuplicateTabs()
         await reload()
+        for (path, plain) in followReleased(released) { renamed[VaultPath.normalized(path)] = plain }
         await forgetSavedVersionsOfLockedNotes()  // also of the attachments that were encrypted with the notes
         // Before the note is opened again (it shows the lock screen, not its text), also when nothing was converted.
         if lockSession { locks.lock() }
@@ -556,45 +548,21 @@ extension VaultSession {
     }
 }
 
-/// The bytes of a locked note that were read or written last, as a hash.
-final class LockedFileState: @unchecked Sendable {
-    private let lock = NSLock()
-    private var hash: SHA256.Digest
-    private var storedPlain: Data?
-
-    init(_ data: Data, plain: Data?) {
-        hash = SHA256.hash(data: data)
-        storedPlain = Self.worthKeeping(plain)
-    }
-
-    /// Only a note that has something to keep (a BOM, a CR, no final line ending) needs its bytes remembered.
-    private static func worthKeeping(_ plain: Data?) -> Data? {
-        guard let plain, plain.starts(with: [0xEF, 0xBB, 0xBF]) || plain.contains(0x0D) || plain.last != 0x0A
-        else { return nil }
-        return plain
-    }
-
-    /// The decrypted bytes of the version that was read or written last: what a save takes the BOM and line endings
-    /// of the note from (the writer has no key to read the file).
-    var plain: Data? {
-        lock.lock()
-        defer { lock.unlock() }
-        return storedPlain
-    }
-
-    func set(_ data: Data, plain: Data?) {
-        let value = SHA256.hash(data: data)
-        let kept = Self.worthKeeping(plain)
-        lock.lock()
-        hash = value
-        storedPlain = kept
-        lock.unlock()
-    }
-
-    func matches(_ data: Data) -> Bool {
-        let value = SHA256.hash(data: data)
-        lock.lock()
-        defer { lock.unlock() }
-        return hash == value
+extension VaultSession {
+    /// Tabs, favorites and the selection of the files that are readable again follow them to their names.
+    fileprivate func followReleased(_ released: [String]) -> [(String, String)] {
+        let moves = released.compactMap { path -> (from: String, to: String)? in
+            guard root.item(at: path) == nil, let plain = LockedAttachment.plainPath(of: path),
+                root.item(at: plain) != nil
+            else { return nil }
+            return (path, plain)
+        }
+        for move in moves {
+            for index in tabs.indices { tabs[index].history.replacePath(move.from, with: move.to) }
+            if selection.map(VaultPath.normalized) == VaultPath.normalized(move.from) { selection = move.to }
+        }
+        remapFavorites(moves)
+        mergeDuplicateTabs()
+        return moves.map { ($0.from, $0.to) }
     }
 }

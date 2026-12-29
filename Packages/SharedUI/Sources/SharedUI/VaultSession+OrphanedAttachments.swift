@@ -33,6 +33,9 @@ extension VaultSession {
             report.issues = release.issues
             return report
         }
+        // The editor of a file that is decrypted is settled first, as the editor of a note is.
+        try settleClosedNotes(in: release.release)
+        let sourceEditor = try closeOpenNote(in: release.release)
         let job = await runningTransition {
             await OffMain.job {
                 Self.runUnlock(
@@ -42,8 +45,11 @@ extension VaultSession {
             }.value
         }
         guard case .done(let outcomes, let attachments) = job else {
+            if let sourceEditor { startOpening(sourceEditor) }  // nothing was changed
             throw NoteLockFailure.failed("the transition journal cannot be written")
         }
-        return await finish(outcomes, attachments: attachments, reopen: nil).attachments
+        return await finish(
+            outcomes, attachments: attachments, reopen: sourceEditor, released: release.release
+        ).attachments
     }
 }

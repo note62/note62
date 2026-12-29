@@ -37,7 +37,7 @@ public struct DrawingDrafts: Sendable {
         [file(id), encryptedFile(id)].contains { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    private func encryptedFile(_ id: UUID) -> URL { file(id).appendingPathExtension(LockedFile.pathExtension) }
+    func encryptedFile(_ id: UUID) -> URL { file(id).appendingPathExtension(LockedFile.pathExtension) }
 
     /// Where the protected note of an encrypted draft belongs (a path of the vault, no content).
     private func placeFile(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString + ".place") }
@@ -61,19 +61,23 @@ public struct DrawingDrafts: Sendable {
         return true
     }
 
-    /// ``keep(_:id:)`` for a protected note: the draft is encrypted before it is written, and a readable one of the
-    /// same drawing is removed. Without the key nothing is written and an earlier encrypted draft stays. `beside` is the
-    /// note (or, ending with `/`, the folder) next to which the recovery makes its protected note.
+    /// ``keep(_:id:)`` for a protected place: the draft is encrypted before it is written, and a readable one of the
+    /// same file is removed once that is done. Without the key nothing is written and what was there stays. `beside` is
+    /// the note (or, ending with `/`, the folder) next to which the recovery makes its protected note.
     @discardableResult
     func keepEncrypted(_ png: Data?, id: UUID, beside: String, to key: LockPublicKey?) -> Bool {
         guard let png else {
             discard(id: id)
             return true
         }
-        try? FileManager.default.removeItem(at: file(id))
-        guard let key, let encrypted = try? LockedFile.encrypt(png, to: key) else { return false }
         // The place first: a draft is never without it.
-        return write(Data(beside.utf8), to: placeFile(id)) && write(encrypted, to: encryptedFile(id))
+        // Over the limit nothing is encrypted: it takes several copies of the file in memory.
+        guard png.count <= LockedAttachment.maximumPlainSize, let key,
+            let encrypted = try? LockedFile.encrypt(png, to: key),
+            write(Data(beside.utf8), to: placeFile(id)), write(encrypted, to: encryptedFile(id))
+        else { return false }
+        try? FileManager.default.removeItem(at: file(id))
+        return true
     }
 
     private func write(_ data: Data, to url: URL) -> Bool {
@@ -96,7 +100,7 @@ public struct DrawingDrafts: Sendable {
     /// draft that cannot be stored stays for the next time.
     @MainActor
     public func recover(into session: VaultSession, name: String) async -> [String] {
-        await recover(while: session, name: name) { data in
+        await recover(while: session, name: name) { _, data in
             guard DrawingFile.drawing(in: data) != nil else { return nil }
             return try? await session.captureSources([.drawing(data, base: name)], title: name).path
         }
@@ -104,7 +108,7 @@ public struct DrawingDrafts: Sendable {
 
     /// Hands every draft that nothing holds to `store`, which returns where it went; a stored draft is removed.
     @MainActor
-    func recover(while session: VaultSession, name: String, store: (Data) async -> String?) async -> [String] {
+    func recover(while session: VaultSession, name: String, store: (UUID, Data) async -> String?) async -> [String] {
         let files =
             (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         var notes: [String] = []
@@ -122,7 +126,7 @@ public struct DrawingDrafts: Sendable {
                 }
                 continue
             }
-            guard let data = try? Data(contentsOf: url), let note = await store(data) else { continue }
+            guard let data = try? Data(contentsOf: url), let note = await store(id, data) else { continue }
             try? FileManager.default.removeItem(at: url)
             notes.append(note)
         }
