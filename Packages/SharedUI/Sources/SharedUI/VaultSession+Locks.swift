@@ -95,6 +95,11 @@ extension VaultSession {
                 } catch { return .failure(NoteFailure(error)) }
             }.value
             guard let self, !Task.isCancelled, self.note.path == path else { return }
+            // Locked again while the note was read: its text is not shown.
+            guard self.session(for: path) != nil else {
+                self.note = .locked(path: path)
+                return
+            }
             switch result {
             case .success(let (text, access)):
                 self.present(text, at: path, access: access, readStartedAt: started)
@@ -231,16 +236,14 @@ extension VaultSession {
     }
 
     /// ⌘L: locks all locked notes of the vault (the key leaves the memory). `false` when the open note could not
-    /// be saved.
+    /// be saved. In a window that is locked already it tries again to close the journals that stayed open because
+    /// another window could not save their text.
     @discardableResult
-    public func lockNotes() -> Bool { locks.lock() }
-
-    /// Locks the notes because the window goes away: a journal that another window shows stays open there.
-    @discardableResult
-    public func lockNotesOfClosingWindow() -> Bool {
-        items.windowIsClosing = true
-        defer { items.windowIsClosing = false }
-        return locks.lock()
+    public func lockNotes() -> Bool {
+        let wasUnlocked = locks.state == .unlocked
+        guard locks.lock() else { return false }
+        if !wasUnlocked { closeJournalsAfterLock() }
+        return true
     }
 
     // MARK: - Locked folders
