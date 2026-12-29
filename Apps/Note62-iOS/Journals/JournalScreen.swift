@@ -112,7 +112,9 @@ struct JournalScreen: View {
             HStack(spacing: 8) {
                 ActionButton(title: "New Entry", kind: .primary) { draft = session.journalEntryDraft(in: path) }
                 if isProtected {
-                    ActionButton(title: "Lock") { session.closeJournal(containing: path) }
+                    ActionButton(title: "Lock") {
+                        Task { await session.leaveAndCloseJournal(containing: path) }
+                    }
                 }
             }
             if isProtected, let lockAfter = journalSettings?.lockAfter {

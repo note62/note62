@@ -64,7 +64,7 @@ extension VaultSession {
         return removed
     }
 
-    nonisolated private static func isJournalEntry(_ path: String, in vault: Vault) -> Bool {
+    nonisolated static func isJournalEntry(_ path: String, in vault: Vault) -> Bool {
         let parts = VaultPath.components(path)
         return JournalStore(vault: vault).marks().journals.contains { journal in
             guard VaultPath.isDescendant(path, of: journal.path) else { return false }
