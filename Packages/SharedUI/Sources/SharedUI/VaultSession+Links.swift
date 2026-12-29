@@ -304,7 +304,7 @@ extension VaultSession {
         let vault = vault
         let folder = VaultPath.parent(of: note)
         // Beside a note in a locked folder the new note is locked too (never plain text, nothing without the keys).
-        guard let key = keyForNewNote(in: folder) else { return }
+        guard let key = keyToCreate(in: folder) else { return }
         Task { [weak self] in
             let path = await OffMain.job {
                 Self.writeNewNote(vault: vault, name: name, folder: folder, text: "", key: key)

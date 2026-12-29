@@ -250,12 +250,6 @@ extension VaultSession {
 
     // MARK: - Locked folders
 
-    /// Reads the marks of the locked folders again (another device or `n62` may have changed them).
-    func refreshLockedFolders() {
-        let marked = Set(LockedFolderStorage(vaultRoot: vault.rootURL).paths())
-        if marked != lockedFolders { lockedFolders = marked }
-    }
-
     /// The locked folders, read from the disk now.
     var markedFolders: Set<String> {
         refreshLockedFolders()
@@ -268,9 +262,11 @@ extension VaultSession {
     }
 
     /// What a new note in `folder` needs: `.some(nil)` for a plain folder, the public key for a locked one, `nil`
-    /// when the folder is locked but the keys cannot be read (nothing may be written as plain text then).
+    /// when the folder is locked but the keys cannot be read, or when it is not known whether it is locked (nothing may
+    /// be written as plain text then).
     func keyForNewNote(in folder: String) -> LockPublicKey?? {
         refreshLockedFolders()
+        guard !isProtectionUnclear(of: folder) else { return nil }
         guard isInLockedFolder(folder) else { return .some(nil) }
         locks.refresh()
         guard let key = try? locks.publicKey(), key.suite.isSupportedHere else { return nil }
@@ -292,7 +288,7 @@ extension VaultSession {
             guard target != folder else { continue }
             do {
                 try storage.mark(target)
-                try storage.unmark(folder)
+                try removeProtectionMarks(of: folder)
             } catch {
                 failed.append(target)
             }
@@ -459,7 +455,7 @@ extension VaultSession {
         // Unlocking for good removes the mark: new notes in the folder are plain again.
         let wasMarked = markedFolders.contains(path)
         let journals = vault.protectedJournals(touching: path)
-        do { try LockedFolderStorage(vaultRoot: vault.rootURL).unmark(path) } catch {
+        do { try removeProtectionMarks(of: path) } catch {
             throw NoteLockFailure.failed("the mark of the locked folder cannot be removed")
         }
         refreshLockedFolders()

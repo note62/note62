@@ -452,8 +452,13 @@ enum AttachmentProtection {
 
     /// What a folder that stays protected holds is never released on behalf of a note.
     private static func outsideProtectedFolders(_ paths: Set<String>, vault: Vault) -> Set<String> {
-        let marked = LockedFolderStorage(vaultRoot: vault.rootURL).paths()
-        return paths.filter { !LockedFolderStorage.isLocked(folder: VaultPath.parent(of: $0), among: marked) }
+        let parents = Set(paths.map(VaultPath.parent))
+        let protection = FolderProtection(vault: vault).marks().resolved(among: parents)
+        return paths.filter {
+            let parent = VaultPath.parent(of: $0)
+            return !LockedFolderStorage.isLocked(folder: parent, among: protection.folders)
+                && (!protection.isUnclear || parent.isEmpty)
+        }
     }
 
     static func size(of path: String, in vault: Vault) -> Int? {

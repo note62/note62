@@ -131,6 +131,9 @@ struct RootView: View {
             model.vaultsDidBecomeUnavailable = {
                 SpotlightService.remove($0)
                 WidgetSnapshots.shared.remove(vaultIDs: $0)
+                if case .success(let container) = SharedContainer.url() {
+                    SharedLeftovers.remove(of: $0, remembered: model.recents.map(\.id), in: container)
+                }
             }
             SpotlightService.reconcile(model)
             await start()

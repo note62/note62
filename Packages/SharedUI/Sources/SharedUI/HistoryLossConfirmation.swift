@@ -89,7 +89,7 @@ extension VaultSession {
     ) async throws -> FolderLockResult {
         try await protectHistory(of: notes)
         let storage = LockedFolderStorage(vaultRoot: vault.rootURL)
-        let wasMarked = storage.paths().contains(path)
+        let wasMarked = markedFolders.contains(path)
         // The mark first: from now on a new note in the folder is locked, even when the folder was empty.
         do { try storage.mark(path) } catch { throw NoteLockFailure.failed("the folder cannot be marked as locked") }
         refreshLockedFolders()

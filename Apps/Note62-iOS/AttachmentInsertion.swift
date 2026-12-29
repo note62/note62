@@ -377,6 +377,16 @@ private struct AttachmentAlertsModifier: ViewModifier {
                 }
             }
             .alert(
+                "Nothing was written",
+                isPresented: Binding(
+                    get: { session.writeRefusal != nil }, set: { if !$0 { session.writeRefusal = nil } }),
+                presenting: session.writeRefusal
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text($0)
+            }
+            .alert(
                 "The note was closed",
                 isPresented: Binding(
                     get: { session.capturedElsewhere != nil }, set: { if !$0 { session.capturedElsewhere = nil } }),

@@ -323,9 +323,10 @@ actor WriteRateLimiter {
 
 /// The folders of the vault that are protected by a password (docs/16): `.note62/locked-folders/<id>.json` with
 /// `{"version":1,"path":"…"}`. A note created in one is stored encrypted by the app, which a server cannot do
-/// without the key, so no tool writes into, out of or inside them. Read here and not through `LockKit`, so this
-/// package stays free of cryptography. It fails closed: when the markers cannot be listed or one cannot be read or
-/// understood, the init throws and no write is made (a damaged marker must not switch the protection off).
+/// without the key, so no tool writes into, out of or inside them. Read by `FolderProtection` and not through `LockKit`,
+/// so this package stays free of cryptography. It fails closed: when the markers cannot be listed or one is not
+/// downloaded, cannot be read or understood, the init throws and no write is made (such a marker must not switch the
+/// protection off).
 public struct ProtectedFolders: Sendable {
     public let folders: [String]
 
@@ -333,25 +334,9 @@ public struct ProtectedFolders: Sendable {
         "The protected folders of this vault cannot be read, so agents cannot write now. Tell the owner of the vault."
 
     public init(vault: Vault) throws {
-        let directory = vault.rootURL.appendingPathComponent(".note62/locked-folders", isDirectory: true)
-        let names: [String]
-        do {
-            names = try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
-        } catch {
-            guard isMissing(error) else { throw ToolError(Self.unreadableMessage) }
-            folders = []  // no folder was ever protected
-            return
-        }
-        var found: [String] = []
-        for name in names where name.lowercased().hasSuffix(".json") && !name.hasPrefix(".") {
-            guard let data = try? Data(contentsOf: directory.appendingPathComponent(name)),
-                let object = JSONValue.parse(data)?.objectValue, let path = object["path"]?.stringValue
-            else { throw ToolError(Self.unreadableMessage) }
-            let normalized = VaultPath.components(path).joined(separator: "/")
-            guard !normalized.isEmpty else { throw ToolError(Self.unreadableMessage) }
-            found.append(normalized)
-        }
-        folders = found
+        let marks = FolderProtection(vault: vault).marks()
+        guard marks.isComplete else { throw ToolError(Self.unreadableMessage) }
+        folders = marks.folders
     }
 
     /// True when `path` is a protected folder or lies below one (compared without case and Unicode spelling).

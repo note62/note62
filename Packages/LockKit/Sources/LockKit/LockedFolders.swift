@@ -67,8 +67,14 @@ public struct LockedFolderStorage: Sendable {
         let path = Self.normalized(path)
         let prefix = (path + "/").unicodeScalars
         // By Unicode scalars (see ``isLocked``): a name that starts with a combining character is below its parent.
-        for marked in paths() where marked == path || marked.unicodeScalars.starts(with: prefix) {
-            do { try FileManager.default.removeItem(at: url(for: marked)) } catch {
+        // By what the file says, whatever its name is: a copy a synchronization left would protect the folder again.
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] {
+            let file = directory.appendingPathComponent(name)
+            guard name.lowercased().hasSuffix(".json"), !name.hasPrefix("."), let data = try? Data(contentsOf: file),
+                let marked = (try? JSONDecoder().decode(Marker.self, from: data)).map({ Self.normalized($0.path) }),
+                marked == path || marked.unicodeScalars.starts(with: prefix)
+            else { continue }
+            do { try FileManager.default.removeItem(at: file) } catch {
                 throw LockError.io("cannot remove the mark of a locked folder")
             }
         }

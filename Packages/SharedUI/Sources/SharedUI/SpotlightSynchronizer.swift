@@ -230,7 +230,7 @@ public final class SpotlightSynchronizer {
         }
         guard let state = states[vault] else { return }
         // Without the folder of the vault nothing can be compared with the disk: the safe thing is to clear it.
-        guard let root = handles[vault]?.rootURL else {
+        guard let handle = handles[vault] else {
             if !state.isEmpty { await purge(vault) }
             return
         }
@@ -239,8 +239,11 @@ public final class SpotlightSynchronizer {
         // rest follows the changes of its index.
         let toCheck = full ? Array(state.keys) : published.filter { state[$0] != nil }
         let settings = settings()
+        let root = handle.rootURL
         let ids = await OffMain.job {
-            let locked = Set(LockedFolderStorage(vaultRoot: root).paths())
+            let folders = Set(
+                toCheck.compactMap { SpotlightIdentifier.parse($0).map { VaultPath.parent(of: $0.path) } })
+            let locked = FolderProtection(vault: handle).marks().resolved(among: folders).folders
             return SpotlightPlanner.idsToRemove(
                 indexed: toCheck, settings: settings, lockedFolders: locked,
                 isPresent: { Self.isPlainNote($0, in: root) })
