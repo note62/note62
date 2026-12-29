@@ -669,6 +669,16 @@
         }
       }
     },
+    "Not protected": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nechráněno"
+          }
+        }
+      }
+    },
     "Notes to encrypt: %lld. Other files to encrypt: %lld.": {
       "localizations": {
         "cs": {
@@ -725,6 +735,16 @@
         }
       }
     },
+    "Protected with a password": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chráněno heslem"
+          }
+        }
+      }
+    },
     "Readable files: %lld": {
       "localizations": {
         "cs": {
@@ -747,6 +767,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Replaced by %@"
+          }
+        }
+      }
+    },
+    "Save Here": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložit sem"
+          }
+        }
+      }
+    },
+    "Save in Another Journal": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložit do jiného deníku"
+          }
+        }
+      }
+    },
+    "Save in “%@”": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložit do deníku „%@“"
           }
         }
       }
