@@ -165,6 +165,10 @@ import VaultKit
         without.place = " "
         let path = try #require(await without.save())
         #expect(withoutNewID(try session.vault.readNote(at: path)) == "Calm\n")
+        without.text = ""
+        without.place = "Harbor"
+        #expect(await without.save() == path)
+        #expect(withoutNewID(try session.vault.readNote(at: path)) == "Calm\n", "an emptied field empties no note")
     }
 
     @Test func aPlaceAloneIsNoEntryAndDoesNotKeepAnEmptyOne() async throws {

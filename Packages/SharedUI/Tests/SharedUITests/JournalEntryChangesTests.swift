@@ -150,6 +150,10 @@ import VaultKit
         #expect(await !session.removeEmptiedJournalEntry(at: path), "it is open in the other window")
         second.open("Life/Note.md")
         #expect(await eventually { second.openNote?.path == "Life/Note.md" })
+        second.note = .loading(path: path)
+        #expect(await !session.removeEmptiedJournalEntry(at: path), "the other window is reading it")
+        second.open("Life/Note.md")
+        #expect(await eventually { second.openNote?.path == "Life/Note.md" })
         #expect(await session.removeEmptiedJournalEntry(at: path))
         #expect(!folder.exists(path))
         withExtendedLifetime(buffer) {}
