@@ -30,7 +30,7 @@ struct JournalDraftStore: Sendable {
         case locked
         /// It is there and the system does not give it out now (the device is locked).
         case unreadable
-        case entry(Entry, photos: [UUID: JournalPhoto])
+        case entry(Entry, photos: [UUID: JournalPhoto], isEncrypted: Bool)
     }
 
     /// The sheets that write the entries, by the folder: a second window neither reads nor replaces them.
@@ -122,7 +122,7 @@ struct JournalDraftStore: Sendable {
             }
             photos[pick.id] = JournalPhoto(data: data, fileExtension: fileExtension)
         }
-        return .entry(entry, photos: photos)
+        return .entry(entry, photos: photos, isEncrypted: !names.contains(Self.entryName))
     }
 
     func remove(_ journal: String) {
