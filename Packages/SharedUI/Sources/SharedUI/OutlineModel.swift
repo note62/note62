@@ -95,7 +95,8 @@ public final class OutlineModel {
         // The heading of a habit record is shown as a word of the app (docs/07).
         let isHabit = HabitRecord.isHabit(note: text)
         return MarkdownDocument(text).headings.compactMap { heading in
-            let isRecord = isHabit && heading.text.trimmingCharacters(in: .whitespaces).lowercased() == HabitRecord.heading
+            let word = heading.text.trimmingCharacters(in: .whitespaces).lowercased()
+            let isRecord = isHabit && word == HabitRecord.heading
             let title = isRecord ? String(localized: "Log") : clean(heading.text)
             return title.isEmpty ? nil : OutlineItem(line: heading.location.line, level: heading.level, title: title)
         }

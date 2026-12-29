@@ -23,7 +23,8 @@ final class EditorChrome {
     func isLineRevealed(_ line: NSRange, endsWithNewline: Bool) -> Bool {
         if selection.length > 0 { return NSIntersectionRange(selection, line).length > 0 }
         let end = NSMaxRange(line)
-        return selection.location >= line.location && (selection.location < end || (selection.location == end && !endsWithNewline))
+        guard selection.location >= line.location else { return false }
+        return selection.location < end || (selection.location == end && !endsWithNewline)
     }
 
     /// A chip is shown as text while the caret is inside it or the selection overlaps it.
