@@ -47,7 +47,7 @@ struct NewItemSheet: View {
                         .foregroundStyle(chrome.dangerText)
                 }
             }
-            if model.kind == .habit { HabitGoalFields(draft: $model.habit) }
+            if model.kind == .habit { MacHabitGoalFields(draft: $model.habit) }
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel, action: onClose)

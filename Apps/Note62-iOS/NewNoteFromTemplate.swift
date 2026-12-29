@@ -47,7 +47,13 @@ private struct TemplateNoteSheet: View {
     private func habitDetail(_ path: String) -> some View {
         NavigationStack {
             HabitDetailView(session: session, path: path) { notePath in
-                Task { if await show({ notePath }) { dismiss() } }
+                Task {
+                    let open = await show {
+                        session.open(notePath)
+                        return notePath
+                    }
+                    if open { dismiss() }
+                }
             }
             .navigationTitle("Habit")
             .navigationBarTitleDisplayMode(.inline)
