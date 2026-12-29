@@ -274,7 +274,7 @@ public actor MCPServer {
     // MARK: Messages
 
     private static func toolResult(_ output: ToolOutput, maxBytes: Int) -> JSONValue {
-        let text = output.structured.serializedString()
+        let text = output.text.serializedString()
         guard text.utf8.count <= maxBytes else {
             return toolFailure(
                 "The result is larger than \(maxBytes) bytes. Ask for less: a smaller 'limit', a narrower 'folder' "

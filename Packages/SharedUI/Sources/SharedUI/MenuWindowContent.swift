@@ -1,6 +1,7 @@
 import Foundation
 import IconKit
 import IndexKit
+import VaultKit
 
 /// The window under the icon in the menu bar (issue #1303): which parts it shows and where the caret goes. Pure, so
 /// it is tested without windows; `Note62-macOS` draws the window.

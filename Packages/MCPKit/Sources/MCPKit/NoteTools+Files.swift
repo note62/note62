@@ -39,7 +39,8 @@ func readNoteTool(_ config: NoteToolsConfiguration, _ access: NoteAccess) -> MCP
                     "type": "integer", "minimum": 1, "maximum": .int(config.maxNoteCharacters),
                     "description": "Cut the text here (default \(config.defaultNoteCharacters)).",
                 ],
-            ], required: ["path"])
+            ], required: ["path"]),
+        outputSchema: OutputSchema.note
     ) { arguments in
         try await readNote(arguments, config, access)
     }
@@ -154,7 +155,10 @@ private func readNote(_ arguments: ToolArguments, _ config: Config, _ access: Ac
         result["nextStartLine"] = .int(chunk.taken + 1)
     }
     if let title = range.heading { result["heading"] = .string(title) }
-    return ToolOutput(.object(result))
+    result["link"] = config.link(noteID: indexed?.stableID)
+    var output = ToolOutput(.object(result))
+    output.structuredOnly = ["link"]
+    return output
 }
 
 /// The 0-based half-open range of lines the caller asked for.

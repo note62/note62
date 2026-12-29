@@ -13,6 +13,8 @@ import VaultKit
 /// | `get_backlinks` | notes that link to a note |
 /// | `list_tasks` | the task views of docs/07, with filters |
 /// | `list_tags` | the tags of the vault with counts |
+/// | `get_outline` | the headings of a note |
+/// | `list_recent_notes`, `list_favorites`, `count_tasks`, `list_journals` | `OverviewTools.swift` |
 public func readOnlyNoteTools(_ configuration: NoteToolsConfiguration) -> [MCPTool] {
     let access = NoteAccess(configuration: configuration)
     return [
@@ -23,6 +25,10 @@ public func readOnlyNoteTools(_ configuration: NoteToolsConfiguration) -> [MCPTo
         listTasksTool(configuration, access),
         listTagsTool(configuration, access),
         outlineNoteTool(configuration, access),
+        recentNotesTool(configuration, access),
+        favoritesTool(configuration, access),
+        countTasksTool(configuration, access),
+        listJournalsTool(configuration, access),
     ].map { $0.needingJournals(access) }
 }
 
@@ -59,7 +65,8 @@ private func searchNotesTool(_ configuration: NoteToolsConfiguration, _ access: 
                 ],
                 "limit": Paging.limitProperty(configuration),
                 "cursor": Paging.cursorProperty,
-            ], required: ["query"])
+            ], required: ["query"]),
+        outputSchema: OutputSchema.search
     ) { arguments in
         try arguments.requireOnly(["query", "folder", "mode", "limit", "cursor"])
         let query = try arguments.requiredString("query").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -92,9 +99,10 @@ private func searchNotesTool(_ configuration: NoteToolsConfiguration, _ access: 
             ]
             if let line = hit.line { item["line"] = .int(line + 1) }
             if let attachment = hit.attachment { item["attachment"] = .string(attachment) }
+            item["link"] = configuration.link(noteID: hit.note.stableID)
             return .object(item)
         }
-        return pageResult(items, next: next)
+        return pageResult(items, next: next, structuredOnly: ["link"])
     }
 }
 
@@ -280,7 +288,8 @@ private func listTasksTool(_ configuration: NoteToolsConfiguration, _ access: No
             ],
             "limit": Paging.limitProperty(configuration),
             "cursor": Paging.cursorProperty,
-        ])
+        ]),
+        outputSchema: OutputSchema.tasks
     ) { arguments in
         try arguments.requireOnly(["view", "folder", "tag", "priority", "include", "today", "limit", "cursor"])
         let paging = try Paging(arguments, configuration: configuration)
@@ -314,8 +323,19 @@ private func listTasksTool(_ configuration: NoteToolsConfiguration, _ access: No
             }
         }
         let (page, next) = paging.slice(rows)
+        var titles: [String: String] = [:]
+        for path in Set(page.map(\.0.notePath)) {
+            titles[path] = try await configuration.index.note(atPath: path)?.title
+        }
+        let items = page.map { task, group -> JSONValue in
+            var item = taskJSON(task, group: group)
+            item["noteTitle"] = titles[task.notePath].map { .string($0) }
+            item["link"] = configuration.link(noteID: task.noteStableID)
+            return .object(item)
+        }
         return pageResult(
-            page.map { taskJSON($0.0, group: $0.1) }, next: next, extra: ["today": .string(context.today.description)])
+            items, next: next, extra: ["today": .string(context.today.description)],
+            structuredOnly: ["link", "noteTitle"])
     }
 }
 
@@ -327,7 +347,7 @@ private func parseView(_ name: String?) throws -> TaskView {
     return view
 }
 
-private func taskContext(_ arguments: ToolArguments, _ config: NoteToolsConfiguration) throws -> TaskViewContext {
+func taskContext(_ arguments: ToolArguments, _ config: NoteToolsConfiguration) throws -> TaskViewContext {
     if let text = try arguments.string("today") {
         guard let date = TaskDate(text) else { throw ToolError("Argument 'today' must be a date 'YYYY-MM-DD'.") }
         return TaskViewContext(today: date)
@@ -348,7 +368,7 @@ private func groupLabel(_ kind: TaskGroupKind) -> String {
     }
 }
 
-private func taskJSON(_ indexed: IndexedTask, group: String) -> JSONValue {
+private func taskJSON(_ indexed: IndexedTask, group: String) -> [String: JSONValue] {
     let task = indexed.task
     let state: String
     switch task.state {
@@ -371,5 +391,5 @@ private func taskJSON(_ indexed: IndexedTask, group: String) -> JSONValue {
     if indexed.subtaskCount > 0 {
         item["subtasks"] = ["total": .int(indexed.subtaskCount), "done": .int(indexed.completedSubtaskCount)]
     }
-    return .object(item)
+    return item
 }
