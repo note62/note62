@@ -144,6 +144,19 @@ import VaultKit
         #expect(folder.exists(Self.moved) && folder.exists("Trip/attachments/b-3.png.n62lock"))
     }
 
+    /// The same for a note that lies where the picture would go: the picture stays, the link still shows it.
+    @Test(arguments: ["pic.png.md", "PIC.png.md"])
+    func aNoteAtTheNewPlaceLeavesThePictureInPlace(name: String) async throws {
+        let (folder, session) = try await vault([
+            Self.entry: "![[Pictures/pic.png]]\n", "Trip/attachments/" + name: "a note\n",
+        ])
+        defer { session.stop() }
+        _ = try await session.lockFolder("Trip")
+        try await session.locks.unlock(password: "pw")
+        #expect(folder.exists(Self.source + ".n62lock") && !folder.exists(Self.source) && !folder.exists(Self.moved))
+        #expect(try text(Self.entry, in: folder, session).contains("![[Pictures/pic.png]]"))
+    }
+
     /// A wikilink cannot hold the path of this journal: the picture stays where the link finds it.
     @Test func aLinkThatCannotHoldThePathLeavesThePictureInPlace() async throws {
         let folder = try TempFolder()

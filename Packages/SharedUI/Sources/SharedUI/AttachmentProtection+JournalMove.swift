@@ -24,12 +24,14 @@ extension AttachmentProtection {
         let exclusive = Set(plan.exclusive.filter { wanted[$0] != nil })
         let free = movable(exclusive, notes: notes, vault: vault, tree: tree, session: session)
         var names = NamesInUse(tree)
+        // A wikilink with the path of the note `pic.png.md` without its extension is that note, not a picture there.
+        let notePaths = Set(Self.notes(in: tree) { _ in true }.map { VaultPath.folded(LockedNoteName.stem($0.id)) })
         for (path, journal) in wanted.sorted(by: { $0.key < $1.key }) {
             let moves = exclusive.contains(path)
             guard !moves || free.contains(path), !dependsOnItsFolder(path, in: vault) else { continue }
             let name = names.free(for: path, leaving: moves)
             let place = VaultPath.join(VaultPath.join(journal, AttachmentNaming.folderName), name)
-            guard !vault.isExcluded(place, isDirectory: false),
+            guard !notePaths.contains(VaultPath.folded(place)), !vault.isExcluded(place, isDirectory: false),
                 !vault.isExcluded(LockedAttachment.protectedName(for: place), isDirectory: false),
                 (plan.links.filter { $0.value.contains(path) }).keys.allSatisfy({
                     canRedirect(path, to: place, in: $0, vault: vault, tree: tree)
