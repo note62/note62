@@ -7,8 +7,8 @@ Testy všech balíčků používají Swift Testing (`@Test`) a spouští je `mak
 ## Obsah
 
 - Jádro: [VaultKit](#vaultkit), [MarkdownKit](#markdownkit), [TasksKit](#taskskit), [LockKit](#lockkit)
-- Služby: [IndexKit](#indexkit), [SyncKit](#synckit), [ViewsKit](#viewskit), [MCPKit](#mcpkit), [AgentKit](#agentkit), [IntelligenceKit](#intelligencekit)
-- UI: [EditorKit](#editorkit), [PreviewKit](#previewkit), [ThemeKit](#themekit), [SharedUI](#sharedui)
+- Služby: [IndexKit](#indexkit), [SyncKit](#synckit), [ViewsKit](#viewskit), [MCPKit](#mcpkit), [AgentKit](#agentkit), [IntelligenceKit](#intelligencekit), [GitKit](#gitkit)
+- UI: [EditorKit](#editorkit), [PreviewKit](#previewkit), [ThemeKit](#themekit), [IconKit](#iconkit), [SharedUI](#sharedui)
 - Nástroje: [note62d](#note62d), [n62](#n62), [note62-mcp](#note62-mcp), [gen-vault](#gen-vault)
 
 ---
@@ -39,7 +39,7 @@ Testy všech balíčků používají Swift Testing (`@Test`) a spouští je `mak
 
 **Závislosti.** Žádné.
 
-**Testy.** `Packages/VaultKit/Tests/VaultKitTests/` (29 souborů): atomický přesun a podmíněný zápis, koš a rejstřík, role a PARA, denní poznámky, vlastní zápisy, bezpečnost cest (symbolické odkazy, `..`), zachování BOM a CRLF, sledování (FSEvents, dotazování, zahozené události), změna kořene.
+**Testy.** `Packages/VaultKit/Tests/VaultKitTests/`: atomický přesun a podmíněný zápis, koš a rejstřík, role a PARA, denní poznámky, vlastní zápisy, bezpečnost cest (symbolické odkazy, `..`), zachování BOM a CRLF, sledování (FSEvents, dotazování, zahozené události), změna kořene.
 
 ## MarkdownKit
 
@@ -59,7 +59,7 @@ Podporovaná syntaxe je v [03 – Data](03-data.md#formát-poznámky).
 
 **Závislosti.** Yams `from: 6.0.0`.
 
-**Testy.** `Packages/MarkdownKit/Tests/MarkdownKitTests/` (22 souborů): bloky, kontejnery, inline prvky, odkazy, frontmatter, inkrementalita. Shoda se specifikací CommonMark 0.31.2 a GFM 0.29 (`SpecConformanceTests`) a rozdílové testy proti markdown-it (`MarkdownItDifferentialTests`) se seznamem známých rozdílů (`ConformanceKnownDifferences.swift`); vstupy jsou v `Fixtures/Conformance`.
+**Testy.** `Packages/MarkdownKit/Tests/MarkdownKitTests/`: bloky, kontejnery, inline prvky, odkazy, frontmatter, inkrementalita. Shoda se specifikací CommonMark 0.31.2 a GFM 0.29 (`SpecConformanceTests`) a rozdílové testy proti markdown-it (`MarkdownItDifferentialTests`) se seznamem známých rozdílů (`ConformanceKnownDifferences.swift`); vstupy jsou v `Fixtures/Conformance`.
 
 ## TasksKit
 
@@ -80,7 +80,7 @@ Gramatika je v [03 – Data](03-data.md#úkoly).
 
 **Závislosti.** Žádné.
 
-**Testy.** `Packages/TasksKit/Tests/TasksKitTests/` (12 souborů): gramatika, opakování, pohledy, bloky `tasks`, oblasti, připomínky (i přechody letního času), iCal.
+**Testy.** `Packages/TasksKit/Tests/TasksKitTests/`: gramatika, opakování, pohledy, bloky `tasks`, oblasti, připomínky (i přechody letního času), iCal.
 
 ## LockKit
 
@@ -97,8 +97,10 @@ Gramatika je v [03 – Data](03-data.md#úkoly).
 | `RecoveryKey` | Klíč pro obnovení: 24 slov BIP-39 (`RecoveryKey.swift`, `BIP39WordList.swift`). Používá ho i šifrování vaultu v SyncKit. |
 | `LockKeySuite`, `HybridBackend`, `LockKeyWrap` | Sada zabalení klíčů: klasická X25519 nebo hybridní X-Wing (ML-KEM-768 + X25519, jen CryptoKit od macOS / iOS 26), `preferredForNewPairs` (`LockSuite.swift`, ADR 0009). |
 | `LockKeyFile.Upgrade` | Převod klasického páru na hybridní v pořadí bezpečném proti přerušení (`LockKeyUpgrade.swift`); zatím ho nic nevolá. |
+| `LockJournalRecord`, `LockJournalAcks` | Žurnál přechodů zámku `.note62/lock-journal/` (`LockJournal.swift`, [03](03-data.md#žurnál-zámků)). |
+| `LockedAttachment` | Názvy a limit (50 MB) šifrovaných příloh `<název>.n62lock` (`LockedAttachment.swift`). |
 | `LockedFolderStorage` | Značky zamčených složek `.note62/locked-folders/<id>.json` (`LockedFolders.swift`). |
-| `LockDeviceKeyStore`, `LockBiometricAuthenticator`, `LockRandom` | Protokoly pro Keychain, biometrii a zdroj náhody; implementace pro Mac je `Apps/Note62-macOS/LockSupport.swift`. |
+| `LockDeviceKeyStore`, `LockBiometricAuthenticator`, `LockRandom` | Protokoly pro Keychain, biometrii a zdroj náhody; implementace pro Mac i iOS je `Packages/SharedUI/Sources/SharedUI/DeviceLockServices.swift`. |
 | `LockPublicKey` | Veřejný klíč a jeho otisk. |
 | `LockError` | Typované chyby; nikdy nevrátí částečný otevřený text. |
 
@@ -128,7 +130,7 @@ Schéma databáze je v [03 – Data](03-data.md#index).
 
 **Závislosti.** VaultKit, MarkdownKit, TasksKit; GRDB `7.0.0..<8.0.0`; swift-crypto (SHA-256).
 
-**Testy.** `Packages/IndexKit/Tests/IndexKitTests/` (22 souborů): inkrementální synchronizace indexu, rozlišení odkazů, `LinkRefactor`, identita úkolů (i vlastnostní testy), shoda úkolů s editorem, úryvky dlouhých poznámek, poškozená databáze, `scrub`, sémantické hledání, dělení na úseky, text příloh.
+**Testy.** `Packages/IndexKit/Tests/IndexKitTests/`: inkrementální synchronizace indexu, rozlišení odkazů, `LinkRefactor`, identita úkolů (i vlastnostní testy), shoda úkolů s editorem, úryvky dlouhých poznámek, poškozená databáze, `scrub`, sémantické hledání, dělení na úseky, text příloh.
 
 ## SyncKit
 
@@ -155,7 +157,7 @@ CloudKit ani adaptér na místní složku neexistují.
 
 **Závislosti.** VaultKit, LockKit (`RecoveryKey`, náhoda), swift-crypto (`Crypto`, `_CryptoExtras`).
 
-**Testy.** `Packages/SyncKit/Tests/SyncKitTests/` (51 souborů): rozhodovací tabulka, Diff3, engine (souběhy, změny typu, rozsah, ignorované cesty), konflikty, fuzz se 2–3 zařízeními (`SYNCKIT_FUZZ_*`), WebDAV proti serveru v procesu i skutečným serverům (`SYNCKIT_WEBDAV_URL`), S3 proti serveru v procesu, který přepočítává podpis, i proti Garage (`SYNCKIT_S3_*`), vektory SigV4 od AWS, historie, koš, šifrování (vektory v `Vectors/`).
+**Testy.** `Packages/SyncKit/Tests/SyncKitTests/`: rozhodovací tabulka, Diff3, engine (souběhy, změny typu, rozsah, ignorované cesty), konflikty, fuzz se 2–3 zařízeními (`SYNCKIT_FUZZ_*`), WebDAV proti serveru v procesu i skutečným serverům (`SYNCKIT_WEBDAV_URL`), S3 proti serveru v procesu, který přepočítává podpis, i proti Garage (`SYNCKIT_S3_*`), vektory SigV4 od AWS, historie, koš, šifrování (vektory v `Vectors/`).
 
 ## ViewsKit
 
@@ -212,11 +214,11 @@ CloudKit ani adaptér na místní složku neexistují.
 | `SecretStore`, `KeychainSecretStore` | Klíče API v Keychainu (služba `com.note62.agent`). |
 | `ACPClient`, `ACPConnection`, `PipeTransport` | Klient ACP verze 1 (`ACP/`). |
 | `ACPAgentProcess`, `ACPAgentCommand` | Spuštění lokálního agenta jako procesu (jen macOS, ne v sandboxu). |
-| `ACPRemoteEndpoint`, `ACPRemoteLink`, `ACPRemoteProbe` | Klient vzdáleného agenta přes `wss://` (`ACP/Remote/`). Na `main` je jen klient a nastavení; panel agenta ho zatím nepoužívá. |
+| `ACPRemoteEndpoint`, `ACPRemoteLink`, `ACPRemoteProbe` | Klient vzdáleného agenta přes `wss://` (`ACP/Remote/`). Používá ho panel agenta na Macu i iOS (`SharedUI/AgentPanelModel+Remote.swift`). |
 
 **Závislosti.** VaultKit, IndexKit, TasksKit.
 
-**Testy.** `Packages/AgentKit/Tests/AgentKitTests/` (27 souborů): ACP (klient, spojení, souborový systém, spuštění, `session/load`, transport), vzdálené ACP (endpoint, spojení, souběhy), poskytovatelé (Claude, OpenAI-kompatibilní, Gemini), smyčka, nástroje, návrhy, úroveň úsilí, systémový prompt.
+**Testy.** `Packages/AgentKit/Tests/AgentKitTests/`: ACP (klient, spojení, souborový systém, spuštění, `session/load`, transport), vzdálené ACP (endpoint, spojení, souběhy), poskytovatelé (Claude, OpenAI-kompatibilní, Gemini), smyčka, nástroje, návrhy, úroveň úsilí, systémový prompt.
 
 ## IntelligenceKit
 
@@ -236,6 +238,14 @@ Sémantické hledání a OCR nejsou tady, ale v IndexKit.
 
 **Testy.** `Packages/IntelligenceKit/Tests/IntelligenceKitTests/`: `QuickActionTests`, `SuggestionTests` (proti skriptovanému poskytovateli).
 
+## GitKit
+
+**Účel.** Čtení stavu Git repozitáře vaultu, jen macOS a jen čtení: větev, stav souborů, historie poznámky a obsah verze (`GitStateReading`, `GitRepositoryLocating`, implementace `LibGit2Repository`, model `GitStateModel`). UI je v `Apps/Note62-macOS/Git*.swift`.
+
+**Závislosti.** libgit2, sestavená příkazem `make libgit2` (`Packages/GitKit/README.md`).
+
+**Testy.** `Packages/GitKit/Tests/GitKitTests/`.
+
 ## EditorKit
 
 **Účel.** Editor zdrojového Markdownu: inkrementální zvýraznění syntaxe a „chipy“ (tag, datum, štítek), klávesové příkazy jako čisté funkce, našeptávání (odkazy, tagy, opakování, menu `/`, výběr data) a model relace pro automatické ukládání a konflikty s diskem. Soubory sám nezapisuje.
@@ -250,11 +260,11 @@ Sémantické hledání a OCR nejsou tady, ale v IndexKit.
 | `LinkCompletion`, `TokenCompletion`, `SlashMenu`, `DatePicking` | Našeptávání `[[`, `#`, `every`, `/`, `@` (`Logic/`). |
 | `SyntaxModel`, `StylePlanner`, `HighlightController` | Zvýraznění: na začátku prvních 20 000 jednotek UTF-16 najednou, zbytek po 6 ms dávkách na hlavním vlákně (`Highlight/`, `Platform/HighlightController.swift`). |
 
-Kódové bloky se podle jazyka nebarví. Našeptávání (vyskakovací okno) je jen na macOS; na iOS je lišta nad klávesnicí (`AccessoryBar`).
+Kódové bloky se podle jazyka nebarví. Našeptávání má seznam na macOS (`CompletionPopup+macOS.swift`) i na iOS (`SuggestionPanel+iOS.swift`); na iOS je navíc lišta nad klávesnicí (`AccessoryBar`).
 
 **Závislosti.** MarkdownKit, TasksKit, ThemeKit (jen macOS a iOS).
 
-**Testy.** `Packages/EditorKit/Tests/EditorKitTests/` (33 souborů): příkazy, našeptávání, data a opakování, zvýraznění, stavový automat relace a pořadí událostí, lišta iOS, výkon nad poznámkou o 1 MB.
+**Testy.** `Packages/EditorKit/Tests/EditorKitTests/`: příkazy, našeptávání, data a opakování, zvýraznění, stavový automat relace a pořadí událostí, lišta iOS, výkon nad poznámkou o 1 MB.
 
 ## PreviewKit
 
@@ -268,7 +278,7 @@ Kódové bloky se podle jazyka nebarví. Našeptávání (vyskakovací okno) je 
 | `PreviewControllerDelegate` | Zpětná volání ze stránky: přepnutí úkolu, otevření poznámky nebo URL, úprava řádku, posun. |
 | `PreviewSchemeHandler` | Schéma `note62://app/…` (bundle) a `note62://vault/…` (soubory vaultu), přísná CSP; vzdálené obrázky ve výchozím stavu vypnuté (`allowsRemoteImages = false`). |
 | `BridgeMessage` | Ověřené zprávy ze stránky. |
-| `PreviewExporter` | HTML bez skriptů; PDF a tisk přes `NSPrintOperation` jen na macOS (`PreviewExport.swift`). |
+| `PreviewExporter` | HTML bez skriptů, PDF, Word (`Docx/`) a tisk na macOS i iOS (`PreviewExport.swift`, `PreviewExporter+UIKit.swift`). |
 
 JS strana (`Web/src/`): markdown-it s pluginy pro wikiodkazy, tagy, callouty, úkoly, pohledy, štítky a ID bloků, KaTeX, Mermaid, PlantUML, Graphviz a Markmap (načtené až při potřebě, vykreslené v prohlížeči), DOMPurify a morphdom.
 
@@ -287,18 +297,26 @@ JS strana (`Web/src/`): markdown-it s pluginy pro wikiodkazy, tagy, callouty, ú
 | `Theme`, `ColorToken`, `TokenExpression`, `ThemeOption` | Model tématu a jeho voleb (`Theme.swift`, `Tokens.swift`, `ThemeOption.swift`). |
 | `ThemeParser`, `TokenResolver`, `ThemeCSS` | Parsování, výpočet tokenů, CSS. |
 | `ThemeLoader`, `LoadedTheme` | Načtení složky `<id>/theme.json` (+ volitelně `preview.css`, max. 512 KiB), bez symbolických odkazů. |
-| `ThemePackage` | Import a export `.note62theme` (max. 1 MiB, 8 položek). V aplikaci zatím nezapojené. |
-| `Theme.builtIn` | Vestavěná témata `note62`, `paper`, `high-contrast` (`BuiltInThemes.swift`). |
+| `ThemePackage` | Import a export `.note62theme` (max. 1 MiB, 8 položek). Import je v aplikaci (`SharedUI/ThemeInstaller.swift`), export zatím UI nemá. |
+| `Theme.builtIn` | Vestavěná témata Výchozí (`note62`), Papír, Vysoký kontrast, Moderní a Ocean (`BuiltInThemes.swift`). |
 
-Vlastní `preview.css` tématu se načte, ale náhled ho zatím nepoužívá (nikdo nečte `LoadedTheme.previewCSS`).
+Vlastní `preview.css` tématu použije náhled (`SharedUI/AppearanceModel.swift`, `PreviewHost.swift`).
 
 **Závislosti.** ZIPFoundation `upToNextMinor(from: 0.9.21)`.
 
 **Testy.** `Packages/ThemeKit/Tests/ThemeKitTests/`: vestavěná témata, barvy, lokalizace, CSS se snímky (`Snapshots/*.css`), fuzz parseru, načítání, balíčky, validace.
 
+## IconKit
+
+**Účel.** Jediný zdroj ikon aplikace: výčet `AppIcon` (Lucide, [ADR 0011](../adr/0011-ikony-lucide.md)) a pohled `AppIconView` v produktu `IconKitUI`.
+
+**Závislosti.** Žádné.
+
+**Testy.** `Packages/IconKit/Tests/`.
+
 ## SharedUI
 
-**Účel.** Sdílené modely obrazovek a služby obou aplikací (asi 24 000 řádků, téměř vše `@Observable`). Spojuje balíčky dohromady: otevřený vault, strom, karty, editor a náhled, hledání, úkoly, pohledy, zámky, koš, synchronizace, agenti, MCP, vzhled. SwiftUI `View` je tu jen `NoteWorkspace`.
+**Účel.** Sdílené modely obrazovek a služby obou aplikací (hlavně `@Observable` modely). Spojuje balíčky dohromady: otevřený vault, strom, karty, editor a náhled, hledání, úkoly, pohledy, zámky, koš, synchronizace, agenti, MCP, vzhled. Ze SwiftUI pohledů je tu `NoteWorkspace` a menší části společné oběma aplikacím.
 
 **Oblasti** (`Packages/SharedUI/Sources/SharedUI/`):
 
@@ -320,9 +338,9 @@ Vlastní `preview.css` tématu se načte, ale náhled ho zatím nepoužívá (ni
 
 Co SharedUI ukládá (UserDefaults, soubory mimo vault, Keychain) je v [03 – Data](03-data.md#data-mimo-vault).
 
-**Závislosti.** Všech 13 ostatních balíčků.
+**Závislosti.** Všechny ostatní balíčky kromě GitKit.
 
-**Testy.** `Packages/SharedUI/Tests/SharedUITests/` (109 souborů): panel a historie agenta, synchronizace (služba, konflikty, šifrování), zamčené poznámky (i únik do indexu, MCP a agenta), otevřená poznámka (podmíněné ukládání, vlastní zápisy, cizí změny, věrnost bajtů, CRLF), úkoly a notifikace, pohledy, karty, hledání, koš, refaktoring, vzhled, politika aktualizací.
+**Testy.** `Packages/SharedUI/Tests/SharedUITests/`: panel a historie agenta, synchronizace (služba, konflikty, šifrování), zamčené poznámky (i únik do indexu, MCP a agenta), otevřená poznámka (podmíněné ukládání, vlastní zápisy, cizí změny, věrnost bajtů, CRLF), úkoly a notifikace, pohledy, karty, hledání, koš, refaktoring, vzhled, politika aktualizací.
 
 ---
 
@@ -363,7 +381,7 @@ Konfigurační soubor: `--config`, jinak `$NOTE62D_CONFIG`, jinak `./note62d.tom
 
 **Závislosti.** Hummingbird 2, hummingbird-websocket 2, GRDB 7, MCPKit, VaultKit, IndexKit, TasksKit, SyncKit.
 
-**Testy.** `Tools/note62d/Tests/Note62dKitTests/` (35 souborů): server a konfigurace (TOML), více vaultů, WebDAV (bezpečnost, úložiště), log změn a oznámení, synchronizace klienta SyncKit proti serveru, iCal, zápisy agentů a jejich zabezpečení, limity, monitoring, šifrovaný přenos (příkazy, značka, server, synchronizace), vzdálení agenti ACP (konfigurace, spojení, pracovní kopie, procesy, zápis zpět a konflikty), schopnosti SQLite.
+**Testy.** `Tools/note62d/Tests/Note62dKitTests/`: server a konfigurace (TOML), více vaultů, WebDAV (bezpečnost, úložiště), log změn a oznámení, synchronizace klienta SyncKit proti serveru, iCal, zápisy agentů a jejich zabezpečení, limity, monitoring, šifrovaný přenos (příkazy, značka, server, synchronizace), vzdálení agenti ACP (konfigurace, spojení, pracovní kopie, procesy, zápis zpět a konflikty), schopnosti SQLite.
 
 ## n62
 

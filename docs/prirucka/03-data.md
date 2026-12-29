@@ -27,7 +27,7 @@ flowchart LR
 Pravidla, která z kódu plynou:
 
 - **Vault je jediný zdroj obsahu poznámek.** Data mimo vault ale nejsou rovnocenná: bezpečně přestavitelný je jen index. **Stav synchronizace není mezipaměť**, jeho smazání může vrátit smazané soubory. Co smazání které části opravdu způsobí, shrnuje tabulka [Co jde smazat](#co-jde-smazat).
-- **`.note62/` se nesynchronizuje.** Strom, index, sledování i synchronizace celou složku vynechávají (`Vault.isExcluded`, `Packages/VaultKit/Sources/VaultKit/Vault.swift`). To platí i pro klíče zamčených poznámek – viz [04](04-sifrovani.md#co-se-synchronizuje).
+- **`.note62/` se nesynchronizuje, až na výjimky.** Strom a index celou složku vynechávají (`Vault.isExcluded`, `Packages/VaultKit/Sources/VaultKit/Vault.swift`). Synchronizují se jen klíče a stav zamčených poznámek se žurnálem, úryvky CSS, značky deníků a společné ID vaultu; úplný seznam je v `Packages/SyncKit/Sources/SyncKit/SyncedMetadata.swift`, viz [04](04-sifrovani.md#co-se-synchronizuje).
 - **`.trash/` je místní** pro zařízení a nesynchronizuje se (`Packages/VaultKit/Sources/VaultKit/TrashLedger.swift`).
 
 ### Co jde smazat
@@ -43,9 +43,9 @@ Ověřeno čtením kódu, ne spuštěním.
 | Historie konverzací agenta (`agent-history.noindex/`) | Ztratí se uložené konverzace. | `SharedUI/AgentHistory/AgentHistoryStore.swift` |
 | Koš (`.trash/`) | Natrvalo smaže to, co v koši je. | `VaultKit/TrashLedger.swift` |
 | Rejstřík koše (`.trash/.trash-times.json`, `.trash-times.log`) | Bezpečné. Položka bez záznamu dostane „poprvé viděno teď“, takže se vysype nejdřív za 30 dní od teď, nikdy dřív. | `VaultKit/TrashLedger.swift` |
-| Žurnál zámků | Neexistuje (`.note62/lock-journal/` kód nevytváří). | – |
-| **Klíče zamčených poznámek** (`.note62/lock-keys/`, `.note62/locked.json`) | **Ztráta dat.** Soubor páru klíčů nese soukromý klíč zabalený heslem i klíčem pro obnovení. Bez něj zamčené poznámky neotevře ani heslo, ani klíč pro obnovení. `.note62/` se nesynchronizuje, kopie je jen v záloze. | `LockKit/LockKeys.swift`, `LockStorage.swift` |
-| Keychain `com.note62.lock-key` | Bezpečné. Je to jen mezipaměť odemčeného klíče pro Touch ID, příště se zadá heslo. | `SharedUI/VaultLockModel.swift`, `Apps/Note62-macOS/LockSupport.swift` |
+| Žurnál zámků (`.note62/lock-journal/`) | Zařízení, které přechod ještě nezpracovalo, uvidí zamčení jako smazání čitelného souboru (do koše) a nový zašifrovaný soubor. | `LockKit/LockJournal.swift`, `SyncKit/SyncEngine+LockJournal.swift` |
+| **Klíče zamčených poznámek** (`.note62/lock-keys/`, `.note62/locked.json`) | **Ztráta dat.** Soubor páru klíčů nese soukromý klíč zabalený heslem i klíčem pro obnovení. Bez něj zamčené poznámky neotevře ani heslo, ani klíč pro obnovení. Při zapnuté synchronizaci je kopie i na serveru a na ostatních zařízeních a synchronizace soubor s klíči nikdy nesmaže; jinak je jen v záloze. | `LockKit/LockKeys.swift`, `LockStorage.swift` |
+| Keychain `com.note62.lock-key` | Bezpečné. Je to jen mezipaměť odemčeného klíče pro Touch ID, příště se zadá heslo. | `SharedUI/VaultLockModel.swift`, `SharedUI/DeviceLockServices.swift` |
 | Keychain `com.note62.sync.key` | Šifrovaná synchronizace se zastaví a nastavení si řekne o heslo vaultu (`needsPassword`). Hlavička na serveru klíč obnoví. | `SharedUI/Sync/SyncSettingsModel+Encryption.swift` |
 | Keychain `com.note62.sync` | Je potřeba znovu zadat přihlašovací údaje k serveru a hodnoty vlastních hlaviček. | `SharedUI/Sync/KeychainSyncCredentialStore.swift` |
 | Keychain `com.note62.mcp` | Při dalším zapnutí serveru MCP vznikne nový token. Klienti se starým tokenem přestanou fungovat. | `SharedUI/McpServerModel.swift` |
@@ -123,7 +123,7 @@ Gramatika podle `Packages/TasksKit/Sources/TasksKit/TaskItem.swift` a `TaskScann
 prefix  = { " " | "\t" | ">" [" "] }
 bullet  = "-" | "*" | "+" | 1–9 číslic ("." | ")")
 úkol    = prefix bullet mezera+ "[" stav "]" ( konec řádku | mezera text )
-stav    = " " (otevřený) | "@" (rozpracovaný) | "x" | "X" (hotový) | "-" (zrušený)
+stav    = " " (otevřený) | "@" (rozpracovaný) | "~" (odložený) | "x" | "X" (hotový) | "-" (zrušený)
 ```
 
 Tokeny v textu (jen na začátku nebo po mezeře, končí mezerou, koncem řádku nebo `,;.)`; ne uvnitř kódu, odkazů, URL, matematiky a komentářů). Platí první výskyt termínu, priority, opakování a `done:`:
@@ -164,11 +164,14 @@ Co v ní na `main` vytváří kód:
 | `locked.json.lock` | aplikace a `n62` při prvním nastavení zámků (`KeySetupLock`, `Packages/SharedUI/Sources/SharedUI/VaultLockModel.swift`) | dočasný soubor `flock` |
 | `locked-folders/<id>.json` | LockKit (`LockedFolders.swift`) | `{"version":1,"path":"<čitelná cesta>"}`, `id` = prvních 16 B SHA-256 normalizované cesty hexadecimálně |
 | `views/<název>.json` | ViewsKit (`SavedViews.swift`) | `{"formatVersion":1,"name":…,"definition":"<text definice>"}`; zápis atomicky, bez symbolických odkazů |
-| `themes/<id>/theme.json` | uživatel (aplikace složku jen čte a otevírá, `Apps/Note62-macOS/AppearanceSupport.swift`) | téma ([02](02-komponenty.md#themekit)) |
+| `lock-journal/*.json`, `lock-journal/acks/*.json` | aplikace a synchronizace (`LockJournal.swift`) | záznamy přechodů zámku a jejich potvrzení ([níže](#žurnál-zámků)) |
+| `lock-pending/`, `lock-erased/`, `lock-transition.lock` | aplikace a synchronizace, jen na zařízení | rozepsané přechody zámku, zašifrované zálohy smazaných čitelných souborů (30 dní) a zámek `flock` ([16](../16-zamcene-poznamky.md#stav-žurnálu-a-příloh-f2-5)) |
+| `snippets/*.css` | uživatel (aplikace na Macu je čte) | úryvky CSS pro náhled ([14](../14-temata.md)) |
+| `favorites.json` | aplikace | oblíbené poznámky ([01](../01-architektura.md)) |
 | `encryption-required` | `note62d encryption init` (`Tools/note62d/Sources/Note62dKit/TransportGuards.swift`) | obsahuje jen ID vaultu; značka povinného šifrovaného přenosu ([04](04-sifrovani.md#šifrovaný-přenos-note62d-adr-0008)) |
 | `vault.json.lock`, `trash.lock`, `move.lock` | VaultKit | dočasné soubory `flock`, mažou se při uvolnění |
 
-Soubory `workspace-<zařízení>.json`, `snippets/` a `templates/` z návrhu (`docs/01-architektura.md`) kód nevytváří: stav oken je v UserDefaults a šablony jsou ve složce `Templates` vaultu.
+Vlastní témata jsou mimo vault, v `Application Support/Note62/Themes/` (`.note62/themes` se od #919 nečte). Soubory `workspace-<zařízení>.json` a `templates/` kód nevytváří: stav oken je v UserDefaults a šablony jsou ve složce `Templates` vaultu.
 
 ### `vault.json`
 
@@ -230,13 +233,13 @@ Pravidla: okamžik vyhození = max(`moved` nejbližšího předka nebo sebe, `se
 
 ## Žurnál zámků
 
-**Na `main` neexistuje.** Kód nikde nepracuje se složkou `lock-journal`; `docs/16-zamcene-poznamky.md` ho popisuje jako návrh (`.note62/lock-journal/<čas>-<zařízení>-<UUID>.json`, přechody zamčení a odložené přepisy odkazů). Je součástí rozpracovaného PR #235 a issue #230 a #260.
+`.note62/lock-journal/<čas>-<zařízení>-<UUID>.json` (`LockJournalRecord`, `Packages/LockKit/Sources/LockKit/LockJournal.swift`): záznam o zamčení nebo odemčení, podle kterého ostatní zařízení smažou čitelný soubor natrvalo místo do koše. Zařízení si zpracované záznamy potvrzuje v `acks/<zařízení>.json`. Žurnál zpracovává synchronizace (`Packages/SyncKit/Sources/SyncKit/SyncEngine+LockJournal.swift`) před ostatními soubory. Pravidla, obnova po pádu a omezení jsou v [16](../16-zamcene-poznamky.md#stav-žurnálu-a-příloh-f2-5).
 
 ## Index
 
 **Umístění.** `Application Support/Note62/<vaultID>/index/index.sqlite` (+ `-wal`, `-shm`) – `VaultIndex.defaultDirectory(for:)` (`Packages/IndexKit/Sources/IndexKit/VaultIndex.swift`). Přestavění maže jen tyto tři soubory. `note62d` a `note62-mcp` mohou adresář změnit (`index_dir`, `--index-dir`).
 
-**Otevření.** WAL přes `DatabasePool`, čekání na zámek 10 s, na zapisovacích spojeních `PRAGMA synchronous = NORMAL` a `PRAGMA secure_delete = ON`. Sonda ověří FTS5 s `unicode61 remove_diacritics 2` (jinak `missingCapability`). Kontrola: `PRAGMA quick_check(1)`, migrace, tabulka `meta` musí mít `format = "note62-index"`, `contentVersion = "10"` a `vaultID`. Jakákoli neshoda nebo poškození databázi smaže a vytvoří znovu; v režimu jen pro čtení se nepřestavuje (`unavailable`).
+**Otevření.** WAL přes `DatabasePool`, čekání na zámek 10 s, na zapisovacích spojeních `PRAGMA synchronous = NORMAL` a `PRAGMA secure_delete = ON`. Sonda ověří FTS5 s `unicode61 remove_diacritics 2` (jinak `missingCapability`). Kontrola: `PRAGMA quick_check(1)`, migrace, tabulka `meta` musí mít `format = "note62-index"`, `contentVersion = "14"` a `vaultID`. Jakákoli neshoda nebo poškození databázi smaže a vytvoří znovu; v režimu jen pro čtení se nepřestavuje (`unavailable`).
 
 **Migrace** (`Packages/IndexKit/Sources/IndexKit/Schema.swift`): `v1` (základ) a `v2` (sémantické hledání a text příloh). `Schema.contentVersion = 10` se zvyšuje, když se mění, co se z poznámek vytahuje.
 
@@ -264,7 +267,7 @@ erDiagram
 | `headings` | `note_id`, `ordinal`, `level`, `text`, `line` | `headings_note` |
 | `links` | `id` PK, `from_note` FK, `ordinal`, `kind` (`wikilink`/`embed`/`markdown`/`image`), `to_note`, `target_raw`, `target_key`, `name_key`, `heading`, `block_id`, `line`, `target_note` FK (SET NULL), `target_attachment`, `ambiguous` | `links_from`, `links_target`, `links_name`; `v2` přidává `links_attachment` |
 | `tags` | `note_id`, `tag` (klíč malými), `name` (jak je napsaný), `line` | `tags_tag`, `tags_note` |
-| `tasks` | `id` PK, `task_id` UNIQUE, `note_id` FK, `ordinal`, `line`, `status` (`" "`, `"@"`, `"x"`/`"X"`, `"-"`), `text`, `due`, `has_time`, `priority` (1–3), `recurrence`, `done_date`, `tags` (JSON), `block_id`, `source` (celý řádek), `parent_line`, `subtask_count`, `done_subtask_count`, `needs_context` | `tasks_note`, `tasks_status` |
+| `tasks` | `id` PK, `task_id` UNIQUE, `note_id` FK, `ordinal`, `line`, `status` (`" "`, `"@"`, `"~"`, `"x"`/`"X"`, `"-"`), `text`, `due`, `has_time`, `priority` (1–3), `recurrence`, `done_date`, `tags` (JSON), `block_id`, `source` (celý řádek), `parent_line`, `subtask_count`, `done_subtask_count`, `needs_context` | `tasks_note`, `tasks_status` |
 | `orphan_tasks` | `seq`, `task_id` UNIQUE, `key` (SHA-256 klíče úkolu), `removed_at` | přenos identity při vyjmutí a vložení mezi poznámkami |
 | `pending_tasks` | `seq`, `task_id` UNIQUE, `key` | – |
 | `pending_hints` | `seq`, `note_id` FK, `line`, `key`, `task_id`, `created_at` | nápovědy identity od aplikace |
@@ -273,8 +276,10 @@ erDiagram
 | `issues` | `path_key`, `path`, `kind`, `message`, `mtime`, `size`; PK (`path_key`, `kind`) | problémy: `symbolicLink`, `unreadable`, `notUTF8`, `duplicateDirectory`, `invalidFrontmatter` |
 | `chunks` (v2) | `id`, `note_id` FK, `ordinal`, `line`, `heading`, `text`, `text_hash` | úseky pro sémantické hledání (dělení u nadpisů, nejvýš 700 znaků) |
 | `chunk_vectors` (v2) | `chunk_id` PK FK, `vector` BLOB | 4 B měřítko + jeden Int8 na složku |
-| `attachment_text` (v2) | `id`, `path_key` UNIQUE, `mtime`, `size`, `source`, `text` | OCR obrázků a text PDF |
+| `attachment_text` (v2) | `id`, `path_key` UNIQUE, `mtime`, `size`, `source`, `text`, `words` (v4) | OCR obrázků a text PDF, počet slov |
 | `attachment_fts` (v2) | FTS5 `(text)`, stejný tokenizér | – |
+| `chunk_failures` (v3) | `chunk_id` PK FK | úseky, které model odmítl, aby se nezkoušely znovu |
+| `badges` (v7) | `note_id` FK, `text`, `color` | štítky poznámek (`badges_note`) |
 
 Klíče úkolů v `orphan_tasks`, `pending_tasks` a `pending_hints` jsou jen otisky SHA-256, aby se text úkolů ze zamčených poznámek do indexu nedostal (`TaskIdentity.swift`).
 
@@ -346,18 +351,19 @@ Poznámka k názvu složky: `index/` a `agent-history.noindex/` používají `UU
 | `appearanceSettings` | vzhled a témata | `SharedUI/AppearanceModel.swift` |
 | `agentSettings`, `agentSettings.vault.<uuid>` | nastavení agenta (globální a pro vault) | `SharedUI/AgentSettingsModel.swift` |
 | `mcpServerEnabled`, `mcpServerPort` | server MCP | `SharedUI/McpServerModel.swift` |
-| `lockIdleMinutes` | zamknutí po nečinnosti (výchozí 5) | `Apps/Note62-macOS/LockSupport.swift` |
+| `lockIdleMinutes` | zamknutí po nečinnosti (výchozí 5) | `SharedUI/DeviceLockServices.swift` |
 | `editorFontSize` | velikost textu | `Packages/SharedUI/.../GeneralPreferences.swift` |
 | `appLanguage` | jazyk aplikace | `Apps/Note62-macOS/AppLanguage.swift` |
 
 ### Keychain
 
-Všechny položky jsou v Data Protection Keychainu a **nesynchronizují se** přes iCloud Keychain (`kSecAttrSynchronizable` je vypnuté nebo nenastavené).
+Všechny položky jsou v Data Protection Keychainu a **nesynchronizují se** přes iCloud Keychain, s jedinou výjimkou: `com.note62.sync.key.shared`, když uživatel zapne sdílení klíče vaultu.
 
 | Služba (`kSecAttrService`) | Účet | Obsah | Přístupnost | Zdroj |
 | --- | --- | --- | --- | --- |
-| `com.note62.lock-key` | `<kid>` | soukromý klíč zamčených poznámek (32 B) | `WhenUnlockedThisDeviceOnly` + `.biometryCurrentSet` | `Apps/Note62-macOS/LockSupport.swift` |
+| `com.note62.lock-key` | `<kid>` | soukromý klíč zamčených poznámek (32 B) | `WhenUnlockedThisDeviceOnly` + `.biometryCurrentSet` | `SharedUI/DeviceLockServices.swift` |
 | `com.note62.sync.key` | `<vaultid>` | klíč šifrování vaultu | `AfterFirstUnlockThisDeviceOnly` | `SharedUI/Sync/SyncEncryption.swift` |
+| `com.note62.sync.key.shared` | ID z hlavičky šifrovaného vaultu | sdílená kopie klíče vaultu, jen po zapnutí v nastavení | `AfterFirstUnlock`, synchronizovaná | `SharedUI/Sync/VaultKeySharing.swift` |
 | `com.note62.sync` | `<vaultid>`, `<vaultid>.headers` | přihlášení k serveru (JSON), hodnoty vlastních hlaviček | `AfterFirstUnlockThisDeviceOnly` | `SharedUI/Sync/KeychainSyncCredentialStore.swift` |
 | `com.note62.mcp` | `server-token` | token serveru MCP v aplikaci | `AfterFirstUnlockThisDeviceOnly` | `Packages/MCPKit/Sources/MCPKit/MCPToken.swift` |
 | `com.note62.agent` | např. `anthropic-api-key`, `acp.<agent>.<proměnná>`, `acp-remote.<rozsah>.<id>.token` | klíče API, proměnné ACP agentů, tokeny vzdálených agentů | `AfterFirstUnlockThisDeviceOnly` (aplikace vytváří `KeychainSecretStore()` s `synchronizable = false`) | `Packages/AgentKit/Sources/AgentKit/SecretStore.swift` |

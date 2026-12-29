@@ -9,7 +9,7 @@ Téma neurčuje jen světlý nebo tmavý režim, ale celý vzhled aplikace: barv
 | **Rozhraní** (levý panel, lišta, karty, pravý panel) | nativní prvky: `tint` / `accentColor`, barva pozadí panelů (místo systémové průhlednosti volitelně plná tónovaná barva), styl výběru, tučné složky |
 | **Editor** | barvy tokenů syntaxe, pozadí, kurzor, výběr, chipy (datum, tag, badge), rodina písma (velikost písma a výška řádku jsou nastavení aplikace, ne tématu) |
 | **Náhled a export** | CSS proměnné vygenerované z tématu + volitelné vlastní CSS (jen pro náhled a export) |
-| **Ikona aplikace** | volitelně alternativní ikona (zatím není; návrh: iOS `setAlternateIconName`, macOS přes Dock tile – ověřit) |
+| **Ikona aplikace** | volitelně alternativní ikona, vybírá se v nastavení nezávisle na tématu: iOS `setAlternateIconName` (`SharedUI/AppIconChoice.swift`), macOS ikona v Docku (`DockIconController`, po ukončení aplikace rozšíření `Note62-DockTile`), viz [09](09-gui.md) |
 
 Nativní rozhraní nejde stylovat CSS, proto téma není CSS soubor, ale **sada tokenů** (barvy, písma, přepínače), ze které aplikace nastaví nativní prvky a zároveň vygeneruje CSS pro náhled.
 
@@ -122,7 +122,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 - **iPhone and iPad** (#1158): the same themes and checks. Settings › Appearance has the cards, “Import Theme…” (the system file picker), the list of installed themes with “Remove…”, the options of the theme and the accent ([09](09-gui.md)). Themes go to `Application Support/Note62/Themes` of the app; a `.note62theme` opened from the Files app is not handled, there is no export and no download. CSS snippets of a vault are not applied.
 
-## Vestavěná témata (návrh)
+## Vestavěná témata
 
 | Téma | Popis |
 | --- | --- |
