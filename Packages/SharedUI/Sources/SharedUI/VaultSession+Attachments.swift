@@ -57,7 +57,9 @@ extension VaultSession {
             let fileExtension: String
             switch source {
             case .file(let url):
-                guard let contents = read(url) else { continue }
+                // A protected attachment has a lower limit, checked before the file is read into memory.
+                let limit = key == nil ? Self.maxAttachmentSize : LockedAttachment.maximumPlainSize
+                guard let contents = read(url, limit: limit) else { continue }
                 data = contents
                 base = url.deletingPathExtension().lastPathComponent
                 fileExtension = AttachmentNaming.cleanExtension(url.pathExtension)
@@ -104,11 +106,10 @@ extension VaultSession {
             .joined(separator: "\n")
     }
 
-    /// Whether the command "Attachment…" can insert now: the editor of an unprotected Markdown note is what the
-    /// window shows (no attachment, view, task view or outside file covers it). Protected notes take no attachments
-    /// (as with paste), so the picker is not connected for them.
+    /// Whether the command "Attachment…" can insert now: the editor of a Markdown note is what the window shows (no
+    /// attachment, view, task view or outside file covers it).
     public var canInsertAttachment: Bool {
-        guard let note = openNote, !note.isPlainText, !isLockedPath(note.path) else { return false }
+        guard let note = openNote, !note.isPlainText else { return false }
         return openAttachmentPath == nil && openView == nil && taskView == nil && externalFile == nil
     }
 
@@ -251,7 +252,7 @@ extension VaultSession {
     }
 
     /// The contents of a file the user handed over; a folder or an unreadable file is a failure.
-    private func read(_ url: URL) -> Data? {
+    private func read(_ url: URL, limit: Int = maxAttachmentSize) -> Data? {
         let didStart = url.startAccessingSecurityScopedResource()
         defer { if didStart { url.stopAccessingSecurityScopedResource() } }
         do {
@@ -261,10 +262,10 @@ extension VaultSession {
             }
             // The file is read here, on the calling thread (the editor asks for the link of a paste at once): a file
             // that is too big is refused instead of freezing the window.
-            if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > Self.maxAttachmentSize {
+            if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > limit {
                 throw CocoaError(
                     .fileReadTooLarge,
-                    userInfo: [NSLocalizedDescriptionKey: Self.tooLargeMessage()])
+                    userInfo: [NSLocalizedDescriptionKey: Self.tooLargeMessage(limit: limit)])
             }
             return try Data(contentsOf: url, options: .mappedIfSafe)
         } catch {

@@ -51,9 +51,9 @@ public struct ViewEngine: Sendable {
     private func taskRecords(_ source: ViewSource, _ loader: ViewDataLoader) async throws -> [TaskRecord] {
         let notes = try await loader.notes(in: source, needs: [])
         let titles = Dictionary(notes.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
-        // A checkbox in a template is no task yet (docs/03).
-        let isTemplate = index.templateFilter()
-        return try await loader.tasks(of: notes.filter { !isTemplate($0.path) }.map(\.id)).map {
+        // A board or calendar of tasks is an overview: it leaves out what every overview does (docs/07).
+        let shown = try await index.overviewNoteIDs(folder: source.folder)
+        return try await loader.tasks(of: notes.map(\.id).filter(shown.contains)).map {
             TaskRecord(task: $0, noteTitle: titles[$0.noteID] ?? "")
         }
     }

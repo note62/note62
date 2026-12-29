@@ -131,7 +131,7 @@ import VaultKit
         #expect(asked == 1)
         #expect(note.editor.hasAttachmentPicker?() == true)
         #expect(session.canPickAttachment)
-        #expect(!session.canInsertAttachment)
+        #expect(session.canInsertAttachment)
     }
 
     @Test func aFileForAProtectedNoteIsReadIntoMemory() throws {
