@@ -100,4 +100,64 @@ import VaultKit
         #expect(filesContaining("N62LOCK", below: container.url).isEmpty)
         #expect(readable(container.url).isEmpty)
     }
+
+    /// One byte over the limit of a protected attachment: encrypting holds several copies of the file in memory.
+    private var tooBig: Data {
+        var pdf = Data("%PDF".utf8)
+        pdf.count = LockedAttachment.maximumPlainSize + 1
+        return pdf
+    }
+
+    @Test func aScanOverTheLimitIsNotSealed() async throws {
+        let (folder, session) = try await start()
+        defer { session.stop() }
+        _ = try await session.lockFolder("Inbox")
+        let container = try TempFolder()
+
+        #expect(!session.sealKeptScan(tooBig, id: UUID(), in: drafts(container, session)))
+
+        #expect(filesContaining("N62LOCK", below: container.url).isEmpty)
+        #expect(session.attachmentFailure?.message.contains("50") == true)
+        #expect(readable(folder.url).isEmpty)
+    }
+
+    /// Kept readable before the Inbox was known to be protected: it is not lost and not encrypted either.
+    @Test func aReadableKeptScanOverTheLimitStaysAsItWas() async throws {
+        let (folder, session) = try await start()
+        defer { session.stop() }
+        let container = try TempFolder()
+        #expect(drafts(container, session).files.keep(tooBig, id: UUID()))
+        _ = try await session.lockFolder("Inbox")
+
+        #expect(await drafts(container, session).recover(into: session, name: "Scan").isEmpty)
+
+        #expect(readable(container.url).count == 1)
+        #expect(filesContaining("N62LOCK", below: container.url).isEmpty)
+        #expect(session.attachmentFailure != nil)
+        #expect(readable(folder.url).isEmpty)
+    }
+
+    /// The pages stay on the screen, in memory only, and the question says why they are not kept.
+    @Test func theQuestionOfAScanOverTheLimitSaysSo() async throws {
+        let (folder, session) = try await start()
+        // The keys are in the folder: it stays until the end.
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        _ = try await session.lockFolder("Inbox")
+        let container = try TempFolder()
+        let scans = drafts(container, session)
+        let id = UUID()
+        let scan = KeptScan(
+            id: id, pdf: tooBig, drafts: scans, vaultID: session.vault.id, isKept: false,
+            hold: ScanHold(id, in: scans.files))
+        let model = QuickCaptureModel(session: session, titles: titles, scans: scans)
+
+        model.ask(scan, fromOutside: false)
+
+        #expect(model.pendingScan?.isKept == false)
+        guard case .failed(let message)? = model.scanFailure else {
+            Issue.record("no reason is said")
+            return
+        }
+        #expect(message.contains("50"))
+    }
 }

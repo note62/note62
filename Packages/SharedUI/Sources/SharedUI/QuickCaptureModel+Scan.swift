@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import VaultKit
 
 /// A scan that waits for the answer where it goes.
@@ -62,6 +63,10 @@ extension QuickCaptureModel {
                 fromOutside: fromOutside, dailyNotesEnabled: session.dailyNotesEnabled,
                 dailyNoteIsProtected: session.dailyNotesEnabled && session.isDailyNoteProtected),
             isKept: isKept, hold: hold)
+        // The pages are in memory only, and the question says why.
+        if !isKept, session.sealsKeptScans, pdf.count > LockedAttachment.maximumPlainSize {
+            scanFailure = .failed(message: String(localized: "A protected attachment can be at most 50 MB."))
+        }
     }
 
     /// Stores the pending scan. It stays pending, with ``scanFailure``, when it cannot be written.
