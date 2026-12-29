@@ -85,6 +85,26 @@
         }
       }
     },
+    "Protect Readable Files": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zašifrovat čitelné soubory"
+          }
+        }
+      }
+    },
+    "Readable files: %lld": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Čitelné soubory: %lld"
+          }
+        }
+      }
+    },
     "Files that notes outside the folder use stay readable (%lld): %@": {
       "localizations": {
         "cs": {
@@ -97,6 +117,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Files that notes outside the folder use stay readable (%1$lld): %2$@"
+          }
+        }
+      }
+    },
+    "Not encrypted in a protected folder": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V zamčené složce bez šifrování"
           }
         }
       }
@@ -129,6 +159,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Some files are not protected"
+          }
+        }
+      }
+    },
+    "Some files stay readable (they could not be encrypted, or notes outside the folder use them): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Některé soubory zůstávají čitelné (nepodařilo se je zašifrovat, nebo je používají poznámky mimo složku): %@"
           }
         }
       }
