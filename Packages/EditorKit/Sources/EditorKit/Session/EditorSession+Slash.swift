@@ -201,4 +201,11 @@ extension EditorSession {
         guard let buffer else { return }
         buffer.applyCommand(BadgeCommands.remove(span, in: buffer.text as NSString))
     }
+
+    func caretOffset(_ target: CaretTarget, in text: NSString) -> Int {
+        switch target {
+        case .line(let line): CaretTarget.offset(ofLine: editorLine(line).value, in: text)
+        case .end: text.length
+        }
+    }
 }

@@ -261,13 +261,6 @@ public final class EditorSession {
         buffer.beginWriting(at: caretOffset(target, in: buffer.text as NSString))
     }
 
-    func caretOffset(_ target: CaretTarget, in text: NSString) -> Int {
-        switch target {
-        case .line(let line): CaretTarget.offset(ofLine: editorLine(line).value, in: text)
-        case .end: text.length
-        }
-    }
-
     /// The text of the note now: the buffer's, or the retained one while no view is attached.
     var currentText: String { buffer?.text ?? detachedText ?? initialText }
 
