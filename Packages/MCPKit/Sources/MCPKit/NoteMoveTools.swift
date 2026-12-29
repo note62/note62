@@ -168,6 +168,18 @@ extension NoteWriter {
         for path in contents.notes + contents.files { try policy.allowed(moved(path)) }
     }
 
+    /// Runs the move with the marks of the journals in what is moved (ADR 0015); a note or a file has none.
+    static func withJournals<T>(of plan: LinkChangePlan, in vault: Vault, _ move: () throws -> T) throws -> T {
+        guard let requested = plan.moves.first(where: { $0.reason == .requested }) else { return try move() }
+        do {
+            return try JournalStore(vault: vault).moving(from: requested.from, to: requested.to, move)
+        } catch JournalMoveError.nested {
+            throw ToolError("A folder with a journal cannot be moved into another journal. Nothing was moved.")
+        } catch JournalMoveError.marksNotMovable {
+            throw ToolError("The settings of a journal in this folder cannot be moved with it. Nothing was moved.")
+        }
+    }
+
     // MARK: move_file
 
     func moveFile(from requested: String, to: String, updateLinks: Bool) async throws -> WriteDone {

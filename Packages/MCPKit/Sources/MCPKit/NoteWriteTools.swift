@@ -549,7 +549,7 @@ extension NoteWriter {
                 }
                 for edit in planned.edits { try policy.allowed(edit.path) }
                 try verify?()
-                return try refactor.apply(planned)
+                return try Self.withJournals(of: planned, in: notes.vault) { try refactor.apply(planned) }
             }
         } catch let error as LinkRefactorError {
             throw Self.describe(error)

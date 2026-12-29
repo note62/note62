@@ -45,6 +45,14 @@ public struct JournalMarks: Sendable, Equatable {
     }
 }
 
+/// Why a folder with journals was not moved. Nothing has changed.
+public enum JournalMoveError: Error, Equatable {
+    /// The marks cannot be read, or not written under the new path.
+    case marksNotMovable
+    /// The new place lies in another journal; journals cannot be nested.
+    case nested
+}
+
 /// The marks of the journals: one file `.note62/journals/<id>.json` per journal, where the id is derived from the
 /// path like that of a locked folder, so two devices that mark folders offline never write the same file.
 public struct JournalStore: Sendable {
@@ -154,6 +162,62 @@ public struct JournalStore: Sendable {
         }
     }
 
+    /// Runs `body`, which moves the folder `source` to `destination`, and takes the marks of the journals in it along
+    /// (the folder itself or any below it). The new marks are written first, so a mark that cannot be written stops the
+    /// move before it begins, and an interruption leaves one too many, never none. When `body` fails and the folder is
+    /// still in its place, the marks are as before.
+    ///
+    /// - Throws: ``JournalMoveError`` when `body` was not run, or what `body` throws.
+    public func moving<T>(from source: String, to destination: String, _ body: () throws -> T) throws -> T {
+        let marks = marks()
+        guard !marks.isDamaged else { throw JournalMoveError.marksNotMovable }
+        let old = VaultPath.components(source)
+        let new = VaultPath.components(destination)
+        let isMoved = { (journal: JournalSettings) in
+            Self.isWithin(Self.comparable(journal.path), Self.comparable(source))
+        }
+        let journals = marks.journals.filter(isMoved)
+        guard !journals.isEmpty else { return try body() }
+        let isNested = marks.journals.contains {
+            // A mark of the very same path has lost its folder: nothing is there, or the move would fail.
+            !isMoved($0) && Self.comparable($0.path) != Self.comparable(destination)
+                && Self.isWithin(Self.comparable(destination), Self.comparable($0.path))
+        }
+        guard !isNested else { throw JournalMoveError.nested }
+
+        var written: [(path: String, before: [String: Any])] = []
+        func takeBack() {
+            for mark in written {
+                if mark.before.isEmpty { try? delete(mark.path) } else { try? write(mark.before, for: mark.path) }
+            }
+        }
+        do {
+            for journal in journals {
+                var moved = journal
+                moved.path = (new + VaultPath.components(journal.path).dropFirst(old.count)).joined(separator: "/")
+                guard moved.path != journal.path else { continue }
+                let before = object(of: moved.path)
+                try write(moved, over: object(of: journal.path))
+                written.append((moved.path, before))
+            }
+        } catch {
+            takeBack()
+            throw JournalMoveError.marksNotMovable
+        }
+        let result: T
+        do {
+            result = try body()
+        } catch {
+            // A move that failed half way may have moved the folder already: then both marks stay.
+            var status = stat()
+            if lstat(vault.rootURL.appendingPathComponent(source).path, &status) == 0 { takeBack() }
+            throw error
+        }
+        // The folder is moved: an old mark that stays names a folder that is not there.
+        if !written.isEmpty { for journal in journals { try? delete(journal.path) } }
+        return result
+    }
+
     // MARK: - Merging
 
     /// Two changes of one mark on two devices, merged into the more careful one: the switches are on only when both
@@ -232,7 +296,11 @@ public struct JournalStore: Sendable {
         object["suggestions"] = settings.suggestions
         object["recordPlace"] = settings.recordPlace
         object["agents"] = settings.agents
-        let name = Self.identifier(for: settings.path) + ".json"
+        try write(object, for: settings.path)
+    }
+
+    private func write(_ object: [String: Any], for journal: String) throws {
+        let name = Self.identifier(for: journal) + ".json"
         let path = (Self.components + [name]).joined(separator: "/")
         let directory = try vault.openDirectory(Self.components, create: true, path: path)
         defer { close(directory) }

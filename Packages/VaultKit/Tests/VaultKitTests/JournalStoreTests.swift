@@ -144,6 +144,52 @@ import Testing
         }
     }
 
+    private struct Failure: Error {}
+
+    @Test func aMoveTakesTheMarksAlongWithTheirUnknownKeys() throws {
+        try withVault { vault, folder in
+            let store = JournalStore(vault: vault)
+            try folder.write(file("Areas/Trip"), #"{"version":1,"path":"Areas/Trip","agents":true,"color":"red"}"#)
+            try store.save(JournalSettings(path: "Areas2"))
+            // The new mark is there before the folder moves.
+            let result = try store.moving(from: "Areas", to: "Life") { store.settings(of: "Life/Trip")?.agents }
+            #expect(result == true)
+            #expect(store.marks().journals.map(\.path) == ["Areas2", "Life/Trip"])
+            #expect(try text(folder, "Life/Trip").contains("color"))
+        }
+    }
+
+    @Test func aFailedMoveLeavesTheMarksAsTheyWere() throws {
+        try withVault { vault, folder in
+            let store = JournalStore(vault: vault)
+            try folder.write("Areas/Trip/2026-12-29.md", "x")
+            try store.save(JournalSettings(path: "Areas/Trip"))
+            // A mark left without its folder under the new path comes back too.
+            try store.save(JournalSettings(path: "Life/Trip", lockAfter: 0))
+            #expect(throws: Failure.self) { try store.moving(from: "Areas", to: "Life") { throw Failure() } }
+            #expect(store.marks().journals.map(\.path) == ["Areas/Trip", "Life/Trip"])
+            #expect(store.settings(of: "Life/Trip")?.lockAfter == 0)
+        }
+    }
+
+    @Test func nothingIsMovedWhenTheMarksCannotFollow() throws {
+        try withVault { vault, folder in
+            let store = JournalStore(vault: vault)
+            try store.save(JournalSettings(path: "Trip"))
+            try store.save(JournalSettings(path: "Diary"))
+            var moved = false
+            #expect(throws: JournalMoveError.nested) {
+                try store.moving(from: "Trip", to: "Diary/Trip") { moved = true }
+            }
+            try folder.write(file("Other"), "damaged")
+            #expect(throws: JournalMoveError.marksNotMovable) {
+                try store.moving(from: "Trip", to: "Trip2") { moved = true }
+            }
+            #expect(!moved)
+            #expect(store.marks().journals.map(\.path) == ["Diary", "Trip"])
+        }
+    }
+
     @Test func twoChangesOfOneMarkMergeIntoTheMoreCarefulOne() throws {
         let ours = Data(
             #"{"version":1,"path":"Trip","lockAfter":300,"agents":true,"recordPlace":true,"a":1}"#.utf8)
