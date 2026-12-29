@@ -397,6 +397,31 @@ struct ACPSessionToolsTests {
         }
     }
 
+    @Test("an edit the agent makes right after a file was put into the copy is seen", arguments: [false, true])
+    func editAfterPlacing(replaced: Bool) async throws {
+        let env = try await Env()
+        let policy = try ACPViewPolicy(vault: try Vault.open(at: env.root), serverExclusions: [])
+        let copy = try ACPWorkingCopy(
+            policy: policy, limits: ACPConfiguration(), workDirectory: Self.temporaryFile())
+        defer { copy.remove() }
+        try Env.write(env.root, "Made.md", "from a tool\n")
+
+        // As long as the text of the tool, written into the file or put in its place.
+        copy.refresh(
+            ["Made.md"], maxFileBytes: 1_000,
+            afterPlacing: { path in
+                try? Data("the agent's\n".utf8).write(to: copy.url(of: path), options: replaced ? .atomic : [])
+            })
+
+        #expect(try String(contentsOf: copy.url(of: "Made.md"), encoding: .utf8) == "the agent's\n")
+        #expect(copy.pendingChange(at: "Made.md") == "Made.md")
+        let base = try #require(copy.base(of: "Made.md"))
+        #expect(base.hash == ContentHash.sha256Hex(Data("from a tool\n".utf8)))
+        // The end of the turn compares only the size and the time: they must not be those of the edit.
+        let file = try #require(ACPWorkingCopy.fileInfo(copy.url(of: "Made.md")))
+        #expect(base.size != file.size || base.changed != file.changed)
+    }
+
     @Test("a revoked token stops every write tool")
     func revoked() async throws {
         let env = try await Env()

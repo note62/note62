@@ -97,7 +97,10 @@ extension ACPWorkingCopy {
 
     /// Brings what is at and below `paths` in the copy up to what the vault has now. A file the agent changed meanwhile
     /// stays: the end of the turn finds the conflict.
-    func refresh(_ named: Set<String>, maxFileBytes: Int, beforeReplacing: (String) -> Void = { _ in }) {
+    func refresh(
+        _ named: Set<String>, maxFileBytes: Int, beforeReplacing: (String) -> Void = { _ in },
+        afterPlacing: (String) -> Void = { _ in }
+    ) {
         // The names the tools were given stay too: that is what a removed or renamed file had.
         let paths = named.union(named.map(spelledInVault))
         var files: Set<String> = []
@@ -126,7 +129,7 @@ extension ACPWorkingCopy {
         for path in untouched where isShown(path, maxFileBytes: maxFileBytes) {
             guard makeFolders(VaultPath.components(path).dropLast()) else { continue }
             beforeReplacing(path)
-            install(path, maxFileBytes: maxFileBytes)
+            install(path, maxFileBytes: maxFileBytes, afterPlacing: afterPlacing)
         }
     }
 
@@ -149,7 +152,7 @@ extension ACPWorkingCopy {
 
     /// Puts the file of the vault at `path` into the copy, in place of what the vault gave before. A file the agent
     /// has written there stays, with what it was given as its base, so the end of the turn finds the conflict.
-    private func install(_ path: String, maxFileBytes: Int) {
+    private func install(_ path: String, maxFileBytes: Int, afterPlacing: (String) -> Void) {
         let source = policy.vault.rootURL.appendingPathComponent(path)
         guard let data = Self.contents(of: source, limit: maxFileBytes), !Self.looksLocked(data) else { return }
         let new = directory.appendingPathComponent("new-" + UUID().uuidString)
@@ -165,7 +168,14 @@ extension ACPWorkingCopy {
             return
         }
         unlink(new.path)
-        if let file = Self.fileInfo(target) { setBase(path, hash: ContentHash.sha256Hex(data), of: file) }
+        afterPlacing(path)
+        // The agent can write there from the first moment. The size and the time (taken before the read) are the ones of
+        // `data` only when what is read still is `data`; otherwise a time no file has makes the next look compare the text.
+        let read = readFile(path, limit: data.count)
+        let unknown = ACPCopyFile(size: data.count, changed: -1)
+        setBase(
+            path, hash: ContentHash.sha256Hex(data),
+            of: read.flatMap { $0.data == data ? $0.file : nil } ?? unknown)
     }
 
     /// The visible files and folders of the vault at and below `path`.
