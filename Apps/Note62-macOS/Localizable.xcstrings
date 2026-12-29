@@ -417,6 +417,16 @@
         }
       }
     },
+    "An unfinished entry of this journal is encrypted. Unlock the notes, then open New Entry.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozepsaný zápis tohoto deníku je zašifrovaný. Odemkněte poznámky a znovu otevřete Nový zápis."
+          }
+        }
+      }
+    },
     "before the start": {
       "localizations": {
         "cs": {

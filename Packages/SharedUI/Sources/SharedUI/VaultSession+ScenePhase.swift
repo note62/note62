@@ -7,6 +7,8 @@ extension VaultSession {
     /// Returns `false` only when the locking was refused because the open note could not be saved.
     @discardableResult
     public func scenePhaseDidChange(to phase: ScenePhase) -> Bool {
+        // The system may end the app from now on without another word.
+        if phase != .active { keepEntryDrafts() }
         switch phase {
         // A window of the iPad may go while another one still shows a journal.
         case .background: return lockNotesOfClosingWindow()

@@ -276,6 +276,7 @@ public final class AppModel {
                 versionHistoryDirectory: applicationSupport.map {
                     VaultSupportFolders.history(applicationSupport: $0, vaultID: vault.id)
                 }, preferences: .standard)
+            session.keepsEntryDrafts(in: applicationSupport)
             session.startMode = start
             session.setEnrichment(enrichment)
             session.setReadsAttachments(readsAttachments)
@@ -489,6 +490,7 @@ public final class AppModel {
         // The text kept of an open capture sheet goes with the vault (docs/09).
         if let applicationSupport {
             CaptureDraftStore(applicationSupport: applicationSupport, vaultID: recent.id).remove()
+            JournalDraftStore(applicationSupport: applicationSupport, vaultID: recent.id).removeAll()
         }
         vaultsDidBecomeUnavailable([recent.id])
     }

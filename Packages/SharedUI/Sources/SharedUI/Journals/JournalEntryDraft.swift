@@ -38,7 +38,7 @@ public struct JournalPhoto: Hashable, Sendable {
 }
 
 /// **New Entry** of a journal with the picked suggestions and the place (ADR 0015), by the settings of the journal.
-/// Nothing is written before ``finish()``.
+/// Nothing is written into the vault before ``finish()``; what is typed is kept on the device until then.
 @MainActor
 @Observable
 public final class JournalEntryDraft: Identifiable {
@@ -49,8 +49,13 @@ public final class JournalEntryDraft: Identifiable {
             case text(String)
         }
 
-        public let id = UUID()
+        public let id: UUID
         public let content: Content
+
+        init(id: UUID = UUID(), content: Content) {
+            self.id = id
+            self.content = content
+        }
     }
 
     /// What New Entry says to the user.
@@ -60,28 +65,38 @@ public final class JournalEntryDraft: Identifiable {
         case photoUnreadable
         /// The suggestion was only a place and the journal does not record places.
         case placeNotRecorded
+        /// An entry that was left unfinished is kept encrypted and the notes are locked.
+        case keptEntryIsLocked
     }
 
-    public var text = ""
+    public var text = "" {
+        didSet { if text != oldValue { contentDidChange() } }
+    }
     /// The day of the entry. The current place says nothing about an earlier day.
     public var date: JournalDate {
         didSet {
             entry.date = date
-            if date != oldValue, placeSource == .current { setPlace("", from: .nothing) }
+            guard date != oldValue else { return }
+            if placeSource == .current { setPlace("", from: .nothing) }
+            contentDidChange()
         }
     }
     public private(set) var place = ""
-    public private(set) var picks: [Pick] = []
-    public private(set) var notice: Notice?
+    public private(set) var picks: [Pick] = [] {
+        didSet { contentDidChange() }
+    }
+    public internal(set) var notice: Notice?
     public private(set) var isWorking = false
     /// The settings of the journal, once ``load()`` has read them.
     public private(set) var settings: JournalSettings?
 
     /// Where the place comes from; what the user wrote is never replaced.
-    private enum PlaceSource { case nothing, current, suggestion, user }
+    enum PlaceSource: String, Codable { case nothing, current, suggestion, user }
 
-    private var placeSource = PlaceSource.nothing
-    @ObservationIgnored private weak var session: VaultSession?
+    private(set) var placeSource = PlaceSource.nothing
+    @ObservationIgnored private(set) weak var session: VaultSession?
+    /// What is kept of the entry on the device (JournalEntryDraft+Keeping.swift).
+    @ObservationIgnored var keeping = Keeping()
     /// What ``finish()`` writes into; a new one after an attempt that failed.
     @ObservationIgnored private var entry: NewJournalEntryModel
     /// The pictures that the running ``finish()`` has stored.
@@ -98,6 +113,7 @@ public final class JournalEntryDraft: Identifiable {
         self.session = session
         self.entry = entry
         date = entry.date
+        keeping.journal = entry.journal
     }
 
     public var journal: String { entry.journal }
@@ -165,6 +181,21 @@ public final class JournalEntryDraft: Identifiable {
     private func setPlace(_ name: String, from source: PlaceSource) {
         place = name
         placeSource = source
+        contentDidChange()
+    }
+
+    /// Takes back what was kept on the device.
+    func restore(_ kept: JournalDraftStore.Entry, picks: [Pick]) {
+        if let day = JournalDate(kept.date) { date = day }
+        text = kept.text
+        self.picks = picks
+        setPlace(kept.place, from: kept.placeSource)
+    }
+
+    /// The journal was renamed in the app.
+    func follow(to journal: String) {
+        guard !isWorking, let new = session?.newJournalEntry(in: journal, on: date) else { return }
+        entry = new
     }
 
     /// `text` on one line.
@@ -184,7 +215,10 @@ public final class JournalEntryDraft: Identifiable {
         notice = nil
         // The journal may have stopped recording places meanwhile, also on another device.
         if let current = await session.journalSettings(of: journal) { settings = current }
-        if let path = await write(in: session) { return path }
+        if let path = await write(in: session) {
+            forgetKept()
+            return path
+        }
         await takeBack(in: session)
         return nil
     }
@@ -219,6 +253,7 @@ public final class JournalEntryDraft: Identifiable {
     /// The user left without saving.
     public func discard() async {
         guard !isWorking else { return }
+        forgetKept()
         await entry.discardIfEmpty()
     }
 
@@ -275,8 +310,12 @@ extension JournalEntryDraft.Pick.Content {
 }
 
 extension VaultSession {
-    /// New Entry of `journal`, for today.
+    /// New Entry of `journal`, for today, or what was left unfinished in it when the app ended.
     public func journalEntryDraft(in journal: String) -> JournalEntryDraft? {
-        newJournalEntry(in: journal).map { JournalEntryDraft(session: self, entry: $0) }
+        guard let entry = newJournalEntry(in: journal) else { return nil }
+        let draft = JournalEntryDraft(session: self, entry: entry)
+        items.entryDrafts.append(OpenEntryDraft(draft: draft))
+        draft.takeKept()
+        return draft
     }
 }

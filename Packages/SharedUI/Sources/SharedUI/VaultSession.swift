@@ -387,6 +387,7 @@ public final class VaultSession {
         persistWorkspace()
         // Before the note is closed and the notes are locked: what protects a drawing is judged as it was drawn.
         for keep in openDrawings.values { keep() }
+        closeEntryDrafts()
         openNote?.close(finally: true)
         for kept in unsavedClosedNotes { kept.close(finally: true) }
         unsavedClosedNotes = []
