@@ -73,6 +73,8 @@ public final class AgentPanelModel {
             acpSessionObserver?(hasNoteTools != nil)
         }
     }
+    /// The server of the running remote agent gives it the Note62 tools, as its hello said.
+    @ObservationIgnored var serverNoteTools = false
     /// The agent of the running session refused the MCP server of Note62 (`noteToolsMissing`).
     var noteToolsRefused = false
     /// The MCP configuration changed after the running session started (docs/08, #872): the session keeps what it was

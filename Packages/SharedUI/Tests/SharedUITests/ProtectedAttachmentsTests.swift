@@ -231,6 +231,8 @@ func imageBytes(_ extra: String = "") -> [UInt8] {
                 "Private/attachments/pic.png.n62lock", "Private/attachments/one.png.n62lock",
             ])
         try await session.locks.unlock(password: "pw")
+        // The notes stay locked, the folder mark goes: in a folder that stays protected nothing is released.
+        try LockedFolderStorage(vaultRoot: folder.url).unmark("Private")
         let first = try await session.unlockNotePermanently("Private/One.md.n62lock")
         #expect(first.released == ["Private/attachments/one.png"], "\(first)")
         #expect(folder.exists("Private/attachments/pic.png.n62lock") && !folder.exists("Private/attachments/pic.png"))

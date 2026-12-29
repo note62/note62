@@ -2,6 +2,21 @@
 import SwiftUI
 import TasksKit
 
+/// The colors of the theme for the date sheet: the app and the editor each pass their own.
+public struct DateSheetColors: Sendable {
+    let background: Color
+    let bar: Color
+    let accent: Color
+    let scheme: ColorScheme
+
+    public init(background: Color, bar: Color, accent: Color, scheme: ColorScheme) {
+        self.background = background
+        self.bar = bar
+        self.accent = accent
+        self.scheme = scheme
+    }
+}
+
 /// The date picker of iOS (docs/07, "Výběr data a času"): a native sheet with the calendar, the time, and for a task
 /// the Repeat row with the custom recurrence editor. The state and its rules are in `DateSheetState`, shared with
 /// the tests; the sheet only draws them with the controls of the system.
@@ -9,6 +24,7 @@ public struct DateSheet: View {
     @State private var state: DateSheetState
     @State private var intervalText: String
     @State private var countText: String
+    private let colors: DateSheetColors
     private let set: (DatePickerValue) -> Void
     private let remove: (() -> Void)?
     private let close: (() -> Void)?
@@ -18,7 +34,7 @@ public struct DateSheet: View {
     /// `remove` adds "Remove date" (a task that has one). `set` and `remove` are called before the sheet closes.
     /// `close` closes it when UIKit presented it (the editor); else it dismisses itself.
     public init(
-        value: DatePickerValue, allowsRecurrence: Bool, openEditor: Bool = false,
+        value: DatePickerValue, allowsRecurrence: Bool, openEditor: Bool = false, colors: DateSheetColors,
         set: @escaping (DatePickerValue) -> Void, remove: (() -> Void)? = nil,
         close: (() -> Void)? = nil
     ) {
@@ -26,6 +42,7 @@ public struct DateSheet: View {
         _state = State(initialValue: initial)
         _intervalText = State(initialValue: String(initial.draft?.interval ?? 1))
         _countText = State(initialValue: String(initial.draft?.endCount ?? 10))
+        self.colors = colors
         self.set = set
         self.remove = remove
         self.close = close
@@ -77,6 +94,12 @@ public struct DateSheet: View {
                     }
                 }
             }
+            // The background and the bar of the theme, as the other sheets (docs/09).
+            .scrollContentBackground(.hidden)
+            .background(colors.background)
+            .toolbarBackground(colors.bar, for: .navigationBar)
+            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+            .toolbarColorScheme(colors.scheme, for: .navigationBar)
             .navigationTitle(Text(verbatim: string("date.sheet.title")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -102,6 +125,8 @@ public struct DateSheet: View {
                 .sharedBackgroundVisibility(.hidden)
             }
         }
+        .tint(colors.accent)
+        .presentationBackground(colors.background)
     }
 
     // The bindings are built from closure literals: passing a method reference as the setter made Swift 6.3 crash

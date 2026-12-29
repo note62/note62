@@ -9,7 +9,7 @@ struct LicensesPage: View {
     var body: some View {
         ScrollView {
             if let text = ThirdPartyNotices.fullText() {
-                Text(verbatim: text)
+                Text(verbatim: ThirdPartyNotices.reflowed(text))
                     .font(.footnote.monospaced())
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
