@@ -8,6 +8,6 @@ Návody pro uživatele a pro provoz serveru. Popisují stav na větvi `main`; co
 | [Klávesové zkratky](zkratky.md) | přehled zkratek Macu na jednom místě |
 | [Provoz note62d](note62d.md) | správce serveru: nasazení v kontejneru, konfigurace, tokeny, synchronizace, šifrovaný přenos, zálohy |
 
-**iPhone a iPad:** aplikace pro iOS je rozpracovaná (bez synchronizace, agenta a zamčených poznámek), proto pro ni průvodce zatím není. Stav je v [technické příručce](../prirucka/07-stav.md#ios-a-ipados--rozpracováno).
+**iPhone a iPad:** průvodce zatím není. Co aplikace umí a co ještě není ověřené na zařízení, je v [technické příručce](../prirucka/07-stav.md#ios-a-ipados).
 
 Technické podrobnosti (formáty, šifrování, protokoly) jsou v [technické příručce](../prirucka/README.md).

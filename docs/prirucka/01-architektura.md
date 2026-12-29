@@ -106,9 +106,9 @@ Projekt Xcode se generuje XcodeGenem z `project.yml` (`make generate`) a do repa
 | --- | --- | --- | --- | --- |
 | `Note62-macOS` | macOS 26.0 | `com.note62.app` | všech 14 | App Sandbox (`Apps/Note62-macOS/Note62.entitlements`): soubory vybrané uživatelem, záložky v rozsahu aplikace, síť klient i server. Lokální ACP agenty spustit nejde (viz [05](05-komunikace.md#acp-agenti)). |
 | `Note62-macOS-Direct` | macOS 26.0 | `com.note62.app.direct` | všech 14 + Sparkle `exactVersion: 2.10.1` | `ENABLE_APP_SANDBOX: NO`, příznak kompilace `NOTE62_DIRECT`, prázdné entitlements (`Apps/Note62-macOS-Direct/Note62-Direct.entitlements`), aktualizace přes Sparkle (`Apps/Note62-macOS-Direct/Info.plist`, `Apps/Note62-macOS/AppUpdater.swift`). Zdrojáky sdílí s `Note62-macOS`. |
-| `Note62-iOS` | iOS 26.0, iPhone a iPad (`TARGETED_DEVICE_FAMILY: "1,2"`) | `com.note62.app` | všechny kromě `MCPKit` | **Rozpracováno**: bez synchronizace, agenta a MCP; zamčené poznámky neotevře. Viz [07 – Stav](07-stav.md). |
+| `Note62-iOS` | iOS 26.0, iPhone a iPad (`TARGETED_DEVICE_FAMILY: "1,2"`) | `com.note62.app` | všechny kromě `MCPKit` | Bez lokálních ACP agentů a serveru MCP. Co umí, je v [07 – Stav](07-stav.md#ios-a-ipados). |
 
-Rozšíření aplikací (sdílení, widgety, Zkratky) zatím neexistují: `Apps/` obsahuje jen tři uvedené složky a `project.yml` jiné cíle nemá.
+Vedle aplikací má `project.yml` rozšíření: `Note62-ShareExtension` a `Note62-DockTile` pro Mac, `Note62-iOS-ShareExtension` a `Note62-iOS-Widgets` pro iPhone a iPad, a pomocný program `Note62-MCPBridge`.
 
 Podepisování je ve výchozím stavu vypnuté (`make` předává `CODE_SIGNING_ALLOWED=NO`); podepsaný build bere tým z necommitovaného `Config/Local.xcconfig` (postup v `AGENTS.md`).
 
