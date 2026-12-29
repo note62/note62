@@ -155,14 +155,19 @@ public final class TaskCheckIntake {
     /// Where the note of the record is now.
     private func locate(_ check: TaskCheck, in session: VaultSession) async -> Location {
         let access = AgentNoteAccess(vault: session.vault, closesJournals: false)
-        guard isHere(check.path, in: session) else { return .stop(.notDownloaded) }
+        let isHere = session.vault.isDownloaded(check.path)
         // A file that cannot be read now says nothing about the check: the record waits.
-        guard !isUnreadable(check.path, in: session) else { return .stop(.kept) }
-        if access.canUseNow(check.path), isNote(of: check, at: check.path, in: session) { return .at(check.path) }
+        guard !isHere || !isUnreadable(check.path, in: session) else { return .stop(.kept) }
+        if isHere, access.canUseNow(check.path), isNote(of: check, at: check.path, in: session) { return .at(check.path) }
         // Renamed or moved, maybe with another note at its old path now: the stable ID still finds it.
         let found =
             if let id = check.note { try? await session.index?.note(stableID: id) } else { IndexedNote?.none }
-        if let found, !isHere(found.path, in: session) { return .stop(.notDownloaded) }
+        // The note itself is away, or nothing else tells where it is: the record waits for it.
+        let wanted = found?.path ?? check.path
+        guard session.vault.isDownloaded(wanted) else {
+            session.vault.requestDownload(wanted)
+            return .stop(.notDownloaded)
+        }
         if let found, isUnreadable(found.path, in: session) { return .stop(.kept) }
         guard let found, access.canUseNow(found.path) else {
             let isHabit = check.day != nil
@@ -204,13 +209,6 @@ public final class TaskCheckIntake {
     private static func isNote(of check: TaskCheck, text: String) -> Bool {
         guard let id = check.note else { return true }
         return MarkdownDocument(text).frontmatter?.noteID == id
-    }
-
-    /// Whether the note is on this device (or is not there at all). iCloud is asked for one that is not.
-    private func isHere(_ path: String, in session: VaultSession) -> Bool {
-        guard !session.vault.isDownloaded(path) else { return true }
-        session.vault.requestDownload(path)
-        return false
     }
 
     /// Whether there is a file at `path` whose content cannot be had at the moment.
