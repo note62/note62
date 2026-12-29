@@ -102,8 +102,11 @@ final class ItemTracking {
     @ObservationIgnored var noteIsOnScreen = true
     /// Files that views over the window show now (``VaultSession/beginShowingFile(_:)``).
     @ObservationIgnored var shownFiles: [UUID: String] = [:]
-    /// The closed journals this window knows of; a new one means that a mark arrived (a synchronization).
-    @ObservationIgnored var closedJournals: Set<String> = []
+    /// The closed journals whose content this window has dropped; a new one means that a mark arrived (a
+    /// synchronization). `nil` while the notes are locked: nothing is shown then.
+    @ObservationIgnored var closedJournals: Set<String>?
+    /// The protected attachments whose content a view or a page took since it was dropped last, by their compared path.
+    @ObservationIgnored var shownAttachments: Set<String> = []
     /// The notes lock because the window goes away, not because the person locked them.
     @ObservationIgnored var windowIsClosing = false
     /// Plans, applies and undos that hold the key of the locked notes right now: the locking of the notes waits for

@@ -177,6 +177,46 @@ import VaultKit
         #expect(session.note == .locked(path: entry) && session.openNote == nil)
     }
 
+    /// The Mac shows an image in place of the note and keeps the note: the entry under it is left. Going from the
+    /// image to another note does not count as coming back.
+    @Test(arguments: [false, true])
+    func anEntryUnderAnImageFromElsewhereIsLeft(goingOn: Bool) async throws {
+        let clock = TestClock()
+        let journal = try await JournalFixture(clock: clock, lockAfter: 60)
+        let session = journal.session
+        defer { session.stop() }
+        try journal.folder.writeBytes("outside.png", imageBytes("b"))
+        await session.reload()
+        session.openJournal(containing: entry)
+        await journal.show(entry)
+        session.select("outside.png")
+        #expect(session.openAttachmentPath == "outside.png")
+        clock.advance(59)
+        session.locks.tick()
+        #expect(session.canRead(entry))
+        if goingOn { await journal.show("Public.md") }
+        clock.advance(1)
+        session.locks.tick()
+        #expect(!session.canRead(entry))
+    }
+
+    @Test func closingTheImageOverAnEntryComesBackToIt() async throws {
+        let clock = TestClock()
+        let journal = try await JournalFixture(clock: clock, lockAfter: 60)
+        let session = journal.session
+        defer { session.stop() }
+        try journal.folder.writeBytes("outside.png", imageBytes("b"))
+        await session.reload()
+        session.openJournal(containing: entry)
+        await journal.show(entry)
+        session.select("outside.png")
+        clock.advance(59)
+        session.closeAttachment()
+        clock.advance(100)
+        session.locks.tick()
+        #expect(session.openNote?.path == entry && session.canRead(entry))
+    }
+
     /// Opened, but nothing of it was ever shown.
     @Test func aJournalNobodyShowsClosesToo() async throws {
         let clock = TestClock()
