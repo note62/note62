@@ -133,7 +133,7 @@ private let configure = #"{"event":"configure"}"#
             _ = try await connect(port: port) { link in
                 try await link.handshake(setup.security)
                 let hello = try await link.next()
-                #expect(hello == ACPSession.hello)
+                #expect(hello == ACPSession.helloWithTools)
                 try await link.send(configure)
                 _ = try await link.request("initialize", #"{"protocolVersion":1}"#)
                 _ = try await link.request("session/new", #"{"cwd":"/","mcpServers":[]}"#)

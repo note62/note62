@@ -101,6 +101,8 @@ extension Env {
                 let base = URL(fileURLWithPath: configuration.vaultPath).deletingLastPathComponent()
                 configuration.acp.workDirectory = base.appendingPathComponent("work", isDirectory: true).path
                 configuration.acp.terminateGrace = 1
+                // The fake agent reads `mcpServers` with sed: the tools of the server have their own tests.
+                configuration.acp.tools = false
                 adjust(&configuration)
             }, log: log, hooks: hooks)
     }

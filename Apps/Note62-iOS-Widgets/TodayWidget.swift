@@ -9,6 +9,7 @@ struct Note62Widgets: WidgetBundle {
     var body: some Widget {
         TodayWidget()
         HabitsWidget()
+        LockScreenWidget()
         QuickButtonsWidget()
     }
 }
@@ -109,7 +110,7 @@ struct TodayView: View {
         let shown = Array(today.rows.prefix(limit))
         return VStack(alignment: .leading, spacing: 6) {
             // A checked task no longer counts, although its row stays until the app has written it.
-            header(count: today.total - today.rows.filter { entry.checked.contains($0.id) }.count)
+            header(count: today.count(without: entry.checked))
             if today.total == 0 {
                 message("Nothing due today.")
             }

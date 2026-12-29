@@ -42,6 +42,8 @@ struct ACPSessionRequest: Sendable {
     let service: VaultService
     let token: AccessToken
     let agent: ACPAgentConfiguration
+    /// The address the server listens on (`[server] host`).
+    let listeningHost: String
     /// Whether the messages are sealed, decided by the vault of this server alone.
     let security: AgentChannelSecurity
     let reservations: [ConnectionLimiter.Reservation]
@@ -59,6 +61,8 @@ struct ACPSession: Sendable {
     /// What the server says first. It promises nothing about restricting the agent: the agent runs with full rights
     /// (docs/08, "Plná práva"), and the working copy is a view of the files, not a boundary.
     static let hello = #"{"event":"hello","protocol":1}"#
+    /// The hello of a server that gives its agent the Note62 tools.
+    static let helloWithTools = #"{"event":"hello","protocol":1,"tools":true}"#
 
     private enum Ending {
         case clientGone, agentEnded, revoked, violation(String), tooLarge
@@ -75,6 +79,7 @@ struct ACPSession: Sendable {
         var process: AgentProcess?
         var processID: UUID?
         var writeBack: ACPWriteBack?
+        var tools: ACPToolSession?
         private let lock = NSLock()
         private var discarding = false
 
@@ -189,7 +194,7 @@ struct ACPSession: Sendable {
         defer { watchdog.cancel() }
         do {
             guard let wire = try await ACPWire.handshake(request.security, &iterator, outbound) else { return nil }
-            try await wire.send(Self.hello, outbound)
+            try await wire.send(configuration.tools ? Self.helloWithTools : Self.hello, outbound)
             guard let message = try await iterator.next() else { return nil }
             guard case .text(let text) = try wire.receive(message), let configure = ACPConfigure(text) else {
                 await closeSocket(outbound, ACPCloseCode.policy, expected)
@@ -270,7 +275,25 @@ struct ACPSession: Sendable {
             "agent session started: vault \(service.name), agent \(agent.name), token \(request.token.name), "
                 + "changes reach the vault: \(permission == .write)"
         )
-        return ACPRelay(workspace: workspace)
+        return ACPRelay(workspace: workspace, servers: openTools(resources))
+    }
+
+    /// Opens the tools for this session and returns the entry of `mcpServers` that reaches them. An agent without
+    /// them still works with its files, so a failure is only logged.
+    private func openTools(_ resources: Resources) -> [JSONValue] {
+        guard configuration.tools, let port = host.listeningPort else { return [] }
+        let service = request.service
+        do {
+            let session = ACPToolSession(
+                vault: service.name, client: request.token.name, endpoint: try service.agentTools(log: host.log))
+            host.toolSessions.add(session)
+            resources.tools = session
+            let address = ACPToolServer.address(host: request.listeningHost, port: port, vault: service.name)
+            return [ACPToolServer.entry(command: host.bridgeCommand, address: address, token: session.token.secret)]
+        } catch {
+            host.log("agent session without the Note62 tools: \(error)")
+            return []
+        }
     }
 
     /// Lines of the error output of an agent that go into the log: the first ones, cleaned and cut.
@@ -403,6 +426,8 @@ struct ACPSession: Sendable {
                     host.log("the working copy of a session could not be removed, it is left for the next start")
                 }
             }
+            // The token of the tools stops with the session.
+            if let tools = resources.tools { host.toolSessions.remove(tools) }
             // Nothing of the session stays reachable from what outlives it.
             resources.writeBack = nil
             resources.copy = nil

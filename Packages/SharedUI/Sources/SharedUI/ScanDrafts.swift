@@ -14,7 +14,7 @@ public struct ScanDrafts: Sendable {
     /// Stores the scans that were left, each in a new note `name` of the Inbox. Returns the paths of the notes.
     @MainActor
     public func recover(into session: VaultSession, name: String) async -> [String] {
-        await files.recover(while: session) { pdf in
+        await files.recover(while: session, name: name) { pdf in
             guard pdf.starts(with: Data("%PDF".utf8)) else { return nil }
             return try? await session.captureSources([.image(pdf, fileExtension: "pdf")], title: name).path
         }
