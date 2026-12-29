@@ -92,7 +92,10 @@ public final class JournalTimelineModel {
         guard !isStopped else { return }
         listing += 1
         let current = listing
-        guard !isClosed else { return drop(to: .locked) }
+        guard !isClosed else {
+            if phase != .locked { drop(to: .locked) }
+            return
+        }
         let result: Result<[JournalEntry], JournalError>
         do {
             result = .success(try await session.journalEntries(of: journal))
@@ -203,6 +206,8 @@ public final class JournalTimelineModel {
             if case .locked = read { return showLocked(path) }
             return cards[path] = read
         }
+        // A file that came while the text was read may be what a name in it means now.
+        guard isCurrent(card, of: path) else { return self.read(path) }
         // The pictures that are shown stay until the new ones are read.
         let pictures = card.pictures.prefix(pictureLimit)
         card.images = (cards[path]?.card?.images ?? [:]).filter { pictures.contains($0.key) }
@@ -280,7 +285,7 @@ public final class JournalTimelineModel {
     }
 
     private func filesDidChange(_ changes: (String) -> Bool) {
-        guard phase != .locked else { return }
+        // Also while the timeline is locked: the protection of the journal may have been removed on another device.
         for path in onScreen.keys where phase == .shown {
             let card = cards[path]?.card
             if changes(path) || card.map({ $0.pictures.contains(where: changes) || !isCurrent($0, of: path) }) == true {
