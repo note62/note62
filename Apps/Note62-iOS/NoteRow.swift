@@ -36,7 +36,7 @@ struct NoteRow: View {
         } label: {
             HStack(spacing: 8) {
                 if let depth { TreeIndent(depth: depth) }
-                AppIconView(note.treeIcon)
+                AppIconView(session.noteIcon(note.treeIcon, atPath: note.id))
                     .foregroundStyle(selected ? palette.accentText : palette.dimColor(dimmed) ?? palette.muted)
                     .iconColumn()
                 Text(verbatim: note.displayName)
@@ -62,7 +62,9 @@ struct NoteRow: View {
         .listRowBackground(RowBackground(selected: selected))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { trailingSwipe(note) }
         .swipeActions(edge: .leading) { favoriteButton(note.id).tint(page.accent) }
-        .rowContextMenu(title: note.treeTitle, icon: note.treeIcon) { noteMenu(note) }
+        .rowContextMenu(title: note.treeTitle, icon: session.noteIcon(note.treeIcon, atPath: note.id)) {
+            noteMenu(note)
+        }
         .modifier(NoteDrag(vault: session.vault.id, path: note.id))
     }
 

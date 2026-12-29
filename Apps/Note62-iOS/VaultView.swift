@@ -152,7 +152,7 @@ struct VaultView: View {
             .background(WindowSceneReader(handle: window))
             // The shortcuts of the hardware keyboard and the menu that ⌘ shows (the iPad only).
             .focusedSceneValue(\.tabletScene, isPhone ? nil : tabletScene)
-            .templateNoteSheet($templateNote) { make in
+            .templateNoteSheet($templateNote, session: session) { make in
                 let created = await make()
                 if created != nil { showNote() }
                 return created != nil

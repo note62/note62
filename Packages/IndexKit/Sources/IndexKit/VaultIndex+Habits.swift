@@ -14,4 +14,13 @@ extension VaultIndex {
             """
         return try await read { db in try String.fetchAll(db, sql: sql, arguments: arguments) }
     }
+
+    /// Whether the overviews count the note of `path`; false for a note the index does not know yet.
+    public func countsInOverviews(path: String) async throws -> Bool {
+        let (conditions, found) = overviewConditions()
+        let sql = "SELECT 1 FROM notes n WHERE n.path = ? AND \(conditions.joined(separator: " AND "))"
+        var arguments: StatementArguments = [path]
+        arguments += found
+        return try await read { [arguments] db in try Int.fetchOne(db, sql: sql, arguments: arguments) != nil }
+    }
 }

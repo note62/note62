@@ -136,11 +136,11 @@ struct ViewDataLoader: Sendable {
         }
         var result: [ViewNote] = []
         result.reserveCapacity(notes.count)
-        let isTemplate = index.templateFilter()
+        let leavesTasksOut = index.tasksLeftOutFilter()
         for note in notes {
             var item = ViewNote(note, properties: FrontmatterJSON.properties(of: note.frontmatterJSON))
             item.tags = (tagsByNote[note.id] ?? []).sorted { ViewValue.compareText($0, $1) < 0 }
-            if needs.contains(.tasks), !isTemplate(note.path) {
+            if needs.contains(.tasks), !leavesTasksOut(note.path) {
                 let tasks = try await index.tasks(inNote: note.id)
                 item.totalTasks = tasks.count
                 item.openTasks = tasks.filter { $0.task.state == .open || $0.task.state == .inProgress }.count

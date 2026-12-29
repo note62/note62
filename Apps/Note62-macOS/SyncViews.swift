@@ -267,6 +267,7 @@ private struct ReportRows: View {
     private var isIdle: Bool {
         let lockIssues = report.lockDeferred.count + report.lockJournalFailures.count
         return report.madeNoChanges && report.failed.isEmpty && report.skipped.isEmpty && lockIssues == 0
+            && report.journalIssue == nil
     }
 
     var body: some View {
@@ -281,6 +282,13 @@ private struct ReportRows: View {
         count("Skipped, too large", report.skipped.count)
         count("Kept readable, waiting for the lock", report.lockDeferred.count)
         count("Lock records not synchronized", report.lockJournalFailures.count)
+        if let issue = report.journalIssue {
+            count("Journal settings not synchronized", issue.count)
+            if issue.needsServerUpdate {
+                Label("The server does not accept the settings of journals. Update Note62 on the server.", icon: .alert)
+                    .foregroundStyle(.orange)
+            }
+        }
         if !report.failed.isEmpty {
             Label("\(report.failed.count) files could not be synchronized.", icon: .alert)
                 .foregroundStyle(.orange)
