@@ -110,7 +110,7 @@ struct JournalsColumn: View {
 
 extension View {
     /// The place of a row in the list of journals and in the list of entries.
-    fileprivate func journalRow(selected: Bool) -> some View {
+    func journalRow(selected: Bool) -> some View {
         listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
             .listRowSeparator(.hidden)
             .listRowBackground(RowBackground(selected: selected))
@@ -159,103 +159,11 @@ private struct JournalRow: View {
 
     @ViewBuilder private var detail: some View {
         if journal.isProtected {
-            if session.locks.state == .unlocked { Text("unlocked") } else { Text("locked") }
+            if session.canRead(journal.path) { Text("unlocked") } else { Text("locked") }
         } else if let count {
             Text(count, format: .number)
                 .monospacedDigit()
                 .accessibilityLabel(Text("\(count) entries"))
-        }
-    }
-}
-
-/// The entries of a journal by their days, the newest first. Only the names of the files are read.
-struct JournalScreen: View {
-    let session: VaultSession
-    let path: String
-    /// Opens the note of an entry.
-    let open: (String) -> Void
-    /// The journal was renamed (its new path) or is not there any more (`nil`).
-    let moved: (String?) -> Void
-    @State private var entries: [JournalEntry]?
-    @State private var failure: String?
-    @State private var settings: JournalSettingsModel?
-    @State private var draft: JournalEntryDraft?
-    @Environment(\.locale) private var locale
-    @Environment(\.themePalette) private var palette
-
-    var body: some View {
-        List {
-            if entries != nil {
-                ActionButton(title: "New Entry", kind: .primary) { draft = session.journalEntryDraft(in: path) }
-                    .padding(.vertical, 8)
-                    .journalRow(selected: false)
-            }
-            ForEach(entries ?? []) { entry in
-                Button {
-                    open(entry.path)
-                } label: {
-                    Text(verbatim: JournalText.title(of: entry, locale: locale))
-                        .lineLimitForTextSize()
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(palette.text)
-                .journalRow(selected: false)
-            }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(palette.background)
-        .overlay { placeholder }
-        .navigationTitle(Text(verbatim: VaultPath.name(of: path)))
-        .flatBar()
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            FlatToolbarItem(placement: .topBarTrailing) {
-                Button("Settings", action: editSettings)
-                    .accessibilityLabel(Text("Journal Settings"))
-                    .disabled(failure != nil)
-            }
-        }
-        .task(id: session.root.item(at: path)) { await load() }
-        .journalSettings($settings, session: session) { _, new in
-            if new != path { moved(new) }
-        }
-        .sheet(item: $draft) { NewEntrySheet(draft: $0).onPagePalette() }
-    }
-
-    @ViewBuilder private var placeholder: some View {
-        if let failure {
-            ContentUnavailableView("The journal cannot be read", icon: .alert, description: Text(verbatim: failure))
-        } else if entries == nil {
-            ProgressView()
-        } else if entries?.isEmpty == true {
-            ContentUnavailableView(
-                "No entries yet", icon: .journal, description: Text("The first entry can be a single sentence."))
-        }
-    }
-
-    private func load() async {
-        do {
-            let read = try await session.journalEntries(of: path)
-            guard !Task.isCancelled else { return }
-            entries = read
-            failure = nil
-        } catch {
-            guard !Task.isCancelled else { return }
-            entries = nil
-            failure = JournalText.message(error as? JournalError ?? .other(error.localizedDescription))
-        }
-    }
-
-    private func editSettings() {
-        Task {
-            guard let read = await session.journalSettings(of: path) else {
-                moved(nil)
-                return
-            }
-            settings = JournalSettingsModel(session: session, settings: read)
         }
     }
 }

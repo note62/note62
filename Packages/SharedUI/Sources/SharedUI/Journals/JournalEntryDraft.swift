@@ -195,6 +195,7 @@ public final class JournalEntryDraft: Identifiable {
             guard storePhotos(for: path, in: session) else { return nil }
         }
         entry.text = composed
+        entry.place = recordsPlace ? place : ""
         guard let path = await entry.save() else { return fail() }
         return path
     }
@@ -209,6 +210,7 @@ public final class JournalEntryDraft: Identifiable {
         stored = [:]
         // The text stays here; in the entry it would keep the empty file from being removed.
         entry.text = ""
+        entry.place = ""
         await entry.discardIfEmpty()
         // Still there: somebody wrote into it meanwhile, so it is theirs.
         if entry.path != nil, let new = session.newJournalEntry(in: journal, on: date) { entry = new }
@@ -218,6 +220,15 @@ public final class JournalEntryDraft: Identifiable {
     public func discard() async {
         guard !isWorking else { return }
         await entry.discardIfEmpty()
+    }
+
+    /// The protected journal has closed: what is written is saved, encrypted, and an empty entry leaves nothing behind.
+    /// Returns whether New Entry may go away; `false` when saving failed, then ``notice`` says why and everything stays.
+    public func journalClosed() async -> Bool {
+        if canFinish { return await finish() != nil }
+        guard !isWorking else { return false }
+        await discard()
+        return true
     }
 
     private func fail() -> String? {
@@ -244,18 +255,12 @@ public final class JournalEntryDraft: Identifiable {
         return true
     }
 
-    /// The text of the note: what the user wrote, the picked texts, the pictures, and the place as a property.
+    /// The text of the note: what the user wrote, the picked texts and the pictures.
     private var composed: String {
         var parts = [text.replacing(/\s+$/, with: "")]
         parts += picks.compactMap(\.content.text)
         parts.append(picks.compactMap { stored[$0.id]?.link }.joined(separator: "\n"))
-        let body = parts.filter { !$0.isEmpty }.joined(separator: "\n\n")
-        let place = Self.line(place)
-        guard recordsPlace, !place.isEmpty else { return body }
-        // Text that only looks like the start of properties stays text, below the properties.
-        return FrontmatterEditing.setting(.text(place), for: "place", in: body)
-            ?? (["---"] + FrontmatterEditing.yamlLines(key: "place", value: .text(place)) + ["---", body])
-            .joined(separator: "\n")
+        return parts.filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 }
 

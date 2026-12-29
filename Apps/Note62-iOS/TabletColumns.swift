@@ -88,6 +88,7 @@ struct TabletLayout: View {
                                 session.openFromList(notePath, besideList: false) { session.open(notePath) }
                             }
                             .id(shown.path)
+                            .onAppear(perform: noteWasCovered)
                             .navigationTitle("Habit")
                             .navigationBarTitleDisplayMode(.inline)
                             .flatBar()
@@ -95,7 +96,7 @@ struct TabletLayout: View {
                         }
                         .navigationDestination(item: $journal) { shown in
                             JournalScreen(
-                                session: session, path: shown.path,
+                                session: session, path: shown.path, onShown: noteWasCovered,
                                 open: { entry in
                                     journal = nil
                                     session.openFromList(entry, besideList: false) { session.open(entry) }
@@ -145,10 +146,19 @@ struct TabletLayout: View {
             habit = nil
             journal = nil
         }
+        .onChange(of: isNoteCovered, initial: true) { _, covered in if !covered { session.noteIsOnScreen = true } }
         // ⌘K and a tag ask for the search field, which is in the column.
         .onChange(of: wantsSearchFocus) { if wantsSearchFocus && beside { columnHidden = false } }
         // Rename, move, delete and pin of the notes and folders of the tree.
         .itemManagement(session)
+    }
+
+    private var isNoteCovered: Bool { habit != nil || journal != nil }
+
+    /// What lies over the note is on screen now: the journal of the note counts as left. Not before, or the
+    /// journal of an entry could close on the way to its own page.
+    private func noteWasCovered() {
+        if isNoteCovered { session.noteIsOnScreen = false }
     }
 
     private var columnButton: some View {

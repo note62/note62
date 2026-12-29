@@ -11,6 +11,7 @@ public enum JournalText {
             String(localized: "“\(path)” is the folder of the archive, the templates or the daily notes.")
         case .notFound(let path): String(localized: "“\(path)” no longer exists.")
         case .busy: String(localized: "The journal is being changed right now. Try again in a moment.")
+        case .locked: String(localized: "The journal is locked. Unlock it and try again.")
         case .keysUnavailable:
             String(localized: "The journal is protected and its keys cannot be read, so nothing was written.")
         case .entryChanged:
@@ -53,14 +54,32 @@ public enum JournalText {
         }
     }
 
-    /// The day in full. The date has no time zone, so none may move it.
-    public static func day(_ date: JournalDate, locale: Locale) -> String {
+    /// The day in full, without the year when it is the one of `today`.
+    public static func day(_ date: JournalDate, today: JournalDate? = nil, locale: Locale) -> String {
+        text(of: date, locale: locale) {
+            let day = $0.weekday(.wide).day().month(.wide)
+            return date.year == today?.year ? day : day.year()
+        }
+    }
+
+    /// The month under the number of a day in the timeline, with the year when it is not the one of `today`.
+    public static func month(_ date: JournalDate, today: JournalDate?, locale: Locale) -> String {
+        // Asked for together, Czech writes the month in full, which does not fit there.
+        let month = text(of: date, locale: locale) { $0.month(.abbreviated) }
+        guard date.year != today?.year else { return month }
+        return month + " " + text(of: date, locale: locale) { $0.year() }
+    }
+
+    /// The date has no time zone, so none may move it.
+    private static func text(
+        of date: JournalDate, locale: Locale, _ parts: (Date.FormatStyle) -> Date.FormatStyle
+    ) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
         calendar.locale = locale
         let components = DateComponents(year: date.year, month: date.month, day: date.day)
         guard let moment = calendar.date(from: components) else { return date.description }
         return moment.formatted(
-            Date.FormatStyle(date: .complete, time: .omitted, locale: locale, calendar: calendar, timeZone: .gmt))
+            parts(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: .gmt)))
     }
 }

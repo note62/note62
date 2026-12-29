@@ -5,6 +5,7 @@ import VaultKit
 /// **New Entry** of a journal (ADR 0015): an empty field, what the user picked in the suggestions and, when the journal
 /// records it, the place. Nothing is written before Done.
 struct NewEntrySheet: View {
+    let session: VaultSession
     @Bindable var draft: JournalEntryDraft
     @State private var picksSuggestion = false
     @State private var asksToDiscard = false
@@ -12,6 +13,9 @@ struct NewEntrySheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.themePalette) private var palette
+
+    /// The journal is protected and closed: what is written here may not stay on screen.
+    private var isClosed: Bool { session.isInLockedFolder(draft.journal) && !session.canRead(draft.journal) }
 
     var body: some View {
         NavigationStack {
@@ -29,7 +33,7 @@ struct NewEntrySheet: View {
             }
             .disabled(draft.isWorking)
             .flatForm()
-            .navigationTitle(Text(verbatim: JournalText.day(draft.date, locale: locale)))
+            .navigationTitle(Text(verbatim: JournalText.day(draft.date, today: JournalDate(.now), locale: locale)))
             .flatBar()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -57,6 +61,10 @@ struct NewEntrySheet: View {
             draft.offerCurrentPlace(name)
         }
         .onAppear { textFocused = true }
+        .onChange(of: isClosed) {
+            guard isClosed else { return }
+            Task { if await draft.journalClosed() { dismiss() } }
+        }
     }
 
     private var text: some View {

@@ -17,6 +17,15 @@ Jednotlivá poznámka nebo celá složka může být zamčená: obsah je na disk
 - **Odemknout trvale:** poznámku jde vrátit do běžného stavu (dešifrovat).
 - V seznamech a stromu je u zamčené poznámky ikona zámku. Název souboru zůstává viditelný (návrh), obsah ne.
 
+## Unlock screen
+
+The screen in place of a locked note or a closed journal, and the dialog that unlocks all notes (`UnlockPanelModel`, the same rules on the iPhone, the iPad and the Mac; #1289):
+
+- At first it shows the button of the biometry and below it the link **Unlock with Password**. The link shows the rest, with the cursor in the password field: the field, **Unlock** and “Forgot the password?”. The link goes away then, the button of the biometry stays. Return in the field unlocks.
+- When the biometry cannot be used (the device has none, it is not set up, the key is not stored on this device yet, the Keychain failed), there is neither the button nor the link: the password part is there at once. Whether the key is stored is found out without asking for the biometry (`LockDeviceKeyStore.holds`).
+- After a cancelled biometry nothing is said. When it fails (not recognized, too many attempts), the screen says that unlocking failed; that the password is needed once is said only when the key is not stored on this device. The link stays. When it cannot be used any more after that, the password part opens by itself.
+- A wrong password keeps the part open. The screen that is opened for the recovery key starts with the part open. The next time the screen comes up, the part is closed again and nothing typed is left.
+
 ## Lock of one journal
 
 A protected journal ([ADR 0015](adr/0015-journals.md)) is a protected folder with a gate of its own in front of the one key of the vault (`JournalGate`, `VaultSession.session(for:)` in SharedUI). Its content is readable only while the notes are unlocked **and** the journal is open.
@@ -230,7 +239,7 @@ Agent nikdy nedostane text zamčené poznámky (kontext, výběr, nástroje ani 
 
 Jádro i modely jsou společné s Macem (`SharedUI`: `VaultLockModel`, `UnlockPanelModel`, `LockFlowModel`, `LockText`, Keychain a biometrie v `DeviceLockServices`); aplikace pro iOS jen kreslí pohledy.
 
-- **Odemknutí:** sloupec zamčené poznámky ukáže zámek, tlačítko Face ID (Touch ID, Optic ID podle zařízení), heslo a obnovení klíčem. Při zobrazení obrazovky se Face ID nabídne hned; když se nezdaří (zrušení, nic uloženo, změna biometrie), zůstane pole pro heslo a krátká poznámka řekne proč. Klíč v Keychainu se ukládá po prvním odemknutí heslem stejně jako na Macu (`.biometryCurrentSet`); text pro systémový dotaz je `NSFaceIDUsageDescription` (cs a en, `InfoPlist.xcstrings`).
+- **Odemknutí:** sloupec zamčené poznámky ukáže zámek, tlačítko Face ID (Touch ID, Optic ID podle zařízení) a odkaz „Odemknout heslem“, který ukáže heslo a obnovení klíčem (viz [Unlock screen](#unlock-screen)). Při zobrazení obrazovky se Face ID nabídne hned; když se nezdaří, řekne to krátká poznámka (po zrušení nic). Klíč v Keychainu se ukládá po prvním odemknutí heslem stejně jako na Macu (`.biometryCurrentSet`); text pro systémový dotaz je `NSFaceIDUsageDescription` (cs a en, `InfoPlist.xcstrings`).
 - **Chránit a zrušit ochranu:** kontextová nabídka řádku poznámky a složky otevře stejný dialog jako na Macu, včetně prvního nastavení hesla a klíče pro obnovení. Zrušení ochrany vyžaduje odemčené poznámky. Nabídka vaultu má Zamknout poznámky / Odemknout poznámky… a Ochrana heslem… (doba nečinnosti, klíč pro obnovení, ochrana klíčů).
 - **Automatické zamknutí:** nečinnost (dotek nebo úprava poznámky ji odloží; volba 1, 5, 15, 30 minut nebo nikdy, výchozí 5, `lockIdleMinutes`), přechod aplikace na pozadí (iOS, `scenePhase` `.background`: okamžitě, bez prodlevy a bez ohledu na dobu nečinnosti; `VaultSession.scenePhaseDidChange(to:)`; stav `.inactive`, třeba ovládací centrum nebo přepínač aplikací, nezamyká, jen zakrývá `PrivacyCover`), zamknutí zařízení a zavření vaultu. Zamknutí uloží otevřenou zamčenou poznámku a zahodí její text.
 - **Zakrytí v přepínači aplikací:** jakmile scéna přestane být aktivní (přepínač aplikací, Řídicí centrum, příchozí hovor), překryje ji okno nad vším včetně listů (`PrivacyCover`, pravidlo `PrivacyCoverPolicy`), kdykoli je otevřený vault, ne jen při odemčených poznámkách: klíč pro obnovení se ukazuje po prvním nastavení, kdy je relace už zamčená, a zadávané heslo je na obrazovce také. Zmizí, když je scéna zase aktivní (platí pro každou scénu iPadu zvlášť, vault v jedné scéně zakryje všechny). The cover shows the logo of the app on a plain background of the theme chosen in the app (#1439): white in every light theme, the background of the theme in a dark one. Obrazovka odemknutí zkusí Face ID sama jen mimo tok obnovy heslem klíčem pro obnovení.
