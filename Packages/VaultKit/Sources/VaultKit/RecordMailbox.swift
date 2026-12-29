@@ -113,6 +113,11 @@ public struct RecordMailbox<Record: MailboxRecord>: Sendable {
         try? String(contentsOf: marker(for: entry), encoding: .utf8)
     }
 
+    /// Takes the mark of ``markDone(_:note:)`` back: the write it was made for failed.
+    public func clearDone(_ entry: Entry, fileManager: FileManager = .default) throws {
+        try fileManager.removeItem(at: marker(for: entry))
+    }
+
     /// Deletes a record that was handled, with its mark.
     public func remove(_ entry: Entry, fileManager: FileManager = .default) throws {
         try fileManager.removeItem(at: entry.url)

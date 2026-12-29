@@ -93,6 +93,12 @@ public final class IntentRecordIntake {
         let count = try session.intentTaskCount(of: line)
         if let before = mailbox.doneNote(for: entry).flatMap(Int.init), count > before { return }
         try mailbox.markDone(entry, note: String(count))
-        try await session.intentAddTask(line: line)
+        do {
+            try await session.intentAddTask(line: line)
+        } catch {
+            // Nothing was written. The mark must not stay: the same line of another record would pass for this one.
+            try? mailbox.clearDone(entry)
+            throw error
+        }
     }
 }
