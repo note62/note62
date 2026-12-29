@@ -117,6 +117,35 @@ import VaultKit
         #expect(!worked)
     }
 
+    @Test func whatAWindowWroteWhileTheVaultWasStillOpeningIsSent() async throws {
+        let harness = try await Harness(["a.md": "a\n"])
+        defer { harness.stop() }
+        var gate: CheckedContinuation<Void, Never>?
+        var closed = 0
+        harness.service.openForAction = { _ in
+            await withCheckedContinuation { gate = $0 }
+            return BackgroundVault(session: harness.session) { closed += 1 }
+        }
+        var sent: [VaultSession] = []
+        harness.service.sendChanges = {
+            sent.append($0)
+            return true
+        }
+        let later = Later()
+        // The window becomes ready while the intent waits.
+        let vaults = IntentVaults(
+            service: harness.service, attempts: 200,
+            pause: {
+                harness.service.attach(harness.session)
+                try await Task.sleep(for: .milliseconds(5))
+            }, finish: { later.jobs.append($0) })
+        let used = try await vaults.run(in: harness.session.vault.id, needsIndex: false, writes: true) { $0 }
+        await later.run()
+        #expect(sent.count == 1 && sent.first === used && closed == 0)
+        gate?.resume()
+        #expect(await eventually { closed == 1 })
+    }
+
     /// The vault of an intent and the same vault opened by a window at that moment: one synchronization, and the end
     /// of the intent neither stops it nor closes the window.
     @Test func aWindowThatOpensTheVaultMeanwhileKeepsItAndItsSynchronization() async throws {
