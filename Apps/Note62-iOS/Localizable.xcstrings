@@ -21027,6 +21027,54 @@
         }
       }
     },
+    "Remove the location from photos": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odstraňovat z fotek polohu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the location from photos"
+          }
+        }
+      }
+    },
+    "Photo location hint": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotky přidané do tohoto vaultu na tomto zařízení přijdou o souřadnice a názvy míst. Datum a kvalita zůstanou a původní fotka se nezmění. Fotky, které už ve vaultu jsou, zůstanou beze změny."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos added to this vault on this device lose the coordinates and the names of places. The date and the quality stay, and the original photo does not change. Photos that are in the vault already stay as they are."
+          }
+        }
+      }
+    },
+    "The location of this photo cannot be removed, so it was not added. See Settings › Attachments.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z této fotky nejde odstranit poloha, proto se nepřidala. Viz Nastavení › Přílohy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The location of this photo cannot be removed, so it was not added. See Settings › Attachments."
+          }
+        }
+      }
+    },
     "Inserting": {
       "localizations": {
         "cs": {

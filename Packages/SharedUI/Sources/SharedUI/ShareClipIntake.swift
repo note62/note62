@@ -224,7 +224,7 @@ extension VaultSession {
                 title: clip.title, text: files[0].photo ? "Shared photo" : (first as NSString).deletingPathExtension)
             let links = try storeShared(
                 attachments, forNote: VaultPath.join(folder, VaultSession.fileName(forTitle: name) + ".md"),
-                since: clip.captured)
+                since: clip.captured, id: id)
             // The address or the text that came with the files is kept under them.
             let extra = [links.joined(separator: "\n"), clip.url, clip.text ?? ""].filter { !$0.isEmpty }
             text = WebClipNote.note(for: clip, text: extra.joined(separator: "\n\n"), id: id)
@@ -234,7 +234,9 @@ extension VaultSession {
 
     /// The links to `sources`, stored as attachments of `note`. A file that an interrupted run has stored already
     /// is taken as it is, so no run makes a second copy.
-    private func storeShared(_ sources: [AttachmentSource], forNote note: String, since: Date) throws -> [String] {
+    private func storeShared(
+        _ sources: [AttachmentSource], forNote note: String, since: Date, id: String
+    ) throws -> [String] {
         var used = Set<String>()
         return try sources.map { source in
             var stored = earlierCopy(source, note: note, since: since, except: used)
@@ -245,7 +247,7 @@ extension VaultSession {
             guard let stored else {
                 // The record waits; the alert of the note must not repeat the failure at every run.
                 let message = attachmentFailure?.message ?? ""
-                attachmentFailure = nil
+                if !isNewRefusal(attachmentFailure, ofShare: id) { attachmentFailure = nil }
                 throw QuickCaptureError.failed(message: message)
             }
             used.insert(stored)
@@ -254,8 +256,8 @@ extension VaultSession {
     }
 
     /// An attachment beside `note` with the name ``storeAttachments(_:forNote:)`` would give `source` (whatever its
-    /// time and number), written since it was shared and holding the same bytes. The files are compared on disk,
-    /// not loaded.
+    /// time and number), written since it was shared and holding the same bytes (a photo may have lost its location).
+    /// Files are compared on disk; only a picture that differs is loaded.
     private func earlierCopy(_ source: AttachmentSource, note: String, since: Date, except: Set<String>) -> String? {
         let base: String
         let fileExtension: String
@@ -286,8 +288,14 @@ extension VaultSession {
             switch source {
             case .file(let original):
                 if FileManager.default.contentsEqual(atPath: original.path, andPath: url.path) { return path }
+                guard AttachmentKind(fileName: name) == .image,
+                    let data = try? Data(contentsOf: original, options: .mappedIfSafe),
+                    let copy = try? Data(contentsOf: url, options: .mappedIfSafe)
+                else { continue }
+                if PhotoLocation.isStoredCopy(copy, of: data) { return path }
             case .image(let data, _):
-                if (try? Data(contentsOf: url, options: .mappedIfSafe)) == data { return path }
+                guard let copy = try? Data(contentsOf: url, options: .mappedIfSafe) else { continue }
+                if PhotoLocation.isStoredCopy(copy, of: data) { return path }
             case .named, .drawing:
                 break
             }
