@@ -232,4 +232,52 @@ import VaultKit
         #expect(SharePlaces.load(from: group.url) == nil)
         #expect(mailbox.pending().count == 2)
     }
+
+    /// What was dictated to a shortcut on a locked device, one record for each of `vaults`.
+    private func dictated(for vaults: [UUID], in group: TempFolder) throws -> IntentRecordMailbox {
+        let mailbox = IntentRecordMailbox(directory: group.url.appending(path: IntentRecord.folderName))
+        for vault in vaults { try mailbox.submit(IntentRecord(vaultID: vault, kind: .inbox, text: "synthetic")) }
+        return mailbox
+    }
+
+    private func waiting(_ mailbox: IntentRecordMailbox) throws -> [UUID] {
+        try mailbox.pending().map { try mailbox.read($0).vaultID }
+    }
+
+    @Test func whatAShortcutLeftGoesOnlyWithItsRemovedVault() throws {
+        let group = try TempFolder()
+        let (removed, unreachable, other) = (UUID(), UUID(), UUID())
+        let mailbox = try dictated(for: [removed, unreachable, other], in: group)
+        let entry = try #require(try mailbox.pending().first { try mailbox.read($0).vaultID == removed })
+        try mailbox.markDone(entry, note: "1")
+        SharedLeftovers.remove(of: [unreachable], remembered: [removed, unreachable, other], in: group.url)
+        #expect(try waiting(mailbox).count == 3)
+        SharedLeftovers.remove(of: [removed], remembered: [unreachable, other], in: group.url)
+        #expect(try Set(waiting(mailbox)) == [unreachable, other])
+        // Nor the mark that said how far it was written.
+        #expect(try FileManager.default.contentsOfDirectory(atPath: mailbox.directory.path).count == 2)
+    }
+
+    /// The vault takes the ID of its server: its old ID leaves the list, the vault does not.
+    @Test func whatAShortcutLeftFollowsTheNewIDOfItsVault() throws {
+        let group = try TempFolder()
+        let (old, new, other) = (UUID(), UUID(), UUID())
+        let mailbox = try dictated(for: [old, other, old], in: group)
+        let before = mailbox.pending()
+        try mailbox.markDone(before[0], note: "1")
+        try group.write(IntentRecord.folderName + "/broken.json", "{")
+        // It cannot be written: that is said, and nothing is lost.
+        let files = FileManager.default
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: mailbox.directory.path)
+        #expect(throws: (any Error).self) { try SharedLeftovers.move(from: old, to: new, in: group.url) }
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: mailbox.directory.path)
+        #expect(try before.map { try mailbox.read($0).vaultID }.filter { $0 == old }.count == 2)
+        try SharedLeftovers.move(from: old, to: new, in: group.url)
+        SharedLeftovers.remove(of: [old], remembered: [new, other], in: group.url)
+        // The same records in the same order: the identity becomes the one of the note, the mark stays.
+        #expect(mailbox.pending().filter { $0.name != "broken.json" } == before)
+        #expect(try before.map { try mailbox.read($0).vaultID }.filter { $0 == new }.count == 2)
+        #expect(try before.map { try mailbox.read($0).vaultID }.contains(other))
+        #expect(mailbox.doneNote(for: before[0]) == "1")
+    }
 }
