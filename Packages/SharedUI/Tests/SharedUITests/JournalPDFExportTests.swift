@@ -93,7 +93,7 @@ import UniformTypeIdentifiers
         guard share > 0.1 else { return nil }
         let color = NSColor(
             srgbRed: sums.red / sums.count, green: sums.green / sums.count, blue: sums.blue / sums.count, alpha: 1)
-        return (color.hueComponent, share)
+        return (Double(color.hueComponent), share)
     }
 
     private static func footprint() -> Int {
