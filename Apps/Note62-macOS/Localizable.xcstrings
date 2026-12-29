@@ -239,6 +239,288 @@
         }
       }
     },
+    "Its folder was moved or deleted, or its settings cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeho složka byla přesunutá nebo smazaná, nebo nejde přečíst jeho nastavení."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its folder was moved or deleted, or its settings cannot be read."
+          }
+        }
+      }
+    },
+    "Journal Settings": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení deníku"
+          }
+        }
+      }
+    },
+    "Journal Settings…": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení deníku…"
+          }
+        }
+      }
+    },
+    "Journals": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deníky"
+          }
+        }
+      }
+    },
+    "Lock": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zamknout"
+          }
+        }
+      }
+    },
+    "locked": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zamčený"
+          }
+        }
+      }
+    },
+    "New Entry": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový zápis"
+          }
+        }
+      }
+    },
+    "New Journal": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nový deník"
+          }
+        }
+      }
+    },
+    "Note62 cannot stop a program that runs with your rights on a Mac from reading the files. Protect the journal with a password if nobody else may read it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 nezabrání programu, který na Macu běží s vašimi právy, aby soubory četl. Pokud deník nesmí číst nikdo jiný, ochraňte ho heslem."
+          }
+        }
+      }
+    },
+    "Offer photos and places of the day": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nabídnout fotky a místa z toho dne"
+          }
+        }
+      }
+    },
+    "Protect with a password": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chránit heslem"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protect with a password"
+          }
+        }
+      }
+    },
+    "Record the place": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisovat místo"
+          }
+        }
+      }
+    },
+    "ribbon.label.journals": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deníky"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journals"
+          }
+        }
+      }
+    },
+    "Right after leaving it": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hned po odchodu"
+          }
+        }
+      }
+    },
+    "The entry was changed elsewhere meanwhile, so the text was not written into it.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zápis se mezitím změnil jinde, proto se do něj text nezapsal."
+          }
+        }
+      }
+    },
+    "The folder of the journal has the same name.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stejně se jmenuje i složka deníku."
+          }
+        }
+      }
+    },
+    "The iPhone offers them when you write a new entry.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nabídne je iPhone, když píšete nový zápis."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The iPhone offers them when you write a new entry."
+          }
+        }
+      }
+    },
+    "The journal could not be locked": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník se nepodařilo zamknout"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The journal could not be locked"
+          }
+        }
+      }
+    },
+    "The journal is being changed right now. Try again in a moment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník se právě mění. Zkuste to za chvíli znovu."
+          }
+        }
+      }
+    },
+    "The journal is protected and its keys cannot be read, so nothing was written.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deník je chráněný a jeho klíče nejde přečíst, proto se nic nezapsalo."
+          }
+        }
+      }
+    },
+    "The settings could not be moved with the folder, so it is an ordinary folder now and agents may read it unless it is protected: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení se nepodařilo přesunout se složkou. Je z ní teď obyčejná složka a agenti ji smějí číst, pokud není chráněná: %@"
+          }
+        }
+      }
+    },
+    "The settings of a journal cannot be read": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nastavení některého deníku nejde přečíst"
+          }
+        }
+      }
+    },
+    "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text záznamu se nepodařilo uložit, takže deník zůstává otevřený. Odstraňte problém a poznámky zamkněte znovu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again."
+          }
+        }
+      }
+    },
+    "This belongs to a protected journal. Open the journal first.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tohle patří do chráněného deníku. Nejdřív deník otevřete."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This belongs to a protected journal. Open the journal first."
+          }
+        }
+      }
+    },
     "before the start": {
       "localizations": {
         "cs": {
@@ -343,32 +625,6 @@
         }
       }
     },
-    "Its folder was moved or deleted, or its settings cannot be read.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jeho složka byla přesunutá nebo smazaná, nebo nejde přečíst jeho nastavení."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Its folder was moved or deleted, or its settings cannot be read."
-          }
-        }
-      }
-    },
-    "Journal Settings": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nastavení deníku"
-          }
-        }
-      }
-    },
     "Journal settings not synchronized": {
       "localizations": {
         "cs": {
@@ -401,26 +657,6 @@
         }
       }
     },
-    "Journal Settings…": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nastavení deníku…"
-          }
-        }
-      }
-    },
-    "Journals": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deníky"
-          }
-        }
-      }
-    },
     "Last 24 Months": {
       "localizations": {
         "cs": {
@@ -441,42 +677,12 @@
         }
       }
     },
-    "Lock": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zamknout"
-          }
-        }
-      }
-    },
-    "locked": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "zamčený"
-          }
-        }
-      }
-    },
     "met": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
             "value": "splněno"
-          }
-        }
-      }
-    },
-    "New Entry": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nový zápis"
           }
         }
       }
@@ -513,16 +719,6 @@
         }
       }
     },
-    "New Journal": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nový deník"
-          }
-        }
-      }
-    },
     "not met": {
       "localizations": {
         "cs": {
@@ -533,58 +729,12 @@
         }
       }
     },
-    "Note62 cannot stop a program that runs with your rights on a Mac from reading the files. Protect the journal with a password if nobody else may read it.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Note62 nezabrání programu, který na Macu běží s vašimi právy, aby soubory četl. Pokud deník nesmí číst nikdo jiný, ochraňte ho heslem."
-          }
-        }
-      }
-    },
-    "Offer photos and places of the day": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nabídnout fotky a místa z toho dne"
-          }
-        }
-      }
-    },
     "partly met": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
             "value": "splněno částečně"
-          }
-        }
-      }
-    },
-    "Protect with a password": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chránit heslem"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Protect with a password"
-          }
-        }
-      }
-    },
-    "Record the place": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zapisovat místo"
           }
         }
       }
@@ -617,16 +767,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove the entry of “%@” for %@?"
-          }
-        }
-      }
-    },
-    "Right after leaving it": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hned po odchodu"
           }
         }
       }
@@ -879,16 +1019,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Task Views"
-          }
-        }
-      }
-    },
-    "The entry was changed elsewhere meanwhile, so the text was not written into it.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zápis se mezitím změnil jinde, proto se do něj text nezapsal."
           }
         }
       }
@@ -1275,58 +1405,6 @@
         }
       }
     },
-    "The folder of the journal has the same name.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stejně se jmenuje i složka deníku."
-          }
-        }
-      }
-    },
-    "The iPhone offers them when you write a new entry.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nabídne je iPhone, když píšete nový zápis."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The iPhone offers them when you write a new entry."
-          }
-        }
-      }
-    },
-    "The journal could not be locked": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deník se nepodařilo zamknout"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The journal could not be locked"
-          }
-        }
-      }
-    },
-    "The journal is protected and its keys cannot be read, so nothing was written.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deník je chráněný a jeho klíče nejde přečíst, proto se nic nezapsalo."
-          }
-        }
-      }
-    },
     "The notes and files are decrypted and stored as readable files again.": {
       "localizations": {
         "cs": {
@@ -1401,42 +1479,6 @@
         }
       }
     },
-    "The settings could not be moved with the folder, so it is an ordinary folder now and agents may read it unless it is protected: %@": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nastavení se nepodařilo přesunout se složkou. Je z ní teď obyčejná složka a agenti ji smějí číst, pokud není chráněná: %@"
-          }
-        }
-      }
-    },
-    "The settings of a journal cannot be read": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nastavení některého deníku nejde přečíst"
-          }
-        }
-      }
-    },
-    "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text záznamu se nepodařilo uložit, takže deník zůstává otevřený. Odstraňte problém a poznámky zamkněte znovu."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The text of an entry could not be saved, so the journal stays open. Fix the problem and lock the notes again."
-          }
-        }
-      }
-    },
     "These were moved into a protected folder but are not encrypted (they could not be, or notes outside the folder use them): %@": {
       "localizations": {
         "cs": {
@@ -1465,22 +1507,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "This agent runs on the server of your encrypted synchronization: the connection is encrypted with the key of the vault."
-          }
-        }
-      }
-    },
-    "This belongs to a protected journal. Open the journal first.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tohle patří do chráněného deníku. Nejdřív deník otevřete."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This belongs to a protected journal. Open the journal first."
           }
         }
       }
@@ -36620,32 +36646,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ je složka archivu, šablon nebo denních poznámek."
-          }
-        }
-      }
-    },
-    "The journal is being changed right now. Try again in a moment.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deník se právě mění. Zkuste to za chvíli znovu."
-          }
-        }
-      }
-    },
-    "ribbon.label.journals": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deníky"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Journals"
           }
         }
       }
