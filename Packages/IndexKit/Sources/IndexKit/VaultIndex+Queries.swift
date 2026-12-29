@@ -570,8 +570,7 @@ enum FTSQuery {
         guard !terms.isEmpty else { return nil }
         return terms.enumerated().map { offset, term in
             // A run of characters without spaces becomes a phrase of them, as it is stored (`UnspacedText`).
-            let text = UnspacedText.separated(term.text)
-            let quoted = "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+            let quoted = "\"" + UnspacedText.separated(term.text).replacingOccurrences(of: "\"", with: "\"\"") + "\""
             return prefixLast && offset == terms.count - 1 && !term.phrase ? quoted + "*" : quoted
         }.joined(separator: " ")
     }

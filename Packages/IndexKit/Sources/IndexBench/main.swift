@@ -13,6 +13,9 @@ import VaultKit
 // takes medians). `--prepare` only adds the notes the application benchmark opens (`Bench/Small note.md`,
 // `Bench/Large note.md`, about 1 MB) and exits.
 //
+// `--queries "a|b"` measures these searches too. With `--index-dir` the index stays there, so that a second run of a newer
+// build measures how it is brought up to date ("open the index" and "first indexing").
+//
 // With `--semantic [seconds]` it also measures the background work (docs/17) as the application runs it, with the model
 // and the reader of the system (for at most that many seconds, default 60): when the notes are done, when the
 // attachments are and the full text search meanwhile (Enrichment.swift). Then the size of the index and the search
@@ -20,7 +23,7 @@ import VaultKit
 
 let usage =
     "usage: index-bench <vault folder> [--index-dir <folder>] [--tsv <file>] [--prepare] [--semantic [seconds]]"
-    + " [--long-notes]  (--prepare and --long-notes write notes into the vault folder itself, run them on a copy)"
+    + " [--long-notes] [--queries \"a|b\"]  (--prepare and --long-notes write notes into the vault folder itself, run them on a copy)"
 var arguments = Array(CommandLine.arguments.dropFirst())
 var semanticSeconds: Double?
 if let position = arguments.firstIndex(of: "--semantic") {
@@ -39,6 +42,7 @@ if let position = arguments.firstIndex(of: "--semantic") {
 }
 let indexDirectory = takeOption("--index-dir").map { URL(fileURLWithPath: $0) }
 let tsvPath = takeOption("--tsv")
+let ownQueries = takeOption("--queries")?.split(separator: "|").map(String.init) ?? []
 let withLongNotes = arguments.firstIndex(of: "--long-notes").map { arguments.remove(at: $0) } != nil
 let prepareOnly = arguments.firstIndex(of: "--prepare").map { arguments.remove(at: $0) } != nil
 guard let folder = arguments.first else {
@@ -167,7 +171,7 @@ do {
         indexDirectory
         ?? URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("index-bench-\(UUID().uuidString)")
     defer { if indexDirectory == nil { try? FileManager.default.removeItem(at: directory) } }
-    let index = try VaultIndex.open(vault: vault, directory: directory)
+    let index = try await measure("open the index") { try VaultIndex.open(vault: vault, directory: directory) }
     let indexer = VaultIndexer(vault: vault, index: index)
 
     recordMemory("before indexing")
@@ -192,7 +196,7 @@ do {
     let typical = ["ukol", "zahrada kolo", "servis", "\"plán\""]
     let worst = ["viz", "souhrn do na", "s", "se", "ser", "nenalezeno"]
     let long = withLongNotes ? ["zvlastnislovo", "titulkovyvyraz", "s", "servis"] : []
-    for (group, queries) in [("typical", typical), ("worst", worst), ("long", long)] {
+    for (group, queries) in [("typical", typical), ("worst", worst), ("long", long), ("own", ownQueries)] {
         for query in queries {
             let median = try await medianMilliseconds(20) { _ = try await index.search(query) }
             record("search \(group) \"\(query)\" (median of 20)", median, "ms")

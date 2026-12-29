@@ -67,6 +67,13 @@ enum IndexWriter {
         }
     }
 
+    /// The title and the body for the full text search.
+    private static func insertText(of note: ParsedNote, rowID: Int64, db: Database) throws {
+        try db.run(
+            "INSERT INTO notes_fts(rowid, title, body) VALUES (?,?,?)",
+            [rowID, UnspacedText.separated(note.title), UnspacedText.separated(note.body)])
+    }
+
     private static func upsert(
         _ note: ParsedNote, write: NoteWrite, db: Database, now: Double, state: inout WriteState
     ) throws {
@@ -111,9 +118,7 @@ enum IndexWriter {
             rowID = db.lastInsertedRowID
         }
         state.affectedKeys.insert(nameKey)
-        try db.run(
-            "INSERT INTO notes_fts(rowid, title, body) VALUES (?,?,?)",
-            [rowID, UnspacedText.separated(note.title), UnspacedText.separated(note.body)])
+        try insertText(of: note, rowID: rowID, db: db)
         try replaceChunks(note.chunks, noteID: rowID, db: db)
 
         for alias in note.aliases {
