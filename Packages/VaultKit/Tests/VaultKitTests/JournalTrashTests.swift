@@ -47,6 +47,26 @@ import Testing
         }
     }
 
+    @Test(arguments: ["Trip", "Life/Trip", "Life"])
+    func anEmptyJournalKeepsItsMarkWhenTheTrashIsListed(trashed: String) throws {
+        try withVault { vault, folder in
+            let journal = trashed == "Trip" ? "Trip" : "Life/Trip"
+            try folder.mkdir(journal)
+            let journals = JournalStore(vault: vault)
+            try journals.save(at(journal))
+            let target = try vault.moveToTrash(trashed)
+            #expect(try vault.listTrash().isEmpty)
+            _ = try vault.listTrash()
+            try vault.restoreFromTrash(target, to: trashed)
+            #expect(journals.marks().journals == [at(journal)])
+
+            // When the empty folder goes, so does its mark.
+            _ = try vault.moveToTrash(trashed)
+            vault.removeEmptyTrashFolders()
+            #expect(!folder.exists(Self.store))
+        }
+    }
+
     @Test func anotherFolderOfTheTrashIsNoJournal() throws {
         try withJournal(at("Life/Trip")) { vault, folder, journals in
             _ = try vault.moveToTrash("Life/Trip")

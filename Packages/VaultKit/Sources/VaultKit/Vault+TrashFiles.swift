@@ -83,7 +83,8 @@ extension Vault {
         if ledger.isForeign {
             for key in keys { times[key] = moment }
         } else {
-            ledger.prune(keeping: TrashLedger.withAncestors(of: keys))
+            // An empty folder is there too: the undo and the mark of an empty journal need to know where it was.
+            ledger.prune(keeping: TrashLedger.withAncestors(of: keys).union(live.keys))
             for key in keys { times[key] = ledger.time(for: key) ?? moment }
             if locked && (changed || ledger != before || logExists()) { try? storeTrashLedger(ledger) }
         }
