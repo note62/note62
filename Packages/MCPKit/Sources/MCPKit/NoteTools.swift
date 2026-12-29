@@ -15,6 +15,7 @@ import VaultKit
 /// | `list_tags` | the tags of the vault with counts |
 /// | `get_outline` | the headings of a note |
 /// | `list_recent_notes`, `list_favorites`, `count_tasks`, `list_journals` | `OverviewTools.swift` |
+/// | `get_daily_note` | the daily note without `create` (`NoteDailyTools.swift`) |
 public func readOnlyNoteTools(_ configuration: NoteToolsConfiguration) -> [MCPTool] {
     let access = NoteAccess(configuration: configuration)
     return [
@@ -29,6 +30,7 @@ public func readOnlyNoteTools(_ configuration: NoteToolsConfiguration) -> [MCPTo
         favoritesTool(configuration, access),
         countTasksTool(configuration, access),
         listJournalsTool(configuration, access),
+        readDailyNoteTool(configuration, access),
     ].map { $0.needingJournals(access) }
 }
 

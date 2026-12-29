@@ -400,6 +400,7 @@ public final class McpServerModel {
         var configuration = NoteToolsConfiguration(vault: session.vault, index: index, excludedFolders: excluded)
         configuration.embedder = session.embedder
         configuration.searchesAttachmentText = now.attachmentText
+        configuration.followFavoriteOrder(in: defaults)
         let writes = writing ? writeConfiguration(for: session, notes: configuration) : nil
         return (configuration, Served(writes: writes, applied: now))
     }
@@ -445,6 +446,7 @@ public final class McpServerModel {
         writes.settleVault = { [weak session] in
             await MainActor.run { session?.allWindowsAreSaved() ?? true }
         }
+        writes.takeCaptures(for: session)
         followLocks(of: session, history: history)
         return writes
     }

@@ -60,6 +60,45 @@ enum OutputSchema {
             "state": oneOf(["open", "closed", "locked"]), "path": text("The folder; only of an open journal."),
         ], required: ["id", "name", "state"])
 
+    // MARK: - Writing
+
+    /// By the name of the tool.
+    static let writes: [String: JSONValue] = [
+        "create_note": written(), "add_task": written(), "capture": written(),
+        "update_task": writtenTask, "complete_task": writtenTask,
+        "log_habit": written(["date": day]), "unlog_habit": written(["date": day]),
+        "add_journal_entry": written(
+            [
+                "journal": text("The name of the journal."), "state": oneOf(["open", "closed", "locked"]), "date": day,
+                "path": text("The entry; only in an open journal."),
+            ], required: ["journal", "state", "date", "outcome", "summary"]),
+        "get_daily_note": dailyNote,
+    ]
+
+    /// The daily note: of the tool that only reads, the first two and the link.
+    static let dailyNote = object(
+        written([
+            "exists": boolean, "created": boolean, "content": text("The Markdown text."), "truncated": boolean,
+            "startCharacter": integer, "nextStartCharacter": integer,
+        ])["properties"]?.objectValue ?? [:], required: ["path", "exists"])
+
+    private static let writtenTask = written([
+        "nextDue": text("When the next one of a repeating task is due, as in list_tasks."), "nextLine": line,
+    ])
+
+    private static func written(
+        _ extra: [String: JSONValue] = [:], required: [String] = ["path", "outcome", "summary"]
+    ) -> JSONValue {
+        let common: [String: JSONValue] = [
+            "path": path, "summary": text("What was done, for a person."),
+            "outcome": oneOf(["applied", "proposed", "unchanged"]), "bytes": integer,
+            "version": text("The version that was replaced; of get_daily_note the one of the text."),
+            "proposal": text("The note with the proposal, when the caller may only propose."),
+            "note": text("An explanation for a person."), "link": link,
+        ]
+        return object(common.merging(extra) { _, new in new }, required: required)
+    }
+
     // MARK: - Parts
 
     static let path = text("The path in the vault.")

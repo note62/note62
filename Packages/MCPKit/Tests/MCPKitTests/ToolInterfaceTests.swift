@@ -31,6 +31,13 @@ struct ToolInterfaceTests {
         #expect(Self.describe(try #require(listing["outputSchema"])) == shape.output)
     }
 
+    @Test(arguments: Self.writingShapes)
+    func theShapeOfAWritingToolStays(_ shape: Shape) async throws {
+        let listing = try #require(try await ProgramEnv().tools[shape.tool]).listing
+        #expect(Self.describe(try #require(listing["inputSchema"])) == shape.input)
+        #expect(Self.describe(try #require(listing["outputSchema"])) == (Self.written + shape.output).sorted())
+    }
+
     struct Shape: Sendable, CustomTestStringConvertible {
         var tool: String
         var input: [String]
@@ -105,6 +112,56 @@ struct ToolInterfaceTests {
             output: [
                 "items* array", "items[].id* string", "items[].name* string", "items[].path string",
                 "items[].state* open|closed|locked", "nextCursor string",
+            ]),
+        Shape(
+            tool: "get_daily_note",
+            input: ["create boolean", "date string", "max_characters integer", "start_character integer"],
+            output: [
+                "bytes integer", "content string", "created boolean", "exists* boolean", "link string",
+                "nextStartCharacter integer", "note string", "outcome applied|proposed|unchanged", "path* string",
+                "proposal string", "startCharacter integer", "summary string", "truncated boolean", "version string",
+            ]),
+    ]
+
+    /// What every writing tool can answer with.
+    static let written = ["bytes integer", "link string", "note string", "proposal string", "version string"]
+    static let done = ["outcome* applied|proposed|unchanged", "path* string", "summary* string"]
+    static let writingShapes = [
+        Shape(
+            tool: "create_note", input: ["content string", "path string", "template string", "title string"],
+            output: done),
+        Shape(
+            tool: "add_task",
+            input: [
+                "due string", "heading string", "path string", "priority low|medium|high", "tags array",
+                "tags[] string", "text* string",
+            ], output: done),
+        Shape(
+            tool: "update_task",
+            input: [
+                "due string", "expected_text string", "id string", "line integer", "path string",
+                "priority low|medium|high|none", "state open|in-progress|done|cancelled|postponed",
+            ], output: done + ["nextDue string", "nextLine integer"]),
+        Shape(
+            tool: "complete_task", input: ["expected_text string", "id string", "line integer", "path string"],
+            output: done + ["nextDue string", "nextLine integer"]),
+        Shape(
+            tool: "log_habit", input: ["date string", "note string", "path* string"], output: done + ["date string"]),
+        Shape(tool: "unlog_habit", input: ["date string", "path* string"], output: done + ["date string"]),
+        Shape(tool: "capture", input: ["text* string"], output: done),
+        Shape(
+            tool: "add_journal_entry", input: ["date string", "journal* string", "text* string"],
+            output: [
+                "date* string", "journal* string", "outcome* applied|proposed|unchanged", "path string",
+                "state* open|closed|locked", "summary* string",
+            ]),
+        Shape(
+            tool: "get_daily_note",
+            input: ["create boolean", "date string", "max_characters integer", "start_character integer"],
+            output: [
+                "content string", "created boolean", "exists* boolean", "nextStartCharacter integer",
+                "outcome applied|proposed|unchanged", "path* string", "startCharacter integer", "summary string",
+                "truncated boolean",
             ]),
     ]
 

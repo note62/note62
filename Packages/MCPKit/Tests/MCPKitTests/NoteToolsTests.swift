@@ -18,7 +18,7 @@ struct NoteToolsTests {
             names == [
                 "search_notes", "read_note", "list_notes", "get_backlinks", "list_tasks", "list_tags", "get_outline",
                 "list_recent_notes", "list_favorites", "count_tasks",
-                "list_journals",
+                "list_journals", "get_daily_note",
             ])
         for tool in tools {
             #expect(tool["inputSchema"]?["type"] == "object")
