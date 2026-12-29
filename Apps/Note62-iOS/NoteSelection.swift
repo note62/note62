@@ -212,7 +212,7 @@ private struct NotesDialogs: ViewModifier {
     func body(content: Content) -> some View {
         content
             .noteHistory($dialogs.historyPath, in: session)
-            .templateNoteSheet($dialogs.newItem) { make in
+            .templateNoteSheet($dialogs.newItem, session: session) { make in
                 let made = await make()
                 // The window shows the note that was made, in the narrow layout too.
                 if made != nil { SceneOpenedNotes.announce(session) }

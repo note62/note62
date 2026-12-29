@@ -30,6 +30,16 @@ extension VaultSession {
         openAttachmentPath == nil ? activeTab?.view?.habitPath : nil
     }
 
+    /// A habit the session has just written, before the index names it.
+    func listNewHabit(atPath path: String, text: String) {
+        let store = enrichmentJob.habits
+        guard let today = habitToday, let habit = Habit(path: path, text: text, today: today),
+            !store.habits.contains(where: { $0.path == path })
+        else { return }
+        store.generation += 1
+        store.habits = (store.habits + [habit]).sorted(by: Habit.precedes)
+    }
+
     /// The day a habit is checked for and judged on.
     var habitToday: TaskDate? { TaskDate(now(), in: .current) }
 
