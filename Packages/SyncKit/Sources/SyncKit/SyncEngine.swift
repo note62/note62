@@ -136,13 +136,10 @@ public actor SyncEngine {
         var loaded: SyncState?
         do {
             loaded = try await storage.loadState()
-        } catch is SyncStateOfAnotherFolder {
-            // Nothing is known about this folder: both sides are joined and nothing is deleted. It is not asked how
-            // (the device synchronizes this vault already), so a run in the background does not stop either.
-            loaded = SyncState()
-            report.stateWasReset = true
         } catch {
-            loaded = nil
+            // Nothing is known about another folder: both sides are joined and nothing is deleted. It is not asked how
+            // (the device synchronizes this vault already), so a run in the background does not stop either.
+            loaded = error is SyncStateOfAnotherFolder ? SyncState() : nil
             report.stateWasReset = true
         }
         if let loaded, loaded.formatVersion > SyncState.currentFormatVersion {

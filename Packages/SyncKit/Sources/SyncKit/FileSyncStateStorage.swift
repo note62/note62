@@ -34,11 +34,9 @@ public struct FileSyncStateStorage: SyncStateStorage {
         guard let data = try? Data(contentsOf: stateURL) else { return nil }
         let state = try JSONDecoder().decode(SyncState.self, from: data)
         // A state of a newer version is the engine's to refuse.
-        if state.formatVersion <= SyncState.currentFormatVersion, let saved = state.folder, let now = currentFolder,
-            !saved.isSame(as: now)
-        {
-            throw SyncStateOfAnotherFolder()
-        }
+        guard state.formatVersion <= SyncState.currentFormatVersion, let saved = state.folder, let now = currentFolder
+        else { return state }
+        guard saved.isSame(as: now) else { throw SyncStateOfAnotherFolder() }
         return state
     }
 

@@ -40,3 +40,15 @@ final class StatesByPrincipal: @unchecked Sendable {
         }
     }
 }
+
+extension LiveSyncBackend {
+    /// The state in ``stateFolder(applicationSupport:vault:kind:principal:)``, used only for the folder it describes.
+    static func stateStorage(
+        applicationSupport: URL, vault: Vault, kind: SyncAdapterKind, principal: String
+    ) -> FileSyncStateStorage {
+        FileSyncStateStorage(
+            directory: stateFolder(
+                applicationSupport: applicationSupport, vault: vault.id, kind: kind, principal: principal),
+            vault: vault)
+    }
+}

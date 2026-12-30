@@ -292,16 +292,6 @@ public struct LiveSyncBackend: SyncBackend {
             .appendingPathComponent(VaultSupportFolder.syncStatePrefix + key, isDirectory: true)
     }
 
-    /// The state in ``stateFolder(applicationSupport:vault:kind:principal:)``, used only for the folder it describes.
-    static func stateStorage(
-        applicationSupport: URL, vault: Vault, kind: SyncAdapterKind, principal: String
-    ) -> FileSyncStateStorage {
-        FileSyncStateStorage(
-            directory: stateFolder(
-                applicationSupport: applicationSupport, vault: vault.id, kind: kind, principal: principal),
-            vault: vault)
-    }
-
     /// The lock journal of the vault: this device's id and the encryption for the locked notes (the public key
     /// only; nothing here needs the password).
     static func lockSupport(for vault: Vault) -> SyncLockSupport {
