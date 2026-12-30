@@ -21,6 +21,18 @@ private func definition(_ text: String) throws -> ViewDefinition {
         #expect(ViewBar.sections(for: try definition("type: calendar").layout) == [.filter, .properties])
     }
 
+    @Test func anIconSaysItsNameAndWhatItIsSetTo() {
+        let filter = ViewBarSection.filter.title
+        #expect(ViewBar.tooltip(of: .filter, activity: .none) == filter)
+        #expect(ViewBar.tooltip(of: .filter, activity: .count(4)) == "\(filter): 4")
+        #expect(ViewBar.tooltip(of: .filter, activity: .text("title ↑")) == "\(filter): title ↑")
+    }
+
+    @Test func aNarrowBarLosesTheTitlesFirstAndTheStateLast() {
+        #expect(ViewBarDetail.allCases.map(\.showsTitles) == [true, false, false])
+        #expect(ViewBarDetail.allCases.map(\.showsState) == [true, true, false])
+    }
+
     @Test func aViewWithNothingSetShowsNothingOnItsButtons() throws {
         let plain = try definition("type: table")
         for section in ViewBarSection.allCases {
