@@ -13,12 +13,10 @@ public enum CaptureDesk {
 
     /// The name a new quick note gets, by the language of the app at the moment it is made (never changed later:
     /// a vault is synchronized between devices in different languages, and there must not be two notes).
-    /// - Parameter localization: the language of the app, `cs` or anything else (English).
-    public static func defaultNoteName(
-        localization: String = Bundle.main.preferredLocalizations.first ?? "en"
-    ) -> String {
-        localization.hasPrefix("cs") ? "Zápisník.md" : "Scratchpad.md"
+    public static func defaultNoteName(in language: TextLanguage = .ofApp) -> String {
+        language.text(en: "Scratchpad.md", cs: "Zápisník.md")
     }
+
     /// A press of the mouse outside of the desk that closed it.
     public struct Press: Equatable, Sendable {
         /// Where, in screen coordinates.

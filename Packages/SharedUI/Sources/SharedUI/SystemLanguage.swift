@@ -1,4 +1,10 @@
 import Foundation
+import VaultKit
+
+extension TextLanguage {
+    /// The language the app runs in.
+    public static var ofApp: TextLanguage { TextLanguage(code: Bundle.main.preferredLocalizations.first) }
+}
 
 /// Which localization of the app the language of the system resolves to.
 public enum SystemLanguage {

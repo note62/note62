@@ -49,10 +49,10 @@ struct AgentWizardTests {
     }
 
     @Test func languageComesFromTheCode() {
-        #expect(AgentWizardLanguage(code: "cs") == .czech)
-        #expect(AgentWizardLanguage(code: "cs-CZ") == .czech)
-        #expect(AgentWizardLanguage(code: "en") == .english)
-        #expect(AgentWizardLanguage(code: nil) == .english)
+        #expect(TextLanguage(code: "cs") == .czech)
+        #expect(TextLanguage(code: "cs-CZ") == .czech)
+        #expect(TextLanguage(code: "en") == .english)
+        #expect(TextLanguage(code: nil) == .english)
     }
 
     @Test func answersReadBackFromTheMarker() {

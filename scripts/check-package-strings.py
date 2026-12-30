@@ -18,19 +18,36 @@ own `en.lproj`, which use the package. A literal inside `#if os(macOS)`, `os(iOS
 app that compiles it; any other condition counts for both apps. A new way of handing a literal to a localized
 parameter has to be added here; keeping to the ways above is enough.
 
+Besides the texts of the sources, every entry of every catalog in Apps (the names of the file types and the usage texts
+of `InfoPlist.xcstrings`, the phrases of the shortcuts, …) needs every language, and every string table of a package
+has to exist in every language with the same keys. The languages are the cases of `TextLanguage` (#1565).
+
 The compared keys ignore the kind of the format specifiers (`%@`, `%lld`, `%1$@`): the types of the interpolations
 cannot be read from the source.
 """
 
 import json
 import os
+import plistlib
 import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+LANGUAGE_FILE = "Packages/VaultKit/Sources/VaultKit/TextLanguage.swift"
+
+
+def languages_of(source):
+    """The codes of the cases of `TextLanguage`, the source language first."""
+    codes = re.findall(r'^    case \w+ = "([\w-]+)"$', source, re.MULTILINE)
+    if codes[:1] != ["en"] or len(codes) != len(re.findall(r"^    case ", source, re.MULTILINE)):
+        raise SystemExit(f"check-package-strings: cannot read the languages of {LANGUAGE_FILE}")
+    return tuple(codes)
+
+
 # The languages every text needs. The first one is the source: its text may be the key itself.
-LANGUAGES = ("en", "cs")
+with open(os.path.join(ROOT, LANGUAGE_FILE), encoding="utf-8") as language_file:
+    LANGUAGES = languages_of(language_file.read())
 
 # Every target with a catalog: the app whose `#if` branches it compiles, the catalog, and its sources (project.yml).
 TARGETS = {
@@ -278,17 +295,63 @@ def missing_languages(entry):
             if not {"stringUnit", "variations", "substitutions"} & set(texts.get(language, {}))}
 
 
+def table_keys(path):
+    """The keys of a `.strings` or `.stringsdict` file; for the latter the keys of its texts only."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if path.endswith(".stringsdict"):
+        return set(plistlib.loads(data))
+    return set(re.findall(r'^"((?:[^"\\]|\\.)+)"\s*=', data.decode("utf-8"), re.MULTILINE))
+
+
+def tables(package):
+    """The string tables of a package as {path of the table without its language: {language: keys}}."""
+    result = {}
+    for folder, _, files in os.walk(os.path.join(package, "Sources")):
+        parent, name = os.path.split(folder)
+        if name.endswith(".lproj"):
+            for file in sorted(files):
+                if file.endswith((".strings", ".stringsdict")):
+                    table = os.path.join(os.path.relpath(parent, ROOT), file)
+                    result.setdefault(table, {})[name.removesuffix(".lproj")] = table_keys(os.path.join(folder, file))
+    return result
+
+
 def own_keys(package):
     """The keys of the package's own string table, looked up with `bundle: .module`."""
-    keys = set()
-    for folder, _, files in os.walk(os.path.join(package, "Sources")):
-        if os.path.basename(folder) == "en.lproj":
-            for name in files:
-                if name.endswith((".strings", ".stringsdict")):
-                    with open(os.path.join(folder, name), encoding="utf-8") as f:
-                        for pair in re.findall(r'(?:^"([^"]+)"\s*=|<key>([^<]+)</key>)', f.read(), re.MULTILINE):
-                            keys.add(pair[0] or pair[1])
-    return keys
+    return set().union(*(languages.get(LANGUAGES[0], set()) for languages in tables(package).values()))
+
+
+def table_problems(table, languages):
+    """What a string table misses, or has too much, in a language compared with the source language."""
+    source = languages.get(LANGUAGES[0], set())
+    result = []
+    for language in LANGUAGES:
+        keys = languages.get(language)
+        if keys is None:
+            result.append(f"{table}: no table in {language}")
+            continue
+        result.extend(f"{table}: no translation ({language}): {key!r}" for key in sorted(source - keys))
+        result.extend(f"{table}: not in {LANGUAGES[0]}, but in {language}: {key!r}" for key in sorted(keys - source))
+    return result
+
+
+def entry_problems(path, strings):
+    """The entries of a catalog without a text in a language, whether a source uses them or not."""
+    return [f"{path}: no translation ({', '.join(sorted(missing))}): {key!r}"
+            for key, missing in ((key, missing_languages(entry)) for key, entry in strings.items()) if missing]
+
+
+def app_catalogs():
+    """Every string catalog of Apps."""
+    apps = os.path.join(ROOT, "Apps")
+    return sorted(os.path.relpath(os.path.join(folder, name), ROOT)
+                  for folder, _, files in os.walk(apps) for name in files if name.endswith(".xcstrings"))
+
+
+def load_catalog(path):
+    with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+        return json.load(f)["strings"]
 
 
 def swift_files(path):
@@ -354,13 +417,15 @@ def problems(texts, catalogs, exceptions):
 
 
 def main():
-    catalogs = {}
-    for target, (_, path, _) in TARGETS.items():
-        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-            catalogs[target] = json.load(f)["strings"]
+    catalogs = {target: load_catalog(path) for target, (_, path, _) in TARGETS.items()}
     folders = sorted(entry.name for entry in os.scandir(os.path.join(ROOT, "Apps")) if entry.is_dir())
     texts = collect_texts()
     found = unknown_folders([f"Apps/{name}" for name in folders]) + problems(texts, catalogs, EXCEPTIONS)
+    for path in app_catalogs():
+        found += entry_problems(path, load_catalog(path))
+    for package in sorted(os.listdir(os.path.join(ROOT, "Packages"))):
+        for table, languages in sorted(tables(os.path.join(ROOT, "Packages", package)).items()):
+            found += table_problems(table, languages)
     if found:
         print("\n".join(found), file=sys.stderr)
         print(f"check-package-strings: {len(found)} problems. Add the key and its translations to the catalog "

@@ -98,10 +98,37 @@ class ProblemsTests(unittest.TestCase):
         self.assertEqual(len(stale), 1)
 
     def test_every_language_but_the_source_is_asked_for(self):
-        self.assertEqual(check.LANGUAGES, ("en", "cs"))
+        self.assertEqual(check.LANGUAGES[0], "en")
+        self.assertIn("cs", check.LANGUAGES)
         self.assertEqual(check.missing_languages(entry()), set())
         self.assertEqual(check.missing_languages(entry(czech=False)), {"cs"})
         self.assertEqual(check.missing_languages({"shouldTranslate": False}), set())
+
+
+class LanguagesTests(unittest.TestCase):
+    def test_languages_are_the_cases_of_the_swift_file(self):
+        source = 'enum TextLanguage {\n    case english = "en"\n    case czech = "cs"\n    case german = "de"\n}\n'
+        self.assertEqual(check.languages_of(source), ("en", "cs", "de"))
+        for unreadable in ["", source.replace('"en"', '"x"'), source.replace(' = "de"', "")]:
+            with self.assertRaises(SystemExit):
+                check.languages_of(unreadable)
+
+    def test_a_table_needs_every_language_with_the_same_keys(self):
+        self.assertEqual(check.table_problems("T", {"en": {"a"}, "cs": {"a"}}), [])
+        self.assertEqual(check.table_problems("T", {"en": {"a"}}), ["T: no table in cs"])
+        self.assertEqual(check.table_problems("T", {"en": {"a", "b"}, "cs": {"a", "c"}}), [
+            "T: no translation (cs): 'b'", "T: not in en, but in cs: 'c'"])
+
+    def test_an_entry_that_no_source_uses_needs_every_language_too(self):
+        strings = {"NSCameraUsageDescription": entry(czech=False), "ok": entry()}
+        self.assertEqual(check.entry_problems("C", strings), ["C: no translation (cs): 'NSCameraUsageDescription'"])
+
+    def test_the_catalogs_and_tables_of_the_repository_are_found(self):
+        self.assertIn("Apps/Note62-iOS/InfoPlist.xcstrings", check.app_catalogs())
+        tables = check.tables(os.path.join(check.ROOT, "Packages/PreviewKit"))
+        self.assertTrue(tables)
+        for languages in tables.values():
+            self.assertTrue(languages["en"])
 
 
 class SourcesTests(unittest.TestCase):

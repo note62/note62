@@ -22,12 +22,18 @@ public struct ParaFolderNames: Sendable, Equatable {
         self.journal = journal
     }
 
-    public static let english = ParaFolderNames(
-        inbox: "Inbox", projects: "Projects", areas: "Areas", resources: "Resources", archive: "Archive",
-        journal: "Daily Notes")
-    public static let czech = ParaFolderNames(
-        inbox: "Inbox", projects: "Projekty", areas: "Oblasti", resources: "Zdroje", archive: "Archiv",
-        journal: "Denní poznámky")
+    /// The names in a language of the app. They are used once, when the folders are made: `vault.json` then holds the
+    /// paths of the roles, so another language never renames a folder.
+    public init(language: TextLanguage) {
+        self.init(
+            inbox: language.text(en: "Inbox", cs: "Inbox"), projects: language.text(en: "Projects", cs: "Projekty"),
+            areas: language.text(en: "Areas", cs: "Oblasti"), resources: language.text(en: "Resources", cs: "Zdroje"),
+            archive: language.text(en: "Archive", cs: "Archiv"),
+            journal: language.text(en: "Daily Notes", cs: "Denní poznámky"))
+    }
+
+    public static let english = ParaFolderNames(language: .english)
+    public static let czech = ParaFolderNames(language: .czech)
 
     /// `nil` for a role the template has no folder for.
     public func name(for role: FolderRole) -> String? {
