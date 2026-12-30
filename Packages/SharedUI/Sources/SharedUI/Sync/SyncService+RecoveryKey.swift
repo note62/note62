@@ -28,7 +28,8 @@ extension SyncService {
         try await exclusive {
             guard account.isEncrypted else { throw SyncSetupError.encryption(.serverNotEncrypted) }
             guard canRemoveRecoveryKey else {
-                throw SyncSetupError.encryption(.other("The owner of this server manages the recovery key."))
+                throw SyncSetupError.encryption(
+                    .other(String(localized: "The owner of this server manages the recovery key.")))
             }
             let key: VaultKey?
             do { key = try await keys.loadKey(account: keyAccount) } catch { throw Self.keychain(error) }

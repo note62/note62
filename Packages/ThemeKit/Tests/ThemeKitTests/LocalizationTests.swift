@@ -3,9 +3,10 @@ import Testing
 
 @testable import ThemeKit
 
-@Test func everyBuiltInTextHasBothTranslations() {
+@Test func everyBuiltInTextHasEveryTranslation() {
+    #expect(Set(ThemeText.languages).isSuperset(of: ["en", "cs"]))
     for theme in Theme.builtIn {
-        for language in ["cs", "en"] {
+        for language in ThemeText.languages {
             let name = theme.localizedName(languages: [language])
             #expect(!name.hasPrefix("theme."), "\(theme.id) \(language)")
         }

@@ -25,7 +25,7 @@ extension SyncService {
     /// this device is made sure to hold the key itself.
     public func setKeyShared(_ shared: Bool) async throws {
         guard let store = sharingStore else {
-            throw SyncSetupError.encryption(.other("The key store cannot share keys."))
+            throw SyncSetupError.encryption(.other(String(localized: "The key store cannot share keys.")))
         }
         try await exclusive {
             guard account.isEncrypted else { throw SyncSetupError.encryption(.serverNotEncrypted) }

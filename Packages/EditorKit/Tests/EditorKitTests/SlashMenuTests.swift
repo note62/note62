@@ -208,13 +208,22 @@ private func separators(_ query: String, lineStart: Bool = true, templates: [Sla
         #expect(badge.title(bundle: try bundle("en")) == "Badge")
     }
 
-    @Test func everyCommandHasATitleInBothLanguages() throws {
-        let cs = try bundle("cs")
-        let en = try bundle("en")
-        for item in SlashMenu.items {
-            #expect(item.title(bundle: cs) == item.czech, "\(item.id)")
-            #expect(item.title(bundle: en) == item.english, "\(item.id)")
+    @Test func everyCommandIsFoundByItsTitleInEveryLanguage() throws {
+        #expect(Set(Bundle.module.localizations).isSuperset(of: ["en", "cs"]))
+        for language in Bundle.module.localizations {
+            let bundle = try bundle(language)
+            for item in SlashMenu.items {
+                let title = item.title(bundle: bundle)
+                #expect(([item.english] + item.otherNames).contains(title), "\(item.id) \(language)")
+                #expect(language != "en" || title == item.english, "\(item.id)")
+                #expect(!item.keywords.contains { $0.contains("slash.") }, "\(item.id)")
+            }
         }
+    }
+
+    @Test func theWordsOfEveryLanguageFindACommand() {
+        for query in ["ukol", "úkol", "todo", "task"] { #expect(ids(query).contains("task"), "\(query)") }
+        for query in ["rovnice", "equation", "latex"] { #expect(ids(query) == ["math"], "\(query)") }
     }
 
     @Test func aTemplateTitleIsALocalizedFormat() throws {
