@@ -349,7 +349,7 @@ private func expectError(
         .invalidTheme(ThemeValidationError(message: "bad")), .idCollision("a"), .reservedID("a"), .fileSystem("a"),
     ]
     for error in errors {
-        for language in Bundle.module.localizations {
+        for language in ThemeText.languages {
             let text = error.localizedDescription(languages: [language])
             #expect(!text.contains("package.error."), "\(error) \(language)")
             #expect(!text.contains("%@"), "\(error) \(language)")
