@@ -1,7 +1,7 @@
 // Pictures and advertising blocks of a shared article (docs/10, #1586). The pages are made up.
 
 import { JSDOM } from "jsdom";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { readPage } from "../clipper/article.js";
 import { addMainPicture, largest, removeAds, samePicture } from "../clipper/pictures.js";
 
@@ -105,6 +105,8 @@ describe("the main picture", () => {
     ["a drawn logo", `<figure><img src="/logo.svg"></figure>`],
     ["an avatar", `<div class="author"><figure><img src="/jane.jpg"></figure></div>`],
     ["a small picture", `<figure><img src="/jane.jpg" width="48" height="48"></figure>`],
+    ["a wide tracking picture", `<figure><img src="/t.jpg" width="800" height="1"></figure>`],
+    ["a flat banner", `<figure><img src="/t.jpg" width="728" height="90"></figure>`],
     ["a picture of unknown size on its own", `<div><img src="/jane.jpg"></div>`],
     ["a recommended article", `<a href="/other"><figure><img src="/other.jpg" width="800"></figure></a>`],
     ["an advertisement", `<div class="adslot"><figure><img src="/shovel.jpg" width="800"></figure></div>`],
@@ -146,6 +148,17 @@ describe("advertising blocks", () => {
 });
 
 describe("addresses", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("a source for another medium is not taken before what the page shows", () => {
+    vi.stubGlobal("matchMedia", (media) => ({ matches: media === "screen" }));
+    const read = (inner) => pictures(markdown(`<article>${headline}<p>${filler}</p><picture>${inner}</picture>${text}</article>`));
+    const [print, screen] = ["print", "screen"].map((media) => `<source media="${media}" srcset="/${media}.jpg 1x">`);
+    expect(read(`${print}<img src="/plain.jpg">`)).toEqual(["https://news.example/plain.jpg"]);
+    expect(read(`${print}${screen}<img src="/plain.jpg">`)).toEqual(["https://news.example/screen.jpg"]);
+    expect(read(`${print}<img src="/blank.gif">`)).toEqual(["https://news.example/print.jpg"]);
+  });
+
   const places = ["srcset", "src", "data-src", "data-srcset", "source srcset", "source data-srcset"];
   const placeholders = {
     nothing: null,

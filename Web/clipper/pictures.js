@@ -70,6 +70,12 @@ function isPlaceholder(address) {
   return PLACEHOLDER.test(address) || (width !== undefined && Number(width) <= 64);
 }
 
+/** Whether the page would take its picture from `source` now: a source may be only for print or for another width. */
+function isForScreen(source) {
+  const media = source.getAttribute("media");
+  return !media || globalThis.matchMedia?.(media.slice(0, 1000)).matches !== false;
+}
+
 /**
  * The address of `image`. The page may give it in the set, a lazy-loading attribute, `src` or the sources of its
  * `picture`, with a placeholder in the others: the first one in the order below that is no placeholder is taken.
@@ -82,7 +88,8 @@ export function pictureAddress(image, base) {
   const isReal = (address) => address && !isPlaceholder(address);
   const sets = (element, names) => names.map((name) => largest(element.getAttribute(name), base));
   const picture = image.parentNode?.nodeName === "PICTURE" ? Array.from(image.parentNode.children) : [];
-  const sources = picture.filter((element) => element.nodeName === "SOURCE").slice(0, 20);
+  const every = picture.filter((element) => element.nodeName === "SOURCE").slice(0, 20);
+  const sources = every.filter(isForScreen);
   const plain = read("src");
   const isLazy = /lazy/i.test(image.getAttribute("class"));
   const all = LAZY.map(read);
@@ -102,6 +109,7 @@ export function pictureAddress(image, base) {
     ...sources.flatMap((source) => sets(source, ["srcset"])),
     plain,
     ...all,
+    ...every.flatMap((source) => sets(source, [...LAZY_SETS, "srcset"])),
   ];
   return addresses.find(isReal) ?? addresses.find(Boolean) ?? null;
 }
@@ -123,11 +131,12 @@ export function settlePictures(copy, base) {
   }
 }
 
-/** The width `image` is drawn in, else the one it says, else `null`. */
-function widthOf(image) {
-  if (image.clientWidth > 0) return image.clientWidth;
-  const said = Number.parseFloat(image.getAttribute("width"));
-  return said > 0 && !/%\s*$/.test(image.getAttribute("width")) ? said : null;
+/** The `side` (width or height) `image` is drawn in, else the one it says, else `null`. */
+function sideOf(image, side) {
+  const drawn = side === "width" ? image.clientWidth : image.clientHeight;
+  if (drawn > 0) return drawn;
+  const said = Number.parseFloat(image.getAttribute(side));
+  return said >= 0 && !/%\s*$/.test(image.getAttribute(side)) ? said : null;
 }
 
 const SIZING = new Set(
@@ -168,8 +177,10 @@ function isHidden(element) {
 
 /** Whether `image` can be the main picture: nothing hidden, no advertisement, logo, icon, face of an author or picture of another article. */
 function isMain(image, address, headline, isDeclared) {
-  const width = widthOf(image);
-  if ((width !== null && width < 200) || /\.svg$/i.test(new URL(address).pathname)) return false;
+  const width = sideOf(image, "width");
+  const height = sideOf(image, "height");
+  if ((width !== null && width < 200) || (height !== null && height < 100)) return false;
+  if (/\.svg$/i.test(new URL(address).pathname)) return false;
   if (image.checkVisibility?.() === false) return false;
   let isShown = isDeclared || width >= 300;
   // What holds the headline too is a part of the page, its name says nothing about the picture.
@@ -300,7 +311,7 @@ function isShort(element) {
 export function removeAds(document, copy) {
   const drawn = document.querySelectorAll("img");
   const icons = Array.from(copy.querySelectorAll("img")).filter((image, index) => {
-    const width = drawn[index] ? widthOf(drawn[index]) : null;
+    const width = drawn[index] ? sideOf(drawn[index], "width") : null;
     const address = pictureAddress(image, document.baseURI);
     return width === null ? address && /\.svg$/i.test(new URL(address).pathname) : width <= 64;
   });
