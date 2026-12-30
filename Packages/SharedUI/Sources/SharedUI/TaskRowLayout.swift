@@ -178,7 +178,8 @@ public struct CutTextLayout: Layout {
             // A cut text is narrower than its room; without its own width there would be a gap after it.
             let cut = view.sizeThatFits(ProposedViewSize(width: room, height: nil)).width
             let width = ideal <= room + 0.5 ? ideal : (cut < TaskRowLayout.stubWidth ? 0 : min(cut, room))
-            room = max(0, room - width)
+            // The texts before a cut one get nothing: a piece of a folder without the name of the note says nothing.
+            room = ideal <= room + 0.5 ? max(0, room - width) : 0
             return width
         }
         return widths.reversed()

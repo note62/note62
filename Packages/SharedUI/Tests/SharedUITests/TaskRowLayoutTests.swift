@@ -154,5 +154,26 @@ import Testing
         #expect(heights.first == 26)
         #expect(try #require(heights.last) > 40)
     }
+
+    /// The folder of a note is there only beside its whole name; the room left by a name that is not shown is not for it.
+    @Test func theFolderNeverStandsWithoutTheName() throws {
+        let note = "Renovation of the bathroom and kitchen"
+        for row in Array(stride(from: 16.0, to: 48, by: 0.5)) + [80, 160, 240, 300] {
+            let log = FrameLog()
+            let host = NSHostingView(
+                rootView: CutTextLayout {
+                    part("Home/", log).truncationMode(.head)
+                    part(note, log).truncationMode(.middle)
+                })
+            host.frame = CGRect(x: 0, y: 0, width: row, height: 30)
+            for _ in 0..<2 {
+                host.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.002))
+            }
+            let folder = log.frames["Home/"]?.width ?? 0
+            let name = log.frames[note]?.width ?? 0
+            #expect(folder == 0 || name >= natural(note) - 1, "row \(row): folder \(folder), name \(name)")
+        }
+    }
 }
 #endif
