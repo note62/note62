@@ -131,8 +131,7 @@ extension EditorSession {
     func templateItem(_ id: String) -> SlashItem? {
         guard id.hasPrefix("template:") else { return nil }
         return SlashItem(
-            id: id, english: id, czech: id, keywords: [], isBlock: true, symbol: .noteAdd, followUp: .none,
-            group: .templates)
+            id: id, english: id, isBlock: true, symbol: .noteAdd, followUp: .none, group: .templates)
     }
 
     /// Whether accepting the command `id` starts something that has to be looked at after the edit (the date

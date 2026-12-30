@@ -39125,6 +39125,54 @@
           }
         }
       }
+    },
+    "The key store cannot share keys.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úložiště klíčů neumí klíče sdílet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key store cannot share keys."
+          }
+        }
+      }
+    },
+    "The owner of this server manages the recovery key.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč pro obnovení spravuje vlastník tohoto serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The owner of this server manages the recovery key."
+          }
+        }
+      }
+    },
+    "This choice is not available for a protected note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato volba není u chráněné poznámky dostupná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This choice is not available for a protected note."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
