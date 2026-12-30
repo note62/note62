@@ -5,6 +5,7 @@ import { describe, expect, test } from "vitest";
 import fs from "node:fs";
 import { LIMITS, largest, readPage } from "../clipper/article.js";
 import { OUT, script } from "../scripts/clipper.mjs";
+import { renderMarkdown } from "../src/render.js";
 import { tokenRegExp } from "../src/task-grammar.js";
 
 const filler = "Tomatoes like a warm and sunny place, a deep bed and water in the morning. ".repeat(4);
@@ -19,6 +20,20 @@ function page(body, { title = "Growing tomatoes", url = "https://example.com/gar
 const article = (inner) => `<article><h2>Growing</h2><p>${filler}</p>${inner}<p>${filler}</p><p>${filler}</p></article>`;
 
 const markdown = (inner) => page(article(inner)).markdown;
+
+/** What the preview of Note62 makes of the article. */
+const rendered = (inner) => new JSDOM(renderMarkdown(markdown(inner))).window.document;
+
+/** `address` without the percent encoding the preview adds to a few characters. */
+const plain = (address) => address.replace(/%25/g, "%").replace(/%(5B|5C|5D|60|7C)/g, decodeURIComponent);
+
+/** Runs `work`, which takes seconds when its time grows with the square of the text. */
+function quickly(work) {
+  const start = performance.now();
+  const result = work();
+  expect(performance.now() - start).toBeLessThan(1500);
+  return result;
+}
 
 describe("what the page gives", () => {
   test("address, title, the article as Markdown and a plain preview", () => {
@@ -56,7 +71,43 @@ describe("what the page gives", () => {
   });
 });
 
+describe("the plain preview", () => {
+  const preview = (inner) => page(article(inner)).preview;
+
+  test("a loose list gives every text once", () => {
+    const text = preview("<ul><li><p>First instruction.</p><p>Second instruction.</p></li><li>Third.</li></ul>");
+    expect(text).toContain("\nFirst instruction.\nSecond instruction.\nThird.\n");
+    expect(text.split("First instruction.")).toHaveLength(2);
+  });
+
+  test("a nested list gives every text once", () => {
+    const text = preview("<ul><li>Outer <b>one</b><ul><li>Inner one</li></ul></li></ul>");
+    expect(text).toContain("\nOuter one\nInner one\n");
+    expect(text.split("Inner one")).toHaveLength(2);
+  });
+});
+
 describe("links and pictures", () => {
+  test.each([
+    "https://example.com/?literal=&copy;",
+    "https://example.com/?literal=&#169;&x=1",
+    "https://example.com/?path=C:\\",
+    "https://example.com/?a=`b",
+    "https://example.com/?a=$1$&b=%%x%%&c===y==",
+    "https://example.com/?a=![[Secret%20note]]",
+    "https://example.com/?a=1|2",
+  ])("the address %s goes through the preview unchanged", (address) => {
+    const attribute = address.replace(/&/g, "&amp;");
+    const both = `<a href="${attribute}">link</a> and <img src="${attribute}" alt="picture"> end`;
+    const row = `<tr><td>${filler}</td><td>2</td></tr>`;
+    for (const inner of [`<p>${both}</p>`, `<table><tr><td>${both}</td><td>1</td></tr>${row}</table>`]) {
+      const read = rendered(inner);
+      expect(read.querySelector("a[href*=example]").textContent).toBe("link");
+      expect(plain(read.querySelector("a[href*=example]").getAttribute("href"))).toBe(plain(new URL(address).href));
+      expect(plain(read.querySelector("img").getAttribute("src"))).toBe(plain(new URL(address).href));
+    }
+  });
+
   test("relative addresses become absolute, brackets are encoded", () => {
     const text = markdown(`<p><a href="../soil_(clay)">clay</a> <img src="/i/red one.jpg" alt="A [red] one"></p>`);
     expect(text).toContain("[clay](https://example.com/soil_%28clay%29)");
@@ -162,6 +213,49 @@ describe("page text is only text", () => {
   test("a fence inside a code block does not end it", () => {
     const text = markdown("<pre>```\n![[Secret note]]\n```</pre>");
     expect(text).toContain("````\n```\n![[Secret note]]\n```\n````");
+  });
+});
+
+describe("page text stays text in the preview", () => {
+  test("a carriage return does not end a code block of a list or a quote", () => {
+    const code = "<pre>x&#13;![[Secret note]]&#13;&#10;y</pre>";
+    const read = rendered(`<ul><li>${code}</li></ul><blockquote>${code}</blockquote>`);
+    expect(Array.from(read.querySelectorAll("pre"), (pre) => pre.textContent.trim())).toEqual([
+      "x\n![[Secret note]]\ny",
+      "x\n![[Secret note]]\ny",
+    ]);
+  });
+
+  test("no fence, strikethrough, table or list is made from text", () => {
+    const read = rendered(
+      `<p>~~<span>~ fence</span></p><p>~~struck~~ and ~<b>~a~</b>~</p><p>a | b<br>:-- | --:<br>c | d</p><p>1) one</p><p>+<span> two</span></p>`,
+    );
+    expect(read.querySelector("pre, s, table, ol, ul")).toBeNull();
+    expect(read.body.textContent).toContain("~~~ fence");
+    expect(read.body.textContent).toContain("a | b");
+  });
+
+  test("a list starts only with a whole number", () => {
+    expect(markdown(`<ol start="1e300"><li>a</li><li>b</li></ol>`)).toMatch(/^1\.\s+a\n+2\.\s+b$/m);
+    expect(markdown(`<ol start="4"><li>a</li><li>b</li></ol>`)).toMatch(/^4\.\s+a\n+5\.\s+b$/m);
+  });
+});
+
+describe("time does not grow with the square of the page", () => {
+  const spaces = "\u00a0".repeat(60000);
+
+  test.each([
+    ["spaces in a text", `<p>a${spaces}b</p>`],
+    ["spaces in a link", `<p><a href="/a">a${spaces}b</a></p>`],
+    ["spaces in a table", `<table><tr><td>a${spaces}b</td><td>1</td></tr><tr><td>2</td><td>3</td></tr></table>`],
+    ["spaces in a caption", `<table><caption>a${spaces}b</caption><tr><td>1</td><td>1</td></tr><tr><td>2</td><td>3</td></tr></table>`],
+    ["spaces at the end of a part of a code block", `<pre><span>a${" ".repeat(60000)}\u00a0</span>b</pre>`],
+    ["an inline code after a line break", `<p>a <code><br>${"b".repeat(60000)}</code></p>`],
+    ["backticks in a code block", `<pre>${"` ".repeat(200000)}</pre>`],
+    ["a set of pictures", `<p><img src="/a.jpg" srcset="${"a".repeat(60000)} b" alt="A"> text</p>`],
+    ["an attribute of a lazy picture", `<p><img class="lazy" data-a="${".jpg".repeat(20000)} x y" src="/a.jpg" alt="A"> text</p>`],
+  ])("%s", (_, inner) => {
+    expect(quickly(() => markdown(inner)).includes("Tomatoes like")).toBe(true);
   });
 });
 
