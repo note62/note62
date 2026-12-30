@@ -29,6 +29,7 @@ import VaultKit
             .sizeThatFits(in: CGSize(width: 440, height: 10_000)).height
     }
 
+    /// Keep the result until the end of the test: the folder is deleted with it.
     private func vault() throws -> TempFolder {
         let folder = try lockNotesFolder()
         try folder.write("Private/Chart.md", "# Chart\n\n![[chart.png]] ![[plan.png]]\n")
@@ -41,8 +42,9 @@ import VaultKit
 
     @Test(arguments: [LockFlow.lock(path: "Private", isFolder: true), .lock(path: "Secret.md", isFolder: false)])
     func theFirstSetUpFitsALowSheet(_ flow: LockFlow) async throws {
-        let session = try await makeLockSession(try vault(), services: lockServices())
-        defer { session.stop() }
+        let folder = try vault()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { withExtendedLifetime(folder) { session.stop() } }
         let model = LockFlowModel(session: session, flow: flow)
         await model.loadPlan()
         #expect(model.needsSetUp)
@@ -51,36 +53,71 @@ import VaultKit
         #expect(await model.perform() == false)
         #expect(model.error != nil, "no password was typed")
         #expect(height(form(model), in: Self.lowWindow) <= Self.lowWindow, "with an error")
-        #expect(idealHeight(form(model)) > Self.lowWindow, "a sheet that has the room shows everything")
+    }
+
+    /// The line of the counts has its place before they are known.
+    @Test func theSheetOfAFolderOpensInItsFinalHeight() async throws {
+        let folder = try lockNotesFolder()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        let model = LockFlowModel(session: session, flow: .lock(path: "Private", isFolder: true))
+        let first = idealHeight(form(model))
+        await model.loadPlan()
+        #expect(model.folderNotices == ["2 notes will be encrypted."])
+        #expect(idealHeight(form(model)) == first)
     }
 
     /// The counts of a folder come after the dialog opened: a sheet that keeps its first height must not cut it.
     @Test func thePlanReadAfterTheDialogOpenedFitsTheFirstHeight() async throws {
-        let session = try await makeLockSession(try vault(), services: lockServices())
-        defer { session.stop() }
+        let folder = try vault()
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { withExtendedLifetime(folder) { session.stop() } }
         let model = LockFlowModel(session: session, flow: .lock(path: "Private", isFolder: true))
         let first = idealHeight(form(model))
         await model.loadPlan()
+        #expect(model.plan.shared.map(\.path) == ["attachments/chart.png"])
         #expect(idealHeight(form(model)) > first)
         #expect(height(form(model), in: first) <= first)
     }
 
-    /// Every vault has a password of its own: the first set-up names the vault. A folder is called a folder.
-    @Test func theTextsNameTheVaultAndTheFolder() async throws {
-        let session = try await makeLockSession(try vault(), services: lockServices())
-        defer { session.stop() }
-        let folder = LockFlowModel(session: session, flow: .lock(path: "Private", isFolder: true))
-        let note = LockFlowModel(session: session, flow: .lock(path: "Secret.md", isFolder: false))
-        #expect(!session.vault.name.isEmpty && folder.setUpMessage.contains("“\(session.vault.name)”"))
-        #expect(folder.message.contains("this folder") && !folder.message.contains("this note"))
-        #expect(note.message.contains("this note"))
+    /// A folder is called a folder, and only what there is gets counted.
+    @Test func theTextsFitWhatIsProtected() async throws {
+        let folder = try vault()
+        try folder.write("Files/list.csv", "a,b")
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        func model(_ path: String, isFolder: Bool = true) async -> LockFlowModel {
+            let model = LockFlowModel(session: session, flow: .lock(path: path, isFolder: isFolder))
+            await model.loadPlan()
+            return model
+        }
+        let mixed = await model("Private")
+        #expect(mixed.message.hasPrefix("The notes and files in this folder"))
+        #expect(mixed.folderNotices.first == "3 notes and 2 other files will be encrypted.")
+        #expect(await model("Files").folderNotices == ["1 files will be encrypted."])
+        let note = await model("Secret.md", isFolder: false)
+        #expect(note.message.hasPrefix("The note will be encrypted.") && note.folderNotices.isEmpty)
+    }
+
+    /// Nothing is said when nothing is left to encrypt.
+    @Test func aFolderWithNothingToEncryptHasNoCounts() async throws {
+        let folder = try lockNotesFolder()
+        try FileManager.default.createDirectory(
+            at: folder.url.appendingPathComponent("Empty"), withIntermediateDirectories: true)
+        let session = try await makeLockSession(folder, services: lockServices())
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        let model = LockFlowModel(session: session, flow: .lock(path: "Empty", isFolder: true))
+        await model.loadPlan()
+        #expect(model.folderScope == FolderScope(notes: 0, files: 0))
+        #expect(model.folderNotices.isEmpty)
     }
 
     @Test func theRecoveryKeyFitsALowSheet() async throws {
         let store = MemoryKeyStore()
         await store.setFailsToStore(true)
-        let session = try await makeLockSession(try vault(), services: lockServices(store: store))
-        defer { session.stop() }
+        let folder = try vault()
+        let session = try await makeLockSession(folder, services: lockServices(store: store))
+        defer { withExtendedLifetime(folder) { session.stop() } }
         let model = LockFlowModel(session: session, flow: .lock(path: "Secret.md", isFolder: false))
         await model.loadPlan()
         model.password = "pw"

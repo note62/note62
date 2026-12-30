@@ -8,15 +8,21 @@ public struct SheetLayout<Texts: View, Controls: View>: View {
     private let title: Text
     private let texts: Texts
     private let controls: Controls
+    private let rigidHeight: CGFloat
 
-    public init(title: Text, @ViewBuilder texts: () -> Texts, @ViewBuilder controls: () -> Controls) {
+    /// `rigidHeight`: content up to this height does not shrink, so that a sheet grows with it (the password after
+    /// Touch ID). The default lies below the lowest window of the app (440 points).
+    public init(
+        title: Text, rigidHeight: CGFloat = 420, @ViewBuilder texts: () -> Texts, @ViewBuilder controls: () -> Controls
+    ) {
+        self.rigidHeight = rigidHeight
         self.title = title
         self.texts = texts()
         self.controls = controls()
     }
 
     public var body: some View {
-        SheetHeight { content }
+        SheetHeight(rigid: rigidHeight) { content }
             .frame(width: 440)
             .presentationSizing(.fitted)
     }
@@ -30,25 +36,24 @@ public struct SheetLayout<Texts: View, Controls: View>: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicatorsFlash(onAppear: true)
-            .frame(minHeight: 60)
             controls
         }
         .padding(24)
     }
 }
 
-/// The height of the content, never more. Content up to `rigid` keeps its height, so that a sheet grows with it (the
-/// password after Touch ID); only taller content shrinks to the height the sheet offers.
+/// The height of the content, never more. Content above `rigid` shrinks to the height the sheet offers, down to a few
+/// lines of the texts.
 private struct SheetHeight: Layout {
-    /// Below the lowest window of the app (440 points).
-    private let rigid: CGFloat = 420
+    let rigid: CGFloat
+    private let leastTexts: CGFloat = 60
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let content = subviews.first else { return .zero }
         var size = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
         guard let offered = proposal.height, offered < size.height else { return size }
-        let least = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: 0)).height
-        size.height = max(offered, least, min(size.height, rigid))
+        let least = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: 0)).height + leastTexts
+        size.height = max(offered, min(size.height, max(least, rigid)))
         return size
     }
 

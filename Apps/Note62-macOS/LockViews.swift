@@ -54,7 +54,7 @@ struct LockFlowSheet: View {
 
     private var unlockAll: some View {
         SheetLayout(title: Text(model.title)) {
-            Text("Touch ID or the password unlocks all password protected notes of this vault until they lock again.")
+            Text("Unlocks all protected notes of this vault until they lock again.")
                 .fixedSize(horizontal: false, vertical: true)
             // The opened way back with the recovery key makes the panel tall, so it scrolls as a whole.
             UnlockPanel(session: session, startsWithRecovery: model.startsWithRecovery)

@@ -36,8 +36,8 @@ extension LockFlowModel {
         let count = historyLoss ?? 0
         return String(
             localized: """
-                Saved conversations with the agent hold the text of these notes and cannot be encrypted (\(count)). \
-                If you protect the notes, those conversations are deleted. If you do not, nothing is changed.
+                Saved conversations with the agent that hold this text cannot be encrypted (\(count)). \
+                If you protect the notes, those conversations are deleted.
                 """)
     }
 }

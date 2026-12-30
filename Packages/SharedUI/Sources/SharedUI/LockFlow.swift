@@ -94,6 +94,11 @@ public final class LockFlowModel {
         return false
     }
 
+    var isFolder: Bool {
+        if case .lock(_, let isFolder) = flow { return isFolder }
+        return false
+    }
+
     public var isUnlockAll: Bool {
         switch flow {
         case .unlockAll, .resetPassword: true
@@ -147,33 +152,25 @@ public final class LockFlowModel {
         case .lock(_, isFolder: true):
             String(
                 localized: """
-                    The notes and files of this folder are encrypted and the plain files are removed from the vault. \
-                    Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. \
-                    Delete those if they held sensitive text. A saved conversation with the agent that held the text \
-                    of a note in this folder is encrypted too and opens only while the notes are unlocked. The records \
-                    an agent program keeps on its own and what an API provider received are out of the reach of Note62.
+                    The notes and files in this folder will be encrypted. What the trash, backups, the server or an \
+                    AI agent already have can stay readable.
                     """)
         case .lock:
             String(
                 localized: """
-                    The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: \
-                    backups, file versions of a server, the history of a synchronization. \
-                    Delete those if they held sensitive text. A saved conversation with the agent that held the text \
-                    of this note is encrypted too and opens only while the notes are unlocked. The records an agent \
-                    program keeps on its own and what an API provider received are out of the reach of Note62.
+                    The note will be encrypted. What the trash, backups, the server or an AI agent already have can \
+                    stay readable.
                     """)
-        case .unlockForGood(_, let isFolder):
-            if isFolder {
-                String(localized: "The notes and files are decrypted and stored as readable files again.")
-            } else {
-                String(localized: "The notes are decrypted and stored as plain Markdown files again.")
-            }
+        case .unlockForGood(_, isFolder: true):
+            String(localized: "The notes and files will be stored as readable files again.")
+        case .unlockForGood:
+            String(localized: "The note will be stored as a readable file again.")
         case .unlockAll, .resetPassword: ""
         case .recoveryKey:
             String(
                 localized: """
-                    A recovery key opens the locked notes when you forget the password. It replaces an earlier one. \
-                    Keep it somewhere safe and offline.
+                    The recovery key opens the protected notes when you forget the password, and replaces an \
+                    earlier key. Keep it somewhere safe and offline.
                     """)
         }
     }
@@ -182,9 +179,8 @@ public final class LockFlowModel {
     public var setUpMessage: String {
         String(
             localized: """
-                The vault “\(session.vault.name)” has no password for protected notes yet. Each vault has its own, \
-                and this one will protect the notes, folders and journals of this vault. It is not stored anywhere: \
-                without it and without the recovery key, they are lost for good.
+                This vault has no password yet. Every vault has its own. Without the password and the recovery key \
+                you cannot get to the content.
                 """)
     }
 

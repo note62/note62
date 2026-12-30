@@ -29,7 +29,8 @@ public struct LockFlowForm<SharedChoice: View>: View {
         if let recovery = model.recovery, model.historyLoss == nil {
             RecoveryKeyForm(key: recovery, model: model, palette: palette, onDone: onClose)
         } else {
-            SheetLayout(title: Text(model.title)) {
+            // The plan is read after the sheet opened and may add texts: they scroll in a sheet that does not grow.
+            SheetLayout(title: Text(model.title), rigidHeight: 0) {
                 texts
             } controls: {
                 if model.needsSetUp { passwordFields }
@@ -81,13 +82,17 @@ public struct LockFlowForm<SharedChoice: View>: View {
 
     /// What happens to the attachments: encrypted with the note, shared ones asked about, too big ones named.
     @ViewBuilder private var attachments: some View {
+        // Holds the line of the counts until they are known, so that the sheet opens in its final height.
+        if model.isPlanning, model.isFolder {
+            Text(verbatim: " ").font(.callout).accessibilityHidden(true)
+        }
         // A folder says how much is encrypted and which files are not; a note says it about its attachments.
         ForEach(model.folderNotices, id: \.self) { notice in
             Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
         }
         if model.folderScope == nil, !model.plan.exclusive.isEmpty {
             Text(
-                "Attachments used only by these notes (\(model.plan.exclusive.count)) are encrypted together with them."
+                "\(model.plan.exclusive.count) attachments used only by this note will be encrypted too."
             )
             .font(.callout).fixedSize(horizontal: false, vertical: true)
         }
@@ -166,7 +171,7 @@ public struct DeviceKeyNotice: View {
                 .accessibilityHidden(true)
             Text(
                 """
-                Touch ID is not available: the key could not be stored in the Keychain on this Mac. \
+                Touch ID is not available because its key could not be stored on this Mac. \
                 Unlock the notes with the password.
                 """
             )

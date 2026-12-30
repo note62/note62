@@ -19,9 +19,7 @@ extension LockFlowModel {
     /// What the dialog of a folder says before anything is changed: how much is encrypted and which files are not.
     public var folderNotices: [String] {
         guard let scope = folderScope else { return [] }
-        var lines = [
-            String(localized: "Notes to encrypt: \(scope.notes). Other files to encrypt: \(scope.files).")
-        ]
+        var lines = [Self.count(scope)].compactMap { $0 }
         if !plan.moving.isEmpty {
             let names = Self.names(plan.moving)
             lines.append(
@@ -41,8 +39,18 @@ extension LockFlowModel {
             let names = Self.names(plan.tooLarge)
             lines.append(String(localized: "Files over 50 MB stay readable (\(plan.tooLarge.count)): \(names)"))
         }
-        lines.append(String(localized: "Files of this folder that are in the trash stay as they are."))
         return lines
+    }
+
+    /// How much is encrypted, `nil` when there is nothing.
+    private static func count(_ scope: FolderScope) -> String? {
+        switch (scope.notes, scope.files) {
+        case (0, 0): nil
+        case (let notes, 0): String(localized: "\(notes) notes will be encrypted.")
+        case (0, let files): String(localized: "\(files) files will be encrypted.")
+        case (let notes, let files):
+            String(localized: "\(notes) notes and \(files) other files will be encrypted.")
+        }
     }
 
     func readableNotes(inFolder path: String) -> Int? {
