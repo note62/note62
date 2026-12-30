@@ -292,6 +292,16 @@ public struct LiveSyncBackend: SyncBackend {
             .appendingPathComponent(VaultSupportFolder.syncStatePrefix + key, isDirectory: true)
     }
 
+    /// The state in ``stateFolder(applicationSupport:vault:kind:principal:)``, used only for the folder it describes.
+    static func stateStorage(
+        applicationSupport: URL, vault: Vault, kind: SyncAdapterKind, principal: String
+    ) -> FileSyncStateStorage {
+        FileSyncStateStorage(
+            directory: stateFolder(
+                applicationSupport: applicationSupport, vault: vault.id, kind: kind, principal: principal),
+            vault: vault)
+    }
+
     /// The lock journal of the vault: this device's id and the encryption for the locked notes (the public key
     /// only; nothing here needs the password).
     static func lockSupport(for vault: Vault) -> SyncLockSupport {
@@ -365,7 +375,7 @@ public struct LiveSyncBackend: SyncBackend {
             let outcome = try await VaultConversion.transfer(
                 local: VaultLocalStore(vault: vault, syncsLockJournal: true), destination: destination,
                 options: SyncOptions(deviceName: deviceName), lock: Self.lockSupport(for: vault),
-                storage: FileSyncStateStorage(directory: staging), progress: progress)
+                storage: FileSyncStateStorage(directory: staging, vault: vault), progress: progress)
             return ConvertedVault(
                 outcome: outcome,
                 adopt: {
@@ -424,9 +434,8 @@ public struct LiveSyncBackend: SyncBackend {
         return SyncEngine(
             local: VaultLocalStore(vault: vault, syncsLockJournal: true),
             adapter: adapter,
-            storage: FileSyncStateStorage(
-                directory: Self.stateFolder(
-                    applicationSupport: applicationSupport, vault: vault.id, kind: account.kind, principal: principal)),
+            storage: Self.stateStorage(
+                applicationSupport: applicationSupport, vault: vault, kind: account.kind, principal: principal),
             history: history, options: options, lock: Self.lockSupport(for: vault),
             newNotes: VaultNewNoteRules.make(vault))
     }

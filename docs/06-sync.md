@@ -29,6 +29,13 @@ U Markdown souborů se navíc ukládá **obsah base verze** (`base/<hash>` vedle
 
 Plánované deníky (#1289, zatím neimplementováno): nastavení deníků `.note62/journals/` se bude synchronizovat jako stav zámků, viz [ADR 0015](adr/0015-journals.md#settings-of-a-journal).
 
+**The folder of a state (#1577):** a state decides about deletions only for the folder it describes, because more folders on one device can have the same vault ID. `FileSyncStateStorage` records that folder in the state (`SyncState.folder`, `SyncedFolder`) and compares it before every run. For another folder the run starts from an empty state: it joins both sides without a question, compares by content and deletes nothing (`SyncReport.stateWasReset`); the state then belongs to that folder.
+
+- A folder is known by its number (inode) and the UUID of its volume, so a vault that was moved or renamed, or is on a disk connected again, keeps its state. On a volume whose numbers do not last (exFAT, a network share) the path decides.
+- On iOS a vault in the container of the app keeps its state when the container gets another path, and also when the container was restored from a backup, where the vault and its state are both new in the same place.
+- A state written before the folder was recorded is taken for the state of the open folder and gets the record with the next run.
+- When it cannot be told whether it is the same folder (a vault moved to another disk, a folder restored on the Mac), it counts as another one.
+
 ## Algoritmus
 
 1. **Lokální změny:** sledování souborů (viz 01) označí změněné cesty. Při startu se porovnají mtime a velikost se stavem a u rozdílu se spočítá hash.
