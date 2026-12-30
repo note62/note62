@@ -289,7 +289,7 @@ public struct LiveSyncBackend: SyncBackend {
     static func stateFolder(applicationSupport: URL, vault: UUID, kind: SyncAdapterKind, principal: String) -> URL {
         let key = ContentHash.sha256Hex(Data("\(kind.rawValue)\n\(principal)".utf8)).prefix(16)
         return VaultSupportFolders.sync(applicationSupport: applicationSupport, vaultID: vault)
-            .appendingPathComponent("state-\(key)", isDirectory: true)
+            .appendingPathComponent(VaultSupportFolder.syncStatePrefix + key, isDirectory: true)
     }
 
     /// The lock journal of the vault: this device's id and the encryption for the locked notes (the public key

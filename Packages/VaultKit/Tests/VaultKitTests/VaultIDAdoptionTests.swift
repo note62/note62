@@ -203,6 +203,68 @@ struct VaultIDAdoptionTests {
         #expect(try Vault.open(at: setup.vault).id == setup.to)
     }
 
+    /// The sync state says what the files of one folder were: the vault keeps the state of its own folder, and what
+    /// the new ID had for another folder is not joined with it.
+    @Test func theSyncStateOfAnotherFolderIsNotTakenOver() throws {
+        let setup = try Setup()
+        defer { setup.folder.cleanup() }
+        let own = "support/Note62/\(VaultSupportFolder.name(for: setup.from))/sync"
+        let other = "support/Note62/\(VaultSupportFolder.name(for: setup.to))/sync"
+        try setup.folder.write("\(own)/state-a/state.json", "own\n")
+        try setup.folder.write("\(other)/state-a/state.json", "other\n")
+        try setup.folder.write("\(other)/state-b/state.json", "other\n")
+        try setup.folder.write("\(other)/account.json", "kept\n")
+        try VaultIDAdoption.adopt(
+            vaultAt: setup.vault, from: setup.from, to: setup.to, applicationSupport: setup.support)
+        #expect(setup.supportFile(setup.to, "sync/state-a/state.json") == "own\n")
+        #expect(setup.supportFile(setup.to, "sync/state-b/state.json") == nil)
+        #expect(setup.supportFile(setup.to, "sync/account.json") == "kept\n")
+        // Again, as after a crash at the end: the state that moved stays.
+        try setup.writeJournal()
+        #expect(VaultIDAdoption.finishPending(applicationSupport: setup.support).isEmpty)
+        #expect(setup.supportFile(setup.to, "sync/state-a/state.json") == "own\n")
+    }
+
+    /// An adoption that stops before any of its moves goes on without losing a state of the vault, and until then the
+    /// states are all in one place. The move is made to fail here: rights and flags of files do not do it everywhere
+    /// (the tests on Linux run as root).
+    @Test(arguments: 1...6)
+    func anAdoptionThatStopsAtAMoveKeepsEveryState(stop: Int) throws {
+        let setup = try Setup()
+        defer { setup.folder.cleanup() }
+        let folder = { (id: UUID) in "support/Note62/\(VaultSupportFolder.name(for: id))" }
+        let states = ["state-a", "state-b", "state-c"]
+        for state in states { try setup.folder.write("\(folder(setup.from))/sync/\(state)/state.json", "own\n") }
+        for state in ["state-a", "state-z"] {
+            try setup.folder.write("\(folder(setup.to))/sync/\(state)/state.json", "other\n")
+        }
+        try setup.folder.write("\(folder(setup.to))/sync/account.json", "kept\n")
+        try setup.folder.write("\(folder(setup.to))/sync/notice.json", "kept\n")
+        try setup.writeJournal()
+        #expect(try Vault.replaceVaultID(at: setup.vault, from: setup.from, to: setup.to) == .replaced)
+
+        struct Stopped: Error {}
+        var moves = 0
+        let record = VaultIDAdoption.Record(from: setup.from, to: setup.to, vaultPath: setup.vault.path)
+        do {
+            try VaultIDAdoption.moveSupportFolder(of: record, applicationSupport: setup.support) { source, target in
+                moves += 1
+                if moves == stop { throw Stopped() }
+                try FileManager.default.moveItem(at: source, to: target)
+            }
+        } catch is Stopped {}
+        let left = states.filter { setup.supportFile(setup.from, "sync/\($0)/state.json") == "own\n" }
+        let moved = states.filter { setup.supportFile(setup.to, "sync/\($0)/state.json") == "own\n" }
+        #expect(left == states && moved.isEmpty || left.isEmpty && moved == states)
+
+        #expect(VaultIDAdoption.finishPending(applicationSupport: setup.support).isEmpty)
+        for state in states { #expect(setup.supportFile(setup.to, "sync/\(state)/state.json") == "own\n") }
+        #expect(setup.supportFile(setup.to, "sync/state-z/state.json") == nil)
+        #expect(setup.supportFile(setup.to, "sync/account.json") == "kept\n")
+        #expect(setup.supportFile(setup.to, "sync/notice.json") == "kept\n")
+        #expect(setup.supportFile(setup.to, "history/index.json") == "history\n")
+    }
+
     @Test func aFolderOfTheOldUppercaseNameMovesToo() throws {
         let setup = try Setup()
         defer { setup.folder.cleanup() }
