@@ -714,6 +714,8 @@ The folders the app does something with have their own Lucide icon instead of `f
 
 The name never decides. The folders of the roles Projects, Areas and Resources are plain, and so are the subfolders of the special ones. A change of a role and a rename or a move show at once; a change made on another device shows within a few seconds.
 
+In the folder pickers of the iPhone and the iPad the first row, the vault itself, has the icon `house` (#1542), so it is not mistaken for the Inbox. The pickers on the Mac show no icons.
+
 Every place that shows the icon of a folder asks `VaultSession.folderIcon(atPath:)`: the tree (`noteIcon(of:)`), the preview of a dragged row, the choice of a folder and the settings. Folders cannot be favorites. A list that shows folders without an icon stays without one. A protected journal keeps the small lock behind its name, and the lock instead of the book in the list of the journals.
 
 The archive is also dimmed in the tree, see [14](14-temata.md).

@@ -55,7 +55,7 @@ Mimo `Apps/` a `Packages/` leží `Tools/`: samostatné Swift balíčky s přík
 | Soubor | Obsah | Synchronizuje se |
 | --- | --- | --- |
 | `vault.json` | `vaultID`, verze formátu, název, volitelně `folderRoles` (role složek, viz níže) | ne (sdílí se jen `vaultID`, přes `vault-id.json` na serveru) |
-| `settings.json` | nastavení vaultu (složka denních poznámek, šablony, ignorované cesty); klíče `dailyFolder`, `dailyFormat`, `dailyTemplate`, `templatesFolder`, `ignore`, viz [03](03-editor.md). Aplikace ho jen čte. Čas notifikací úkolů je nastavení aplikace, ne vaultu ([07](07-ukoly.md)) | ano |
+| `settings.json` | nastavení vaultu (složka denních poznámek, šablony, ignorované cesty); klíče `dailyFolder`, `dailyFormat`, `dailyTemplate`, `templatesFolder`, `ignore`, viz [03](03-editor.md). Aplikace zapisuje jen `templatesFolder` a `dailyTemplate` (volba v Nastavení a přejmenování nebo přesun složky, #1541), ostatní jen čte. Čas notifikací úkolů je nastavení aplikace, ne vaultu ([07](07-ukoly.md)) | ano |
 | `snippets/` | úryvky CSS pro náhled ([14](14-temata.md)) | ano |
 | `lock-keys/`, `locked.json`, `locked-folders/` | klíče a seznam zamčených poznámek a složek ([16](16-zamcene-poznamky.md)); soubory `*.lock` jsou jen dočasné zámky `flock` | ano, kromě `*.lock` (viz [06](06-sync.md)) |
 | `lock-journal/` | žurnál přechodů zámku: záznamy `<čas>-<zařízení>-<UUID>.json` a `acks/<zařízení>.json`, viz [16](16-zamcene-poznamky.md) | ano (jen tato složka a její `acks/`) |
