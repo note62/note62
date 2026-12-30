@@ -85,7 +85,8 @@ private struct VaultRolesForm: View {
                 ForEach(FolderRole.allCases, id: \.self) { role in
                     LabeledContent(Self.title(role)) {
                         RoleFolderPopup(
-                            folders: model.folders(for: role), allowsDontUse: role == .journal,
+                            folders: model.folders(for: role), allowsNone: model.canBeUnassigned(role),
+                            allowsDontUse: role == .journal,
                             icon: session.folderIcon, selection: binding(for: role))
                     }
                 }
@@ -131,6 +132,7 @@ private struct VaultRolesForm: View {
         case .resources: "Resources"
         case .archive: "Archive"
         case .journal: "Daily Notes"
+        case .newJournals: "Journals"
         }
     }
 
@@ -144,6 +146,7 @@ private struct VaultRolesForm: View {
 /// which have the icon of the tree.
 struct RoleFolderPopup: View {
     let folders: [String]
+    let allowsNone: Bool
     let allowsDontUse: Bool
     let icon: @MainActor (String) -> AppIcon
     @Binding var selection: RoleChoice
@@ -151,9 +154,9 @@ struct RoleFolderPopup: View {
 
     var body: some View {
         Menu {
-            choice(.notAssigned) { Text("Not assigned").italic() }
+            if allowsNone { choice(.notAssigned) { Text("Not assigned").italic() } }
             if allowsDontUse { choice(.dontUse) { Text("Don’t use").italic() } }
-            Divider()
+            if allowsNone || allowsDontUse { Divider() }
             ForEach(folders, id: \.self) { name in
                 choice(.folder(name)) { Label(name, icon: icon(name)) }
             }

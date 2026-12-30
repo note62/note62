@@ -39,6 +39,8 @@ public enum JournalError: Error, Equatable, Sendable {
     case alreadyExists(String)
     /// The folder has another purpose: the archive, the templates or the daily notes.
     case reservedFolder(String)
+    /// The folder for new journals is a journal or lies in one; journals cannot be nested.
+    case folderInJournal(String)
     /// The journal is gone (renamed, moved or deleted meanwhile).
     case notFound(String)
     /// The journal is being protected or moved to the trash.

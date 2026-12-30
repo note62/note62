@@ -114,15 +114,15 @@ import VaultKit
         _ = await session.moveItems(["Příchozí"], into: "Books")
         #expect(
             special(session) == [
-                "Depot": .archive, "Letters": .journal, "Books/Příchozí": .inbox, "Dny": .dailyNotes,
-                "Forms": .template, "Work/attachments": .attachment,
+                "Depot": .archive, "Journals": .journal, "Journals/Letters": .journal, "Books/Příchozí": .inbox,
+                "Dny": .dailyNotes, "Forms": .template, "Work/attachments": .attachment,
             ])
         #expect(dimmed(session) == ["Depot", "Depot/2025", "Depot/Inbox"])
         // A new folder of the old name is an ordinary one.
         _ = try await session.makeFolder(named: "Sklad")
-        _ = try await session.makeFolder(named: "Diary")
+        _ = try await session.makeFolder(named: "Diary", in: "Journals")
         #expect(session.folderIcon(atPath: "Sklad") == .folder)
-        #expect(session.folderIcon(atPath: "Diary") == .folder)
+        #expect(session.folderIcon(atPath: "Journals/Diary") == .folder)
     }
 
     @Test func theMarkMakesAJournal() async throws {
@@ -130,10 +130,10 @@ import VaultKit
         let session = try await makeIndexedSession(folder)
         defer { withExtendedLifetime(folder) { session.stop() } }
         let path = try await session.createJournal(named: "Diary", settings: JournalSettings(path: ""))
-        try folder.write("Diary/2026/2026-12-30.md", "Text.\n")
+        try folder.write("Journals/Diary/2026/2026-12-30.md", "Text.\n")
         await session.reload()
         #expect(session.folderIcon(atPath: path) == .journal)
-        #expect(session.folderIcon(atPath: "Diary/2026") == .folder, "a subfolder is an ordinary folder")
+        #expect(session.folderIcon(atPath: "Journals/Diary/2026") == .folder, "a subfolder is an ordinary folder")
 
         // A mark of another device: nothing in the vault itself changes.
         try JournalStore(vault: session.vault).create(JournalSettings(path: "Books"), forbidding: [])
@@ -164,7 +164,7 @@ import VaultKit
         let session = try await makeIndexedSession(folder)
         defer { withExtendedLifetime(folder) { session.stop() } }
         let path = try await session.createJournal(named: "Diary", settings: JournalSettings(path: ""))
-        try folder.write("Diary/2026-12-30.md", "Text.\n")
+        try folder.write("Journals/Diary/2026-12-30.md", "Text.\n")
         await session.reload()
         _ = try await session.moveToTrash(path)
         try await session.restoreLastTrashed()

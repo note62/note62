@@ -9,6 +9,12 @@ public enum JournalText {
         case .alreadyExists(let path): String(localized: "“\(path)” exists already. Nothing was replaced.")
         case .reservedFolder(let path):
             String(localized: "“\(path)” is the folder of the archive, the templates or the daily notes.")
+        case .folderInJournal(let path):
+            String(
+                localized: """
+                    “\(path)” is a journal or lies in one, so no journal can be created there. \
+                    Choose another folder for new journals in Settings › Folders and Roles.
+                    """)
         case .notFound(let path): String(localized: "“\(path)” no longer exists.")
         case .busy: String(localized: "The journal is being changed right now. Try again in a moment.")
         case .locked: String(localized: "The journal is locked. Unlock it and try again.")

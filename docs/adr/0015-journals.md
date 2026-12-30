@@ -37,7 +37,7 @@ One file per journal, `.note62/journals/<id>.json`, where `<id>` is the same has
 
 Journals cannot be nested and cannot be the vault root, the trash, the archive, the templates or the folder of daily notes.
 
-**New Journal** creates the folder in the root of the vault. In the first version an existing folder cannot become a journal and a journal cannot stop being one.
+**New Journal** creates the folder in the folder for new journals: the role Journals in Folders and Roles (`newJournals` in `vault.json`, [01](../01-architektura.md#role-složek)), `Journals` without a choice (#1547; at first it was the root of the vault). Existing journals stay where they are, and a journal is one wherever its folder lies. A folder that is a journal or lies in one cannot be chosen. When the folder for new journals is a journal all the same (a journal called `Journals` from earlier, a folder that was moved), New Journal creates nothing and asks for another folder, rather than putting the journal elsewhere without a word. In the first version an existing folder cannot become a journal and a journal cannot stop being one.
 
 ## Entries
 
@@ -163,7 +163,7 @@ Each is at most about 800 added lines; J5 to J7 are split further when they grow
 
 Decided on 29 December 2026 (issue #1289).
 
-1. New Journal creates the folder in the root of the vault.
+1. New Journal creates the folder in the folder for new journals, `Journals` by default (changed by #1547).
 2. An existing folder cannot become a journal, and a journal cannot stop being one, in the first version.
 3. A protected journal asks for Face ID, Touch ID or the password every time it is closed, also when the notes are already unlocked, and closes again by its own time after it is left.
 4. Unlocking a journal also unlocks the other locked notes; other protected journals stay closed.

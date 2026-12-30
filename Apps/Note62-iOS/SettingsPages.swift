@@ -159,9 +159,11 @@ struct FolderRolesSettingsPage: View {
             Self.title(role),
             selection: Binding(get: { model.choice(for: role) }, set: { model.set($0, for: role) })
         ) {
-            Text("Not assigned").tag(RoleChoice.notAssigned)
-            if role == .journal { Text("Don’t use").tag(RoleChoice.dontUse) }
-            Divider()
+            if model.canBeUnassigned(role) {
+                Text("Not assigned").tag(RoleChoice.notAssigned)
+                if role == .journal { Text("Don’t use").tag(RoleChoice.dontUse) }
+                Divider()
+            }
             ForEach(model.folders(for: role), id: \.self) { name in
                 Label(name, icon: session.folderIcon(atPath: name)).tag(RoleChoice.folder(name))
             }
@@ -176,6 +178,7 @@ struct FolderRolesSettingsPage: View {
         case .resources: "Resources"
         case .archive: "Archive"
         case .journal: "Daily Notes"
+        case .newJournals: "Journals"
         }
     }
 }

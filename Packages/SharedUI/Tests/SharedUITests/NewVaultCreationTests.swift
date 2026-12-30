@@ -111,7 +111,8 @@ struct NewVaultCreationTests {
         let root = session.vault.rootURL
         #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("Welcome.md").path))
         for role in FolderRole.allCases {
-            #expect(isFolder(root.appendingPathComponent(ParaFolderNames.forApp.name(for: role))))
+            guard let name = ParaFolderNames.forApp.name(for: role) else { continue }
+            #expect(isFolder(root.appendingPathComponent(name)))
         }
     }
 

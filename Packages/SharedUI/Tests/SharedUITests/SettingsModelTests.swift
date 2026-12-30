@@ -64,7 +64,8 @@ import VaultKit
         model.createParaStructure(names: .english)
         #expect(model.failure == nil)
         for role in FolderRole.allCases {
-            #expect(model.choice(for: role) == .folder(ParaFolderNames.english.name(for: role)))
+            guard let name = ParaFolderNames.english.name(for: role) else { continue }
+            #expect(model.choice(for: role) == .folder(name))
         }
         #expect(model.folders(for: .inbox).contains("Archive"))
         #expect(changes.count == 1)
