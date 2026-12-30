@@ -151,7 +151,7 @@ extension VaultSession {
         return openAttachmentPath == nil && openView == nil && taskView == nil && externalFile == nil
     }
 
-    private func reportClosedNote() {
+    func reportClosedNote() {
         attachmentFailure = AttachmentFailure(
             name: nil,
             message: String(localized: "The note was closed before the file was ready, so nothing was added."))

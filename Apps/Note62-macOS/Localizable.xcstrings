@@ -3633,18 +3633,34 @@
         }
       }
     },
-    "What you have written is not saved yet.": {
+    "What you have written and the photos are not saved yet.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Napsaný text zatím není uložený."
+            "value": "Napsaný text a fotky zatím nejsou uložené."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What you have written is not saved yet."
+            "value": "What you have written and the photos are not saved yet."
+          }
+        }
+      }
+    },
+    "Discard": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahodit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard"
           }
         }
       }

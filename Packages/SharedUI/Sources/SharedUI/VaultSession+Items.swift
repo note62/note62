@@ -123,7 +123,7 @@ final class ItemTracking {
     /// ``VaultSession/unmarkedJournals``.
     var unmarkedJournals: [String] = []
     /// The entries that are being written in the pages of the journals (``VaultSession/journalDraft(in:)``).
-    var journalDrafts: [NewJournalEntryModel] = []
+    var journalDrafts: [JournalEntryDraft] = []
     /// The open sheets of New Entry (iPhone and iPad), and where what is typed in them is kept.
     @ObservationIgnored var entryDrafts: [OpenEntryDraft] = []
     @ObservationIgnored var entryDraftStore: JournalDraftStore?

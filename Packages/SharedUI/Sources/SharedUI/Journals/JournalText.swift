@@ -24,8 +24,9 @@ public enum JournalText {
         switch notice {
         case .failed(let error): message(error)
         case .photoNotStored(let failure):
-            String(localized: "The picture could not be added, so the entry was not saved. \(failure.message)")
+            String(localized: "The picture could not be added, so the entry was not saved. \(failure.namedMessage)")
         case .photoUnreadable: String(localized: "A picture could not be read, so it was not added.")
+        case .photosNotAdded(let failures): failures.map(\.namedMessage).joined(separator: "\n")
         case .placeNotRecorded: String(localized: "This journal does not record places, so nothing was added.")
         case .keptEntryIsLocked:
             String(

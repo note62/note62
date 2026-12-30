@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import LockKit
 import Observation
@@ -30,14 +31,20 @@ public struct JournalSuggestion: Sendable {
 public struct JournalPhoto: Hashable, Sendable {
     public var data: Data
     public var fileExtension: String
+    /// The name of a chosen file, without the extension; the attachment is named after it, otherwise after the entry.
+    public var name: String?
 
-    public init(data: Data, fileExtension: String) {
+    public init(data: Data, fileExtension: String, name: String? = nil) {
         self.data = data
         self.fileExtension = fileExtension
+        self.name = name
     }
+
+    var fileName: String? { name.map { fileExtension.isEmpty ? $0 : "\($0).\(fileExtension)" } }
 }
 
-/// **New Entry** of a journal with the picked suggestions and the place (ADR 0015), by the settings of the journal.
+/// **New Entry** of a journal with the photos, the picked suggestions and the place (ADR 0015), by the settings of the
+/// journal: the sheet of the iPhone and iPad, and the form in the page of a journal on the Mac.
 /// Nothing is written into the vault before ``finish()``; what is typed is kept on the device until then.
 @MainActor
 @Observable
@@ -51,10 +58,13 @@ public final class JournalEntryDraft: Identifiable {
 
         public let id: UUID
         public let content: Content
+        /// A chosen photo in small, made together with its reading.
+        let preview: CGImage?
 
-        init(id: UUID = UUID(), content: Content) {
+        init(id: UUID = UUID(), content: Content, preview: CGImage? = nil) {
             self.id = id
             self.content = content
+            self.preview = preview
         }
     }
 
@@ -63,6 +73,8 @@ public final class JournalEntryDraft: Identifiable {
         case failed(JournalError)
         case photoNotStored(AttachmentFailure)
         case photoUnreadable
+        /// Chosen photos that were left out.
+        case photosNotAdded([AttachmentFailure])
         /// The suggestion was only a place and the journal does not record places.
         case placeNotRecorded
         /// An entry that was left unfinished is kept encrypted and the notes are locked.
@@ -101,6 +113,11 @@ public final class JournalEntryDraft: Identifiable {
     @ObservationIgnored var keeping = Keeping()
     /// What ``finish()`` writes into; a new one after an attempt that failed.
     @ObservationIgnored private var entry: NewJournalEntryModel
+    /// Where the journal went while ``finish()`` was running.
+    @ObservationIgnored private var movedTo: String?
+    /// The chosen photos that are being read (JournalEntryDraft+Photos.swift).
+    var photosBeingRead = 0
+    @ObservationIgnored var photoReading: Task<Void, Never>?
     /// The pictures that the running ``finish()`` has stored.
     @ObservationIgnored private var stored: [Pick.ID: StoredPhoto] = [:]
 
@@ -121,7 +138,12 @@ public final class JournalEntryDraft: Identifiable {
     public var journal: String { entry.journal }
     public var offersSuggestions: Bool { settings?.suggestions ?? false }
     public var recordsPlace: Bool { settings?.recordPlace ?? false }
-    public var canFinish: Bool { !isWorking && (!picks.isEmpty || !text.allSatisfy(\.isWhitespace)) }
+    public var canFinish: Bool { !isWorking && hasTextOrPicks }
+    private var hasTextOrPicks: Bool { !picks.isEmpty || !text.allSatisfy(\.isWhitespace) }
+    /// Whether there is something for the entry that is not in the vault, also while it is being written.
+    var isUnwritten: Bool { hasTextOrPicks || photosBeingRead > 0 }
+    /// The last attempt to write the entry failed.
+    private(set) var couldNotBeSaved = false
     /// Whether closing without saving loses something.
     public var hasContent: Bool { canFinish || placeSource == .user }
 
@@ -142,9 +164,7 @@ public final class JournalEntryDraft: Identifiable {
             // A kind that has no form of its own here (a song, a contact): its name.
             contents = [.text(Self.line(suggestion.title))]
         }
-        for content in contents where content != .text("") && !picks.contains(where: { $0.content == content }) {
-            picks.append(Pick(content: content))
-        }
+        take(contents.map { Pick(content: $0) })
         guard !places.isEmpty else { return }
         if recordsPlace {
             var names: [String] = []
@@ -152,6 +172,13 @@ public final class JournalEntryDraft: Identifiable {
             if placeSource != .user { setPlace(names.joined(separator: ", "), from: .suggestion) }
         } else if contents.isEmpty, notice == nil {
             notice = .placeNotRecorded
+        }
+    }
+
+    /// The same thing twice is one.
+    func take(_ new: [Pick]) {
+        for pick in new where pick.content != .text("") && !picks.contains(where: { $0.content == pick.content }) {
+            picks.append(pick)
         }
     }
 
@@ -196,8 +223,16 @@ public final class JournalEntryDraft: Identifiable {
 
     /// The journal was renamed in the app.
     func follow(to journal: String) {
-        guard !isWorking, let new = session?.newJournalEntry(in: journal, on: date) else { return }
+        guard !isWorking else {
+            movedTo = journal
+            return
+        }
+        guard let new = session?.newJournalEntry(in: journal, on: date) else { return }
         entry = new
+        if case .failed(.notFound) = notice {
+            notice = nil
+            otherJournals = []
+        }
     }
 
     /// `text` on one line.
@@ -215,13 +250,17 @@ public final class JournalEntryDraft: Identifiable {
         isWorking = true
         defer { isWorking = false }
         notice = nil
+        couldNotBeSaved = false
         // The journal may have stopped recording places meanwhile, also on another device.
         if let current = await session.journalSettings(of: journal) { settings = current }
         if let path = await write(in: session) {
             forgetKept(isSaved: true)
             return path
         }
+        couldNotBeSaved = true
         await takeBack(in: session)
+        if let movedTo, let new = session.newJournalEntry(in: movedTo, on: date) { entry = new }
+        movedTo = nil
         if case .failed(.notFound) = notice {
             let gone = VaultPath.normalized(journal)
             otherJournals = await session.journalList().journals.filter { VaultPath.normalized($0.path) != gone }
@@ -287,12 +326,15 @@ public final class JournalEntryDraft: Identifiable {
     private func storePhotos(for path: String, in session: VaultSession) -> Bool {
         for pick in picks {
             guard let photo = pick.content.photo else { continue }
-            let source = AttachmentSource.image(photo.data, fileExtension: photo.fileExtension)
+            let source =
+                photo.name.map { .named(photo.data, base: $0, fileExtension: photo.fileExtension) }
+                ?? AttachmentSource.image(photo.data, fileExtension: photo.fileExtension)
             guard let plain = session.storeAttachments([source], forNote: path).first else {
                 // Said in New Entry, not by the window under it.
                 let failure = session.attachmentFailure
                 session.attachmentFailure = nil
-                notice = .photoNotStored(failure ?? AttachmentFailure(name: nil, message: ""))
+                // The name of a chosen file tells which photo to take out.
+                notice = .photoNotStored(AttachmentFailure(name: photo.fileName, message: failure?.message ?? ""))
                 return false
             }
             let file = session.isProtectedNote(path) ? LockedAttachment.protectedName(for: plain) : plain
