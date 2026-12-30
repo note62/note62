@@ -50,6 +50,14 @@ extension VaultSession {
         return .single(model)
     }
 
+    /// The same for the tree of the Mac, where an item of the selection takes the whole selection of the tree along.
+    public func treeDropPlan(_ items: [DraggedItem], into folder: String) -> DropPlan {
+        let paths = items.filter { $0.vault == vault.id }.map(\.path)
+        if let targets = dragTargets(for: paths) { return .several(targets) }
+        guard let path = paths.first, let model = moveModel(for: path, into: folder) else { return .nothing }
+        return .single(model)
+    }
+
     // MARK: - Archive and pin
 
     /// Moves the items into the folder of the role Archive, as ``moveItems(_:into:)``. What cannot go (a locked note)

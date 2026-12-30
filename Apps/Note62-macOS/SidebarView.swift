@@ -451,16 +451,15 @@ private struct FilesSidebar: View {
 
     /// An item of the tree dropped on a folder (or on the vault): the dialog shows what changes.
     private func move(_ items: [DraggedItem], into folder: String) -> Bool {
-        // An item of a selection of several takes the whole selection along.
-        if let targets = session.dragTargets(for: items.map(\.path)) {
+        switch session.treeDropPlan(items, into: folder) {
+        case .nothing: return false
+        case .single(let model): refactor = model
+        case .several(let targets):
             Task {
                 let outcome = await session.moveItems(targets, into: folder)
                 if !outcome.failures.isEmpty { itemActions.fail(BulkText.notMoved(outcome.failures)) }
             }
-            return true
         }
-        guard let item = items.first, let model = session.moveModel(for: item.path, into: folder) else { return false }
-        refactor = model
         return true
     }
 

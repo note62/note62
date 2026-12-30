@@ -7,6 +7,8 @@ import VaultKit
 /// A favorite dragged to another place of the list. Its own content type (exported in the Info.plist), so that a
 /// drop on the tree (`DraggedItem`, plain JSON, which moves files), also in another window, does not accept it.
 struct DraggedFavorite: Codable, Transferable {
+    /// The vault the path belongs to: the list of another vault does not take the item.
+    let vault: UUID
     let path: String
 
     static var transferRepresentation: some TransferRepresentation {
@@ -80,19 +82,17 @@ struct FavoritesSection: View {
                             session: session, path: path, isSelected: session.openNotePath == path,
                             reveal: { reveal(path) }, choose: { choose(path, inNewTab: $0) }
                         )
-                        .draggable(DraggedFavorite(path: path)) { Text(verbatim: path) }
+                        .draggable(DraggedFavorite(vault: session.vault.id, path: path)) { Text(verbatim: path) }
                         .dropDestination(for: DraggedFavorite.self) { items, _ in
                             guard custom, let item = items.first else { return false }
-                            session.moveFavorite(item.path, before: path)
-                            return true
+                            return session.dropFavorite(item.path, fromVault: item.vault, before: path)
                         }
                     }
                     // The space below the last row: a favorite dropped there goes to the end.
                     Color.clear.frame(height: 24)
                         .dropDestination(for: DraggedFavorite.self) { items, _ in
                             guard custom, let item = items.first else { return false }
-                            session.moveFavorite(item.path, before: nil)
-                            return true
+                            return session.dropFavorite(item.path, fromVault: item.vault, before: nil)
                         }
                 }
                 .padding(.horizontal, 6)

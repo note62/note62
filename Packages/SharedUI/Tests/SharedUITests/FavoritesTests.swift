@@ -442,6 +442,19 @@ import VaultKit
         #expect(acting.favoritesProblem == nil && first.favoritesProblem == nil)
     }
 
+    /// #1556: both vaults have favorites of the same paths.
+    @Test func aFavoriteOfAnotherVaultDoesNotChangeTheOrder() async throws {
+        let folder = try vaultFolder()
+        let session = try await session(folder)
+        defer { session.stop() }
+        for path in ["Work/Todo.md", "Garden.md"] { session.setFavorite(path, true) }
+        #expect(!session.dropFavorite("Garden.md", fromVault: UUID(), before: "Work/Todo.md"))
+        #expect(!session.dropFavorite("Work/Todo.md", fromVault: UUID(), before: nil))
+        #expect(session.favoritePaths == ["Work/Todo.md", "Garden.md"])
+        #expect(session.dropFavorite("Garden.md", fromVault: session.vault.id, before: "Work/Todo.md"))
+        #expect(session.favoritePaths == ["Garden.md", "Work/Todo.md"])
+    }
+
     @Test func waitingMovesRemovalsAndRenamesApplyInTheOrderTheyWereMade() async throws {
         let folder = try vaultFolder()
         try FavoritesStore(vault: Vault.open(at: folder.url)).write(

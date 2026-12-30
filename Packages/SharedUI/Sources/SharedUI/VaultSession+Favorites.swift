@@ -70,6 +70,15 @@ extension VaultSession {
         favorites.apply(.move(path, before: target))
     }
 
+    /// The drop of a favorite dragged in the list of the vault `source`. One of another vault is not taken: the same
+    /// path is another note here.
+    @discardableResult
+    public func dropFavorite(_ path: String, fromVault source: UUID, before target: String?) -> Bool {
+        guard source == vault.id else { return false }
+        moveFavorite(path, before: target)
+        return true
+    }
+
     /// Reads `.note62/favorites.json`, at the start and when the section appears (a program or a synchronization
     /// may have changed it). Changes that are not written yet stay on top of what is read.
     public func refreshFavorites() async {
