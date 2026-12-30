@@ -234,9 +234,7 @@ struct LockFlowSheet: View {
         @Bindable var model = model
         Text(model.title).font(.headline)
         Text(model.message).fixedSize(horizontal: false, vertical: true)
-        ForEach(model.folderNotices, id: \.self) { notice in
-            Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
-        }
+        LockFlowAttachments(model: model) { SharedAttachmentMenu(choice: $model.sharedChoice) }
         if model.needsSetUp {
             Text(model.setUpMessage)
                 .font(.callout).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
@@ -268,6 +266,28 @@ struct LockFlowSheet: View {
             .buttonStyle(TouchButtonStyle(base: AppButtonStyle(.primary, palette: palette)))
             .disabled(!model.canPerform)
         }
+    }
+}
+
+/// What to do with attachments that other notes use too: a button of the app with a menu.
+private struct SharedAttachmentMenu: View {
+    @Binding var choice: SharedAttachmentChoice
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        Menu {
+            Picker("Shared attachments", selection: $choice) {
+                ForEach(SharedAttachmentChoice.allCases, id: \.self) { Text(verbatim: $0.title) }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                // The button has one line up to the accessibility sizes: a smaller text rather than a cut one.
+                Text(verbatim: choice.title).minimumScaleFactor(0.6)
+                AppIconView(.chevronsUpDown, size: 9)
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(TouchButtonStyle(base: AppButtonStyle(.secondary, palette: palette)))
     }
 }
 
