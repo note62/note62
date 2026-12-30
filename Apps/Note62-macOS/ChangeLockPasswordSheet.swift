@@ -15,14 +15,14 @@ struct ChangeLockPasswordSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Change the password").font(.headline)
+        SheetLayout(title: Text("Change the password")) {
             Text(verbatim: ChangeLockPasswordModel.scope).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: ChangeLockPasswordModel.olderCopies)
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        } controls: {
             SecureField("Current password", text: $model.current)
             SecureField("New password", text: $model.new)
             SecureField("Repeat the password", text: $model.repeated)
-            Text(verbatim: ChangeLockPasswordModel.olderCopies)
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let error = model.error {
                 Text(verbatim: error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
@@ -39,8 +39,6 @@ struct ChangeLockPasswordSheet: View {
             }
         }
         .textFieldStyle(.roundedBorder)
-        .padding(24)
-        .frame(width: 440)
         .interactiveDismissDisabled(model.busy)
     }
 }
