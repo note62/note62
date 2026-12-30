@@ -53,9 +53,11 @@ describe("the main picture", () => {
   test.each([
     ["lazy attributes", `src="data:image/gif;base64,R0lGOD" data-srcset="${set("bed")}"`],
     ["a lazy address over a placeholder", `class="lazy" src="/blank.gif" data-src="${sized("bed", 1400)}"`],
+    ["a lazy address of a service", `src="/blank.gif" data-src="https://cdn.example/image?file=bed.jpg"`, "https://cdn.example/image?file=bed.jpg"],
+    ["a lazy address without a file", `class="lazyload" src="/blank.gif" data-src="https://cdn.example/7"`, "https://cdn.example/7"],
     ["a small src beside a set", `src="${sized("bed", 320)}" srcset="${set("bed")}"`],
-  ])("is found from %s", (_, attributes) => {
-    expect(pictures(markdown(news(attributes)))).toEqual([`https:${sized("bed", 1400)}`]);
+  ])("is found from %s", (_, attributes, address = `https:${sized("bed", 1400)}`) => {
+    expect(pictures(markdown(news(attributes)))).toEqual([address]);
   });
 
   test("is found in a picture whose sources alone have an address", () => {
@@ -71,7 +73,7 @@ describe("the main picture", () => {
   test("is there once when the text has it too, in another size", () => {
     const top = `${headline}<div><figure><img src="/i/bed-1200x800.jpg" alt="Top"></figure></div>`;
     const read = markdown(
-      `${top}<div><article>${text}<figure><img src="/i/bed-300x200.jpg?x=1"><figcaption>June</figcaption></figure><p><img src="/i/soil.jpg"></p>${text}</article></div>`,
+      `${top}<div><article>${text}<figure><img src="/i/bed-300x200.jpg?resize=300"><figcaption>June</figcaption></figure><p><img src="/i/soil.jpg"></p>${text}</article></div>`,
     );
     expect(pictures(read)).toEqual(["https://news.example/i/bed-1200x800.jpg", "https://news.example/i/soil.jpg"]);
     expect(read.split("June")).toHaveLength(2);
@@ -103,6 +105,9 @@ describe("the main picture", () => {
     ["a small picture", `<figure><img src="/jane.jpg" width="48" height="48"></figure>`],
     ["a picture of unknown size on its own", `<div><img src="/jane.jpg"></div>`],
     ["a recommended article", `<a href="/other"><figure><img src="/other.jpg" width="800"></figure></a>`],
+    ["an advertisement", `<div class="adslot"><figure><img src="/shovel.jpg" width="800"></figure></div>`],
+    ["a hidden picture", `<figure hidden><img src="/a.jpg" width="800"></figure>`],
+    ["a picture hidden by its style", `<div style="display: none"><img src="/a.jpg" width="800"></div>`],
     ["a picture of a side column", `<aside><figure><img src="/other.jpg" width="800"></figure></aside>`],
   ])("is not %s", (_, inner) => {
     expect(pictures(markdown(`${headline}<div>${inner}</div><div><article>${text}</article></div>`))).toEqual([]);
@@ -146,6 +151,8 @@ describe("addresses", () => {
 
   test.each([
     ["https://e.example/a.jpg?w=1", "https://e.example/a.jpg?w=2", true],
+    ["https://e.example/a.jpg?fl=res,1%7Cwebp", "https://e.example/a.jpg?fl=res,2", true],
+    ["https://e.example/a.jpg?id=1", "https://e.example/a.jpg?id=2", false],
     ["https://e.example/w800/a.jpg", "https://e.example/w1200/a.jpg", true],
     ["https://e.example/image?url=a&w=1", "https://e.example/image?url=a&w=2", true],
     ["https://e.example/image?url=a&w=1", "https://e.example/image?url=b&w=1", false],

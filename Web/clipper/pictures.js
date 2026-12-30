@@ -69,7 +69,8 @@ export function pictureAddress(image, base) {
   const own = set(image);
   if (own) return own;
   const lazy = LAZY.map(read).find(Boolean);
-  if (lazy && FILE.test(new URL(lazy).pathname)) return lazy; // `src` is only a placeholder
+  // `src` is only a placeholder then. A service of pictures may have the name of the file anywhere in the address.
+  if (lazy && (/\.(?:jpe?g|png|webp|avif|gif|heic)\b/i.test(lazy) || /lazy/i.test(image.getAttribute("class")))) return lazy;
   const plain = read("src") ?? lazy;
   if (plain || image.parentNode?.nodeName !== "PICTURE") return plain ?? null;
   for (const source of image.parentNode.children) {
@@ -98,37 +99,52 @@ function widthOf(image) {
   return said > 0 && !/%\s*$/.test(image.getAttribute("width")) ? said : null;
 }
 
-/** What stays of an address without the size of the picture. */
+const SIZING = new Set(
+  "w h q s width height quality size fit crop auto format fm fl dpr resize strip ssl".split(" "),
+);
+
+/** What stays of an address without the size of the picture and what a service does with it (a list with commas). */
 function identity(address) {
   const url = new URL(address);
   const path = url.pathname
     .replace(/\/(?:(?:w|h|width|height|size)[_-]?\d+|\d+x\d*)(?:,[^/]*)?(?=\/)/gi, "")
     .replace(/[-_]\d{2,4}x\d{2,4}(?=\.\w+$)/, "");
-  if (FILE.test(path)) return url.host + path;
-  for (const name of ["w", "h", "q", "width", "height", "quality"]) url.searchParams.delete(name);
-  return url.host + path + url.search;
+  const kept = Array.from(url.searchParams).filter(([name, value]) => !SIZING.has(name) && !value.includes(","));
+  return `${url.host}${path}?${new URLSearchParams(kept)}`;
 }
 
 export function samePicture(one, other) {
   return identity(one) === identity(other);
 }
 
+/** A word of a class, an `id` or an address that says advertising. */
+const AD = /^(?:ads?|adinfo|adchoices|adsbygoogle|adslot|adunit|aboutads|whythisad|advert\w*|reklam\w*|werbung|publicite|publicidad)$/;
+
 const words = (text) => text.toLowerCase().split(/[^a-z0-9]+/);
 const named = (element) => words(`${element.getAttribute("class") ?? ""} ${element.id || ""}`.slice(0, 1000));
 
 const OTHER_PARTS = new Set(["NAV", "ASIDE", "FOOTER", "BUTTON"]);
 const OTHER_NAMES = new Set(
-  "ad ads advert advertisement author authors avatar byline icon logo promo recommended related sidebar".split(" "),
+  "author authors avatar byline icon logo promo recommended related sidebar".split(" "),
 );
 
-/** Whether `image` can be the main picture: no logo, icon, face of an author or picture of another article. */
+/** Whether the page hides `element` itself. */
+function isHidden(element) {
+  const style = element.getAttribute("style") ?? "";
+  const isStyled = /(?:display\s*:\s*none|visibility\s*:\s*hidden)/i.test(style.slice(0, LIMITS.attribute));
+  return element.hasAttribute("hidden") || element.getAttribute("aria-hidden") === "true" || isStyled;
+}
+
+/** Whether `image` can be the main picture: nothing hidden, no advertisement, logo, icon, face of an author or picture of another article. */
 function isMain(image, address, headline, isDeclared) {
   const width = widthOf(image);
   if ((width !== null && width < 200) || /\.svg$/i.test(new URL(address).pathname)) return false;
+  if (image.checkVisibility?.() === false) return false;
   let isShown = isDeclared || width >= 300;
   // What holds the headline too is a part of the page, its name says nothing about the picture.
   for (let node = image; node?.nodeType === 1 && !(headline && node.contains(headline)); node = node.parentNode) {
-    if (OTHER_PARTS.has(node.nodeName) || named(node).some((word) => OTHER_NAMES.has(word))) return false;
+    if (OTHER_PARTS.has(node.nodeName) || isHidden(node)) return false;
+    if (named(node).some((word) => OTHER_NAMES.has(word) || AD.test(word))) return false;
     if (node.nodeName === "FIGURE" || node.nodeName === "PICTURE") isShown = true;
     const link = node.nodeName === "A" && webAddress(node.getAttribute("href"), node.baseURI);
     if (!link) continue;
@@ -231,7 +247,6 @@ export function addMainPicture(document, content, title) {
   content.prepend(figure);
 }
 
-const AD = /^(?:ads?|adinfo|adchoices|adsbygoogle|adslot|adunit|aboutads|whythisad|advert\w*|reklam\w*|werbung|publicite|publicidad)$/;
 const ABOUT_ADS = /^(?:no|has|have|with|without|hide|show|enabled|disabled|free)$/;
 
 /** Whether `element` has only a little text, as an advertisement has. Stops soon, so a deep page takes no long time. */
