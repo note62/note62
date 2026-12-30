@@ -41,7 +41,7 @@ describe("what the page gives", () => {
     const read = page(`<nav><a href="/">Home</a></nav>${article("<h3>Soil</h3><ul><li>compost</li></ul>")}`);
     expect(read.url).toBe("https://example.com/garden/tomatoes");
     expect(read.title).toBe("Growing tomatoes");
-    expect(read.markdown).toContain("### Soil");
+    expect(read.markdown).toContain("## Soil");
     expect(read.markdown).toMatch(/^-\s+compost$/m);
     expect(read.markdown).not.toContain("Home");
     expect(read.preview).toContain("Tomatoes like a warm");
@@ -54,6 +54,14 @@ describe("what the page gives", () => {
     expect(read.preview).toBeUndefined();
     expect(read.url).toBe("https://example.com/garden/tomatoes");
     expect(read.title).toBe("Growing tomatoes");
+  });
+
+  test("the headings of the article start at level 2 and keep their order", () => {
+    const levels = (inner) => page(`<article><p>${filler}</p>${inner}<p>${filler}</p><p>${filler}</p></article>`)
+      .markdown.match(/^#+ .*$/gm);
+    expect(levels("<h3>One</h3><h5>Two</h5><h3>Three</h3>")).toEqual(["## One", "#### Two", "## Three"]);
+    expect(levels("<h1>One</h1><h2>Two</h2>")[0]).toBe("## One");
+    expect(levels("<h2>One</h2><h6>Two</h6>")).toEqual(["## One", "###### Two"]);
   });
 
   test("the selected text", () => {
@@ -302,8 +310,8 @@ describe("tables", () => {
 
   test("a heading is one line without the link to itself", () => {
     const text = markdown(`<h3>Set <em>up</em><br>the bed <a href="#bed">#</a></h3><h3><a href="/all">All beds</a></h3>`);
-    expect(text).toContain("### Set _up_ the bed\n");
-    expect(text).toContain("### [All beds](https://example.com/all)");
+    expect(text).toContain("## Set _up_ the bed\n");
+    expect(text).toContain("## [All beds](https://example.com/all)");
   });
 
   test("lines of code that are blocks stay lines", () => {
