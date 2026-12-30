@@ -2,30 +2,39 @@ import AppKit
 import SharedUI
 import SwiftUI
 import ThemeKit
+import VaultKit
 
-/// The language of the app (docs/09): the language of the system when the app has it (Czech, English), else English
+/// The language of the app (docs/09): the language of the system when the app has it (`TextLanguage`), else English
 /// (the development region), unless the person chose one in Settings › General. macOS reads the languages of an app
 /// when it starts (`AppleLanguages` of the app's own defaults), so a choice shows after a restart. "Follow System"
 /// removes `AppleLanguages` of the app.
-enum AppLanguage: String, CaseIterable, Identifiable {
-    case english = "en"
-    case czech = "cs"
+enum AppLanguage: Hashable {
+    case fixed(TextLanguage)
     case system
 
-    var id: String { rawValue }
+    /// The menu: every language of the app, then the system.
+    static let choices = TextLanguage.allCases.map(AppLanguage.fixed) + [.system]
 
     static let storageKey = "appLanguage"
 
+    /// What is stored: the code of the language, or `system`.
+    var rawValue: String {
+        switch self {
+        case .fixed(let language): language.rawValue
+        case .system: "system"
+        }
+    }
+
     /// The choice; "Follow System" until the person chooses.
     static var stored: AppLanguage {
-        UserDefaults.standard.string(forKey: storageKey).flatMap(AppLanguage.init) ?? .system
+        UserDefaults.standard.string(forKey: storageKey).flatMap(TextLanguage.init(rawValue:))
+            .map(AppLanguage.fixed) ?? .system
     }
 
     /// The names of the languages are written in the language itself, so that they can be found from any other.
     var title: Text {
         switch self {
-        case .english: Text(verbatim: "English")
-        case .czech: Text(verbatim: "Čeština")
+        case .fixed(let language): Text(verbatim: language.nativeName)
         case .system: Text("Follow System")
         }
     }
@@ -86,7 +95,7 @@ struct GeneralSettingsView: View {
         SettingsForm {
             Section {
                 LabeledContent("Language") {
-                    AppPopup(options: AppLanguage.allCases.map { ($0, $0.title) }, selection: $language)
+                    AppPopup(options: AppLanguage.choices.map { ($0, $0.title) }, selection: $language)
                 }
                 .onChange(of: language) { AppLanguage.choose(language) }
                 if needsRestart {
@@ -115,7 +124,7 @@ struct GeneralSettingsView: View {
                     AppPopup(options: startupChoices.map { ($0, $0.title) }, selection: $startup)
                 }
             } footer: {
-                Text("When Note62 starts hint")
+                Text("When Note62 Starts hint")
                     .foregroundStyle(.secondary)
             }
         }

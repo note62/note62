@@ -41,6 +41,11 @@ import Testing
     @Test func pluralFormsAreChosenByTheLanguageOfTheTemplates() throws {
         let language = try #require(PreviewLabels.localized()["pluralLocale"])
         // A localization of the bundle, not the locale of dates (which may have another language or a region).
-        #expect(["cs", "en"].contains(language))
+        #expect(Bundle.module.localizations.contains(language))
+    }
+
+    /// A language the preview does not have is shown in English, as in the rest of the app.
+    @Test func englishIsTheFallbackLanguage() {
+        #expect(Bundle.module.developmentLocalization == "en")
     }
 }

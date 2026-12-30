@@ -101,7 +101,7 @@ struct SyncConversionSheet: View {
         Section {
             Picker("Server Type", selection: $model.kind) {
                 Text("WebDAV").tag(SyncAdapterKind.webDAV)
-                Text("S3").tag(SyncAdapterKind.s3)
+                Text(verbatim: "S3").tag(SyncAdapterKind.s3)
             }
             switch model.kind {
             case .webDAV:

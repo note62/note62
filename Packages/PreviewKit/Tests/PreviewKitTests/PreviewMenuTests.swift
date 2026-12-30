@@ -92,13 +92,13 @@ import Testing
         #expect(submenus(PreviewTaskDetails())[.due]?.filter(\.isCurrent).map(\.change) == [.due(.none)])
     }
 
-    @Test func everyChoiceHasATitleInBothLanguages() {
+    @Test func everyChoiceHasATitleInEveryLanguage() {
         let changes: [PreviewTaskChange] =
             PreviewTaskPriority.allCases.map { .priority($0) } + PreviewTaskRecurrence.allCases.map { .recurrence($0) }
             + PreviewTaskDue.allCases.map { .due($0) }
         var keys = changes.map(PreviewController.titleKey(of:))
         keys += PreviewTaskSubmenu.allCases.map { "menu.task.\($0.rawValue)" }
-        for language in ["cs", "en"] {
+        for language in Bundle.module.localizations {
             let path = Bundle.module.path(forResource: language, ofType: "lproj")
             let bundle = path.flatMap { Bundle(path: $0) }
             for key in keys {

@@ -122,9 +122,9 @@ import VaultKit
     // MARK: The note as a role of the vault (#846)
 
     @Test func theDefaultNameFollowsTheLanguageOfTheApp() {
-        #expect(CaptureDesk.defaultNoteName(localization: "cs") == "Zápisník.md")
-        #expect(CaptureDesk.defaultNoteName(localization: "en") == "Scratchpad.md")
-        #expect(CaptureDesk.defaultNoteName(localization: "de") == "Scratchpad.md")
+        #expect(CaptureDesk.defaultNoteName(in: TextLanguage(code: "cs")) == "Zápisník.md")
+        #expect(CaptureDesk.defaultNoteName(in: TextLanguage(code: "en")) == "Scratchpad.md")
+        #expect(CaptureDesk.defaultNoteName(in: TextLanguage(code: "de")) == "Scratchpad.md")
     }
 
     @Test func anOldCaptureNoteIsJustANoteAndTheQuickNoteIsNew() async throws {
