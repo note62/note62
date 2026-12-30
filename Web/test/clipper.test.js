@@ -281,6 +281,42 @@ describe("tables", () => {
     expect(text).toContain("Harvest in **kilograms**\n\n| 1 | 2 |\n| --- | --- |\n| 1 | 2 |");
   });
 
+  test("inline code is its text, without the formatting and the links in it", () => {
+    const read = rendered(
+      `<p>Run <code>npm install <b>cache</b></code>, <code><a href="/get">cache.<i>get</i>()</a></code> or <code>a<br>b</code>.</p>`,
+    );
+    expect([...read.querySelectorAll("code")].map((code) => code.textContent)).toEqual([
+      "npm install cache",
+      "cache.get()",
+      "a b",
+    ]);
+  });
+
+  test("a rule at the beginning of the article does not make it frontmatter", () => {
+    const { markdown: text } = page(`<article><hr><p>First. ${filler}</p><hr><p>${filler}</p><p>${filler}</p></article>`);
+    const read = new JSDOM(renderMarkdown(text)).window.document;
+    expect(read.querySelectorAll("hr")).toHaveLength(2);
+    expect(read.body.textContent).toContain("First.");
+  });
+
+  test("a heading is one line without the link to itself", () => {
+    const text = markdown(`<h3>Set <em>up</em><br>the bed <a href="#bed">#</a></h3><h3><a href="/all">All beds</a></h3>`);
+    expect(text).toContain("### Set _up_ the bed\n");
+    expect(text).toContain("### [All beds](https://example.com/all)");
+  });
+
+  test("lines of code that are blocks stay lines", () => {
+    const text = markdown(`<pre><code><div>one</div><div>two</div></code></pre><pre><div>three\n</div><div>four</div></pre>`);
+    expect(text).toContain("```\none\ntwo\n```");
+    expect(text).toContain("```\nthree\nfour\n```");
+  });
+
+  test("a line of marks is shown without a backslash", () => {
+    for (const marks of ["===", "~~~", "***", "---", "+++", "```", "___"]) {
+      expect([...rendered(`<p>${marks}</p>`).querySelectorAll("p")].map((p) => p.textContent)).toContain(marks);
+    }
+  });
+
   test("a pipe inside code in a cell stays as it is, one in code with a backtick keeps the table", () => {
     const row = `<tr><td>Cherries ripen in June, the sour ones a month later.</td><td>1</td></tr>`;
     const cells = (inner) =>
@@ -292,6 +328,24 @@ describe("tables", () => {
     }
     expect(cells("x | <code>a</code> | y")[0].textContent.trim()).toBe("x | a | y");
     expect(cells("<code>a ` | b</code>")).toHaveLength(2);
+  });
+
+  test("a cell of rowspan 0 reaches to the end of its part of the table, no cell further", () => {
+    const row = (...cells) => `<tr>${cells.join("")}</tr>`;
+    const body = (span) =>
+      `<table><thead>${row("<th>Country</th>", "<th>City</th>")}</thead>` +
+      `<tbody>${row(`<td rowspan="${span}">France</td>`, "<td>Paris</td>")}${row("<td>Lyon</td>")}</tbody>` +
+      `<tbody>${row("<td>Italy</td>", "<td>Rome</td>")}</tbody></table>`;
+    for (const span of [0, 9]) {
+      expect(markdown(body(span))).toContain("| France | Paris |\n|  | Lyon |\n| Italy | Rome |");
+    }
+  });
+
+  test("a data table with a list in a cell stays a table", () => {
+    const text = markdown(
+      `<table><tr><th>Name</th><th>Use</th></tr><tr><td>size</td><td>Either<ul><li>small</li><li>big</li></ul></td></tr></table>`,
+    );
+    expect(text).toMatch(/\| size \| Either - +small - +big \|/);
   });
 
   test("values under a spanning cell stay in their columns", () => {
