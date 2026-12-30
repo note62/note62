@@ -1,5 +1,6 @@
 import Foundation
 import SyncKit
+import VaultKit
 
 /// The servers of a ``MemorySyncBackend`` by address.
 final class MemoryPlaces: @unchecked Sendable {
