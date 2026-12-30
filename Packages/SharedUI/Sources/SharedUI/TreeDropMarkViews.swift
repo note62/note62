@@ -64,23 +64,28 @@ struct TreeDropRowShape: InsettableShape {
     }
 }
 
-/// The mark behind a row of the tree. It reads the model on its own, so the row is not drawn again.
+/// The mark of a row of the tree: the tint is behind the row, the border over it, as the background of a selected row
+/// may be opaque. It reads the model on its own, so the row is not drawn again.
 struct TreeDropRowMark: View {
     let model: TreeDropModel
     let path: String
     /// What is between an open folder and its content instead of the row of the folder.
     var isBelowRow = false
+    let isTint: Bool
     @Environment(\.themePalette) private var palette
 
     var body: some View {
         if let part = isBelowRow ? model.part(below: path) : model.part(ofRow: path) {
             let colors = palette.dropMarkColors
-            TreeDropRowShape(part: part, isOutline: false).fill(colors.fill.color)
-                .overlay {
+            ZStack {
+                if isTint {
+                    TreeDropRowShape(part: part, isOutline: false).fill(colors.fill.color)
+                } else {
                     TreeDropRowShape(part: part, isOutline: true).inset(by: 1).stroke(colors.border.color, lineWidth: 2)
                 }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }
@@ -109,14 +114,16 @@ struct TreeDropFrame: View {
 }
 
 extension View {
-    /// The mark behind a row of the tree, of the folder that takes what is dragged.
+    /// The mark of a row of the tree, of the folder that takes what is dragged.
     /// - Parameter inset: the space at the sides of a row that is as wide as the screen.
     public func treeDropRowMark(
         _ model: TreeDropModel, path: String, isBelowRow: Bool = false, inset: CGFloat = 0
     ) -> some View {
-        background {
-            TreeDropRowMark(model: model, path: path, isBelowRow: isBelowRow).padding(.horizontal, inset)
+        func mark(isTint: Bool) -> some View {
+            TreeDropRowMark(model: model, path: path, isBelowRow: isBelowRow, isTint: isTint)
+                .padding(.horizontal, inset)
         }
+        return background { mark(isTint: true) }.overlay { mark(isTint: false) }
     }
 
     /// The mark around the whole tree. Belongs on the scrolling view, before its background.

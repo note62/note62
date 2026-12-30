@@ -244,6 +244,27 @@ private final class OpeningGate: @unchecked Sendable {
     }
 
     #if canImport(AppKit)
+    /// The background of a selected row is opaque in some themes: the border is over it, the tint behind it.
+    @Test func theBorderIsOverTheBackgroundOfASelectedRow() async throws {
+        try await withSession { session in
+            let model = TreeDropModel(drag: drag, wait: nil)
+            model.hover(.row("Other"), .files, isOver: true, in: session)
+            let size = CGSize(width: 90, height: 24)
+            let host = NSHostingView(
+                rootView: Color(red: 1, green: 0, blue: 0).frame(width: size.width, height: size.height)
+                    .treeDropRowMark(model, path: "Other"))
+            host.frame = CGRect(origin: .zero, size: size)
+            host.layoutSubtreeIfNeeded()
+            let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: image)
+            func red(_ x: Int) throws -> CGFloat {
+                try #require(image.colorAt(x: x, y: image.pixelsHigh / 2)?.usingColorSpace(.sRGB)).redComponent
+            }
+            #expect(try red(image.pixelsWide / 2) > 0.9)
+            #expect(try red(image.pixelsWide / 90) < 0.6)
+        }
+    }
+
     /// The item is remembered when the system asks for it at the start of a drag, never by drawing the row.
     @Test func drawingARowStartsNoDrag() async throws {
         let item = DraggedItem(vault: UUID(), path: "A.md")
