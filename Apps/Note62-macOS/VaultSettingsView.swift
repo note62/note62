@@ -86,7 +86,7 @@ private struct VaultRolesForm: View {
                     LabeledContent(Self.title(role)) {
                         RoleFolderPopup(
                             folders: model.folders(for: role), allowsDontUse: role == .journal,
-                            selection: binding(for: role))
+                            icon: session.folderIcon, selection: binding(for: role))
                     }
                 }
             } header: {
@@ -141,10 +141,11 @@ private struct VaultRolesForm: View {
 
 /// The choice of the folder of a role as a button with a menu in the one style of the app (`AppButtonStyle`): the
 /// choices that are not folders ("Not assigned", "Don't use") come first, set apart by a line from the folders,
-/// which have the icon of a folder.
+/// which have the icon of the tree.
 struct RoleFolderPopup: View {
     let folders: [String]
     let allowsDontUse: Bool
+    let icon: @MainActor (String) -> AppIcon
     @Binding var selection: RoleChoice
     @Environment(\.chrome) private var chrome
 
@@ -154,7 +155,7 @@ struct RoleFolderPopup: View {
             if allowsDontUse { choice(.dontUse) { Text("Don’t use").italic() } }
             Divider()
             ForEach(folders, id: \.self) { name in
-                choice(.folder(name)) { Label(name, icon: .folder) }
+                choice(.folder(name)) { Label(name, icon: icon(name)) }
             }
         } label: {
             HStack(spacing: 6) {
@@ -177,7 +178,7 @@ struct RoleFolderPopup: View {
         switch selection {
         case .notAssigned: Text("Not assigned").italic().foregroundStyle(chrome.muted)
         case .dontUse: Text("Don’t use").italic().foregroundStyle(chrome.muted)
-        case .folder(let name): Label(name, icon: .folder)
+        case .folder(let name): Label(name, icon: icon(name))
         }
     }
 }

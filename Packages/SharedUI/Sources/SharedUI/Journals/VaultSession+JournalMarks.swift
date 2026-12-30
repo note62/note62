@@ -69,7 +69,7 @@ extension VaultSession {
     }
 
     /// Paths compared like ``JournalStore`` compares them.
-    nonisolated private static func journalKey(_ path: String) -> String {
+    nonisolated static func journalKey(_ path: String) -> String {
         VaultPath.components(path).map(VaultPath.folded).joined(separator: "/")
     }
 

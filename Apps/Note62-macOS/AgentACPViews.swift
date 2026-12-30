@@ -234,8 +234,11 @@ struct AgentExternalChangesCard: View {
             .chromeFont(11).foregroundStyle(chrome.muted).fixedSize(horizontal: false, vertical: true)
             ForEach(paths, id: \.self) { path in
                 HStack(spacing: 8) {
-                    AppIconView(isNote(path) ? session.noteIcon(.note, atPath: path) : .folder, size: 12)
-                        .foregroundStyle(chrome.muted).accessibilityHidden(true)
+                    AppIconView(
+                        isNote(path) ? session.noteIcon(.note, atPath: path) : session.folderIcon(atPath: path),
+                        size: 12
+                    )
+                    .foregroundStyle(chrome.muted).accessibilityHidden(true)
                     Text(path).chromeFont(11).foregroundStyle(chrome.text).lineLimit(2).truncationMode(.middle)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if isNote(path) {

@@ -109,6 +109,7 @@ struct NoteDrag: ViewModifier {
 struct FolderDragDrop: ViewModifier {
     let vault: UUID
     let path: String
+    var icon = AppIcon.folder
     var isDraggable = true
     @Environment(\.itemActions) private var actions
     @Environment(\.themePalette) private var palette
@@ -121,7 +122,7 @@ struct FolderDragDrop: ViewModifier {
             target(
                 content.rowDraggable(
                     DraggedItem(vault: vault, path: path), title: (path as NSString).lastPathComponent,
-                    icon: .folder))
+                    icon: icon))
         }
     }
 

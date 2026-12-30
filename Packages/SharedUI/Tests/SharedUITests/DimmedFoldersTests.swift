@@ -62,6 +62,25 @@ import ThemeKit
         #expect(!second.settings.boldFolders)
     }
 
+    @Test func theArchiveIsDimmedUnlessItIsSwitchedOff() throws {
+        let store = MemoryAppearanceStore()
+        let first = AppearanceModel(store: store)
+        #expect(first.settings.dimsArchive)
+        first.setDimFolders(["A"])
+        first.setDimsArchive(false)
+        first.selectEverywhere(theme: "paper")
+        first.resetOptions(of: Theme.note62)
+        let second = AppearanceModel(store: store)
+        #expect(!second.settings.dimsArchive)
+        #expect(second.settings.dimFolders == ["A"], "the list chosen by hand does not change")
+        let json = try JSONEncoder().encode(second.settings)
+        #expect(try !JSONDecoder().decode(AppearanceSettings.self, from: json).dimsArchive)
+        second.resetAll()
+        #expect(second.settings.dimsArchive)
+        // Settings of an older version do not know the switch.
+        #expect(try old(#"{"dimFolders": ["A"], "boldFolders": false}"#).dimsArchive)
+    }
+
     // MARK: Migration of the values stored per theme
 
     private func old(_ json: String) throws -> AppearanceSettings {

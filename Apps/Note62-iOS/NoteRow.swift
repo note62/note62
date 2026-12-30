@@ -30,7 +30,7 @@ struct NoteRow: View {
     private func row(_ note: TreeItem) -> some View {
         let selected = session.openNotePath == note.id
         // Only the tree dims; a flat list shows notes of any folder alike.
-        let dimmed = depth != nil && TreeFolderStyle(settings: appearance.settings).isDimmed(note.id)
+        let dimmed = depth != nil && session.folderStyle(appearance.settings).isDimmed(note.id)
         return Button {
             open()
         } label: {
