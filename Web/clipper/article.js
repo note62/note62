@@ -52,11 +52,12 @@ function converter(base) {
     escape(text)
       .replace(/</g, "\\<")
       .replace(/&(?=#?\w*(;|$))/g, "\\&")
-      .replace(/(^|\s)#(?=[^\s#]|$)/g, "$1\\#")
+      .replace(/(?<![\p{L}\p{N}_\\])#(?=[^\s#]|$)/gu, "\\#")
       .replace(/\$/g, "\\$")
       .replace(/%(?=%|$)|(?<=%)%|^%/g, "\\%")
       .replace(/=(?==|$)|(?<==)=|(?<!\\)^=/g, "\\=")
-      .replace(/[!^]$/, "\\$&");
+      .replace(/(^|\s)\^/g, "$1\\^")
+      .replace(/(?<!\\)[!^]$/, "\\$&");
 
   service.remove([
     "script", "style", "noscript", "template", "iframe", "frame", "object", "embed", "form", "input", "button",
@@ -111,7 +112,8 @@ function converter(base) {
       // Only the first row says how many columns there are; filling up the others could multiply the page.
       lines[0] += " |".repeat(columns - rows[0].length);
       lines.splice(1, 0, `|${" --- |".repeat(columns)}`);
-      return `\n\n${lines.join("\n")}\n\n`;
+      const caption = node.caption ? `${service.turndown(node.caption)}\n\n` : "";
+      return `\n\n${caption}${lines.join("\n")}\n\n`;
     },
   });
   return service;

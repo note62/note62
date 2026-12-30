@@ -5,6 +5,7 @@ import { describe, expect, test } from "vitest";
 import fs from "node:fs";
 import { LIMITS, readPage } from "../clipper/article.js";
 import { OUT, script } from "../scripts/clipper.mjs";
+import { tokenRegExp } from "../src/task-grammar.js";
 
 const filler = "Tomatoes like a warm and sunny place, a deep bed and water in the morning. ".repeat(4);
 
@@ -115,6 +116,13 @@ describe("page text is only text", () => {
     expect(text).toContain("[photo](https://example.com/a)");
   });
 
+  test("no tag comes out wherever Note62 would see one", () => {
+    const tag = tokenRegExp("tag");
+    const text = markdown(`<p>See (#private), "#second" [#third] *#fourth, \\#fifth and C#.</p>`);
+    expect(text.match(tag)).toBeNull();
+    expect(text).toContain("C#.");
+  });
+
   test("an exclamation mark inside a text stays as it is", () => {
     expect(markdown("<p>Water! Not <b>too much</b>, 50% is fine.</p>")).toContain("Water! Not **too much**, 50% is");
   });
@@ -158,6 +166,12 @@ describe("tables", () => {
     const text = markdown(`<table>${wide}${"<tr><td>b</td></tr>".repeat(3000)}</table>`);
     expect(text).toContain("| a | a |");
     expect(text.length).toBeLessThan(100000);
+  });
+
+  test("the caption stays above the table", () => {
+    const row = "<tr><td>1</td><td>2</td></tr>";
+    const text = markdown(`<table><caption>Harvest in <b>kilograms</b></caption>${row}${row}</table>`);
+    expect(text).toContain("Harvest in **kilograms**\n\n| 1 | 2 |\n| --- | --- |\n| 1 | 2 |");
   });
 
   test("a table used for layout gives its content, no HTML", () => {
