@@ -134,7 +134,7 @@ public struct JournalPage<Unlock: View>: View {
         }
     }
 
-    private func open(_ entry: String, inNewTab: Bool) { session.open(entry, inNewTab: inNewTab) }
+    private func open(_ entry: String, inNewTab: Bool) { session.openEntry(entry, inNewTab: inNewTab) }
 
     private func dayChanged(_: Notification) { timeline?.today = JournalDate(Date()) }
 

@@ -30,6 +30,9 @@ struct RootView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.controlActiveState) private var controlActiveState
 
+    /// The mode of the note on screen: an entry opened from the timeline of a journal has its own.
+    private var shownMode: Binding<ViewMode> { model.session?.shownMode($viewMode) ?? $viewMode }
+
     // The body is in four parts: as one expression it takes the compiler too long to type-check.
     var body: some View {
         lifecycle(activeVault(scene(content)))
@@ -46,7 +49,7 @@ struct RootView: View {
             case .vault(let session):
                 MainWindowView(
                     session: session, model: model, agentPanelVisible: $agentPanelVisible, inspectorTab: $inspectorTab,
-                    viewMode: $viewMode, overlay: $overlay)
+                    viewMode: shownMode, overlay: $overlay)
             }
         }
         .frame(minWidth: RibbonMetrics(showsLabels: ribbonShowsLabels).windowMinWidth, minHeight: 440)
@@ -70,7 +73,7 @@ struct RootView: View {
             .focusedSceneValue(\.appModel, model)
             .focusedSceneValue(\.agentPanelVisible, model.session == nil ? nil : $agentPanelVisible)
             .focusedSceneValue(\.inspectorTab, model.session == nil ? nil : $inspectorTab)
-            .focusedSceneValue(\.viewMode, model.session == nil ? nil : $viewMode)
+            .focusedSceneValue(\.viewMode, model.session == nil ? nil : shownMode)
             .focusedSceneValue(\.overlay, model.session == nil ? nil : $overlay)
             .modifier(DefaultViewModeApplier(session: model.session, viewMode: $viewMode))
     }
