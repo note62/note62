@@ -3,6 +3,7 @@
 
 import { Readability, isProbablyReaderable } from "@mozilla/readability";
 import TurndownService from "turndown";
+import { addMainPicture, largest, pictureAddress, removeAds, settlePictures, webAddress } from "./pictures.js";
 
 /** An extension has about 120 MB of memory, so a huge page gives only its link. */
 export const LIMITS = { elements: 50000, markdownBytes: 1024 * 1024, preview: 2000, selection: 20000, title: 300, attribute: 4000 };
@@ -15,18 +16,6 @@ const LANGUAGES = new Set(
     "sql swift toml ts tsx typescript xml yaml zsh"
   ).split(" "),
 );
-
-/** `value` as an `http(s)` address, else `null`. */
-function webAddress(value, base) {
-  if (!value) return null;
-  try {
-    const url = new URL(value, base);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    return url.href;
-  } catch {
-    return null;
-  }
-}
 
 /** `address` in a Markdown link: what an address may hold and Markdown or Note62 would read as a mark is escaped. */
 function destination(address) {
@@ -48,31 +37,6 @@ function fence(text, shortest) {
   let longest = shortest - 1;
   for (const [run] of text.matchAll(/`+/g)) longest = Math.max(longest, run.length);
   return "`".repeat(longest + 1);
-}
-
-/** The biggest picture of a `srcset` by its width or density. Read word by word: a page can make it very long. */
-export function largest(srcset, base) {
-  let best = null;
-  let address = null;
-  const take = (size) => {
-    const url = address && webAddress(address, base);
-    if (url && (!best || size > best.size)) best = { url, size };
-    address = null;
-  };
-  for (const word of (srcset ?? "").slice(0, 20000).split(/\s+/)) {
-    const size = address && /^([\d.]+)[xw](?:,|$)/.exec(word);
-    if (size) take(Number(size[1]));
-    else take(1);
-    const rest = (size ? word.slice(size[0].length) : word).replace(/^,+/, "");
-    if (!rest) continue;
-    address = rest;
-    if (rest.endsWith(",")) {
-      address = rest.slice(0, -1);
-      take(1);
-    }
-  }
-  take(1);
-  return best?.url ?? null;
 }
 
 /**
@@ -177,7 +141,7 @@ function converter(base) {
   service.addRule("picture", {
     filter: "img",
     replacement: (_, node) => {
-      const source = webAddress(node.getAttribute("src"), base) ?? largest(node.getAttribute("srcset"), base);
+      const source = pictureAddress(node, base);
       const isPixel = ["width", "height"].some((side) => Number(node.getAttribute(side) || 100) <= 2);
       if (!source || isPixel) return "";
       const alt = (node.getAttribute("alt") || "").replace(/\s+/g, " ").trim();
@@ -262,7 +226,7 @@ function shorten(document) {
   for (const element of document.querySelectorAll("[srcset], img, source, meta")) {
     for (const { name, value } of Array.from(element.attributes)) {
       if (value.length <= LIMITS.attribute || name === "content") continue;
-      const short = name === "alt" ? value.slice(0, LIMITS.attribute) : name === "srcset" && largest(value, document.baseURI);
+      const short = name === "alt" ? value.slice(0, LIMITS.attribute) : name.endsWith("srcset") && largest(value, document.baseURI);
       if (short && short.length <= LIMITS.attribute) element.setAttribute(name, short);
       else element.removeAttribute(name);
     }
@@ -331,8 +295,11 @@ function readArticle(document) {
   // Readability changes what it reads, so it gets a copy. A copy has no window: nothing in it loads or runs.
   const copy = document.cloneNode(true);
   shorten(copy);
+  removeAds(document, copy);
+  settlePictures(copy, document.baseURI);
   const found = new Readability(copy, { serializer: (element) => element, keepClasses: true }).parse();
   if (!found?.content) return null;
+  addMainPicture(document, found.content, found.title);
   prepare(found.content);
   const markdown = converter(document.baseURI)(found.content);
   if (!markdown || new TextEncoder().encode(markdown).length > LIMITS.markdownBytes) return null;
