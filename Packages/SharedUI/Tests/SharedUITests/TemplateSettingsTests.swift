@@ -90,6 +90,29 @@ private let volumeIgnoresCase = FileManager.default.fileExists(
         #expect(VaultSettings.load(from: session.vault).templatesFolder == "Templates")
     }
 
+    /// #1541: the default folder, which is not written in the settings.
+    @Test func aRenameAMoveAndTheirUndoAreFollowedAtOnce() async throws {
+        let folder = try vaultFolder()
+        try folder.write("Areas/Home.md", "Text.\n")
+        let session = try await makeIndexedSession(folder)
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        try session.setDailyTemplate("Templates/Daily.md")
+        let rename = try #require(session.renameModel(for: "Templates"))
+        rename.name = "Patterns"
+        await rename.submit()
+        #expect(session.templates.map(\.path) == ["Patterns/Daily.md"])
+        #expect(session.dailyTemplatePath == "Patterns/Daily.md")
+        #expect(session.folderIcon(atPath: "Patterns") == .template)
+        #expect(try await openTasks(session) == ["Forms/Sheet.md", "Work.md"])
+
+        _ = await session.moveItems(["Patterns"], into: "Areas")
+        #expect(session.templates.map(\.path) == ["Areas/Patterns/Daily.md"])
+        #expect(session.dailyTemplatePath == "Areas/Patterns/Daily.md")
+        try await session.undoLastRefactor()
+        #expect(session.templates.map(\.path) == ["Patterns/Daily.md"])
+        #expect(session.dailyTemplatePath == "Patterns/Daily.md")
+    }
+
     @Test func aChangeOfTheSettingsByAnotherWindowIsTakenOver() async throws {
         let folder = try vaultFolder()
         let session = try await makeIndexedSession(folder)

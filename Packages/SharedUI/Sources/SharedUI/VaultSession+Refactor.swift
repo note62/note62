@@ -408,9 +408,14 @@ extension VaultSession {
         // The new tree and the new paths of tabs and selection arrive together, so that no event of the
         // watcher sees the old paths in a tree that has the new ones (or the other way round).
         let vault = vault
-        let (scanned, journals) = await OffMain.job { (Self.scanAll(vault), JournalStore(vault: vault).marks()) }.value
-        // The roles and the marks have followed the folders already: the tree shows their icons right away.
-        applyFolderRoles(to: loadedSettings)
+        let saves = settingsSaves
+        let (scanned, journals, settings) = await OffMain.job {
+            (Self.scanAll(vault), JournalStore(vault: vault).marks(), VaultSettings.loadIfAvailable(from: vault))
+        }.value
+        // The roles, the marks and the settings of the templates have followed the folders already: the tree shows
+        // their icons right away. What the user set meanwhile stays, and a read of the watch from before is dropped.
+        applyFolderRoles(to: saves == settingsSaves ? settings ?? loadedSettings : loadedSettings)
+        settingsSaves += 1
         followJournals(journals)
         if case .success(let tree) = scanned { setRoot(tree) }
         // The watcher may have shown a tree without the moved items before this: the selection is what it was.

@@ -44,6 +44,19 @@ struct MoveAndAttachmentToolsTests {
         #expect(!env.auditText.contains("One text"))
     }
 
+    /// #1541: no window sees a move of the server, the settings of the vault follow it all the same.
+    @Test func moveFolderTakesTheSettingOfTheTemplatesAlong() async throws {
+        let env = try await WriteEnv()
+        try env.env.write("Templates/Daily.md", "# {{title}}\n")
+        try env.env.write(".note62/settings.json", #"{"dailyTemplate": "Templates/Daily.md"}"#)
+        try await env.env.sync()
+        let result = await env.call("move_folder", ["from": "Templates", "to": "Areas/Forms"])
+        #expect(!result.isError, "\(result.text)")
+        let settings = VaultSettings(json: Data(try env.text(".note62/settings.json").utf8))
+        #expect(settings.templatesFolder == "Areas/Forms")
+        #expect(settings.dailyTemplate == "Areas/Forms/Daily.md")
+    }
+
     @Test func moveFolderCanRenameAndKeepLinksWhenAsked() async throws {
         let env = try await WriteEnv()
         try env.env.write("Old/One.md", "One text\n")
