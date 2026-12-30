@@ -25,6 +25,7 @@ extension Vault {
                 throw VaultError.alreadyExists(destination)
             }
             let takesNewJournals = isDefaultNewJournalsFolder(actualSource)
+            let templates = locked ? templateSettings(beforeMoving: actualSource) : nil
             try performMove(from: source, to: destination)
             let actualDestination = actualSpelling(of: destination)
             followFolderRoles(
@@ -34,6 +35,7 @@ extension Vault {
                 let moves = [(from: actualSource, to: actualDestination)]
                 try? applyHomePageChange { $0.following(moves) }
                 try? applyQuickNoteChange { QuickNote.following($0, moves) }
+                followTemplates(templates, from: actualSource, to: actualDestination)
             }
         }
     }

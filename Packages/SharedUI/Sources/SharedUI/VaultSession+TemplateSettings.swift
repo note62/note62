@@ -26,18 +26,18 @@ extension VaultSession {
 
     /// Sets the templates folder; the daily template is kept when it is one of the templates of the new folder.
     public func setTemplatesFolder(_ folder: String) throws {
-        // The other value comes from the file: another window may have set it meanwhile.
-        try saveTemplateSettings(folder: folder, dailyTemplate: VaultSettings.load(from: vault).dailyTemplate)
+        try VaultSettings.saveTemplatesFolder(folder, to: vault)
+        applySavedTemplateSettings()
     }
 
     /// Sets the template of the daily notes; `""` for none (a daily note gets a heading with the date).
     public func setDailyTemplate(_ path: String) throws {
-        try saveTemplateSettings(
-            folder: VaultSettings.load(from: vault).templatesFolder, dailyTemplate: path.isEmpty ? nil : path)
+        try VaultSettings.saveDailyTemplate(path.isEmpty ? nil : path, to: vault)
+        applySavedTemplateSettings()
     }
 
-    private func saveTemplateSettings(folder: String, dailyTemplate: String?) throws {
-        try VaultSettings.saveTemplates(folder: folder, dailyTemplate: dailyTemplate, to: vault)
+    /// Takes the whole file over: another window or a move may have changed the other value meanwhile.
+    private func applySavedTemplateSettings() {
         settingsSaves += 1
         applyFolderRoles(to: VaultSettings.load(from: vault))
     }

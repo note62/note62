@@ -30,7 +30,7 @@ private final class EvictedSettings: CloudFileSource, @unchecked Sendable {
         // Evicted while the vault is open: only a placeholder stands where the file was.
         try Data().write(to: metadata.appendingPathComponent(CloudPlaceholder.name(for: "settings.json")))
         #expect(throws: VaultError.self) {
-            try VaultSettings.saveTemplates(folder: "Forms", dailyTemplate: nil, to: vault)
+            try VaultSettings.saveTemplatesFolder("Forms", to: vault)
         }
         #expect(!FileManager.default.fileExists(atPath: metadata.appendingPathComponent("settings.json").path))
     }
