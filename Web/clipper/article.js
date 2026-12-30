@@ -1,0 +1,145 @@
+// What the Share extension takes from a page in Safari (docs/10, #1560). It runs inside the page before the window of
+// the extension opens. The page is hostile input: only text, Markdown made here and web addresses leave it.
+
+import { Readability, isProbablyReaderable } from "@mozilla/readability";
+import TurndownService from "turndown";
+
+/** An extension has about 120 MB of memory, so a huge page gives only its link. */
+export const LIMITS = { elements: 50000, markdownBytes: 1024 * 1024, preview: 2000, selection: 20000, title: 300 };
+
+// Note62 runs or draws some code blocks (views, diagrams): only languages of plain code keep their name.
+const LANGUAGES = new Set(
+  (
+    "bash c clojure cpp csharp css dart diff elixir erlang go groovy haskell html ini java javascript js json jsx " +
+    "kotlin less lua makefile markdown nginx objectivec perl php powershell python r ruby rust scala scss sh shell " +
+    "sql swift toml ts tsx typescript xml yaml zsh"
+  ).split(" "),
+);
+
+/** `value` as an `http(s)` address that can stand in a Markdown link, else `null`. */
+function webAddress(value, base) {
+  if (!value) return null;
+  try {
+    const url = new URL(value, base);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    return url.href.replace(/\(/g, "%28").replace(/\)/g, "%29");
+  } catch {
+    return null;
+  }
+}
+
+function converter(base) {
+  const service = new TurndownService({
+    headingStyle: "atx",
+    hr: "---",
+    bulletListMarker: "-",
+    codeBlockStyle: "fenced",
+  });
+  const escape = service.escape.bind(service);
+  // On top of Markdown: no HTML, entity, tag, math, comment or highlight is made from the text of a page.
+  service.escape = (text) =>
+    escape(text)
+      .replace(/</g, "\\<")
+      .replace(/&(?=#?\w+;)/g, "\\&")
+      .replace(/(^|\s)#(?=[^\s#])/g, "$1\\#")
+      .replace(/\$/g, "\\$")
+      .replace(/%%/g, "\\%\\%")
+      .replace(/==/g, "\\=\\=");
+
+  service.remove([
+    "script", "style", "noscript", "template", "iframe", "frame", "object", "embed", "form", "input", "button",
+    "select", "textarea", "svg", "canvas", "video", "audio",
+  ]);
+
+  service.addRule("link", {
+    filter: "a",
+    replacement: (content, node) => {
+      const href = webAddress(node.getAttribute("href"), base);
+      const text = content.trim().replace(/\s*\n\s*/g, " ");
+      return href && text ? `[${text}](${href})` : content;
+    },
+  });
+
+  service.addRule("picture", {
+    filter: "img",
+    replacement: (_, node) => {
+      const source = webAddress(node.getAttribute("src"), base);
+      const isPixel = ["width", "height"].some((side) => Number(node.getAttribute(side) || 100) <= 2);
+      if (!source || isPixel) return "";
+      const alt = (node.getAttribute("alt") || "").replace(/\s+/g, " ").trim();
+      return `![${service.escape(alt)}](${source})`;
+    },
+  });
+
+  service.addRule("code", {
+    filter: "pre",
+    replacement: (_, node) => {
+      for (const line of node.querySelectorAll("br")) line.replaceWith("\n");
+      const code = node.textContent.replace(/\n$/, "");
+      const classes = `${node.querySelector("code")?.getAttribute("class") ?? ""} ${node.getAttribute("class") ?? ""}`;
+      const named = /(?:^|\s)(?:language|lang)-([\w+#-]+)/.exec(classes)?.[1].toLowerCase();
+      const longest = Math.max(2, ...(code.match(/`+/g) ?? []).map((run) => run.length));
+      const fence = "`".repeat(longest + 1);
+      return `\n\n${fence}${LANGUAGES.has(named) ? named : ""}\n${code}\n${fence}\n\n`;
+    },
+  });
+
+  // Own tables: the usual plugin keeps a table it cannot write as HTML.
+  service.addRule("table", {
+    filter: "table",
+    replacement: (content, node) => {
+      const rows = Array.from(node.rows, (row) => Array.from(row.cells));
+      const columns = Math.max(0, ...rows.map((row) => row.length));
+      const isLayout =
+        rows.length < 2 || columns < 2 || node.querySelector("table, pre, ul, ol, blockquote, h1, h2, h3, h4, h5, h6");
+      if (isLayout) return `\n\n${content}\n\n`;
+      const cell = (element) =>
+        element ? service.turndown(element).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|") : "";
+      const line = (row) => `| ${Array.from({ length: columns }, (_, i) => cell(row[i])).join(" | ")} |`;
+      const lines = rows.map(line);
+      lines.splice(1, 0, `|${" --- |".repeat(columns)}`);
+      return `\n\n${lines.join("\n")}\n\n`;
+    },
+  });
+  return service;
+}
+
+function plainPreview(element) {
+  const blocks = Array.from(element.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6, pre"), (block) =>
+    block.textContent.replace(/\s+/g, " ").trim(),
+  ).filter(Boolean);
+  const text = blocks.length ? blocks.join("\n") : element.textContent.replace(/\s+/g, " ").trim();
+  return text.slice(0, LIMITS.preview);
+}
+
+/** The article of `document` as `{title, markdown, preview}`, or `null` when it has none that fits the limits. */
+function readArticle(document) {
+  if (document.getElementsByTagName("*").length > LIMITS.elements) return null;
+  if (!isProbablyReaderable(document)) return null;
+  // Readability changes what it reads, so it gets a copy. A copy has no window: nothing in it loads or runs.
+  const found = new Readability(document.cloneNode(true), { serializer: (element) => element, keepClasses: true })
+    .parse();
+  if (!found?.content) return null;
+  const markdown = converter(document.baseURI).turndown(found.content).trim();
+  if (!markdown || new TextEncoder().encode(markdown).length > LIMITS.markdownBytes) return null;
+  return { title: found.title, markdown, preview: plainPreview(found.content) };
+}
+
+/** The record of a page: `url`, `title`, `selection` and, for an article, `markdown` and `preview`. */
+export function readPage(document, window) {
+  const result = { url: document.URL, title: document.title };
+  const selection = String(window.getSelection?.() ?? "").trim();
+  if (selection) result.selection = selection.slice(0, LIMITS.selection);
+  try {
+    const article = readArticle(document);
+    if (article) {
+      result.title = article.title || result.title;
+      result.markdown = article.markdown;
+      result.preview = article.preview;
+    }
+  } catch {
+    // A page that cannot be read gives its link.
+  }
+  result.title = (result.title || "").replace(/\s+/g, " ").trim().slice(0, LIMITS.title);
+  return result;
+}

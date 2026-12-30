@@ -6,13 +6,14 @@
     "build": "node build.mjs",
     "test": "vitest run",
     "size": "node scripts/size.mjs",
-    "bundle": "node scripts/bundle.mjs",
-    "bundle:check": "node scripts/bundle.mjs --check",
+    "bundle": "node scripts/bundle.mjs && node scripts/clipper.mjs",
+    "bundle:check": "node scripts/bundle.mjs --check && node scripts/clipper.mjs --check",
     "render-vault": "node scripts/render-vault.mjs",
     "conformance": "node scripts/conformance-signatures.mjs"
   },
   "type": "module",
   "dependencies": {
+    "@mozilla/readability": "0.6.0",
     "@plantuml/core": "1.2026.10",
     "@viz-js/viz": "3.32.0",
     "@vscode/markdown-it-katex": "1.1.2",
@@ -29,7 +30,8 @@
     "markmap-common": "0.18.9",
     "markmap-view": "0.18.13",
     "mermaid": "12.4.1",
-    "morphdom": "2.7.8"
+    "morphdom": "2.7.8",
+    "turndown": "7.2.5"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

@@ -73,6 +73,12 @@ Všechny ikony aplikace jsou z [Lucide](https://lucide.dev) ([ADR 0011](adr/0011
 - **Licence:** Lucide je pod **ISC**, část ikon pochází z Feather (**MIT**). Obě dovolují komerční použití a vyžadují přibalit copyright a text licence. Plné texty (spolu s C4-PlantUML výše) jsou v `THIRD_PARTY_NOTICES.md` v kořeni repa; soubor je zdroj (`resources` všech tří aplikací v `project.yml`), aplikace ho ukazuje (Mac: O aplikaci › Licence, iOS: menu vaultu › Licence…). Při změně verze Lucide skript upozorní, když se text licence liší od souboru.
 - **Žádná jiná sada:** SF Symbols ani jiné ikonové sady se nepřidávají; test v `IconKit` hlídá, že v `Apps/` a `Packages/` nezůstal `systemName:` ani `systemImage:`.
 
+### Readability and Turndown (bundled in the Share extension, #1560)
+
+- **What for:** the whole article of a page shared from Safari on the iPhone and the iPad ([10](10-integrace.md)).
+- **Versions:** npm `@mozilla/readability` **0.6.0** (Apache-2.0) and `turndown` **7.2.5** (MIT), pinned in `Web/package.json`. `npm run bundle` in `Web/` builds them with our code from `Web/clipper` into `Apps/Note62-iOS-ShareExtension/ArticlePreprocessing.js`; `npm run bundle:check` and a test say when the committed file is old. Nothing is downloaded at run time.
+- **Licences:** both texts are in `THIRD_PARTY_NOTICES.md`; the script names them in its first lines.
+
 ### Písma
 
 Aplikace **nepřibaluje žádné písmo**. Rozhraní používá systémové písmo, editor výchozí neproporcionální písmo prostředí (na Macu SF Mono přes `NSFont.monospacedSystemFont`, na iOS `UIFont.monospacedSystemFont`) a logo je vektor (`Brand/`, [09](09-gui.md)). Jiné písmo si volí téma (`fonts.ui`, `fonts.editor`, `fonts.preview`, [14](14-temata.md)); není-li v systému, použije se výchozí. Díky tomu odpadají licence písem (OFL) i jejich registrace.

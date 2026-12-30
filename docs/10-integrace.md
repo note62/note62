@@ -53,6 +53,16 @@ The record of the mailbox (`ShareClip`) also carries what the iPhone and the iPa
 - **Folders for the window:** written when the app takes over, when it is left and when the locked folders change.
 - **Without the App Group** (unsigned builds, `NOTE62_IOS_SHARING` not set, see [docs/11](11-distribuce.md#sharing-to-note62-owner-once)) the window says that sharing is not set up and Save is off.
 
+### The article of a page from Safari (#1560)
+
+`ArticlePreprocessing.js` (source `Web/clipper`) runs in the page before the share window opens and hands over the address, the title, the selected text and, for a page with an article, its Markdown and a plain preview. The page is hostile input, so only that leaves it:
+
+- links and pictures only with `http`/`https`; everything else keeps its text or is left out, as are forms, frames, scripts and tracking pixels,
+- page text makes no HTML, link, embed, tag, task, math or comment in the note; a code block keeps only the name of a language of plain code (never a view or a diagram); tables are written by our own rule, never as HTML,
+- a page of more than 50 000 elements or an article over 1 MiB of Markdown gives only the link (the memory of an extension).
+
+The script is not used by the window yet (the parts of #1560 that follow).
+
 ## Rozšíření Safari (iOS a Mac)
 
 Rozšíření Safari (Safari Web Extension) uloží stránku, na kterou se uživatel dívá, jako poznámku (#722, zatím odloženo). Doplňuje sdílení výše: na Macu tlačítko v liště Safari, na iPhonu a iPadu položka v nabídce stránky (ikona „aA“ nebo dílek skládačky). Jedno rozšíření pro obě platformy, hlavní je iOS. Na Macu už jde stránku do WebClips poslat i z menu Sdílet, bez rozšíření Safari, viz [Mac: „Přidat do WebClips“](#mac-přidat-do-webclips-803) (#803).
