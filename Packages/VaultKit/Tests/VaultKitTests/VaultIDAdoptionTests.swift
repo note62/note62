@@ -203,6 +203,28 @@ struct VaultIDAdoptionTests {
         #expect(try Vault.open(at: setup.vault).id == setup.to)
     }
 
+    /// The sync state says what the files of one folder were: the vault keeps the state of its own folder, and what
+    /// the new ID had for another folder is not joined with it.
+    @Test func theSyncStateOfAnotherFolderIsNotTakenOver() throws {
+        let setup = try Setup()
+        defer { setup.folder.cleanup() }
+        let own = "support/Note62/\(VaultSupportFolder.name(for: setup.from))/sync"
+        let other = "support/Note62/\(VaultSupportFolder.name(for: setup.to))/sync"
+        try setup.folder.write("\(own)/state-a/state.json", "own\n")
+        try setup.folder.write("\(other)/state-a/state.json", "other\n")
+        try setup.folder.write("\(other)/state-b/state.json", "other\n")
+        try setup.folder.write("\(other)/account.json", "kept\n")
+        try VaultIDAdoption.adopt(
+            vaultAt: setup.vault, from: setup.from, to: setup.to, applicationSupport: setup.support)
+        #expect(setup.supportFile(setup.to, "sync/state-a/state.json") == "own\n")
+        #expect(setup.supportFile(setup.to, "sync/state-b/state.json") == nil)
+        #expect(setup.supportFile(setup.to, "sync/account.json") == "kept\n")
+        // Again, as after a crash at the end: the state that moved stays.
+        try setup.writeJournal()
+        #expect(VaultIDAdoption.finishPending(applicationSupport: setup.support).isEmpty)
+        #expect(setup.supportFile(setup.to, "sync/state-a/state.json") == "own\n")
+    }
+
     @Test func aFolderOfTheOldUppercaseNameMovesToo() throws {
         let setup = try Setup()
         defer { setup.folder.cleanup() }

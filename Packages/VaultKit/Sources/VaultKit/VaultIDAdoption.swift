@@ -9,7 +9,8 @@ import Foundation
 /// 1. `vault.json` gets the new ID (keeping every other key). A vault that has neither ID any more (another folder
 ///    took its place) ends the adoption: nothing else moves.
 /// 2. The support folder (``VaultSupportFolder``) is renamed, or merged into the folder of the new ID when that is
-///    there already (never overwriting, as the earlier rename to lowercase).
+///    there already (never overwriting, as the earlier rename to lowercase). Only the sync state is not joined: it
+///    describes the files of one folder, so the vault keeps its own and the one found there is dropped.
 /// 3. The steps of the app (window state, remembered vaults, Keychain items, the sync account lives in the
 ///    support folder and moves with it).
 ///
@@ -110,10 +111,24 @@ public enum VaultIDAdoption {
         let destination = parent.appendingPathComponent(VaultSupportFolder.name(for: record.to), isDirectory: true)
         guard FileManager.default.fileExists(atPath: source.path) else { return }
         if FileManager.default.fileExists(atPath: destination.path) {
+            try dropSyncState(in: destination, replacedBy: source)
             try merge(source, into: destination)
         } else {
             try FileManager.default.moveItem(at: source, to: destination)
         }
+    }
+
+    /// Removes the sync states of `destination` when `source` brings its own. They were recorded for another folder:
+    /// read as the state of this one, a file that never was here would look deleted. After a crash that left nothing
+    /// to bring, the states in `destination` are the moved ones and stay.
+    private static func dropSyncState(in destination: URL, replacedBy source: URL) throws {
+        func states(_ folder: URL) -> [URL] {
+            let sync = folder.appendingPathComponent("sync", isDirectory: true)
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: sync.path)) ?? []
+            return names.filter { $0.hasPrefix(VaultSupportFolder.syncStatePrefix) }.map(sync.appendingPathComponent)
+        }
+        guard !states(source).isEmpty else { return }
+        for state in states(destination) { try FileManager.default.removeItem(at: state) }
     }
 
     /// Moves what `destination` lacks from `source` into it, folder by folder. Something in the way (a file where
