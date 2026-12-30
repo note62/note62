@@ -591,9 +591,8 @@ struct LiveProvider: AgentProvider {
 
     func respond(to request: ProviderRequest) -> AsyncThrowingStream<ProviderEvent, any Error> {
         guard let provider = make(box.value, secrets) else {
-            return AsyncThrowingStream {
-                $0.finish(throwing: AgentError.malformedResponse("The provider is not available."))
-            }
+            let error = AgentError.malformedResponse(String(localized: "The provider is not available."))
+            return AsyncThrowingStream { $0.finish(throwing: error) }
         }
         return provider.respond(to: request)
     }

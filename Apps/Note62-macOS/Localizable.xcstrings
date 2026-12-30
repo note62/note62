@@ -2027,6 +2027,22 @@
         }
       }
     },
+    "Same as the old place": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stejné jako u původního místa"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same as the old place"
+          }
+        }
+      }
+    },
     "Saved conversations with the agent that hold this text cannot be encrypted (%lld). If you protect the notes, those conversations are deleted.": {
       "localizations": {
         "cs": {
@@ -2415,6 +2431,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Děkuji, že chcete podpořit Note62."
+          }
+        }
+      }
+    },
+    "The attachment cannot be read.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohu nelze přečíst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment cannot be read."
+          }
+        }
+      }
+    },
+    "The endpoint must use HTTPS.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa API musí používat HTTPS."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The endpoint must use HTTPS."
           }
         }
       }
@@ -3167,6 +3215,22 @@
         }
       }
     },
+    "The previous request is still running.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Předchozí požadavek ještě běží."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The previous request is still running."
+          }
+        }
+      }
+    },
     "The program can learn the names of all journals, also of closed and locked ones, and add entries to them, but never read them.": {
       "localizations": {
         "cs": {
@@ -3179,6 +3243,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "The program can learn the names of all journals, also of closed and locked ones, and add entries to them, but never read them."
+          }
+        }
+      }
+    },
+    "The provider is not available.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poskytovatel není k dispozici."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The provider is not available."
           }
         }
       }
@@ -3397,6 +3477,22 @@
         }
       }
     },
+    "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento druh chráněného souboru nelze v Note62 zobrazit. Zrušte ochranu a otevřete ho v jiné aplikaci."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This kind of protected file cannot be shown inside Note62. Remove the protection to open it in another app."
+          }
+        }
+      }
+    },
     "this month": {
       "localizations": {
         "cs": {
@@ -3597,6 +3693,22 @@
         }
       }
     },
+    "Unexpected response: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neočekávaná odpověď: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unexpected response: %@"
+          }
+        }
+      }
+    },
     "Unlock the device and try again. Nothing was written.": {
       "localizations": {
         "cs": {
@@ -3619,6 +3731,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ochranu jde zrušit, až když jsou poznámky odemčené."
+          }
+        }
+      }
+    },
+    "Unlock the notes to see this attachment.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohu uvidíte po odemčení poznámek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock the notes to see this attachment."
           }
         }
       }
@@ -38994,6 +39122,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” is a journal or lies in one, so no journal can be created there. Choose another folder for new journals in Settings › Folders and Roles."
+          }
+        }
+      }
+    },
+    "The key store cannot share keys.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úložiště klíčů neumí klíče sdílet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key store cannot share keys."
+          }
+        }
+      }
+    },
+    "The owner of this server manages the recovery key.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč pro obnovení spravuje vlastník tohoto serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The owner of this server manages the recovery key."
+          }
+        }
+      }
+    },
+    "This choice is not available for a protected note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato volba není u chráněné poznámky dostupná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This choice is not available for a protected note."
           }
         }
       }

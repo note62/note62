@@ -54,155 +54,174 @@ public enum AgentVaultStructure {
 
     /// The block with markers, without a line ending at the end. Empty layout gives just the markers' text of
     /// the roles that exist; callers do not write a block when ``Layout/hasRoles`` is false.
-    public static func block(layout: Layout, language: AgentWizardLanguage, lineEnding: String = "\n") -> String {
-        let cs = language == .czech
-        var lines = [startMarker, cs ? "## Struktura vaultu (Note62)" : "## Vault structure (Note62)", ""]
+    public static func block(layout: Layout, language: TextLanguage, lineEnding: String = "\n") -> String {
+        var lines = [startMarker, heading(language) + " (Note62)", ""]
         lines.append(
-            cs
-                ? "Složky podle rolí z nastavení vaultu. Tento blok spravuje Note62 a při změně rolí ho přepíše."
-                : "The folders by the roles set in the vault settings. Note62 maintains this block and rewrites it when the roles change."
+            language.text(
+                en:
+                    "The folders by the roles set in the vault settings. "
+                    + "Note62 maintains this block and rewrites it when the roles change.",
+                cs: "Složky podle rolí z nastavení vaultu. Tento blok spravuje Note62 a při změně rolí ho přepíše.")
         )
         lines.append("")
-        lines += table(layout, cs)
-        lines += taskLines(layout, cs)
-        lines += projectLines(layout, cs)
-        lines += reviewLines(layout, cs)
+        lines += table(layout, language)
+        lines += taskLines(layout, language)
+        lines += projectLines(layout, language)
+        lines += reviewLines(layout, language)
         lines.append(endMarker)
         return lines.joined(separator: lineEnding)
+    }
+
+    /// The heading of the block, which also tells the language of a block already in a file.
+    private static func heading(_ language: TextLanguage) -> String {
+        language.text(en: "## Vault structure", cs: "## Struktura vaultu")
     }
 
     private static func folderCell(_ path: String) -> String {
         ExcludedFoldersBlock.codeSpan(path + "/").replacingOccurrences(of: "|", with: "\\|")
     }
 
-    private static func table(_ layout: Layout, _ cs: Bool) -> [String] {
+    private static func table(_ layout: Layout, _ language: TextLanguage) -> [String] {
         var lines = [
-            cs
-                ? "| Složka | Role | Co do ní patří | Co v ní smíš |"
-                : "| Folder | Role | What belongs there | What you may do |",
+            language.text(
+                en: "| Folder | Role | What belongs there | What you may do |",
+                cs: "| Složka | Role | Co do ní patří | Co v ní smíš |"),
             "|---|---|---|---|",
         ]
         func row(_ path: String?, _ role: String, _ what: String, _ may: String) {
             if let path { lines.append("| \(folderCell(path)) | \(role) | \(what) | \(may) |") }
         }
         row(
-            layout.inbox, "Inbox", cs ? "nezpracované věci" : "unprocessed things",
-            cs
-                ? "zapisovat, když nevíš kam; nic odtud nemazat"
-                : "write here when you do not know where; delete nothing")
+            layout.inbox, "Inbox", language.text(en: "unprocessed things", cs: "nezpracované věci"),
+            language.text(
+                en: "write here when you do not know where; delete nothing",
+                cs: "zapisovat, když nevíš kam; nic odtud nemazat"))
         row(
-            layout.projects, cs ? "Projekty" : "Projects",
-            cs
-                ? "jedna poznámka (nebo složka) na projekt s cílem a termínem"
-                : "one note (or folder) per project with a goal and a deadline",
-            cs ? "zakládat a měnit jen na pokyn" : "create and change only when asked")
+            layout.projects, language.text(en: "Projects", cs: "Projekty"),
+            language.text(
+                en: "one note (or folder) per project with a goal and a deadline",
+                cs: "jedna poznámka (nebo složka) na projekt s cílem a termínem"),
+            language.text(en: "create and change only when asked", cs: "zakládat a měnit jen na pokyn"))
         row(
-            layout.areas, cs ? "Oblasti" : "Areas",
-            cs ? "dlouhodobé oblasti, v každé rozcestník oblasti" : "long-term areas, each with an index note",
-            cs ? "číst, doplňovat rozcestník na pokyn" : "read; extend the index note when asked")
+            layout.areas, language.text(en: "Areas", cs: "Oblasti"),
+            language.text(
+                en: "long-term areas, each with an index note", cs: "dlouhodobé oblasti, v každé rozcestník oblasti"),
+            language.text(en: "read; extend the index note when asked", cs: "číst, doplňovat rozcestník na pokyn"))
         row(
-            layout.resources, cs ? "Zdroje" : "Resources", cs ? "referenční materiál" : "reference material",
-            cs ? "jen číst" : "read only")
+            layout.resources, language.text(en: "Resources", cs: "Zdroje"),
+            language.text(en: "reference material", cs: "referenční materiál"),
+            language.text(en: "read only", cs: "jen číst"))
         row(
-            layout.archive, cs ? "Archiv" : "Archive",
-            cs ? "dokončené projekty a neaktivní věci" : "finished projects and inactive things",
-            cs ? "přesouvat sem jen na pokyn nebo po potvrzení" : "move things here only when asked or after I confirm")
+            layout.archive, language.text(en: "Archive", cs: "Archiv"),
+            language.text(en: "finished projects and inactive things", cs: "dokončené projekty a neaktivní věci"),
+            language.text(
+                en: "move things here only when asked or after I confirm",
+                cs: "přesouvat sem jen na pokyn nebo po potvrzení"))
         row(
-            layout.journal, cs ? "Denní poznámky" : "Daily notes",
-            cs
-                ? "denní poznámky, pojmenované podle formátu z nastavení"
-                : "daily notes, named by the format in the settings",
-            cs ? "psát do dnešní poznámky, když o to požádám" : "write to today's note when I ask")
+            layout.journal, language.text(en: "Daily notes", cs: "Denní poznámky"),
+            language.text(
+                en: "daily notes, named by the format in the settings",
+                cs: "denní poznámky, pojmenované podle formátu z nastavení"),
+            language.text(en: "write to today's note when I ask", cs: "psát do dnešní poznámky, když o to požádám"))
         if layout.hasRoles {
             row(
-                layout.templates, cs ? "Šablony" : "Templates", cs ? "šablony poznámek" : "note templates",
-                cs ? "jen číst" : "read only")
+                layout.templates, language.text(en: "Templates", cs: "Šablony"),
+                language.text(en: "note templates", cs: "šablony poznámek"),
+                language.text(en: "read only", cs: "jen číst"))
         }
         return lines + [""]
     }
 
-    private static func taskLines(_ layout: Layout, _ cs: Bool) -> [String] {
-        var lines = [cs ? "### Kam zapsat nový úkol" : "### Where to put a new task", ""]
-        var steps = [cs ? "poznámka, ke které úkol patří" : "the note the task belongs to"]
+    private static func taskLines(_ layout: Layout, _ language: TextLanguage) -> [String] {
+        var lines = [language.text(en: "### Where to put a new task", cs: "### Kam zapsat nový úkol"), ""]
+        var steps = [language.text(en: "the note the task belongs to", cs: "poznámka, ke které úkol patří")]
         switch (layout.projects, layout.areas) {
         case (let proj?, let area?):
             steps.append(
-                cs
-                    ? "poznámka projektu (\(folderCell(proj))) nebo rozcestník oblasti (\(folderCell(area)))"
-                    : "the note of the project (\(folderCell(proj))) or the index note of the area (\(folderCell(area)))"
+                language.text(
+                    en:
+                        "the note of the project (\(folderCell(proj))) or the index note of the area (\(folderCell(area)))",
+                    cs: "poznámka projektu (\(folderCell(proj))) nebo rozcestník oblasti (\(folderCell(area)))")
             )
         case (let proj?, nil):
             steps.append(
-                cs ? "poznámka projektu (\(folderCell(proj)))" : "the note of the project (\(folderCell(proj)))")
+                language.text(
+                    en: "the note of the project (\(folderCell(proj)))", cs: "poznámka projektu (\(folderCell(proj)))"))
         case (nil, let area?):
             steps.append(
-                cs ? "rozcestník oblasti (\(folderCell(area)))" : "the index note of the area (\(folderCell(area)))")
+                language.text(
+                    en: "the index note of the area (\(folderCell(area)))",
+                    cs: "rozcestník oblasti (\(folderCell(area)))"))
         case (nil, nil): break
         }
         if let inbox = layout.inbox {
-            steps.append(cs ? "Inbox (\(folderCell(inbox)))" : "the inbox (\(folderCell(inbox)))")
+            steps.append(language.text(en: "the inbox (\(folderCell(inbox)))", cs: "Inbox (\(folderCell(inbox)))"))
         }
         lines += steps.enumerated().map { "\($0.offset + 1). \($0.element)" }
         lines.append("")
         lines.append(
-            cs
-                ? "Úkol zapiš ve formátu ze sekce „Tasks“ tohoto souboru (nástroj `add_task` drží řádek platný). "
-                    + "Nevíš-li, kam patří, zeptej se."
-                : "Write the task in the format of the section \u{201C}Tasks\u{201D} of this file "
+            language.text(
+                en: "Write the task in the format of the section \u{201C}Tasks\u{201D} of this file "
                     + "(the tool `add_task` keeps the line valid). "
-                    + "If you cannot tell where it belongs, ask."
+                    + "If you cannot tell where it belongs, ask.",
+                cs: "Úkol zapiš ve formátu ze sekce „Tasks“ tohoto souboru (nástroj `add_task` drží řádek platný). "
+                    + "Nevíš-li, kam patří, zeptej se.")
         )
         return lines + [""]
     }
 
-    private static func projectLines(_ layout: Layout, _ cs: Bool) -> [String] {
+    private static func projectLines(_ layout: Layout, _ language: TextLanguage) -> [String] {
         guard let projects = layout.projects else { return [] }
-        var lines = [cs ? "### Projekt" : "### Projects", ""]
+        var lines = [language.text(en: "### Projects", cs: "### Projekt"), ""]
         let area = layout.areas != nil
         let keys =
             area
-            ? "`type: project`, `status: active`, `area: <\(cs ? "oblast" : "area")>`"
+            ? "`type: project`, `status: active`, `area: <\(language.text(en: "area", cs: "oblast"))>`"
             : "`type: project`, `status: active`"
         lines.append(
-            cs
-                ? "- Projekt je poznámka \(ExcludedFoldersBlock.codeSpan(projects + "/Název projektu.md")) "
-                    + "(větší projekt může mít složku se stejnou poznámkou uvnitř). "
-                    + "Název je krátký a výstižný; cíl a termín patří na začátek textu."
-                : "- A project is a note \(ExcludedFoldersBlock.codeSpan(projects + "/Project name.md")) "
+            language.text(
+                en: "- A project is a note \(ExcludedFoldersBlock.codeSpan(projects + "/Project name.md")) "
                     + "(a bigger project may have a folder with a note of the same name inside). "
-                    + "The name is short and clear; the goal and the deadline go at the top of the text."
+                    + "The name is short and clear; the goal and the deadline go at the top of the text.",
+                cs: "- Projekt je poznámka \(ExcludedFoldersBlock.codeSpan(projects + "/Název projektu.md")) "
+                    + "(větší projekt může mít složku se stejnou poznámkou uvnitř). "
+                    + "Název je krátký a výstižný; cíl a termín patří na začátek textu.")
         )
         lines.append(
-            cs
-                ? "- Frontmatter: \(keys); po dokončení `status: done`."
-                : "- Frontmatter: \(keys); `status: done` when finished.")
+            language.text(
+                en: "- Frontmatter: \(keys); `status: done` when finished.",
+                cs: "- Frontmatter: \(keys); po dokončení `status: done`."))
         if let archive = layout.archive {
             lines.append(
-                cs
-                    ? "- Dokončený nebo opuštěný projekt přesuň do \(folderCell(archive)), ale až po mém potvrzení."
-                    : "- Move a finished or abandoned project to \(folderCell(archive)), but only after I confirm.")
+                language.text(
+                    en: "- Move a finished or abandoned project to \(folderCell(archive)), but only after I confirm.",
+                    cs: "- Dokončený nebo opuštěný projekt přesuň do \(folderCell(archive)), ale až po mém potvrzení."))
         }
         return lines + [""]
     }
 
-    private static func reviewLines(_ layout: Layout, _ cs: Bool) -> [String] {
+    private static func reviewLines(_ layout: Layout, _ language: TextLanguage) -> [String] {
         var items: [String] = []
         if let inbox = layout.inbox {
-            items.append(cs ? "nezpracované věci v \(folderCell(inbox))" : "unprocessed things in \(folderCell(inbox))")
+            items.append(
+                language.text(
+                    en: "unprocessed things in \(folderCell(inbox))", cs: "nezpracované věci v \(folderCell(inbox))"))
         }
         if layout.projects != nil {
-            items.append(cs ? "rozpracované projekty (`status: active`)" : "projects in progress (`status: active`)")
+            items.append(
+                language.text(
+                    en: "projects in progress (`status: active`)", cs: "rozpracované projekty (`status: active`)"))
         }
-        items.append(cs ? "úkoly po termínu" : "tasks past their due date")
-        var lines = [cs ? "### Revize" : "### Review", ""]
+        items.append(language.text(en: "tasks past their due date", cs: "úkoly po termínu"))
+        var lines = [language.text(en: "### Review", cs: "### Revize"), ""]
         lines.append(
-            cs
-                ? "Když tě požádám o revizi, projdi: " + items.joined(separator: "; ") + "."
-                : "When I ask for a review, go through: " + items.joined(separator: "; ") + ".")
+            language.text(
+                en: "When I ask for a review, go through: " + items.joined(separator: "; ") + ".",
+                cs: "Když tě požádám o revizi, projdi: " + items.joined(separator: "; ") + "."))
         lines.append(
-            cs
-                ? "Nic přitom nemaž ani nepřesouvej bez mého potvrzení; navrhni, co a kam."
-                : "Delete or move nothing without my confirmation; propose what and where.")
+            language.text(
+                en: "Delete or move nothing without my confirmation; propose what and where.",
+                cs: "Nic přitom nemaž ani nepřesouvej bez mého potvrzení; navrhni, co a kam."))
         return lines
     }
 
@@ -226,14 +245,14 @@ public enum AgentVaultStructure {
     }
 
     /// The language the block in `text` is written in, or `nil` when there is none.
-    public static func language(in text: String) -> AgentWizardLanguage? {
+    public static func language(in text: String) -> TextLanguage? {
         guard case .found(let range) = markerRange(in: text) else { return nil }
-        return text[range].contains("## Struktura vaultu") ? .czech : .english
+        return TextLanguage.allCases.first { text[range].contains(heading($0)) } ?? .english
     }
 
     /// The text with the block replaced by the one of `layout`, or removed when `layout` has no roles; `nil` when
     /// there is no (or a damaged) block.
-    static func replacingBlock(in text: String, layout: Layout, language: AgentWizardLanguage) -> String? {
+    static func replacingBlock(in text: String, layout: Layout, language: TextLanguage) -> String? {
         guard case .found(let range) = markerRange(in: text) else { return nil }
         let eol = text.contains("\r\n") ? "\r\n" : "\n"
         if layout.hasRoles {
@@ -247,7 +266,7 @@ public enum AgentVaultStructure {
     }
 
     /// The text with the block added at the end after a blank line (the rest stays as it is).
-    static func appendingBlock(to text: String, layout: Layout, language: AgentWizardLanguage) -> String {
+    static func appendingBlock(to text: String, layout: Layout, language: TextLanguage) -> String {
         let eol = text.contains("\r\n") ? "\r\n" : "\n"
         let separator = text.isEmpty ? "" : (text.hasSuffix(eol) ? eol : eol + eol)
         return text + separator + block(layout: layout, language: language, lineEnding: eol) + eol

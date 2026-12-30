@@ -36,8 +36,8 @@ import Testing
 
     // The parser of `.strings` files of Foundation is the one of Apple platforms.
     #if canImport(Darwin)
-    @Test func everyActionHasALabelInBothLanguages() throws {
-        for language in ["en", "cs"] {
+    @Test func everyActionHasALabelInEveryLanguage() throws {
+        for language in Bundle.module.localizations {
             let path = try #require(
                 Bundle.module.path(
                     forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: language))
@@ -319,8 +319,8 @@ import Testing
     }
 
     #if canImport(Darwin)
-    @Test func everyTitleExistsInBothLanguages() throws {
-        for language in ["en", "cs"] {
+    @Test func everyTitleExistsInEveryLanguage() throws {
+        for language in Bundle.module.localizations {
             let path = try #require(
                 Bundle.module.path(
                     forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: language))

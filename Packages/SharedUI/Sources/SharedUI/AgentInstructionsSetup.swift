@@ -18,7 +18,7 @@ extension Vault {
         _ answers: AgentWizardAnswers, languageCode code: String?, allowAppend: Bool
     ) throws -> AgentWizard.Outcome {
         try AgentWizard.write(
-            in: self, answers: answers, language: AgentWizardLanguage(code: code),
+            in: self, answers: answers, language: TextLanguage(code: code),
             folders: AgentInstructionsFile.Folders(vault: self), structure: AgentVaultStructure.Layout(vault: self),
             allowAppend: allowAppend)
     }

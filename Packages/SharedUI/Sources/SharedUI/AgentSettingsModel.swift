@@ -369,8 +369,9 @@ public final class AgentSettingsModel {
     }
 
     static func describe(_ error: any Error) -> String {
-        // `AgentError` messages never contain the key.
-        (error as? AgentError)?.description ?? (error as NSError).localizedDescription
+        // The message of the system, in its language; the view says that the key cannot be stored. It never holds the key.
+        if case .secretStore(let detail)? = error as? AgentError { return detail }
+        return (error as NSError).localizedDescription
     }
 
     // MARK: Model and folders
