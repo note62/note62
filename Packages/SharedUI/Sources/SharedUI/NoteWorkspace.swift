@@ -47,6 +47,14 @@ public struct NoteWorkspace: View {
         self.configuration = configuration
     }
 
+    /// The entry of a journal that is read (opened from its timeline); `nil` for every other note and mode.
+    private var reading: JournalEntryReading? {
+        guard mode == .preview, session.entryMode != nil else { return nil }
+        return JournalEntryReading(path: note.path, text: note.previewSource)
+    }
+
+    private var previewText: String { reading?.text ?? note.previewSource }
+
     public var body: some View {
         GeometryReader { geometry in
             let shown = Self.layout(mode, width: geometry.size.width, minimumSplitWidth: minimumSplitWidth)
@@ -68,6 +76,9 @@ public struct NoteWorkspace: View {
                     FindBar(find: note.editor.find, palette: palette)
                 }
                 #endif
+                if let reading {
+                    JournalEntryHeader(reading: reading, palette: ThemePalette(theme))
+                }
                 ZStack(alignment: .leading) {
                     editorView(shown: shown)
                         .frame(width: split ? half : geometry.size.width)
@@ -119,8 +130,8 @@ public struct NoteWorkspace: View {
             #endif
             refreshPreview()
         }
-        .onChange(of: note.previewSource) {
-            if mode != .editor { host.show(text: note.previewSource, path: note.path) }
+        .onChange(of: previewText) {
+            if mode != .editor { host.show(text: previewText, path: note.path) }
         }
         .onChange(of: session.root) { if mode != .editor { host.updateLinks(root: session.root, note: note.path) } }
         .onChange(of: theme) { if mode != .editor { host.applyTheme(theme) } }
@@ -242,6 +253,6 @@ public struct NoteWorkspace: View {
         host.isolate(card != nil, readingFrom: card?.url.deletingLastPathComponent())
         host.applyTheme(theme)
         host.updateLinks(root: session.root, note: note.path)
-        host.show(text: note.previewSource, path: note.path)
+        host.show(text: previewText, path: note.path)
     }
 }

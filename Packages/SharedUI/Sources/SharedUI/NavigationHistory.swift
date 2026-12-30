@@ -43,6 +43,8 @@ public struct NoteLocation: Codable, Hashable, Sendable {
     public var path: String
     public var line: Int
     public var view: ViewTarget?
+    /// The mode of a journal entry that was opened from the timeline (``VaultSession/entryMode``).
+    var entryMode: ViewMode?
 
     public init(path: String, line: Int = 0, view: ViewTarget? = nil) {
         self.path = path
@@ -78,6 +80,7 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
     public mutating func visit(_ path: String, line: Int = 0) {
         if let current, current.view == nil, VaultPath.normalized(current.path) == VaultPath.normalized(path) {
             if line > 0 { entries[index].line = line }
+            entries[index].entryMode = nil
             return
         }
         entries.removeSubrange((index + 1)...)
@@ -93,6 +96,12 @@ public struct NavigationHistory: Codable, Equatable, Sendable {
         entries.append(NoteLocation(view: view))
         if entries.count > Self.limit { entries.removeFirst(entries.count - Self.limit) }
         index = entries.count - 1
+    }
+
+    /// `nil`: the current note is one like any other, in the mode of the window.
+    mutating func setEntryMode(_ mode: ViewMode?) {
+        guard entries.indices.contains(index), entries[index].view == nil else { return }
+        entries[index].entryMode = mode
     }
 
     /// The view of the current entry is another one now (a new view was saved under a name).

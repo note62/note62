@@ -13,11 +13,16 @@ enum JournalEntryHeading {
         guard isShown else { return text }
         let frontmatter = MarkdownDocument(text).frontmatter
         var heading = JournalText.day(name.date, locale: locale)
-        let place = (frontmatter?["place"]?.scalarText ?? "").split(whereSeparator: \.isWhitespace)
-        if !place.isEmpty { heading += " – " + escaped(place.joined(separator: " ")) }
+        let place = place(frontmatter)
+        if !place.isEmpty { heading += " – " + escaped(place) }
         // The properties stay the first thing of the text.
         let end = String.Index(utf16Offset: frontmatter?.location.range.upperBound ?? 0, in: text)
         return "\(text[..<end])\n# \(heading)\n\n\(text[end...])"
+    }
+
+    /// The recorded place on one line; empty when there is none.
+    static func place(_ frontmatter: Frontmatter?) -> String {
+        (frontmatter?["place"]?.scalarText ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     /// A place is a plain text, whatever marks of Markdown it holds.

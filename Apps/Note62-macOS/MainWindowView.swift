@@ -128,7 +128,6 @@ struct MainWindowView: View {
         .withoutWindowToolbarChrome()
         .onAppear {
             TextSizeControl.startMonitoring()
-            host.showEditor = { viewMode = .editor }
             connectLinks()
             activity.start(
                 overlayActive: { overlay != nil },
@@ -136,7 +135,11 @@ struct MainWindowView: View {
         }
         .onDisappear { activity.stop() }
         .modifier(GitStateFollowing(session: session))
-        .onChange(of: ObjectIdentifier(session), initial: true) { makeAgent() }
+        .onChange(of: ObjectIdentifier(session), initial: true) {
+            // The mode can belong to an entry of this session (VaultSession.shownMode).
+            host.showEditor = { viewMode = .editor }
+            makeAgent()
+        }
         .onDisappear { mcp.revokeScope(for: session) }
         .modifier(ShutdownOnQuit(agent: agent))
         .overlay(alignment: .bottom) { RefactorUndoBar(session: session) }

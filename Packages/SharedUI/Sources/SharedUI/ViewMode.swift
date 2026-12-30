@@ -2,7 +2,7 @@ import IconKit
 import SwiftUI
 
 /// What the middle column shows of the open note (docs/09, docs/04).
-public enum ViewMode: String, CaseIterable, Identifiable, Sendable {
+public enum ViewMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case editor
     case preview
     case split

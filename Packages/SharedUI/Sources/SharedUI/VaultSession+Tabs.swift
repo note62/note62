@@ -255,6 +255,7 @@ extension VaultSession {
         // The history keeps lines of the editor text (the caret). A line of the file stands there until the editor
         // places it (the reveal below) and the caret is recorded again.
         if let line { tabs[target].history.updateCurrentLine(line.rawValue) }
+        tabs[target].history.setEntryMode(nil)
         activeTabID = id
         if let location = tabs[target].history.current {
             showLocation(location)

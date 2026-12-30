@@ -209,7 +209,7 @@ Seznam ukazuje u deníku počet zápisů, u chráněného „zamčený“ nebo �
 
 ### Stránka deníku
 
-Zápisy jsou pod sebou podle dnů, nejnovější nahoře. U každého vidíte místo, začátek textu a až 4 fotky; když jich je víc, je pod nimi jejich počet. Kliknutím zápis otevřete v editoru, z kontextové nabídky i v nové kartě.
+Zápisy jsou pod sebou podle dnů, nejnovější nahoře. U každého vidíte místo, začátek textu a až 4 fotky; když jich je víc, je pod nimi jejich počet. Kliknutím zápis otevřete ke čtení: den, místo, text a fotky, bez vlastností. Z kontextové nabídky ho otevřete i v nové kartě. Psát do něj začnete po přepnutí na editor stejným přepínačem jako u ostatních poznámek; jejich režim se tím nezmění.
 
 Když máte zápis ze stejného dne v některém dřívějším roce, je nahoře pod nadpisem „Před rokem“ (nebo „Před 3 lety“). Je tam jen ten nejnovější.
 
