@@ -3,7 +3,8 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, test } from "vitest";
 import fs from "node:fs";
-import { LIMITS, largest, readPage } from "../clipper/article.js";
+import { LIMITS, readPage } from "../clipper/article.js";
+import { largest } from "../clipper/pictures.js";
 import { OUT, script } from "../scripts/clipper.mjs";
 import { renderMarkdown } from "../src/render.js";
 import { tokenRegExp } from "../src/task-grammar.js";
