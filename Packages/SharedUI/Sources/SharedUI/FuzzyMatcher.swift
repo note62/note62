@@ -4,10 +4,12 @@ import Foundation
 /// query must match, a word matches as a substring (best) or as a subsequence of letters (`gpl` finds
 /// `Garden Plan`). Pure functions, no state.
 public enum FuzzyMatcher {
-    /// Lower case, without diacritics and in NFC (`Úkol` and `ukol` are the same).
+    /// Lower case, without diacritics and in NFC (`Úkol` and `ukol` are the same). The Turkish `ı` is `i` like in the
+    /// index (docs/17), so that a hit opens at its line.
     public static func fold(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .precomposedStringWithCanonicalMapping
+            .replacingOccurrences(of: "ı", with: "i", options: .literal)
     }
 
     /// The words of a query, folded.
