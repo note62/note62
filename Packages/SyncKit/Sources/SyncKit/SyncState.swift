@@ -159,6 +159,9 @@ public struct SyncState: Codable, Sendable, Equatable {
     /// A key file changed here gave way to the one on the server (the password was changed on two devices) and the
     /// user has not been told yet (docs/16). Stored only while set.
     public var lockKeyReplaced = false
+    /// The folder the entries describe, written by ``FileSyncStateStorage``. `nil` in a state from before this was
+    /// recorded: it is taken for the state of the folder that is open.
+    public var folder: SyncedFolder?
 
     public init(
         formatVersion: Int = SyncState.currentFormatVersion, remoteIdentifier: String? = nil,
@@ -179,7 +182,7 @@ public struct SyncState: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, remoteIdentifier, remoteToken, remoteTokenScope, entries, conflicts, listingIssues
-        case lockRetry, folders, keptRemoteFolders, awaitsFirstSync, sending, lockKeyReplaced
+        case lockRetry, folders, keptRemoteFolders, awaitsFirstSync, sending, lockKeyReplaced, folder
     }
 
     public init(from decoder: any Decoder) throws {
@@ -197,6 +200,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         awaitsFirstSync = try container.decodeIfPresent(Bool.self, forKey: .awaitsFirstSync) ?? false
         sending = try container.decodeIfPresent([String: String].self, forKey: .sending) ?? [:]
         lockKeyReplaced = try container.decodeIfPresent(Bool.self, forKey: .lockKeyReplaced) ?? false
+        folder = try container.decodeIfPresent(SyncedFolder.self, forKey: .folder)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -215,6 +219,7 @@ public struct SyncState: Codable, Sendable, Equatable {
         if awaitsFirstSync { try container.encode(true, forKey: .awaitsFirstSync) }
         if !sending.isEmpty { try container.encode(sending, forKey: .sending) }
         if lockKeyReplaced { try container.encode(true, forKey: .lockKeyReplaced) }
+        try container.encodeIfPresent(folder, forKey: .folder)
     }
 }
 

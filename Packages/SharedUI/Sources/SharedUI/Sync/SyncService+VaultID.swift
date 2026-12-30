@@ -60,6 +60,9 @@ extension SyncService {
 
     func noteServerVaultID(_ outcome: SharedVaultID.Outcome?, failure: String? = nil) {
         if let failure { VaultIDLog.log.error("resolver: no answer from the server (\(failure, privacy: .public))") }
+        // The vault takes the server's ID only once everything is here: the account another folder has under that ID
+        // knows nothing about the first download of this one. The run that completes it reports the ID again.
+        guard !isInitialDownloadPending else { return }
         guard case .differs(let server) = outcome, server != vault.id else {
             if let outcome, outcome != sharedID.lastOutcome {
                 VaultIDLog.log.info("resolver: \(VaultIDLog.name(outcome), privacy: .public)")
