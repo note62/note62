@@ -10,7 +10,7 @@ struct TableColumnsControls: View {
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        QueryRow(title: "Columns") {
+        QueryRow(label: .columns) {
             HStack(spacing: 6) {
                 ForEach(table.columns, id: \.name) { column in
                     QueryChip(title: column.name, removeLabel: "Remove Column") {
@@ -35,7 +35,7 @@ struct TableGroupControls: View {
     let table: TableLayout
 
     var body: some View {
-        QueryRow(title: "Group by") {
+        QueryRow(label: .groupBy) {
             HStack(spacing: 6) {
                 QueryTextField(placeholder: "No grouping", value: table.group?.column ?? "", width: 120) { text in
                     await query.edit { definition in
@@ -87,7 +87,7 @@ struct KanbanControls: View {
     }
 
     var body: some View {
-        QueryRow(title: "Cards") {
+        QueryRow(label: .cards) {
             AppPopup(
                 options: [(KanbanItems.notes, Text("Notes")), (KanbanItems.tasks, Text("Tasks"))],
                 selection: Binding(
@@ -95,7 +95,7 @@ struct KanbanControls: View {
                     set: { items in Task { await query.setCardKind(items) } })
             )
         }
-        QueryRow(title: "Lanes by") {
+        QueryRow(label: .lanesBy) {
             HStack(spacing: 6) {
                 switch board.by {
                 case .property(let name):
@@ -115,7 +115,7 @@ struct KanbanControls: View {
                 }
             }
         }
-        QueryRow(title: "Lane order") {
+        QueryRow(label: .laneOrder) {
             HStack(spacing: 8) {
                 QueryTextField(
                     placeholder: "Values found", value: board.lanes.joined(separator: ", "), width: 260,
@@ -141,7 +141,7 @@ struct CalendarControls: View {
     let calendar: CalendarLayout
 
     var body: some View {
-        QueryRow(title: "Daily notes") {
+        QueryRow(label: .dailyNotes) {
             QueryTextField(placeholder: "Notes named by date", value: calendar.dailyFolder ?? "", width: 220) { text in
                 await query.edit { definition in
                     guard case .calendar = definition.layout else { return }
