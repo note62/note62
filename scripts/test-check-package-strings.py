@@ -44,6 +44,10 @@ class FindTextsTests(unittest.TestCase):
         '''
         self.assertEqual(keys(source), ["Alpha", "Beta %", "and % more", "Cancel", "Show"])
 
+    def test_verbatim_text_is_skipped_and_its_label_is_not(self):
+        source = "let a = TextField(\"Name\", text: $name, prompt: Text(verbatim: \"Raycast\"))"
+        self.assertEqual(keys(source), ["Name"])
+
     def test_multiline_literal(self):
         source = 'let a = Text(\n    """\n    One \\\n    line\n    """)\n'
         self.assertEqual(keys(source), ["One line"])
@@ -84,7 +88,7 @@ class ProblemsTests(unittest.TestCase):
         catalogs = {"Mac": {"%1$lld of %2$lld (%@)": entry()}, "iOS": {"%lld of %lld (%@)": entry(czech=False)}}
         self.assertEqual(check.problems(self.texts, catalogs, {}), [
             "B.swift:2: no key in the Mac catalog: 'Mac only'",
-            "A.swift:1: no Czech translation in the iOS catalog: '% of % (%)'",
+            "A.swift:1: no translation (cs) in the iOS catalog: '% of % (%)'",
         ])
 
     def test_exception_silences_and_a_stale_one_fails(self):
@@ -92,6 +96,28 @@ class ProblemsTests(unittest.TestCase):
         self.assertEqual(check.problems(self.texts, catalogs, {("Mac", "Mac only"): "reason"}), [])
         stale = check.problems(self.texts, catalogs, {("Mac", "Mac only"): "r", ("Mac", "Gone"): "r"})
         self.assertEqual(len(stale), 1)
+
+    def test_every_language_but_the_source_is_asked_for(self):
+        self.assertEqual(check.LANGUAGES, ("en", "cs"))
+        self.assertEqual(check.missing_languages(entry()), set())
+        self.assertEqual(check.missing_languages(entry(czech=False)), {"cs"})
+        self.assertEqual(check.missing_languages({"shouldTranslate": False}), set())
+
+
+class SourcesTests(unittest.TestCase):
+    def test_texts_of_the_apps_are_looked_up_in_the_catalogs_of_their_targets(self):
+        texts = check.collect_texts()
+        self.assertIn("Mac", texts["When Note62 Starts hint"])
+        self.assertNotIn("iOS", texts["When Note62 Starts hint"])
+        targets = {target for places in texts.values() for target in places}
+        self.assertEqual(targets, set(check.TARGETS))
+
+    def test_every_source_of_a_target_exists_and_a_new_folder_is_reported(self):
+        for _, catalog, sources in check.TARGETS.values():
+            for path in [catalog, *sources]:
+                self.assertTrue(os.path.exists(os.path.join(check.ROOT, path)), path)
+        self.assertEqual(check.unknown_folders(["Apps/Note62-iOS", "Apps/Note62-DockTile"]), [])
+        self.assertEqual(len(check.unknown_folders(["Apps/New"])), 1)
 
 
 if __name__ == "__main__":
