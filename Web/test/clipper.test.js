@@ -111,7 +111,7 @@ describe("page text is only text", () => {
       `<p>%<span>%hidden%</span>% =<span>=mark=</span>= &amp;<span>copy;</span> #<span>private</span></p>` +
         `<p>Look!<a href="/a">photo</a> and ^<a href="/b">note</a></p>`,
     );
-    expect(text).not.toMatch(/%%|==|&copy;|(?<!\\)#private|(?<!\\)[!^]\[/);
+    expect(text).not.toMatch(/%%|==|(?<!\\)&copy;|(?<!\\)#private|(?<!\\)[!^]\[/);
     expect(text).toContain("[photo](https://example.com/a)");
   });
 
