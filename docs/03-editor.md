@@ -178,7 +178,7 @@ In ordinary text the software keyboard behaves as the user has it set in iOS Set
 
 ## Lomítkové menu
 
-`/` na začátku řádku nebo po mezeře otevře u kurzoru seznam příkazů ve stylu našeptávání (plné pozadí, bez Liquid Glass). Psaním za `/` se seznam filtruje podle názvu a klíčových slov česky i anglicky, bez ohledu na velikost písmen a diakritiku (`/stit`, `/štítek` i `/badge` najdou Štítek), ↑ ↓ vybírají, Return nebo Tab vloží, Esc zavře a `/` zůstane v textu. Seznam se neotevře uprostřed slova ani v cestě a adrese (`a/b`, `https://…`), v kódu, v komentáři ani ve frontmatteru; slovo za `/` má nejvýše 24 znaků a po mezeře se menu zavře.
+`/` na začátku řádku nebo po mezeře otevře u kurzoru seznam příkazů ve stylu našeptávání (plné pozadí, bez Liquid Glass). Psaním za `/` se seznam filtruje podle názvu a klíčových slov ve všech jazycích aplikace (`slash.<příkaz>` a `slash.keywords.<příkaz>` v tabulkách EditorKitu), bez ohledu na velikost písmen a diakritiku (`/stit`, `/štítek` i `/badge` najdou Štítek), ↑ ↓ vybírají, Return nebo Tab vloží, Esc zavře a `/` zůstane v textu. Seznam se neotevře uprostřed slova ani v cestě a adrese (`a/b`, `https://…`), v kódu, v komentáři ani ve frontmatteru; slovo za `/` má nejvýše 24 znaků a po mezeře se menu zavře.
 
 Příkazy jsou ve skupinách, mezi kterými seznam kreslí tenkou čáru (bez nadpisů skupin, aby řádky zůstaly stejně vysoké jako u ostatních našeptávačů):
 

@@ -18,7 +18,7 @@ public struct AgentWizardAnswers: Sendable, Equatable, Codable {
     }
 
     public enum ReplyLanguage: String, Sendable, Codable, CaseIterable {
-        /// The language of the app (`AgentWizardLanguage` the block is written in).
+        /// The language of the app (`TextLanguage` the block is written in).
         case app
         /// The language the person writes in.
         case user
@@ -53,15 +53,6 @@ public struct AgentWizardAnswers: Sendable, Equatable, Codable {
     }
 }
 
-/// The language the block of the wizard is written in (the language of the app).
-public enum AgentWizardLanguage: String, Sendable, Equatable {
-    case czech = "cs"
-    case english = "en"
-
-    /// `cs` for Czech, English for anything else.
-    public init(code: String?) { self = code?.lowercased().hasPrefix("cs") == true ? .czech : .english }
-}
-
 public enum AgentWizard {
     public static let startMarker = "<!-- note62:wizard:start -->"
     public static let endMarker = "<!-- note62:wizard:end -->"
@@ -85,7 +76,7 @@ public enum AgentWizard {
 
     /// The block with markers and the answers in the first comment, without a line ending at the end.
     public static func block(
-        answers: AgentWizardAnswers, language: AgentWizardLanguage, lineEnding: String = "\n"
+        answers: AgentWizardAnswers, language: TextLanguage, lineEnding: String = "\n"
     ) -> String {
         var lines = [startMarker, answersComment(answers), ""]
         lines += body(answers, language)
@@ -101,101 +92,98 @@ public enum AgentWizard {
         return answersPrefix + data.base64EncodedString() + answersSuffix
     }
 
-    private static func body(_ a: AgentWizardAnswers, _ language: AgentWizardLanguage) -> [String] {
-        let cs = language == .czech
+    private static func body(_ a: AgentWizardAnswers, _ language: TextLanguage) -> [String] {
         let name = a.name.trimmingCharacters(in: .whitespacesAndNewlines)
             .components(separatedBy: .newlines).joined(separator: " ")
         var lines: [String] = [
-            cs ? "## Osobnost a pravidla (průvodce Note62)" : "## Personality and rules (Note62 wizard)", "",
+            language.text(
+                en: "## Personality and rules (Note62 wizard)", cs: "## Osobnost a pravidla (průvodce Note62)"), "",
         ]
         if !name.isEmpty {
-            lines.append(cs ? "- Jmenuješ se „\(name)“." : "- Your name is \u{201C}\(name)\u{201D}.")
+            lines.append(language.text(en: "- Your name is \u{201C}\(name)\u{201D}.", cs: "- Jmenuješ se „\(name)“."))
         }
-        lines += styleLines(a, cs)
-        lines += cautionLines(a, cs)
+        lines += styleLines(a, language)
+        lines += cautionLines(a, language)
         lines.append("")
         lines.append(
-            cs
-                ? "_Tyto pokyny jsou prosba k agentovi, ne technický zámek. Agent je může porušit._"
-                : "_These are instructions to the agent, not a technical lock. An agent can break them._")
+            language.text(
+                en: "_These are instructions to the agent, not a technical lock. An agent can break them._",
+                cs: "_Tyto pokyny jsou prosba k agentovi, ne technický zámek. Agent je může porušit._"))
         return lines
     }
 
     /// How the agent speaks: gender, tone, address and language.
-    private static func styleLines(_ a: AgentWizardAnswers, _ cs: Bool) -> [String] {
+    private static func styleLines(_ a: AgentWizardAnswers, _ language: TextLanguage) -> [String] {
         [
-            selfReferenceLine(a.selfReference, cs), toneLine(a.tone, cs), addressLine(a.address, cs),
-            replyLanguageLine(a.replyLanguage, cs),
+            selfReferenceLine(a.selfReference, language), toneLine(a.tone, language), addressLine(a.address, language),
+            replyLanguageLine(a.replyLanguage, language),
         ]
     }
 
-    private static func selfReferenceLine(_ value: AgentWizardAnswers.SelfReference, _ cs: Bool) -> String {
-        switch (value, cs) {
-        case (.feminine, true): "- O sobě mluv v ženském rodě."
-        case (.masculine, true): "- O sobě mluv v mužském rodě."
-        case (.neutral, true): "- O sobě mluv neutrálně, bez rodu (např. „Mám hotovo“ místo „Jsem hotový“)."
-        case (.feminine, false): "- Refer to yourself in the feminine."
-        case (.masculine, false): "- Refer to yourself in the masculine."
-        case (.neutral, false): "- Refer to yourself in a gender-neutral way."
+    private static func selfReferenceLine(
+        _ value: AgentWizardAnswers.SelfReference, _ language: TextLanguage
+    ) -> String {
+        switch value {
+        case .feminine: language.text(en: "- Refer to yourself in the feminine.", cs: "- O sobě mluv v ženském rodě.")
+        case .masculine: language.text(en: "- Refer to yourself in the masculine.", cs: "- O sobě mluv v mužském rodě.")
+        case .neutral:
+            language.text(
+                en: "- Refer to yourself in a gender-neutral way.",
+                cs: "- O sobě mluv neutrálně, bez rodu (např. „Mám hotovo“ místo „Jsem hotový“).")
         }
     }
 
-    private static func toneLine(_ value: AgentWizardAnswers.Tone, _ cs: Bool) -> String {
-        switch (value, cs) {
-        case (.concise, true): "- Odpovídej stručně a věcně."
-        case (.friendly, true): "- Odpovídej přátelsky a uvolněně."
-        case (.formal, true): "- Odpovídej formálně a uctivě."
-        case (.concise, false): "- Answer briefly and to the point."
-        case (.friendly, false): "- Answer in a friendly, relaxed tone."
-        case (.formal, false): "- Answer in a formal, polite tone."
+    private static func toneLine(_ value: AgentWizardAnswers.Tone, _ language: TextLanguage) -> String {
+        switch value {
+        case .concise: language.text(en: "- Answer briefly and to the point.", cs: "- Odpovídej stručně a věcně.")
+        case .friendly:
+            language.text(en: "- Answer in a friendly, relaxed tone.", cs: "- Odpovídej přátelsky a uvolněně.")
+        case .formal: language.text(en: "- Answer in a formal, polite tone.", cs: "- Odpovídej formálně a uctivě.")
         }
     }
 
-    private static func addressLine(_ value: AgentWizardAnswers.Address, _ cs: Bool) -> String {
-        switch (value, cs) {
-        case (.informal, true): "- Mně tykej."
-        case (.formal, true): "- Mně vykej."
-        case (.informal, false): "- Address me informally."
-        case (.formal, false): "- Address me formally."
+    private static func addressLine(_ value: AgentWizardAnswers.Address, _ language: TextLanguage) -> String {
+        switch value {
+        case .informal: language.text(en: "- Address me informally.", cs: "- Mně tykej.")
+        case .formal: language.text(en: "- Address me formally.", cs: "- Mně vykej.")
         }
     }
 
-    private static func replyLanguageLine(_ value: AgentWizardAnswers.ReplyLanguage, _ cs: Bool) -> String {
-        switch (value, cs) {
-        case (.app, true): "- Odpovídej česky."
-        case (.app, false): "- Answer in English."
-        case (.user, true): "- Odpovídej jazykem, kterým píšu."
-        case (.user, false): "- Answer in the language I write in."
+    private static func replyLanguageLine(
+        _ value: AgentWizardAnswers.ReplyLanguage, _ language: TextLanguage
+    ) -> String {
+        switch value {
+        case .app: language.text(en: "- Answer in English.", cs: "- Odpovídej česky.")
+        case .user: language.text(en: "- Answer in the language I write in.", cs: "- Odpovídej jazykem, kterým píšu.")
         }
     }
 
     /// What the agent must ask for or leave alone.
-    private static func cautionLines(_ a: AgentWizardAnswers, _ cs: Bool) -> [String] {
+    private static func cautionLines(_ a: AgentWizardAnswers, _ language: TextLanguage) -> [String] {
         var lines: [String] = []
         if a.confirmDestructive {
             lines.append(
-                cs
-                    ? "- Poznámky mazej a přesouvej jen po mém potvrzení."
-                    : "- Delete or move notes only after I confirm.")
+                language.text(
+                    en: "- Delete or move notes only after I confirm.",
+                    cs: "- Poznámky mazej a přesouvej jen po mém potvrzení."))
         }
         if a.changeOnlyWhenAsked {
             lines.append(
-                cs
-                    ? "- Poznámky neměň, dokud o to nepožádám."
-                    : "- Do not change notes unless I ask you to.")
+                language.text(
+                    en: "- Do not change notes unless I ask you to.", cs: "- Poznámky neměň, dokud o to nepožádám."))
         }
         if a.useNote62Tools {
             lines.append(
-                cs
-                    ? "- S poznámkami pracuj přes nástroje Note62 (MCP), ne přímo přes soubory na disku."
-                    : "- Work with notes through the Note62 tools (MCP), not by editing the files on disk.")
+                language.text(
+                    en: "- Work with notes through the Note62 tools (MCP), not by editing the files on disk.",
+                    cs: "- S poznámkami pracuj přes nástroje Note62 (MCP), ne přímo přes soubory na disku."))
         }
         let folders = a.protectedFolders.filter { !$0.isEmpty }
         if !folders.isEmpty {
             lines.append(
-                cs
-                    ? "- Do těchto složek nesahej (nečti je a nepiš do nich):"
-                    : "- Do not touch these folders (do not read or write them):")
+                language.text(
+                    en: "- Do not touch these folders (do not read or write them):",
+                    cs: "- Do těchto složek nesahej (nečti je a nepiš do nich):"))
             lines += folders.map { "  - " + ExcludedFoldersBlock.codeSpan($0) }
         }
         return lines
@@ -235,7 +223,7 @@ public enum AgentWizard {
 
     /// The text with the block of the wizard replaced; `nil` when there is no (or a damaged) block.
     public static func replacingBlock(
-        in text: String, answers: AgentWizardAnswers, language: AgentWizardLanguage
+        in text: String, answers: AgentWizardAnswers, language: TextLanguage
     ) -> String? {
         guard case .found(let range) = markerRange(in: text) else { return nil }
         let eol = text.contains("\r\n") ? "\r\n" : "\n"
@@ -244,7 +232,7 @@ public enum AgentWizard {
 
     /// The text with the block added at the end after a blank line (the rest stays as it is).
     public static func appendingBlock(
-        to text: String, answers: AgentWizardAnswers, language: AgentWizardLanguage
+        to text: String, answers: AgentWizardAnswers, language: TextLanguage
     ) -> String {
         let eol = text.contains("\r\n") ? "\r\n" : "\n"
         let separator = text.isEmpty ? "" : (text.hasSuffix(eol) ? eol : eol + eol)
@@ -253,7 +241,7 @@ public enum AgentWizard {
 
     /// The text of a new `AGENTS.md`: the block of the wizard, then the conventions of Note62.
     public static func newFile(
-        answers: AgentWizardAnswers, language: AgentWizardLanguage, folders: AgentInstructionsFile.Folders,
+        answers: AgentWizardAnswers, language: TextLanguage, folders: AgentInstructionsFile.Folders,
         structure: AgentVaultStructure.Layout = AgentVaultStructure.Layout()
     ) -> String {
         // The wizard block says whether the agent changes notes unasked, so the template must not say it too.
@@ -278,7 +266,7 @@ public enum AgentWizard {
     /// `allowAppend` (the person confirmed): then the block is added at its end.
     @discardableResult
     public static func write(
-        in vault: Vault, answers: AgentWizardAnswers, language: AgentWizardLanguage,
+        in vault: Vault, answers: AgentWizardAnswers, language: TextLanguage,
         folders: AgentInstructionsFile.Folders, structure: AgentVaultStructure.Layout = AgentVaultStructure.Layout(),
         allowAppend: Bool
     ) throws -> Outcome {

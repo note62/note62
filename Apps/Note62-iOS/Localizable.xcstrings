@@ -2547,6 +2547,22 @@
         }
       }
     },
+    "The endpoint must use HTTPS.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresa API musí používat HTTPS."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The endpoint must use HTTPS."
+          }
+        }
+      }
+    },
     "The entries are encrypted on the disk. AI does not read them.": {
       "localizations": {
         "cs": {
@@ -2715,6 +2731,22 @@
         }
       }
     },
+    "The Keychain is not available: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíčenka není dostupná: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Keychain is not available: %@"
+          }
+        }
+      }
+    },
     "The new password applies to everything protected in this vault. The recovery key and Touch ID or Face ID keep working.": {
       "localizations": {
         "cs": {
@@ -2803,6 +2835,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Obrázek se nepodařilo přidat, takže se zápis neuložil. %@"
+          }
+        }
+      }
+    },
+    "The previous request is still running.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Předchozí požadavek ještě běží."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The previous request is still running."
+          }
+        }
+      }
+    },
+    "The provider is not available.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poskytovatel není k dispozici."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The provider is not available."
           }
         }
       }
@@ -3123,6 +3187,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vyhledávací index tohoto vaultu selhal."
+          }
+        }
+      }
+    },
+    "Unexpected response: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neočekávaná odpověď: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unexpected response: %@"
           }
         }
       }
@@ -30187,6 +30267,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” is a journal or lies in one, so no journal can be created there. Choose another folder for new journals in Settings › Folders and Roles."
+          }
+        }
+      }
+    },
+    "The key store cannot share keys.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Úložiště klíčů neumí klíče sdílet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The key store cannot share keys."
+          }
+        }
+      }
+    },
+    "The owner of this server manages the recovery key.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč pro obnovení spravuje vlastník tohoto serveru."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The owner of this server manages the recovery key."
+          }
+        }
+      }
+    },
+    "This choice is not available for a protected note.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato volba není u chráněné poznámky dostupná."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This choice is not available for a protected note."
           }
         }
       }

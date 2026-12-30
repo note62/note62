@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Fails when a text of a package has no key or no Czech translation in the catalog of an app (issue #1241).
+"""Fails when a text of a package or an app has no key or no translation in its catalog (issues #1241, #1562).
 
 A package without its own string catalog looks its texts up in the catalog of the app that runs it. A key that is
-missing there is shown in English, and no build or test notices. This check reads the Swift sources of the packages,
-collects the literals that are localized and looks each one up in the catalogs of the Mac app and of the iOS app.
-It needs no Xcode (it runs in CI and in `make test-scripts`).
+missing there is shown in English, and no build or test notices. This check reads the Swift sources of the packages
+and of the apps and collects the literals that are localized. A text of a package is looked up in the catalogs of the
+Mac app and of the iOS app, a text of an app or an extension in the catalog of every target that compiles it
+(`TARGETS`). It needs no Xcode (it runs in CI and in `make test-scripts`).
 
 A literal is localized when it is
 - in the first argument of `String(localized:)`, `LocalizedStringKey(…)`, `LocalizedStringResource(…)`, `indexText(…)`,
@@ -12,10 +13,14 @@ A literal is localized when it is
 - the `title:` or `message:` of a `NoticeStrip`,
 - inside the body of a property or function typed `LocalizedStringKey` or `LocalizedStringResource`.
 
-A call with `bundle:` and a key that the package has in its own `en.lproj` use the package and are skipped. A literal
-inside `#if os(macOS)`, `os(iOS)`, `canImport(AppKit)` or `canImport(UIKit)` (and its `#else`) is looked up only in the
+`Text(verbatim:)` is not translated and is skipped. So are a call with `bundle:` and a key that the package has in its
+own `en.lproj`, which use the package. A literal inside `#if os(macOS)`, `os(iOS)`, `canImport(AppKit)` or `canImport(UIKit)` (and its `#else`) is looked up only in the
 app that compiles it; any other condition counts for both apps. A new way of handing a literal to a localized
 parameter has to be added here; keeping to the ways above is enough.
+
+Besides the texts of the sources, every entry of every catalog in Apps (the names of the file types and the usage texts
+of `InfoPlist.xcstrings`, the phrases of the shortcuts, …) needs every language, and every string table of a package
+has to exist in every language with the same keys. The languages are the cases of `TextLanguage` (#1565).
 
 The compared keys ignore the kind of the format specifiers (`%@`, `%lld`, `%1$@`): the types of the interpolations
 cannot be read from the source.
@@ -23,25 +28,52 @@ cannot be read from the source.
 
 import json
 import os
+import plistlib
 import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-CATALOGS = {
-    "Mac": "Apps/Note62-macOS/Localizable.xcstrings",
-    "iOS": "Apps/Note62-iOS/Localizable.xcstrings",
-}
+LANGUAGE_FILE = "Packages/VaultKit/Sources/VaultKit/TextLanguage.swift"
 
-APPS = frozenset(CATALOGS)
+
+def languages_of(source):
+    """The codes of the cases of `TextLanguage`, the source language first."""
+    codes = re.findall(r'^    case \w+ = "([\w-]+)"$', source, re.MULTILINE)
+    if codes[:1] != ["en"] or len(codes) != len(re.findall(r"^    case ", source, re.MULTILINE)):
+        raise SystemExit(f"check-package-strings: cannot read the languages of {LANGUAGE_FILE}")
+    return tuple(codes)
+
+
+# The languages every text needs. The first one is the source: its text may be the key itself.
+with open(os.path.join(ROOT, LANGUAGE_FILE), encoding="utf-8") as language_file:
+    LANGUAGES = languages_of(language_file.read())
+
+# Every target with a catalog: the app whose `#if` branches it compiles, the catalog, and its sources (project.yml).
+TARGETS = {
+    "Mac": ("Mac", "Apps/Note62-macOS/Localizable.xcstrings",
+            ["Apps/Note62-macOS", "Apps/Note62-macOS-Direct", "Apps/Note62-Intents"]),
+    "iOS": ("iOS", "Apps/Note62-iOS/Localizable.xcstrings",
+            ["Apps/Note62-iOS", "Apps/Note62-iOS-Shared", "Apps/Note62-Intents"]),
+    "iOS widgets": ("iOS", "Apps/Note62-iOS-Widgets/Localizable.xcstrings",
+                    ["Apps/Note62-iOS-Widgets", "Apps/Note62-iOS-Shared"]),
+    "Mac share extension": ("Mac", "Apps/Note62-ShareExtension/Localizable.xcstrings", ["Apps/Note62-ShareExtension"]),
+    "iOS share extension": ("iOS", "Apps/Note62-iOS-ShareExtension/Localizable.xcstrings", [
+        "Apps/Note62-iOS-ShareExtension", "Apps/Note62-ShareExtension/ShareModel.swift",
+        "Apps/Note62-ShareExtension/SharedContent.swift", "Apps/Note62-ShareExtension/SharePalette.swift"]),
+}
+# Folders of Apps that show no text and have no catalog.
+WITHOUT_TEXTS = {"Apps/Note62-DockTile"}
+
+APPS = frozenset({"Mac", "iOS"})
 # The apps that compile the code under a condition, spaces removed; a condition not listed here counts for both.
 CONDITIONS = {
     "os(macOS)": {"Mac"}, "canImport(AppKit)": {"Mac"}, "!os(iOS)": {"Mac"},
     "os(iOS)": {"iOS"}, "canImport(UIKit)": {"iOS"}, "!os(macOS)": {"iOS"}, "!canImport(AppKit)": {"iOS"},
     "canImport(UIKit)&&!canImport(AppKit)": {"iOS"},
 }
-# Texts that an app never shows: {(app, key): reason}. The key is written as in `find_texts`, with `%` for every
-# interpolation. An entry whose text is gone from the packages fails the check, so the list cannot go stale.
+# Texts that a target never shows: {(target, key): reason}. The key is written as in `find_texts`, with `%` for every
+# interpolation. An entry whose text is gone from the sources fails the check, so the list cannot go stale.
 EXCEPTIONS = {}
 
 # Calls whose first argument is a key.
@@ -242,6 +274,8 @@ def find_texts(source):
         )
         if not localized or (paren >= 0 and re.search(r"\bbundle:", call_text(code, paren))):
             continue
+        if paren >= 0 and re.search(r"\bverbatim:\s*$", before):
+            continue
         if re.search(r"[^\W\d_]", text):  # a text without a letter needs no translation
             line = code.count("\n", 0, offset)
             found.append((line + 1, text, apps[line]))
@@ -252,76 +286,150 @@ def normalize(key):
     return SPECIFIER.sub("%", key)
 
 
-def translated(entry):
-    """Whether a catalog entry has a Czech text (or is marked as not to be translated)."""
-    czech = entry.get("localizations", {}).get("cs", {})
-    return entry.get("shouldTranslate") is False or "stringUnit" in czech or "variations" in czech
+def missing_languages(entry):
+    """The languages of `LANGUAGES` without a text in a catalog entry (none when it is not to be translated)."""
+    if entry.get("shouldTranslate") is False:
+        return set()
+    texts = entry.get("localizations", {})
+    return {language for language in LANGUAGES[1:]
+            if not {"stringUnit", "variations", "substitutions"} & set(texts.get(language, {}))}
+
+
+def table_keys(path):
+    """The keys of a `.strings` or `.stringsdict` file; for the latter the keys of its texts only."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if path.endswith(".stringsdict"):
+        return set(plistlib.loads(data))
+    return set(re.findall(r'^"((?:[^"\\]|\\.)+)"\s*=', data.decode("utf-8"), re.MULTILINE))
+
+
+def tables(package):
+    """The string tables of a package as {path of the table without its language: {language: keys}}."""
+    result = {}
+    for folder, _, files in os.walk(os.path.join(package, "Sources")):
+        parent, name = os.path.split(folder)
+        if name.endswith(".lproj"):
+            for file in sorted(files):
+                if file.endswith((".strings", ".stringsdict")):
+                    table = os.path.join(os.path.relpath(parent, ROOT), file)
+                    result.setdefault(table, {})[name.removesuffix(".lproj")] = table_keys(os.path.join(folder, file))
+    return result
 
 
 def own_keys(package):
     """The keys of the package's own string table, looked up with `bundle: .module`."""
-    keys = set()
-    for folder, _, files in os.walk(os.path.join(package, "Sources")):
-        if os.path.basename(folder) == "en.lproj":
-            for name in files:
-                if name.endswith((".strings", ".stringsdict")):
-                    with open(os.path.join(folder, name), encoding="utf-8") as f:
-                        for pair in re.findall(r'(?:^"([^"]+)"\s*=|<key>([^<]+)</key>)', f.read(), re.MULTILINE):
-                            keys.add(pair[0] or pair[1])
-    return keys
+    return set().union(*(languages.get(LANGUAGES[0], set()) for languages in tables(package).values()))
 
 
-def package_texts():
-    """{key: {app: "file:line" of its first use there}} over the sources of all packages."""
+def table_problems(table, languages):
+    """What a string table misses, or has too much, in a language compared with the source language."""
+    source = languages.get(LANGUAGES[0], set())
+    result = []
+    for language in LANGUAGES:
+        keys = languages.get(language)
+        if keys is None:
+            result.append(f"{table}: no table in {language}")
+            continue
+        result.extend(f"{table}: no translation ({language}): {key!r}" for key in sorted(source - keys))
+        result.extend(f"{table}: not in {LANGUAGES[0]}, but in {language}: {key!r}" for key in sorted(keys - source))
+    return result
+
+
+def entry_problems(path, strings):
+    """The entries of a catalog without a text in a language, whether a source uses them or not."""
+    return [f"{path}: no translation ({', '.join(sorted(missing))}): {key!r}"
+            for key, missing in ((key, missing_languages(entry)) for key, entry in strings.items()) if missing]
+
+
+def app_catalogs():
+    """Every string catalog of Apps."""
+    apps = os.path.join(ROOT, "Apps")
+    return sorted(os.path.relpath(os.path.join(folder, name), ROOT)
+                  for folder, _, files in os.walk(apps) for name in files if name.endswith(".xcstrings"))
+
+
+def load_catalog(path):
+    with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+        return json.load(f)["strings"]
+
+
+def swift_files(path):
+    """The Swift files of a folder below the root of the repository, or the file itself."""
+    path = os.path.join(ROOT, path)
+    if os.path.isfile(path):
+        yield path
+    for folder, folders, files in os.walk(path):
+        folders.sort()
+        for name in sorted(files):
+            if name.endswith(".swift"):
+                yield os.path.join(folder, name)
+
+
+def collect_texts():
+    """{key: {target: "file:line" of its first use there}} over the sources of all packages and apps."""
     texts = {}
-    base = os.path.join(ROOT, "Packages")
-    for package in sorted(os.listdir(base)):
-        own = own_keys(os.path.join(base, package))
-        for folder, folders, files in os.walk(os.path.join(base, package, "Sources")):
-            folders.sort()
-            for name in sorted(files):
-                if not name.endswith(".swift"):
+
+    def add(path, targets, own=frozenset()):
+        with open(path, encoding="utf-8") as f:
+            for line, key, apps in find_texts(f.read()):
+                if key in own:
                     continue
-                path = os.path.join(folder, name)
-                with open(path, encoding="utf-8") as f:
-                    for line, key, apps in find_texts(f.read()):
-                        if key in own:
-                            continue
-                        places = texts.setdefault(key, {})
-                        for app in apps:
-                            places.setdefault(app, f"{os.path.relpath(path, ROOT)}:{line}")
+                for target in targets:
+                    if TARGETS[target][0] in apps:
+                        texts.setdefault(key, {}).setdefault(target, f"{os.path.relpath(path, ROOT)}:{line}")
+
+    for package in sorted(os.listdir(os.path.join(ROOT, "Packages"))):
+        own = own_keys(os.path.join(ROOT, "Packages", package))
+        for path in swift_files(f"Packages/{package}/Sources"):
+            add(path, sorted(APPS), own)
+    for target, (_, _, sources) in TARGETS.items():
+        for source in sources:
+            for path in swift_files(source):
+                add(path, [target])
     return texts
+
+
+def unknown_folders(folders):
+    """Folders of Apps that no target of `TARGETS` reads, so that a new one is not forgotten."""
+    known = WITHOUT_TEXTS.union(*(sources for _, _, sources in TARGETS.values()))
+    return [f"{folder}: add it to TARGETS or WITHOUT_TEXTS" for folder in folders if folder not in known]
 
 
 def problems(texts, catalogs, exceptions):
     result = []
-    for app, strings in catalogs.items():
+    for target, strings in catalogs.items():
         known = {}
         for key, entry in strings.items():
-            known[normalize(key)] = known.get(normalize(key), False) or translated(entry)
+            missing = missing_languages(entry)
+            known[normalize(key)] = known.get(normalize(key), missing) & missing
         for key, places in texts.items():
-            place = places.get(app)
-            if place is None or (app, key) in exceptions:
+            place = places.get(target)
+            if place is None or (target, key) in exceptions:
                 continue
             if key not in known:
-                result.append(f"{place}: no key in the {app} catalog: {key!r}")
-            elif not known[key]:
-                result.append(f"{place}: no Czech translation in the {app} catalog: {key!r}")
-    result.extend(f"exception for a text that no package has: {e!r}" for e in exceptions if e[1] not in texts)
+                result.append(f"{place}: no key in the {target} catalog: {key!r}")
+            elif known[key]:
+                languages = ", ".join(sorted(known[key]))
+                result.append(f"{place}: no translation ({languages}) in the {target} catalog: {key!r}")
+    result.extend(f"exception for a text that is not in the sources: {e!r}" for e in exceptions if e[1] not in texts)
     return result
 
 
 def main():
-    catalogs = {}
-    for app, path in CATALOGS.items():
-        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-            catalogs[app] = json.load(f)["strings"]
-    texts = package_texts()
-    found = problems(texts, catalogs, EXCEPTIONS)
+    catalogs = {target: load_catalog(path) for target, (_, path, _) in TARGETS.items()}
+    folders = sorted(entry.name for entry in os.scandir(os.path.join(ROOT, "Apps")) if entry.is_dir())
+    texts = collect_texts()
+    found = unknown_folders([f"Apps/{name}" for name in folders]) + problems(texts, catalogs, EXCEPTIONS)
+    for path in app_catalogs():
+        found += entry_problems(path, load_catalog(path))
+    for package in sorted(os.listdir(os.path.join(ROOT, "Packages"))):
+        for table, languages in sorted(tables(os.path.join(ROOT, "Packages", package)).items()):
+            found += table_problems(table, languages)
     if found:
         print("\n".join(found), file=sys.stderr)
-        print(f"check-package-strings: {len(found)} problems. Add the key and its Czech translation to the catalog "
-              "of the app (`%@` or `%lld` in place of an interpolation).", file=sys.stderr)
+        print(f"check-package-strings: {len(found)} problems. Add the key and its translations to the catalog "
+              "of the target (`%@` or `%lld` in place of an interpolation).", file=sys.stderr)
         sys.exit(1)
     print(f"check-package-strings: ok ({len(texts)} texts)")
 
