@@ -109,6 +109,25 @@ import VaultKit
         #expect(Set(paths) == ["B.md", "C.md"])
     }
 
+    /// #1556: the tree of the Mac, with nothing selected and with a selection that has the paths of the other vault.
+    @Test(arguments: [false, true])
+    func theTreeOfTheMacTakesNothingFromAnotherVault(isSelected: Bool) async throws {
+        let folder = try vaultFolder()
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        if isSelected { for path in ["B.md", "C.md"] { session.toggleSelection(path) } }
+        guard case .nothing = session.treeDropPlan([DraggedItem(vault: UUID(), path: "C.md")], into: "Work") else {
+            Issue.record("A note of another vault moves the one of the same name")
+            return
+        }
+        // The same drag inside the vault moves the note, or the selection.
+        switch session.treeDropPlan([DraggedItem(vault: session.vault.id, path: "C.md")], into: "Work") {
+        case .single(let model): #expect(!isSelected && model.path == "C.md" && model.destinationFolder == "Work")
+        case .several(let paths): #expect(isSelected && paths == ["B.md", "C.md"])
+        case .nothing: Issue.record("A note of the vault does not move")
+        }
+    }
+
     @Test func aDragFromAWindowOfAnotherVaultMovesNothing() async throws {
         let folder = try vaultFolder()
         let session = try await makeIndexedSession(folder)

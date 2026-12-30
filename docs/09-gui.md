@@ -486,6 +486,7 @@ While items are dragged over the tree of the Mac, the iPhone or the iPad, it sho
 | a file in the root, or the space below the rows | the whole tree |
 
 - **Nothing is marked when the drop would do nothing**: a folder onto itself or into its own subfolder, an item into the folder where it is, an item of another vault. Of a selection it is enough that one item would move.
+- **An item of another vault is not taken** (#1556), also when this vault has an item of the same path: nothing moves in either vault. The same holds for Favorites, boards and calendars.
 - **Files from outside of the app** (the Mac) are marked the same way. They are copied, so it does not matter where they come from.
 - **On the Mac a closed folder opens** when the pointer stays over it for 0.7 s, and stays open. A folder does not open under itself.
 - The mark goes away with the drop, a cancelled drag and when the pointer leaves the tree.
