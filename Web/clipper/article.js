@@ -28,6 +28,16 @@ function webAddress(value, base) {
   }
 }
 
+/** The biggest picture of a `srcset` by its width or density. */
+function largest(srcset, base) {
+  let best = null;
+  for (const [, address, size] of (srcset ?? "").matchAll(/(\S*[^,\s])(?:\s+([\d.]+)[xw])?\s*(?:,|$)/g)) {
+    const url = webAddress(address, base);
+    if (url && (!best || Number(size ?? 1) > best.size)) best = { url, size: Number(size ?? 1) };
+  }
+  return best?.url ?? null;
+}
+
 function converter(base) {
   const service = new TurndownService({
     headingStyle: "atx",
@@ -36,15 +46,17 @@ function converter(base) {
     codeBlockStyle: "fenced",
   });
   const escape = service.escape.bind(service);
-  // On top of Markdown: no HTML, entity, tag, math, comment or highlight is made from the text of a page.
+  // On top of Markdown: no HTML, entity, tag, math, comment or highlight is made from the text of a page. A mark at
+  // the edge of a text counts too: the next element may bring the rest of it (`%<b>%`, or `!` before a link).
   service.escape = (text) =>
     escape(text)
       .replace(/</g, "\\<")
-      .replace(/&(?=#?\w+;)/g, "\\&")
-      .replace(/(^|\s)#(?=[^\s#])/g, "$1\\#")
+      .replace(/&(?=#?\w*(;|$))/g, "\\&")
+      .replace(/(^|\s)#(?=[^\s#]|$)/g, "$1\\#")
       .replace(/\$/g, "\\$")
-      .replace(/%%/g, "\\%\\%")
-      .replace(/==/g, "\\=\\=");
+      .replace(/%(?=%|$)|(?<=%)%|^%/g, "\\%")
+      .replace(/=(?==|$)|(?<==)=|(?<!\\)^=/g, "\\=")
+      .replace(/[!^]$/, "\\$&");
 
   service.remove([
     "script", "style", "noscript", "template", "iframe", "frame", "object", "embed", "form", "input", "button",
@@ -63,7 +75,7 @@ function converter(base) {
   service.addRule("picture", {
     filter: "img",
     replacement: (_, node) => {
-      const source = webAddress(node.getAttribute("src"), base);
+      const source = webAddress(node.getAttribute("src"), base) ?? largest(node.getAttribute("srcset"), base);
       const isPixel = ["width", "height"].some((side) => Number(node.getAttribute(side) || 100) <= 2);
       if (!source || isPixel) return "";
       const alt = (node.getAttribute("alt") || "").replace(/\s+/g, " ").trim();
@@ -93,10 +105,11 @@ function converter(base) {
       const isLayout =
         rows.length < 2 || columns < 2 || node.querySelector("table, pre, ul, ol, blockquote, h1, h2, h3, h4, h5, h6");
       if (isLayout) return `\n\n${content}\n\n`;
-      const cell = (element) =>
-        element ? service.turndown(element).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|") : "";
-      const line = (row) => `| ${Array.from({ length: columns }, (_, i) => cell(row[i])).join(" | ")} |`;
+      const cell = (element) => service.turndown(element).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
+      const line = (row) => `| ${row.map(cell).join(" | ")} |`;
       const lines = rows.map(line);
+      // Only the first row says how many columns there are; filling up the others could multiply the page.
+      lines[0] += " |".repeat(columns - rows[0].length);
       lines.splice(1, 0, `|${" --- |".repeat(columns)}`);
       return `\n\n${lines.join("\n")}\n\n`;
     },

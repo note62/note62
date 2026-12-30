@@ -76,6 +76,16 @@ describe("links and pictures", () => {
     (src) => expect(markdown(`<p><img src="${src}" alt="x"> text</p>`)).not.toContain("!["),
   );
 
+  test("a picture without a usable src takes the biggest one of its set", () => {
+    const text = markdown(
+      `<p><img srcset="/s.jpg 1x, /l.jpg 2x" alt="A"> <img src="data:image/gif;base64,AA" srcset="/w1.jpg 400w, /w2.jpg 800w" alt="B">` +
+        ` <img srcset="data:image/png;base64,AA 1x" alt="C"></p>`,
+    );
+    expect(text).toContain("![A](https://example.com/l.jpg)");
+    expect(text).toContain("![B](https://example.com/w2.jpg)");
+    expect(text).not.toContain("![C]");
+  });
+
   test("a tracking pixel is left out", () => {
     expect(markdown(`<p><img src="/p.gif" width="1" height="1"> text</p>`)).not.toContain("![");
   });
@@ -94,6 +104,19 @@ describe("page text is only text", () => {
     expect(text).not.toContain("%%");
     expect(text).not.toMatch(/(?<!\\)&copy;/);
     expect(text).not.toMatch(/^-\s+\[ \]/m);
+  });
+
+  test("nothing comes out of text split between elements", () => {
+    const text = markdown(
+      `<p>%<span>%hidden%</span>% =<span>=mark=</span>= &amp;<span>copy;</span> #<span>private</span></p>` +
+        `<p>Look!<a href="/a">photo</a> and ^<a href="/b">note</a></p>`,
+    );
+    expect(text).not.toMatch(/%%|==|&copy;|(?<!\\)#private|(?<!\\)[!^]\[/);
+    expect(text).toContain("[photo](https://example.com/a)");
+  });
+
+  test("an exclamation mark inside a text stays as it is", () => {
+    expect(markdown("<p>Water! Not <b>too much</b>, 50% is fine.</p>")).toContain("Water! Not **too much**, 50% is");
   });
 
   test("forms, frames and scripts are left out", () => {
@@ -128,6 +151,13 @@ describe("tables", () => {
         `<tbody><tr><td>Cherry | red</td><td></td></tr></tbody></table>`,
     );
     expect(text).toContain("| Kind | Days |\n| --- | --- |\n| Cherry \\| red |  |");
+  });
+
+  test("short rows are not filled up to the widest one", () => {
+    const wide = `<tr>${"<td>a</td>".repeat(3000)}</tr>`;
+    const text = markdown(`<table>${wide}${"<tr><td>b</td></tr>".repeat(3000)}</table>`);
+    expect(text).toContain("| a | a |");
+    expect(text.length).toBeLessThan(100000);
   });
 
   test("a table used for layout gives its content, no HTML", () => {
