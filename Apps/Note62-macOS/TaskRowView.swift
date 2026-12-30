@@ -25,8 +25,9 @@ struct TaskRowView: View {
     var body: some View {
         // One line per task: the marker, the text, the date, tags and repeat, and the note at the right end. The
         // text takes all the room the note link does not need; when the row is narrow the folder of the link is cut
-        // first, then the text; the name of the note stays.
-        TaskRowLayout(spacing: 8) {
+        // first, then the text; the name of the note stays. When too little is left for the text, everything after it
+        // goes to a second line.
+        TaskRowLayout(spacing: 8, minHeight: 26) {
             TaskCircle(state: task.state, label: stateLabel) { model.toggle(row) }
             textLine
             details
@@ -34,7 +35,6 @@ struct TaskRowView: View {
             // Invisible: only measures the name of the note, which the link keeps when it is cut.
             Text(verbatim: row.noteLink.name).chromeFont(11.5).fixedSize().hidden().accessibilityHidden(true)
         }
-        .frame(minHeight: 26)
         .padding(.horizontal, 8)
         .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? chrome.hover : .clear))
         .padding(.horizontal, -8)
@@ -92,31 +92,32 @@ struct TaskRowView: View {
         }
     }
 
-    private var details: some View {
-        TaskRowDetails {
-            dueButton
-        } others: {
-            priorityMenu
-            ForEach(task.tags, id: \.self) { tag in
-                Text(verbatim: "#\(tag)").chromeFont(11.5).foregroundStyle(chrome.tag).lineLimit(1)
+    /// The parts after the text, the due date first; each is a view of its own for `TaskRowLayout`.
+    @ViewBuilder private var details: some View {
+        dueButton.layoutPriority(1)
+        priorityMenu.vanishing().layoutPriority(task.priority == nil ? 0 : 1)
+        ForEach(task.tags, id: \.self) { tag in
+            Text(verbatim: "#\(tag)").chromeFont(11.5).foregroundStyle(chrome.tag).lineLimit(1)
+        }
+        if let repeatText {
+            Label {
+                CutTextLayout { Text(verbatim: repeatText) }
+            } icon: {
+                AppIconView(.recurrence)
             }
-            if let repeatText {
-                Label {
-                    Text(verbatim: repeatText)
-                } icon: {
-                    AppIconView(.recurrence)
-                }
-                .chromeFont(11.5)
+            .chromeFont(11.5)
+            .foregroundStyle(chrome.muted)
+            .lineLimit(1)
+            .vanishing()
+        }
+        if row.subtaskCount > 0 {
+            Text(verbatim: CountText.ratio(row.completedSubtaskCount, of: row.subtaskCount))
+                .chromeFont(12)
                 .foregroundStyle(chrome.muted)
-                .lineLimit(1)
-            }
-            if row.subtaskCount > 0 {
-                Text(verbatim: CountText.ratio(row.completedSubtaskCount, of: row.subtaskCount))
-                    .chromeFont(12)
-                    .foregroundStyle(chrome.muted)
-                    .monospacedDigit()
-                    .help(Text("Subtasks done"))
-            }
+                .monospacedDigit()
+                .fixedSize()
+                .help(Text("Subtasks done"))
+                .vanishing()
         }
     }
 
@@ -128,7 +129,7 @@ struct TaskRowView: View {
             datePopover = true
         } label: {
             if let due = task.due {
-                TaskDueChip(due: due, isOverdue: row.isOverdue)
+                TaskDueChip(due: due, isOverdue: row.isOverdue).lineLimit(1)
             } else {
                 AppIconView(.calendar, size: 13)
                     .foregroundStyle(chrome.muted)
@@ -293,6 +294,13 @@ struct TaskRowView: View {
     }
 }
 
+extension View {
+    /// Lets `TaskRowLayout` give a part of fixed size no width, and then nothing of it is drawn.
+    fileprivate func vanishing() -> some View {
+        frame(minWidth: 0, alignment: .leading).clipped()
+    }
+}
+
 /// The due date as a chip (soft accent, red when overdue): in the list of tasks and on the cards of a board.
 struct TaskDueChip: View {
     let due: TaskDue
@@ -372,10 +380,12 @@ private struct NoteLink: View {
         Button(action: action) {
             HStack(spacing: 0) {
                 AppIconView(.note, size: 11.5).padding(.trailing, 4)
-                if let prefix = link.folderPrefix {
-                    Text(verbatim: prefix).lineLimit(1).truncationMode(.head).layoutPriority(-1)
+                CutTextLayout {
+                    if let prefix = link.folderPrefix {
+                        Text(verbatim: prefix).lineLimit(1).truncationMode(.head)
+                    }
+                    Text(verbatim: link.name).lineLimit(1).truncationMode(.middle)
                 }
-                Text(verbatim: link.name).lineLimit(1).truncationMode(.middle).layoutPriority(1)
             }
             .chromeFont(11.5)
             .foregroundStyle(hovering ? chrome.accentText : chrome.muted)
