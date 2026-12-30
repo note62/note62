@@ -569,19 +569,19 @@ enum FTSQuery {
         let terms = terms(input)
         guard !terms.isEmpty else { return nil }
         return terms.enumerated().map { offset, term in
-            // A run of characters without spaces becomes a phrase of them, as it is stored (`UnspacedText`).
-            let quoted = "\"" + UnspacedText.separated(term.text).replacingOccurrences(of: "\"", with: "\"\"") + "\""
+            // The same form as the stored text: a run of characters without spaces becomes a phrase of them.
+            let quoted = "\"" + IndexText.stored(term.text).replacingOccurrences(of: "\"", with: "\"\"") + "\""
             return prefixLast && offset == terms.count - 1 && !term.phrase ? quoted + "*" : quoted
         }.joined(separator: " ")
     }
 
-    /// Splits SQLite's snippet at the markers (`char(2)` ... `char(3)`) into text and ranges, without the separators
-    /// the index puts into the text (`UnspacedText`).
+    /// Splits SQLite's snippet at the markers (`char(2)` ... `char(3)`) into text and ranges, and gives the text back
+    /// as it was written, without what the index puts into it (`IndexText`).
     static func snippet(_ marked: String) -> Snippet {
         var text = ""
         var offsets: [Range<Int>] = []
         var open: Int?
-        for character in marked {
+        for character in DotlessI.restored(marked) {
             if character == "\u{2}" {
                 open = text.utf8.count
             } else if character == "\u{3}" {

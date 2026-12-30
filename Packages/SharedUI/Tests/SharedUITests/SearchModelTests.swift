@@ -50,6 +50,15 @@ import VaultKit
         #expect(LineLocator.firstLine(matching: SearchQuery("ukol"), in: "a\nDůležitý ÚKOL\n") == 1)
     }
 
+    /// The Turkish letters are one letter like in the index (#1571).
+    @Test func locatingTakesTheTurkishLettersAsOne() {
+        for query in ["kapı izin", "KAPI İZİN", "kapi ızın"] {
+            #expect(LineLocator.firstLine(matching: SearchQuery(query), in: "a\nKAPI, kapı, izin\n") == 1, "\(query)")
+        }
+        #expect(FuzzyMatcher.score(words: FuzzyMatcher.words("ISPARTA"), in: "ısparta gezisi") != nil)
+        #expect(FuzzyMatcher.fold("Příliš žluťoučký kůň IN") == "prilis zlutoucky kun in")
+    }
+
     @Test func crlfDoesNotShiftLines() {
         #expect(LineLocator.firstLine(matching: SearchQuery("two"), in: "one\r\ntwo\r\nthree") == 1)
     }

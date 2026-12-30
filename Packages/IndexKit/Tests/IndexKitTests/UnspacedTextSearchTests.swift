@@ -131,13 +131,13 @@ import VaultKit
 
     @Test func otherLanguagesAreFoundAsBefore() async throws {
         try await expect("zlutoucky kun", in: "cs.md", marks: ["žluťoučký", "kůň"])
-        try await expect("회의", in: "ko.md", marks: ["회의가"])
-        #expect(try await index.search("울에서").isEmpty)
-        for text in ["Příliš žluťoučký kůň 🚲", "내일 서울에서", "Привіт, світе", "ไทย\u{200B}ไทย", "", "a-b_c"] {
+        // Korean is separated too, see `TurkishKoreanSearchTests`.
+        try await expect("회의", in: "ko.md")
+        for text in ["Příliš žluťoučký kůň 🚲", "ㅋㅋ", "Привіт, світе", "ไทย\u{200B}ไทย", "", "a-b_c"] {
             #expect(UnspacedText.separated(text) == text)
             #expect(!UnspacedText.contains(text))
         }
-        #expect(FTSQuery.match("úkol 서울", prefixLast: true) == "\"úkol\" \"서울\"*")
+        #expect(FTSQuery.match("úkol 서울", prefixLast: true) == "\"úkol\" \"서\u{1F}울\"*")
     }
 
     @Test func charactersAreSeparatedOnce() {

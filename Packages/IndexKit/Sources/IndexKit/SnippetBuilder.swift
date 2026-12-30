@@ -274,7 +274,8 @@ struct SnippetBuilder {
 
     /// Case and diacritics folded like `unicode61 remove_diacritics 2`: letters are lowercased, the marks of SQLite's
     /// set of diacritics (`isDiacritic`) are dropped after any letter, and the accents of precomposed Latin letters
-    /// are taken off (`ů` is `u`, `İ` is `i`). Precomposed letters of other scripts stay as they are (`й` is not `и`),
+    /// are taken off (`ů` is `u`, `İ` is `i`); `ı` is `i` as in the stored text (`DotlessI`).
+    /// Precomposed letters of other scripts stay as they are (`й` is not `и`),
     /// and `ß` is not `ss`. ASCII, the most of any text, is done by hand; the other words are folded once each (the
     /// cache), because a text repeats its words. SQLite has its own table of the Latin letters it takes the accents
     /// off; letters outside it that the system decomposes (rare) can be marked here when FTS5 did not match them.
@@ -287,6 +288,10 @@ struct SnippetBuilder {
             let parts: [Unicode.Scalar] =
                 isLatin(scalar) ? Array(String(scalar).decomposedStringWithCanonicalMapping.unicodeScalars) : [scalar]
             for part in parts where !isDiacritic(part) {
+                if part == DotlessI.letter {
+                    folded.append("i")
+                    continue
+                }
                 folded.append(contentsOf: part.properties.lowercaseMapping.unicodeScalars)
             }
         }
