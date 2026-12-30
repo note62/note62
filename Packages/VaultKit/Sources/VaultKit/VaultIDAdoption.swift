@@ -111,24 +111,34 @@ public enum VaultIDAdoption {
         let destination = parent.appendingPathComponent(VaultSupportFolder.name(for: record.to), isDirectory: true)
         guard FileManager.default.fileExists(atPath: source.path) else { return }
         if FileManager.default.fileExists(atPath: destination.path) {
-            try dropSyncState(in: destination, replacedBy: source)
+            try replaceSyncFolder(in: destination, withStatesOf: source)
             try merge(source, into: destination)
         } else {
             try FileManager.default.moveItem(at: source, to: destination)
         }
     }
 
-    /// Removes the sync states of `destination` when `source` brings its own. They were recorded for another folder:
-    /// read as the state of this one, a file that never was here would look deleted. After a crash that left nothing
-    /// to bring, the states in `destination` are the moved ones and stay.
-    private static func dropSyncState(in destination: URL, replacedBy source: URL) throws {
-        func states(_ folder: URL) -> [URL] {
-            let sync = folder.appendingPathComponent("sync", isDirectory: true)
-            let names = (try? FileManager.default.contentsOfDirectory(atPath: sync.path)) ?? []
-            return names.filter { $0.hasPrefix(VaultSupportFolder.syncStatePrefix) }.map(sync.appendingPathComponent)
+    /// Puts the `sync` folder of `source` in the place of the one in `destination` when it holds sync states. Those of
+    /// `destination` were recorded for another folder: read as the state of this one, a file that never was here would
+    /// look deleted. The other files of `destination` (the account) win as in the merge.
+    ///
+    /// The states move in one rename at the end, so a crash at any point leaves them all in `source` (this runs again)
+    /// or all in `destination` (nothing is left to do).
+    private static func replaceSyncFolder(in destination: URL, withStatesOf source: URL) throws {
+        let fileManager = FileManager.default
+        func isState(_ name: String) -> Bool { name.hasPrefix(VaultSupportFolder.syncStatePrefix) }
+        let own = source.appendingPathComponent("sync", isDirectory: true)
+        let other = destination.appendingPathComponent("sync", isDirectory: true)
+        guard fileManager.fileExists(atPath: own.path), fileManager.fileExists(atPath: other.path),
+            try fileManager.contentsOfDirectory(atPath: own.path).contains(where: isState)
+        else { return }
+        for name in try fileManager.contentsOfDirectory(atPath: other.path) where !isState(name) {
+            let target = own.appendingPathComponent(name)
+            if fileManager.fileExists(atPath: target.path) { try fileManager.removeItem(at: target) }
+            try fileManager.moveItem(at: other.appendingPathComponent(name), to: target)
         }
-        guard !states(source).isEmpty else { return }
-        for state in states(destination) { try FileManager.default.removeItem(at: state) }
+        try fileManager.removeItem(at: other)
+        try fileManager.moveItem(at: own, to: other)
     }
 
     /// Moves what `destination` lacks from `source` into it, folder by folder. Something in the way (a file where

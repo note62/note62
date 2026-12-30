@@ -225,6 +225,57 @@ struct VaultIDAdoptionTests {
         #expect(setup.supportFile(setup.to, "sync/state-a/state.json") == "own\n")
     }
 
+    /// An adoption that stops while the states move goes on without losing the ones that moved already.
+    @Test(arguments: ["state-a", "state-b"])
+    func aStateThatCannotMoveCostsNoOther(locked: String) throws {
+        let setup = try Setup()
+        defer { setup.folder.cleanup() }
+        let own = "support/Note62/\(VaultSupportFolder.name(for: setup.from))/sync"
+        for state in ["state-a", "state-b"] { try setup.folder.write("\(own)/\(state)/state.json", "own\n") }
+        try setup.folder.write(
+            "support/Note62/\(VaultSupportFolder.name(for: setup.to))/sync/state-a/state.json", "other\n")
+        let fileManager = FileManager.default
+        let path = setup.folder.url.appendingPathComponent("\(own)/\(locked)").path
+        try fileManager.setAttributes([.immutable: true], ofItemAtPath: path)
+        try? VaultIDAdoption.adopt(
+            vaultAt: setup.vault, from: setup.from, to: setup.to, applicationSupport: setup.support)
+        for id in [setup.from, setup.to] {
+            let sync = "Note62/\(VaultSupportFolder.name(for: id))/sync/\(locked)"
+            try? fileManager.setAttributes(
+                [.immutable: false], ofItemAtPath: setup.support.appendingPathComponent(sync).path)
+        }
+        #expect(VaultIDAdoption.finishPending(applicationSupport: setup.support).isEmpty)
+        for state in ["state-a", "state-b"] {
+            #expect(setup.supportFile(setup.to, "sync/\(state)/state.json") == "own\n")
+        }
+    }
+
+    /// The states move in one rename: when it fails, all of them are still in the old place.
+    @Test func theSyncStatesMoveTogether() throws {
+        let setup = try Setup()
+        defer { setup.folder.cleanup() }
+        let own = "support/Note62/\(VaultSupportFolder.name(for: setup.from))"
+        let other = "support/Note62/\(VaultSupportFolder.name(for: setup.to))"
+        for state in ["state-a", "state-b"] { try setup.folder.write("\(own)/sync/\(state)/state.json", "own\n") }
+        try setup.folder.write("\(other)/sync/account.json", "kept\n")
+        // The source folder allows no removal, so the last rename fails.
+        let source = setup.folder.url.appendingPathComponent(own)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: source.path)
+        #expect(throws: (any Error).self) {
+            try VaultIDAdoption.adopt(
+                vaultAt: setup.vault, from: setup.from, to: setup.to, applicationSupport: setup.support)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: source.path)
+        for state in ["state-a", "state-b"] {
+            #expect(setup.supportFile(setup.from, "sync/\(state)/state.json") == "own\n")
+        }
+        #expect(VaultIDAdoption.finishPending(applicationSupport: setup.support).isEmpty)
+        for state in ["state-a", "state-b"] {
+            #expect(setup.supportFile(setup.to, "sync/\(state)/state.json") == "own\n")
+        }
+        #expect(setup.supportFile(setup.to, "sync/account.json") == "kept\n")
+    }
+
     @Test func aFolderOfTheOldUppercaseNameMovesToo() throws {
         let setup = try Setup()
         defer { setup.folder.cleanup() }
