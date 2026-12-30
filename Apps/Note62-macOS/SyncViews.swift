@@ -118,14 +118,14 @@ struct SyncPopover: View {
                 Text("Synchronization of this vault is off. Set up a WebDAV or S3 server in Settings.")
                     .foregroundStyle(.secondary)
             }
-            HStack {
+            ButtonRows {
                 Button("Settings…") {
                     UserDefaults.standard.set(SettingsSection.sync.rawValue, forKey: SettingsSection.storageKey)
                     openSettings()
                     dismiss()
                 }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                Spacer()
+            } main: {
                 if service.account.isEnabled {
                     if service.failure?.kind == .suspiciousDeletion {
                         Button("Synchronize Anyway") { Task { await service.syncNow(allowMassDeletion: true) } }

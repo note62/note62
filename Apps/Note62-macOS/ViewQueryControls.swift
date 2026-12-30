@@ -81,18 +81,44 @@ struct QueryChip: View {
     }
 }
 
+/// The labels of the rows of the editor.
+enum QueryLabel: CaseIterable {
+    case folder, tags, filters, sort, columns, groupBy, cards, lanesBy, laneOrder, dailyNotes
+
+    var text: String {
+        switch self {
+        case .folder: String(localized: "Folder")
+        case .tags: String(localized: "Tags")
+        case .filters: String(localized: "Filters")
+        case .sort: String(localized: "Sort")
+        case .columns: String(localized: "Columns")
+        case .groupBy: String(localized: "Group by")
+        case .cards: String(localized: "Cards")
+        case .lanesBy: String(localized: "Lanes by")
+        case .laneOrder: String(localized: "Lane order")
+        case .dailyNotes: String(localized: "Daily notes")
+        }
+    }
+
+    /// The column is the same in all popovers: 92 points when every label fits into them, else 100 or more (#1566).
+    static var columnWidth: CGFloat {
+        let width = LabelColumn.width(of: allCases.map(\.text), size: 12, weight: .medium, least: 92, most: 130)
+        return width > 92 ? max(100, width) : width
+    }
+}
+
 /// A row of the editor: a label on the left, the controls beside it.
 struct QueryRow<Content: View>: View {
-    let title: LocalizedStringKey
+    let label: QueryLabel
     @ViewBuilder let content: Content
     @Environment(\.chrome) private var chrome
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Text(title)
+            Text(label.text)
                 .chromeFont(12, .medium)
                 .foregroundStyle(chrome.muted)
-                .frame(width: 92, alignment: .leading)
+                .frame(width: QueryLabel.columnWidth, alignment: .leading)
                 .frame(minHeight: AppButtonStyle.height)
             VStack(alignment: .leading, spacing: 6) { content }
             Spacer(minLength: 0)
