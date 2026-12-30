@@ -115,9 +115,11 @@ extension ViewDefinition {
 struct ViewDataLoader: Sendable {
     let index: VaultIndex
 
-    /// The notes of a source, by path, with what `needs` asks for.
+    /// The notes of a source, by path, with what `needs` asks for. The templates are left out (#1535), unless the
+    /// source is their folder or a folder in it.
     func notes(in source: ViewSource, needs: ViewNeeds) async throws -> [ViewNote] {
-        var notes = try await index.notes(inFolder: source.folder)
+        let isTemplate = index.templatesLeftOutFilter(folder: source.folder)
+        var notes = try await index.notes(inFolder: source.folder).filter { !isTemplate($0.path) }
         if let folder = source.folder, !source.includesSubfolders {
             let wanted = folder.precomposedStringWithCanonicalMapping
             notes = notes.filter { VaultPath.parent(of: $0.path).precomposedStringWithCanonicalMapping == wanted }

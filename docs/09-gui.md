@@ -676,6 +676,12 @@ Pravidla pro všechny ovládací prvky na Macu; platí pro nový i upravovaný k
 - **Test pravidel:** `ControlRulesSourceTests` (`Packages/SharedUI/Tests/SharedUITests`) prochází zdrojáky `Apps/Note62-macOS` a balíčků s UI a selže, když přibude `.buttonStyle(.bordered)`, `.borderedProminent`, `.link`, `.borderless`, `.pickerStyle(.segmented)` / `.menu` / `.inline` / `.radioGroup` nebo `.onTapGesture`. Dnešní odchylky jsou v seznamu výjimek (soubor: počet), který se s opravami po oblastech zkracuje; test selže i tehdy, když oprava ze seznamu chybí.
 - **Ověření:** vzhled ověřuje vlastník v testovacím buildu, agenti aplikaci nespouštějí. Audit odchylek od těchto pravidel a jeho oprava po oblastech je v #849.
 
+## Templates (#1535)
+
+A template ([03](03-editor.md#denní-poznámky-a-šablony)) has the Lucide icon `notepad-text-dashed` (`AppIcon.template`) wherever the icon of a note is shown: the tree, Favorites, Recent, Quick Open, the menu bar window, the lists of links, the changes of an agent and the preview of a dragged row. Every such place asks `VaultSession.noteIcon`. The lock of a locked note and the icon of an agent file stay, and the tab of a note has no icon.
+
+Over an open template is `TemplateStrip`, a low strip with the icon and the word “Template” in the muted color of the theme, above the other strips of the note, in the editor and in the preview. There is nothing to click in it, and nothing of it is in the file, a print or an export.
+
 ## Habit detail (#1052)
 
 A note that is a habit has a strip above its text (`HabitStrip`, content in [07](07-ukoly.md#strip-of-a-habit-note)) with the look of the strips above a note, stacked above them. Where it does not fit one line, the box and the button go below the words.

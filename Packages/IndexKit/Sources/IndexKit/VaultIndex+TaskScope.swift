@@ -71,6 +71,15 @@ extension VaultIndex {
         }
     }
 
+    /// Whether the note at a path is a template that a view of `folder` (nil: of the whole vault) leaves out: a view of
+    /// the folder of the templates, or of a folder in it, shows them. The folder is read once.
+    public func templatesLeftOutFilter(folder: String?) -> @Sendable (String) -> Bool {
+        guard let templates = templatesFolder, Self.usableFolder(templates.path) != nil,
+            !(Self.normalizedFolder(folder).map(templates.contains) ?? false)
+        else { return { _ in false } }
+        return { templates.contains($0) }
+    }
+
     /// A folder as a path of the vault; `nil` for none or for the root (which would leave out everything).
     private static func usableFolder(_ path: String?) -> String? {
         guard let path else { return nil }

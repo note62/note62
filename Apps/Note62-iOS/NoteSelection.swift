@@ -106,7 +106,9 @@ private struct NoteSelecting: ViewModifier {
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         .listRowBackground(palette.underGradient(palette.background))
         .modifier(
-            NoteDrag(vault: session.vault.id, path: note.id, selection: dialogs.picked.contains(note.id) ? paths : []))
+            NoteDrag(
+                vault: session.vault.id, path: note.id, icon: session.noteIcon(.note, atPath: note.id),
+                selection: dialogs.picked.contains(note.id) ? paths : []))
     }
 
     /// A folder of the tree only opens and closes; it is not picked itself.

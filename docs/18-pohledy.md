@@ -44,7 +44,7 @@ Na Macu se definice upravuje klikáním na liště pohledu (Filtr, Řazení, Ses
 | Klíč | Typy | Význam |
 | --- | --- | --- |
 | `type` | všechny | `table`, `kanban`, `calendar` |
-| `source` | všechny | `folder:<cesta>`, `tag:<tag>`, i obojí (`[folder:Projects, tag:kolo]`): poznámka musí splnit všechno. Bez `source` celý vault. Tag najde i podtagy (`#oblast` i `#oblast/dilna`). Úvodní `#` se u tagu ignoruje (`tag:#kolo` je `tag:kolo`); tag, který sám začíná `#`, se píše `tag:##x`. |
+| `source` | všechny | `folder:<cesta>`, `tag:<tag>`, i obojí (`[folder:Projects, tag:kolo]`): poznámka musí splnit všechno. Bez `source` celý vault. Tag najde i podtagy (`#oblast` i `#oblast/dilna`). Úvodní `#` se u tagu ignoruje (`tag:#kolo` je `tag:kolo`); tag, který sám začíná `#`, se píše `tag:##x`. Notes of the templates folder ([03](03-editor.md#denní-poznámky-a-šablony)) are left out of every view (tables, boards, the daily notes of a calendar; #1535), unless `folder:` is that folder or a folder in it. |
 | `subfolders` | všechny | `yes` (výchozí) / `no`: jen poznámky přímo ve složce. Platí i `ano`/`ne`. |
 | `filter` | všechny | podmínky spojené `and` (nebo `a zároveň`); klíč jde opakovat, podmínky se sčítají |
 | `sort` | table, kanban | `sloupec [asc\|desc], …` |

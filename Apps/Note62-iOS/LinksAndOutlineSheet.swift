@@ -147,7 +147,7 @@ struct LinksList: View {
                     session.open(group.path, line: group.mentions.first.map { .disk(DiskLine($0.line)) })
                     close(nil)
                 } label: {
-                    LinkRow(icon: .note, title: group.title)
+                    LinkRow(icon: session.noteIcon(.note, atPath: group.path), title: group.title)
                 }
                 .linkRowStyle()
             }
@@ -164,7 +164,8 @@ struct LinksList: View {
                     activate(link)
                 } label: {
                     LinkRow(
-                        icon: .note, title: link.title, detail: link.anchor, count: link.count, isBroken: link.isBroken)
+                        icon: link.path.map { session.noteIcon(.note, atPath: $0) } ?? .note, title: link.title,
+                        detail: link.anchor, count: link.count, isBroken: link.isBroken)
                 }
                 .linkRowStyle()
                 .accessibilityLabel(
