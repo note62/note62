@@ -202,7 +202,7 @@ struct ViewQuerySection: View {
     // MARK: Source
 
     @ViewBuilder private var sourceRows: some View {
-        QueryRow(title: "Folder") {
+        QueryRow(label: .folder) {
             HStack(spacing: 8) {
                 QueryTextField(placeholder: "Whole vault", value: definition.source.folder ?? "", width: 220) { text in
                     await query.edit { $0.source.folder = text.isBlank ? nil : text.trimmed }
@@ -218,7 +218,7 @@ struct ViewQuerySection: View {
                 .accessibilityValue(definition.source.includesSubfolders ? Text("Included") : Text("Not included"))
             }
         }
-        QueryRow(title: "Tags") {
+        QueryRow(label: .tags) {
             HStack(spacing: 6) {
                 ForEach(definition.source.tags, id: \.self) { tag in
                     QueryChip(title: "#" + tag, removeLabel: "Remove Tag") {
@@ -239,7 +239,7 @@ struct ViewQuerySection: View {
     // MARK: Filters and sort
 
     @ViewBuilder private var filterRows: some View {
-        QueryRow(title: "Filters") {
+        QueryRow(label: .filters) {
             ForEach(Array(zip(query.filterIDs, definition.filters).enumerated()), id: \.element.0) { index, row in
                 FilterRow(query: query, id: row.0, index: index, filter: row.1)
             }
@@ -253,7 +253,7 @@ struct ViewQuerySection: View {
     }
 
     @ViewBuilder private var sortRows: some View {
-        QueryRow(title: "Sort") {
+        QueryRow(label: .sort) {
             ForEach(Array(zip(query.sortIDs, definition.sort).enumerated()), id: \.element.0) { index, row in
                 SortRow(query: query, id: row.0, index: index, sort: row.1)
             }

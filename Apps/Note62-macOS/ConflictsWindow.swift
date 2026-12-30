@@ -311,16 +311,19 @@ private struct ConflictDetailView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 10) {
+        TextAndButtons {
             if let resolution = row.resolution {
                 Label(resolution.title, icon: .checkCircle).foregroundStyle(chrome.muted)
             } else {
-                Text("Choose the version to keep. The version you do not keep stays in the history.")
+                let text: LocalizedStringKey =
+                    "Choose the version to keep. The version you do not keep stays in the history."
+                Text(text)
                     .font(.callout)
                     .foregroundStyle(chrome.muted)
                     .lineLimit(2)
+                    .help(text)
             }
-            Spacer()
+        } buttons: {
             if row.isOpen {
                 Button("Keep Both") { Task { await model.resolve(.keepBoth) } }
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
