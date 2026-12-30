@@ -62,7 +62,17 @@ The record of the mailbox (`ShareClip`) also carries what the iPhone and the iPa
 - page text makes no HTML, link, embed, tag, task, math or comment in the note; a code block keeps only the name of a language of plain code (never a view or a diagram); tables are written by our own rule, never as HTML,
 - a page of more than 50 000 elements or an article over 1 MiB of Markdown gives only the link (the memory of an extension).
 
-The script is not used by the window yet (the parts of #1560 that follow).
+The window does not use the script yet (the last part of #1560).
+
+**Record and note:** `ShareClip.article` holds the Markdown with the web addresses of the pictures. The note has the link, the comment, the selected text as a quote and the article.
+
+**Pictures:** the app downloads them when it takes the record (`ArticlePictures`), not the extension, which has little memory and closes on Save.
+
+- Limits: `https` only, 40 pictures, 15 MiB each, 40 MiB together, 10 s without an answer, 30 s for an article (8 s in the background refresh). No cookies, no cache, in memory only.
+- They are stored like the pictures of Download to Vault ([05](05-prilohy.md)), so the setting that removes the location of photos applies. One that is missing (offline, an error, a sign-in, over a limit, no picture, a location that cannot be removed) keeps its web address; the note is written without waiting, and Download to Vault can fetch it later.
+- **Public hosts only** (`PublicHost`): a name of the local network, or one whose addresses are not all public (loopback, private, link-local, reserved, also inside IPv6), is not asked, nor is a redirect to one. `URLSession` resolves the name once more, so a server that changes its answer in between gets one request through.
+- **Protected folder:** nothing is downloaded and the pictures stay links; the note is encrypted or not written. The folder is checked again after the download.
+- **Interrupted:** a cancelled run writes nothing and the record waits; the next one takes a picture that is stored already (same name and bytes) and finds a written note by its `share_id`.
 
 ## Rozšíření Safari (iOS a Mac)
 

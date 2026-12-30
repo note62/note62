@@ -46,6 +46,9 @@ public struct ShareClip: Codable, Equatable, Sendable {
     public var selection: String?
     /// The shared text, when there is no address.
     public var text: String?
+    /// The article of the page as Markdown, when the whole article is saved (#1560). Its pictures have their web
+    /// addresses; the app downloads them when it takes the record.
+    public var article: String?
     /// What the user wrote about it.
     public var comment: String?
     /// The chosen place; `nil`: WebClips for an address, the Inbox for anything else.
@@ -59,14 +62,15 @@ public struct ShareClip: Codable, Equatable, Sendable {
 
     public init(
         url: String = "", title: String = "", tags: [String] = [], selection: String? = nil, text: String? = nil,
-        comment: String? = nil, place: ShareClipPlace? = nil, vault: UUID? = nil, files: [ShareClipFile]? = nil,
-        captured: Date
+        article: String? = nil, comment: String? = nil, place: ShareClipPlace? = nil, vault: UUID? = nil,
+        files: [ShareClipFile]? = nil, captured: Date
     ) {
         self.url = url
         self.title = title
         self.tags = tags
         self.selection = selection
         self.text = text
+        self.article = article
         self.comment = comment
         self.place = place
         self.vault = vault
@@ -141,8 +145,8 @@ public enum WebClipNote {
         return domain.isEmpty ? "Web clip" : domain
     }
 
-    /// The text of the note: the frontmatter (`source_url`, `captured`, `type: source`, `tags`), the link and the
-    /// selection as a quote.
+    /// The text of the note: the frontmatter (`source_url`, `captured`, `type: source`, `tags`), the link, the
+    /// comment, the selection as a quote and the article.
     /// `id` (the identity of the record in the mailbox) is written as `share_id`, so an interrupted import is
     /// recognized by the note it already made. `files`: the links to the contact cards that came with the address.
     public static func text(for clip: ShareClip, url: URL, id: String? = nil, files: [String] = []) -> String {
@@ -159,6 +163,7 @@ public enum WebClipNote {
             lines.append("")
             lines.append(quote)
         }
+        if let article = paragraph(clip.article) { lines += ["", article] }
         if !files.isEmpty {
             lines.append("")
             lines += files

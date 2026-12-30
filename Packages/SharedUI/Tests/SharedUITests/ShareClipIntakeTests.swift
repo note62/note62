@@ -9,7 +9,9 @@ import VaultKit
     var written: [ShareClip] = []
     var failing = false
 
-    func captureWebClip(_ clip: ShareClip, attachments: [AttachmentSource], id: String) async throws -> String {
+    func captureWebClip(
+        _ clip: ShareClip, attachments: [AttachmentSource], id: String, pictures: ArticlePictures
+    ) async throws -> String {
         if failing { throw QuickCaptureError.failed(message: "disk") }
         written.append(clip)
         return "WebClips/\(written.count).md"

@@ -8,8 +8,10 @@ import VaultKit
 public protocol WebClipWriter: AnyObject {
     /// Writes the note of `clip` (`id`: the identity of its record) with `attachments` (its files); returns its
     /// vault path. When a note of this `id` is there already (an earlier run was interrupted after writing it),
-    /// nothing is written and that note's path is returned.
-    func captureWebClip(_ clip: ShareClip, attachments: [AttachmentSource], id: String) async throws -> String
+    /// nothing is written and that note's path is returned. `pictures` downloads those of an article.
+    func captureWebClip(
+        _ clip: ShareClip, attachments: [AttachmentSource], id: String, pictures: ArticlePictures
+    ) async throws -> String
 }
 
 extension VaultSession: WebClipWriter {}
@@ -40,6 +42,7 @@ public final class ShareClipIntake {
     private let writer: @MainActor () async -> (any WebClipWriter)?
     /// A picture without a file of its own as an attachment (the app converts what docs/05 says, HEIC to JPEG).
     private let photo: @MainActor (URL) async -> AttachmentSource?
+    private let pictures: @MainActor () -> ArticlePictures
     private var watch: ShareClipMailbox.Watch?
     private var running = false
     private var again = false
@@ -49,11 +52,13 @@ public final class ShareClipIntake {
         mailbox: ShareClipMailbox, retryDelay: Duration = .seconds(20),
         writer: @escaping @MainActor () async -> (any WebClipWriter)?,
         remove: ((ShareClipMailbox.Entry) throws -> Void)? = nil,
-        photo: @escaping @MainActor (URL) async -> AttachmentSource? = { .file($0) }
+        photo: @escaping @MainActor (URL) async -> AttachmentSource? = { .file($0) },
+        pictures: @escaping @MainActor () -> ArticlePictures = { ArticlePictures() }
     ) {
         self.mailbox = mailbox
         self.retryDelay = retryDelay
         self.photo = photo
+        self.pictures = pictures
         self.remove = remove ?? { try mailbox.remove($0) }
         self.writer = writer
     }
@@ -140,7 +145,8 @@ public final class ShareClipIntake {
                         let converted = file.photo ? await photo(url) : nil
                         attachments.append(converted ?? .file(url))
                     }
-                    let path = try await vault.captureWebClip(clip, attachments: attachments, id: entry.id)
+                    let path = try await vault.captureWebClip(
+                        clip, attachments: attachments, id: entry.id, pictures: pictures())
                     try? mailbox.markDone(entry, note: path)
                     result.written.append(path)
                 }
@@ -214,24 +220,19 @@ extension VaultSession {
     /// - Returns: the vault path of the note.
     @discardableResult
     public func captureWebClip(
-        _ clip: ShareClip, attachments: [AttachmentSource] = [], id: String
+        _ clip: ShareClip, attachments: [AttachmentSource] = [], id: String,
+        pictures: ArticlePictures = ArticlePictures()
     ) async throws -> String {
         guard let content = clip.content else { throw QuickCaptureError.empty }
-        // The record waits for the next run.
-        guard knowsItsFolders else { throw QuickCaptureError.failed(message: "") }
-        vault.refreshFolderRoles(replayingMoves: false)
-        applyFolderRoles(to: loadedSettings)
-        refreshLockedFolders()
-        let folder = shareFolder(for: clip)
-        guard !isProtectionUnclear(of: folder) else {
-            // The record waits and is tried at every run; it is said once.
-            if !protection.saidThatSharesWait { writeRefusal = Self.sharesWaitMessage }
-            protection.saidThatSharesWait = true
-            throw QuickCaptureError.failed(message: Self.unclearProtectionMessage)
-        }
-        protection.saidThatSharesWait = false
+        var folder = try knownShareFolder(for: clip)
         // An earlier run may have written the note and been interrupted before the record was marked or deleted.
         if let existing = await existingWebClip(id: id, in: folder, since: clip.captured) { return existing }
+        var downloaded: [String: RemoteImageResponse] = [:]
+        if case .link = content, let article = clip.article, !isInLockedFolder(folder) {
+            downloaded = try await pictures.download(of: article)
+            // The vault may have changed on the way: the folder can be protected, renamed or gone by now.
+            folder = try knownShareFolder(for: clip)
+        }
         // The attachments of a protected folder would lie next to its encrypted notes in plain form (docs/05).
         if let first = clip.files?.first {
             do { try requirePlainFolder(folder) } catch {
@@ -253,7 +254,14 @@ extension VaultSession {
         switch content {
         case .link(let url):
             name = WebClipNote.fileName(title: clip.title, url: url)
-            text = WebClipNote.text(for: clip, url: url, id: id, files: try stored(for: name))
+            let files = try stored(for: name)
+            var clip = clip
+            clip.article = clip.article.map {
+                storeArticlePictures(
+                    downloaded, of: $0, since: clip.captured,
+                    note: VaultPath.join(folder, VaultSession.fileName(forTitle: name) + ".md"))
+            }
+            text = WebClipNote.text(for: clip, url: url, id: id, files: files)
         case .text(let shared):
             name = WebClipNote.fileName(title: clip.title, text: shared)
             text = WebClipNote.note(for: clip, text: shared, id: id)
@@ -267,6 +275,24 @@ extension VaultSession {
             text = WebClipNote.note(for: clip, text: extra.joined(separator: "\n\n"), id: id)
         }
         return try await writeCapturedNote(title: name, text: text, folder: folder)
+    }
+
+    /// ``shareFolder(for:)`` by the roles and marks on the disk now. Throws while the folders of the vault, or which
+    /// of them are protected, are not known: the record waits for the next run.
+    private func knownShareFolder(for clip: ShareClip) throws -> String {
+        guard knowsItsFolders, !isStopped else { throw QuickCaptureError.failed(message: "") }
+        vault.refreshFolderRoles(replayingMoves: false)
+        applyFolderRoles(to: loadedSettings)
+        refreshLockedFolders()
+        let folder = shareFolder(for: clip)
+        guard !isProtectionUnclear(of: folder) else {
+            // It is tried at every run and said once.
+            if !protection.saidThatSharesWait { writeRefusal = Self.sharesWaitMessage }
+            protection.saidThatSharesWait = true
+            throw QuickCaptureError.failed(message: Self.unclearProtectionMessage)
+        }
+        protection.saidThatSharesWait = false
+        return folder
     }
 
     /// The record waits and is tried at every run; what it waits for is said once.
@@ -312,7 +338,7 @@ extension VaultSession {
     /// An attachment beside `note` with the name ``storeAttachments(_:forNote:)`` would give `source` (whatever its
     /// time and number), written since it was shared and holding the same bytes (a photo may have lost its location).
     /// Files are compared on disk; only a picture that differs is loaded.
-    private func earlierCopy(_ source: AttachmentSource, note: String, since: Date, except: Set<String>) -> String? {
+    func earlierCopy(_ source: AttachmentSource, note: String, since: Date, except: Set<String>) -> String? {
         let base: String
         let fileExtension: String
         switch source {
@@ -322,7 +348,10 @@ extension VaultSession {
         case .image(_, let imageExtension):
             base = LockedNoteName.stem(VaultPath.name(of: note))
             fileExtension = AttachmentNaming.cleanExtension(imageExtension)
-        case .named, .drawing:
+        case .named(_, let name, let namedExtension):
+            base = name
+            fileExtension = AttachmentNaming.cleanExtension(namedExtension)
+        case .drawing:
             return nil
         }
         let folder = VaultPath.join(VaultPath.parent(of: note), AttachmentNaming.folderName)
@@ -347,10 +376,10 @@ extension VaultSession {
                     let copy = try? Data(contentsOf: url, options: .mappedIfSafe)
                 else { continue }
                 if PhotoLocation.isStoredCopy(copy, of: data) { return path }
-            case .image(let data, _):
+            case .image(let data, _), .named(let data, _, _):
                 guard let copy = try? Data(contentsOf: url, options: .mappedIfSafe) else { continue }
                 if PhotoLocation.isStoredCopy(copy, of: data) { return path }
-            case .named, .drawing:
+            case .drawing:
                 break
             }
         }

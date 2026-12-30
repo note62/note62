@@ -11,6 +11,10 @@ public struct ShareClipDraft: Equatable, Sendable {
     public var selection: String?
     /// The shared text, when there is no address.
     public var text: String?
+    /// The article of the page as Markdown; `nil`: the page has none.
+    public var article: String?
+    /// The choice Whole article / Link only; without an article it does nothing.
+    public var savesArticle = true
     public var comment: String
     /// The chosen place; `nil`: by what is shared.
     public var place: ShareClipPlace?
@@ -19,13 +23,14 @@ public struct ShareClipDraft: Equatable, Sendable {
 
     public init(
         url: String = "", title: String = "", tagsText: String = "", selection: String? = nil, text: String? = nil,
-        comment: String = "", place: ShareClipPlace? = nil, vault: UUID? = nil
+        article: String? = nil, comment: String = "", place: ShareClipPlace? = nil, vault: UUID? = nil
     ) {
         self.url = url
         self.title = title
         self.tagsText = tagsText
         self.selection = selection
         self.text = text
+        self.article = article
         self.comment = comment
         self.place = place
         self.vault = vault
@@ -44,7 +49,7 @@ public struct ShareClipDraft: Equatable, Sendable {
         }
         return ShareClip(
             url: url, title: title.trimmingCharacters(in: .whitespacesAndNewlines), tags: tags,
-            selection: kept(selection), text: kept(text),
+            selection: kept(selection), text: kept(text), article: savesArticle ? kept(article) : nil,
             comment: kept(comment.trimmingCharacters(in: .whitespacesAndNewlines)), place: place,
             // The vault matters for a chosen folder only.
             vault: place.map { if case .folder = $0 { vault } else { nil } } ?? nil, captured: captured)

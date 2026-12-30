@@ -26,13 +26,20 @@ public protocol RemoteImageTransport: Sendable {
 public struct URLSessionRemoteImageTransport: RemoteImageTransport {
     public let maxSize: Int
     public let timeout: TimeInterval
+    /// Asked before the request and before every redirect; `nil`: every address is allowed.
+    let isAllowed: (@Sendable (URL) async -> Bool)?
 
-    public init(maxSize: Int = VaultSession.maxRemoteImageSize, timeout: TimeInterval = 20) {
+    public init(
+        maxSize: Int = VaultSession.maxRemoteImageSize, timeout: TimeInterval = 20,
+        isAllowed: (@Sendable (URL) async -> Bool)? = nil
+    ) {
         self.maxSize = maxSize
         self.timeout = timeout
+        self.isAllowed = isAllowed
     }
 
     public func fetch(_ url: URL) async throws -> RemoteImageResponse {
+        if let isAllowed, await !isAllowed(url) { throw URLError(.unsupportedURL) }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = timeout
         configuration.timeoutIntervalForResource = timeout * 3
@@ -40,7 +47,7 @@ public struct URLSessionRemoteImageTransport: RemoteImageTransport {
         configuration.urlCache = nil
         let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
-        let (bytes, response) = try await session.bytes(from: url)
+        let (bytes, response) = try await session.bytes(from: url, delegate: isAllowed.map(RedirectGuard.init))
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
@@ -51,6 +58,21 @@ public struct URLSessionRemoteImageTransport: RemoteImageTransport {
             if data.count > maxSize { throw URLError(.dataLengthExceedsMaximum) }
         }
         return RemoteImageResponse(data: data, mimeType: http.mimeType)
+    }
+}
+
+/// Follows a redirect only to an allowed address; otherwise the answer is the redirect itself, which is no image.
+final class RedirectGuard: NSObject, URLSessionTaskDelegate {
+    private let isAllowed: @Sendable (URL) async -> Bool
+
+    init(isAllowed: @escaping @Sendable (URL) async -> Bool) { self.isAllowed = isAllowed }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        guard let url = request.url, await isAllowed(url) else { return nil }
+        return request
     }
 }
 
@@ -161,7 +183,7 @@ extension VaultSession {
     }
 
     /// The address of the file as a note at `note` writes it: relative, percent-encoded by segment.
-    private static func link(to file: String, from note: String) -> String {
+    static func link(to file: String, from note: String) -> String {
         AttachmentLink.relativePath(from: note, to: file)
             .split(separator: "/", omittingEmptySubsequences: false)
             .map { AttachmentLink.encodedSegment(String($0)) }
