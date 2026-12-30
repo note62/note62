@@ -33,7 +33,7 @@ Hledání podle významu: „co jsem psal o opravě kola“ najde poznámku „S
 - **Přírůstkově:** úseky vznikají spolu s poznámkou (při indexaci, levně), vektory počítá `IndexEnricher` na pozadí (viz „Rychlost“). Změní-li se poznámka, vektor zůstane u každého úseku, jehož text (hash názvu, nadpisu a textu) se nezměnil, takže úprava jednoho odstavce znamená jeden nový vektor. Zrušená práce se při dalším běhu doplní. Úsek, který model odmítne, se přeskočí a neblokuje ostatní; zapíše se do `chunk_failures` jako vyřízený, nepočítá se do práce, která zbývá (ukazatel ve stavovém řádku), a nezkouší se při každém běhu znovu. Zkusí se znovu, až se změní poznámka (úsek vznikne nový) nebo model (značky se zahodí spolu s vektory). Hledání funguje s tím, co je spočítané; poznámka bez vektorů se najde fulltextem.
 - **Hledání:** hrubou silou přes všechny vektory (`VaultIndex.semanticSearch`): kosinus dotazu a každého úseku (Accelerate `vDSP` na Apple, smyčka jinde), na poznámku se bere nejlepší úsek. Měření viz níže.
 - **Hybridní řazení:** `VaultIndex.hybridSearch` spojí seznamy fulltextu (FTS5), sémantického hledání a textu příloh pomocí Reciprocal Rank Fusion (`Σ 1 / (60 + pořadí)`). Poznámka, kterou najdou obě hledání, je výš. U každého výsledku je ukázka (fulltext má přednost před textem přílohy a ten před významem), u významu i řádek úseku, kam aplikace skočí. Režimy: `hybrid` (výchozí), `exact` (fulltext a příloh) a `semantic` (jen význam).
-- **Text without spaces between words:** Japanese and Chinese, see [below](#text-without-spaces-between-words-1518).
+- **Text without spaces between words:** Japanese and Chinese, see [below](#text-without-spaces-between-words-1518). Korean and the Turkish `ı`: see [Korean and Turkish](#korean-and-turkish-1571).
 - **Úryvek ve fulltextu:** u poznámky do 16 KB ho dává `snippet()` z FTS5. U delších ho počítá `SnippetBuilder`: okno 16 slov kolem první shody, u víc slov v dotazu okno s nejvíc z nich (čte nejvýš 10 000 slov), protože `snippet()` nad poznámkou 1 MB trvá sekundy (#225, viz [21](21-overeni-pred-zkusebnim-provozem.md)). Výběr nalezených poznámek a jejich pořadí tím není dotčen. Builder dělí a skládá slova jako `unicode61 remove_diacritics 2` (slovo tvoří písmena, číslice a znaménka z diakritické sady SQLite, ta se zahazují za jakýmkoli písmem; ostatní znaménka, třeba v dévanágarí, slova dělí; malá písmena, akcenty se sundají z latinských předložených písmen, `й` ≠ `и`, `ß` ≠ `ss`), ale SQLite má vlastní tabulku latinských rozsahů; u znaků mimo ni se může zvýraznění od FTS5 výjimečně lišit. Zvýraznění je jen ozdoba, rozhoduje FTS5.
 - **Mac:** ⌘K hledá hybridně; v patičce je přepínač „Kombinovaně / Přesně / Podle významu“ (jen když je model k dispozici; vypne-li se model při otevřeném hledání, řazení „Podle významu“ se vrátí na Kombinovaně). Při práci na pozadí patička ukáže „Indexuji význam a přílohy…“. Nastavení › Hledání: „Hledat podle významu a v obrázcích a PDF“ (výchozí zapnuto, platí hned; vypnutí smaže vektory a přečtený text příloh z indexu a z jeho souborů, zapnutí je spočítá znovu; vault otevřený s vypnutou funkcí odstraní, co po dřívějším běhu zbylo, a MCP server vypnutí sleduje a `semantic` odmítá).
 - **Pro agenta:** MCP nástroj `search_notes` má režim `semantic` (hybridní řazení, skrytá a vyloučená místa jako u fulltextu, včetně textu příloh z vyloučených složek; seznam je nejvýš 1 000 nejlepších poznámek, aby stránkování bylo stabilní). Hostitel bez modelu odmítne `semantic` srozumitelnou chybou („Semantic search is not available on this server: it has no embedding model. Use mode 'fulltext'.“), aby agent věděl, že hledá jinak, než chtěl.
@@ -109,9 +109,27 @@ Japanese and Chinese put no spaces between words, and the tokenizer of SQLite (`
 
 - Every character of Han, Hiragana and Katakana (also half-width; fixed ranges of Unicode, not the tables of the system) is a word of its own: the text of notes, titles and attachments is stored in the full text tables with the separator U+001F around it. A run in a query becomes a phrase of the same characters, so `会議` is found inside `今日は東京で会議があります。`, one character is enough, and characters that do not follow each other do not match. Latin words and numbers inside such a sentence (`新しいiPhoneを2026年に`) are words too. As with every phrase, punctuation and line breaks between the characters do not matter, so a word broken by the end of a line is found.
 - `FTSQuery.snippet` removes the separators from the excerpt. A query with such characters gets an excerpt of 40 words (characters) instead of 16.
-- Other scripts, Korean included, are stored and searched as before.
+- Other scripts are stored and searched as before.
 - Full-width letters and half-width Katakana are found as they are written: `ＡＢＣ` does not find `ABC` and `ﾃﾞｰﾀ` does not find `データ`.
 - An index made before is brought up to date by migration `v8` ([01](01-architektura.md)): the text of attachments when the index is opened, the notes by the first run of the indexer, in batches. The search works meanwhile: other languages are found as always, a Japanese or Chinese word is found in the notes that were already read again. The app shows the usual progress of indexing.
+
+## Korean and Turkish (#1571)
+
+- **Korean** joins words to compounds and puts endings after them, so it is stored like Japanese: every syllable (U+AC00 to U+D7A3) is a word of the index and a run in a query is a phrase. `회의` finds `주간회의록을`, and every word of a query is found at the beginning of a word and inside it, not only the last one. A space between the syllables does not matter: `주간회의` finds `주간 회의` (Korean is written both ways), but `방문` also finds `가방 문`. Single letters (`ㅋㅋ`) are words as they are written.
+- **Turkish:** `ı`, `I`, `İ` and `i` find each other. The tokenizer of SQLite makes `i` of the last three and keeps `ı`, therefore `DotlessI` stores `ı` as `i` with two marks (U+032E) that the tokenizer drops, and `FTSQuery.snippet` shows `ı` again. `FuzzyMatcher.fold` does the same for the line where a hit opens, the names in quick open and the tasks in the menu bar window.
+- A text without Korean and without `ı` is stored byte for byte as before and gives the same query, so the results of other languages and their order do not change.
+- An index made before is brought up to date by migration `v9` in the way of `v8`. The notes are read again once, and only when one of them has Korean or `ı`.
+
+**Cost in a large vault** (generated vaults of 10 000 notes of about 3 KB, release build, one Mac that was busy with other work):
+
+| | Czech | Korean | Turkish |
+| --- | --- | --- | --- |
+| Old index: opening it (the migration) | 0.2 s | 0.9 to 3.9 s | 0.6 to 1.4 s |
+| Old index: first run of the indexer | 0.3 s, nothing is read again | 10 to 14 s, all notes are read once | 11 to 14 s, all notes are read once |
+| Size of a new index, before and after | 47.0 and 46.9 MiB | 100.3 and 106.7 MiB | 91.4 and 92.0 MiB |
+| Size of an index brought up to date | 47.0 MiB | 122.8 MiB | 98.4 MiB |
+
+A new index takes the same processor time as before. A search for a Korean word, or for a Turkish word written another way, takes 35 to 60 ms in these vaults, where it found less or nothing before.
 
 ## Obsah souborů JSON, YAML, XML a HTML
 

@@ -67,11 +67,12 @@ enum IndexWriter {
         }
     }
 
-    /// The title and the body for the full text search.
+    /// The title and the body for the full text search. A title can be the name of a file, which macOS may keep
+    /// decomposed; a Korean syllable would not be found then (the body is composed by the parser).
     private static func insertText(of note: ParsedNote, rowID: Int64, db: Database) throws {
         try db.run(
             "INSERT INTO notes_fts(rowid, title, body) VALUES (?,?,?)",
-            [rowID, UnspacedText.separated(note.title), UnspacedText.separated(note.body)])
+            [rowID, IndexText.stored(note.title.precomposedStringWithCanonicalMapping), IndexText.stored(note.body)])
     }
 
     private static func upsert(
