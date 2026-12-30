@@ -1,8 +1,8 @@
 import Foundation
 import Testing
-import VaultKit
 
 @testable import SharedUI
+@testable import VaultKit
 
 /// Holds each read of the settings watch back until the test lets it through.
 private final class ReadGate: @unchecked Sendable {
@@ -90,12 +90,64 @@ private let volumeIgnoresCase = FileManager.default.fileExists(
         #expect(VaultSettings.load(from: session.vault).templatesFolder == "Templates")
     }
 
+    /// #1541: the default folder, which is not written in the settings.
+    @Test func aRenameAMoveAndTheirUndoAreFollowedAtOnce() async throws {
+        let folder = try vaultFolder()
+        try folder.write("Areas/Home.md", "Text.\n")
+        let session = try await makeIndexedSession(folder)
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        try session.setDailyTemplate("Templates/Daily.md")
+        let rename = try #require(session.renameModel(for: "Templates"))
+        rename.name = "Patterns"
+        await rename.submit()
+        #expect(session.templates.map(\.path) == ["Patterns/Daily.md"])
+        #expect(session.dailyTemplatePath == "Patterns/Daily.md")
+        #expect(session.folderIcon(atPath: "Patterns") == .template)
+        #expect(try await openTasks(session) == ["Forms/Sheet.md", "Work.md"])
+
+        _ = await session.moveItems(["Patterns"], into: "Areas")
+        #expect(session.templates.map(\.path) == ["Areas/Patterns/Daily.md"])
+        #expect(session.dailyTemplatePath == "Areas/Patterns/Daily.md")
+        try await session.undoLastRefactor()
+        #expect(session.templates.map(\.path) == ["Patterns/Daily.md"])
+        #expect(session.dailyTemplatePath == "Patterns/Daily.md")
+    }
+
+    /// #1541: a move holds the lock when the choice comes; the choice keeps what the move wrote.
+    @Test(arguments: [true, false])
+    func aChoiceDuringAMoveKeepsWhatTheMoveWrote(choosesFolder: Bool) async throws {
+        let folder = try vaultFolder()
+        try folder.write(".note62/settings.json", #"{"dailyTemplate": "Templates/Daily.md"}"#)
+        let session = try await makeIndexedSession(folder)
+        defer { withExtendedLifetime(folder) { session.stop() } }
+        let vault = session.vault
+        let moved = #"{"templatesFolder": "Patterns", "dailyTemplate": "Patterns/Daily.md"}"#
+        let locked = DispatchSemaphore(value: 0)
+        let move = Task.detached {
+            try vault.serializingFolderRoles(requireLock: true) { _ in
+                locked.signal()
+                Thread.sleep(forTimeInterval: 0.3)
+                try Data(moved.utf8).write(to: vault.rootURL.appendingPathComponent(".note62/settings.json"))
+            }
+        }
+        waitFor(locked)
+        if choosesFolder { try session.setTemplatesFolder("Forms") } else { try session.setDailyTemplate("") }
+        try await move.value
+        let saved = VaultSettings.load(from: vault)
+        #expect(saved.templatesFolder == (choosesFolder ? "Forms" : "Patterns"))
+        #expect(saved.dailyTemplate == (choosesFolder ? "Patterns/Daily.md" : nil))
+    }
+
+    /// Synchronous on purpose: the choice in Settings also waits on the main actor.
+    private func waitFor(_ semaphore: DispatchSemaphore) { semaphore.wait() }
+
     @Test func aChangeOfTheSettingsByAnotherWindowIsTakenOver() async throws {
         let folder = try vaultFolder()
         let session = try await makeIndexedSession(folder)
         defer { session.stop() }
         session.startFolderRolesWatch(interval: .milliseconds(20))
-        try VaultSettings.saveTemplates(folder: "Forms", dailyTemplate: "Forms/Sheet.md", to: session.vault)
+        try VaultSettings.saveDailyTemplate("Forms/Sheet.md", to: session.vault)
+        try VaultSettings.saveTemplatesFolder("Forms", to: session.vault)
         #expect(await eventually { session.settings.templatesFolder == "Forms" })
         #expect(session.dailyTemplatePath == "Forms/Sheet.md")
         #expect(try await openTasks(session) == ["Templates/Daily.md", "Work.md"])
