@@ -15,6 +15,9 @@ public enum FolderRole: String, CaseIterable, Sendable, Hashable {
     case archive
     /// The daily notes (docs/03). Besides a folder this role can be "not used": daily notes are off then.
     case journal
+    /// The folder where new journals are created (ADR 0015), not to be confused with ``journal``. Without a choice it is
+    /// `Journals`, see ``Vault/newJournalsFolder``.
+    case newJournals
 }
 
 /// The roles of the folders of a vault: at most one folder per role and at most one role per folder. Folders are
@@ -173,6 +176,14 @@ public struct FolderRoles: Sendable, Equatable {
         return !updates.isEmpty || movedLocal
     }
 
+    /// Follows a move with what it says about the folder of new journals: one that was it by default gets the role.
+    mutating func follow(_ move: FolderRoleStore.Move) {
+        follow(from: move.source, to: move.destination)
+        guard move.takesNewJournals, let destination = move.destination, self[.newJournals] == nil else { return }
+        // A place no role can have (a hidden folder) leaves the default.
+        try? set(.newJournals, to: destination)
+    }
+
     /// The folders with the role "Tasks only in notes" at or below `source` move along (or end, `destination` nil).
     private mutating func followLocalTasks(from source: String, to destination: String?) -> Bool {
         let sourceCount = VaultPath.components(source).count
@@ -231,7 +242,14 @@ public struct FolderRoles: Sendable, Equatable {
 final class FolderRoleStore: @unchecked Sendable {
     private let lock = NSLock()
     private var roles: FolderRoles
-    private var pendingMoves: [(source: String, destination: String?)] = []
+    private var pendingMoves: [Move] = []
+
+    struct Move {
+        let source: String
+        let destination: String?
+        /// The folder was the one of new journals by default, see ``FolderRoles/follow(_:)``.
+        var takesNewJournals = false
+    }
 
     init(_ roles: FolderRoles) { self.roles = roles }
 
@@ -265,10 +283,11 @@ final class FolderRoleStore: @unchecked Sendable {
 
     /// A folder moved but `vault.json` could not be written: the roles follow in memory and the move is replayed by the
     /// next write. One step, so a concurrent ``commit(_:replayed:)`` cannot drop it.
-    func followWithoutWriting(from source: String, to destination: String?) {
+    func followWithoutWriting(from source: String, to destination: String?, takesNewJournals: Bool = false) {
+        let move = Move(source: source, destination: destination, takesNewJournals: takesNewJournals)
         lock.withLock {
-            roles.follow(from: source, to: destination)
-            pendingMoves.append((source, destination))
+            roles.follow(move)
+            pendingMoves.append(move)
         }
     }
 
@@ -278,13 +297,13 @@ final class FolderRoleStore: @unchecked Sendable {
         lock.withLock {
             pendingMoves.removeFirst(min(replayed, pendingMoves.count))
             var result = fresh
-            for move in pendingMoves { result.follow(from: move.source, to: move.destination) }
+            for move in pendingMoves { result.follow(move) }
             roles = result
         }
     }
 
     /// Moves that happened but could not be written to `vault.json` yet; they are replayed by the next write.
-    var pending: [(source: String, destination: String?)] {
+    var pending: [Move] {
         get { lock.withLock { pendingMoves } }
         set { lock.withLock { pendingMoves = newValue } }
     }
@@ -445,7 +464,7 @@ extension Vault {
                 stored: current.folderRoles, unused: current.unusedRoles, localTasks: current.localTaskFolders)
             var roles = before
             let pending = folderRoleStore.pending
-            for move in pending { roles.follow(from: move.source, to: move.destination) }
+            for move in pending { roles.follow(move) }
             try change(&roles)
             if !roles.hasSameSpelling(as: before) {
                 current.folderRoles = roles.stored
@@ -465,13 +484,20 @@ extension Vault {
     /// made on the roles in `vault.json`, not on this value's snapshot, because another opener may have assigned
     /// a role since. The move itself has happened, so a failure to write the file is not an error of the move: the
     /// roles are then right in memory and the move is replayed by the next write.
-    func followFolderRoles(from source: String, to destination: String?, locked: Bool) {
+    ///
+    /// With `takesNewJournals` the folder was the one of new journals by default: it gets the role, so that it stays it.
+    func followFolderRoles(
+        from source: String, to destination: String?, locked: Bool, takesNewJournals: Bool = false
+    ) {
         if locked {
             do {
-                try applyFolderRoleChange { $0.follow(from: source, to: destination) }
+                try applyFolderRoleChange {
+                    $0.follow(.init(source: source, destination: destination, takesNewJournals: takesNewJournals))
+                }
                 return
             } catch {}
         }
-        folderRoleStore.followWithoutWriting(from: source, to: destination)
+        folderRoleStore.followWithoutWriting(
+            from: source, to: destination, takesNewJournals: takesNewJournals)
     }
 }

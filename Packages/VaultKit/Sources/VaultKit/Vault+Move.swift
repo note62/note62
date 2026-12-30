@@ -24,10 +24,12 @@ extension Vault {
             if CloudPlaceholder.standsIn(for: rootURL.appendingPathComponent(destination).path) {
                 throw VaultError.alreadyExists(destination)
             }
+            let takesNewJournals = isDefaultNewJournalsFolder(actualSource)
             let templates = locked ? templateSettings(beforeMoving: actualSource) : nil
             try performMove(from: source, to: destination)
             let actualDestination = actualSpelling(of: destination)
-            followFolderRoles(from: actualSource, to: actualDestination, locked: locked)
+            followFolderRoles(
+                from: actualSource, to: actualDestination, locked: locked, takesNewJournals: takesNewJournals)
             // The home page follows every move, also one of an agent through the server (no window sees it).
             if locked {
                 let moves = [(from: actualSource, to: actualDestination)]
