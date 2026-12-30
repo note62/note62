@@ -7,6 +7,9 @@ public enum VaultSupportFolder {
     /// The name of the folder of a vault: the UUID in lowercase.
     public static func name(for vaultID: UUID) -> String { vaultID.uuidString.lowercased() }
 
+    /// How the names of the folders with a sync state (one per user of the server) begin in `sync/`.
+    public static let syncStatePrefix = "state-"
+
     /// The name that older versions used for some of the folders: the UUID as `UUID.uuidString` gives it.
     static func legacyName(for vaultID: UUID) -> String { vaultID.uuidString }
 

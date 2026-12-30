@@ -237,6 +237,10 @@ public struct Vault: Sendable {
 
     // MARK: Root identity
 
+    /// The number (inode) of the vault folder on its volume, as it was opened. A moved or renamed folder keeps it, a
+    /// copy has another one.
+    public var rootFileNumber: UInt64 { rootHandle.identity.inode }
+
     /// Checks that the vault folder is still the folder that was opened: `lstat` of the root path must report
     /// a real folder (not a symbolic link) with the same device and inode as the descriptor that is kept open
     /// since ``open(at:ignore:)``. Holding the descriptor keeps the original inode allocated, so a deleted and
