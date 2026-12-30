@@ -67,7 +67,7 @@ extension IndexWriter {
                 "INSERT INTO attachment_fts(rowid, text) VALUES (?,?)",
                 [
                     db.lastInsertedRowID,
-                    UnspacedText.separated(found.text.precomposedStringWithCanonicalMapping),
+                    IndexText.stored(found.text.precomposedStringWithCanonicalMapping),
                 ])
         }
     }
