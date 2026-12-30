@@ -48,7 +48,7 @@ struct UnlockPanel: View {
             if let hint = model.hint {
                 Text(hint).font(.callout).foregroundStyle(chrome.muted).multilineTextAlignment(.center)
             }
-            if locks.deviceKeyStoreFailed { DeviceKeyNotice() }
+            if locks.deviceKeyStoreFailed { DeviceKeyNotice(palette: chrome) }
         }
         .onAppear { locks.refresh() }
         // The Mac does not ask for Touch ID by itself.

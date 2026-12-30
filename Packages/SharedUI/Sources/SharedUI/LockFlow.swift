@@ -144,6 +144,15 @@ public final class LockFlowModel {
 
     public var message: String {
         switch flow {
+        case .lock(_, isFolder: true):
+            String(
+                localized: """
+                    The notes and files of this folder are encrypted and the plain files are removed from the vault. \
+                    Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. \
+                    Delete those if they held sensitive text. A saved conversation with the agent that held the text \
+                    of a note in this folder is encrypted too and opens only while the notes are unlocked. The records \
+                    an agent program keeps on its own and what an API provider received are out of the reach of Note62.
+                    """)
         case .lock:
             String(
                 localized: """
@@ -167,6 +176,16 @@ public final class LockFlowModel {
                     Keep it somewhere safe and offline.
                     """)
         }
+    }
+
+    /// What the first password of the vault is for, said above its fields.
+    public var setUpMessage: String {
+        String(
+            localized: """
+                The vault “\(session.vault.name)” has no password for protected notes yet. Each vault has its own, \
+                and this one will protect the notes, folders and journals of this vault. It is not stored anywhere: \
+                without it and without the recovery key, they are lost for good.
+                """)
     }
 
     public var actionTitle: String {

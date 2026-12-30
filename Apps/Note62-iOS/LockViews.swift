@@ -238,13 +238,8 @@ struct LockFlowSheet: View {
             Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
         }
         if model.needsSetUp {
-            Text(
-                """
-                Choose a password for the locked notes of this vault. It is not stored anywhere. \
-                Without it and without the recovery key, locked notes are lost for good.
-                """
-            )
-            .font(.callout).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
+            Text(model.setUpMessage)
+                .font(.callout).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
             SecureField("Password", text: $model.password).textFieldStyle(.roundedBorder)
             SecureField("Repeat the password", text: $model.repeated).textFieldStyle(.roundedBorder)
             Toggle("Create a recovery key (24 words)", isOn: $model.withRecovery)

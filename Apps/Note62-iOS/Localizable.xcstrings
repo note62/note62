@@ -2377,6 +2377,16 @@
         }
       }
     },
+    "The notes and files of this folder are encrypted and the plain files are removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text. A saved conversation with the agent that held the text of a note in this folder is encrypted too and opens only while the notes are unlocked. The records an agent program keeps on its own and what an API provider received are out of the reach of Note62.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky a soubory této složky se zašifrují a nešifrované soubory se z vaultu odstraní. Kopie mimo Note62 zůstanou: zálohy, verze souborů na serveru, historie synchronizace. Pokud obsahovaly citlivý text, smažte je. Uložená konverzace s agentem, která obsahovala text některé poznámky z této složky, se zašifruje také a otevře se jen při odemčených poznámkách. Záznamy, které si vede program agenta sám, a data, která dostal poskytovatel API, Note62 ovlivnit nemůže."
+          }
+        }
+      }
+    },
     "The picture could not be added, so the entry was not saved. %@": {
       "localizations": {
         "cs": {
@@ -2447,6 +2457,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The text was added to the note."
+          }
+        }
+      }
+    },
+    "The vault “%@” has no password for protected notes yet. Each vault has its own, and this one will protect the notes, folders and journals of this vault. It is not stored anywhere: without it and without the recovery key, they are lost for good.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault „%@“ zatím nemá heslo pro chráněné poznámky. Každý vault má své vlastní a toto bude chránit poznámky, složky a deníky tohoto vaultu. Nikam se neukládá: bez něj a bez klíče pro obnovení o ně nenávratně přijdete."
           }
         }
       }
@@ -6349,22 +6369,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Check Again"
-          }
-        }
-      }
-    },
-    "Choose a password for the locked notes of this vault. It is not stored anywhere. Without it and without the recovery key, locked notes are lost for good.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zvolte heslo k zamčeným poznámkám tohoto vaultu. Nikam se neukládá. Bez něj a bez klíče pro obnovení jsou zamčené poznámky nenávratně ztracené."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a password for the locked notes of this vault. It is not stored anywhere. Without it and without the recovery key, locked notes are lost for good."
           }
         }
       }
