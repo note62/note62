@@ -265,6 +265,22 @@ private struct MonthGridView: View {
     }
 }
 
+/// The column of the labels of the date picker and of the editor of the recurrence under it: one width for both.
+enum DateLabelColumn {
+    private static let keys = [
+        "date.time", "date.repeat", "recurrence.custom.every", "recurrence.custom.from", "recurrence.custom.ends",
+        "recurrence.custom.ends.until", "recurrence.custom.ends.count",
+    ]
+
+    static var width: CGFloat {
+        width(of: keys.map { Bundle.module.localizedString(forKey: $0, value: nil, table: nil) })
+    }
+
+    static func width(of labels: [String]) -> CGFloat {
+        LabelColumn.width(of: labels, size: 12, least: 52, most: 84)
+    }
+}
+
 /// The date picker (docs/07, "Výběr data a času"): the quick choices in a 2×2 grid, the calendar, a form with the
 /// time and the repeat in a column of labels, and the buttons at the bottom. The one component of the popover of
 /// the editor and of the popover of the due date of a task; it is as wide as its calendar.
@@ -389,7 +405,7 @@ public struct DatePickerPanel: View {
         Text(key, bundle: .module)
             .font(.system(size: 12))
             .foregroundStyle(palette.muted)
-            .frame(width: 52, alignment: .leading)
+            .frame(width: DateLabelColumn.width, alignment: .leading)
     }
 
     private var timeField: some View {

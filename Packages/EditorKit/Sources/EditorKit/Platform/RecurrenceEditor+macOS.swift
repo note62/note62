@@ -181,7 +181,7 @@ struct RecurrenceEditorView: View {
         Text(verbatim: string(key))
             .font(.system(size: 12))
             .foregroundStyle(palette.muted)
-            .frame(width: 52, alignment: .leading)
+            .frame(width: DateLabelColumn.width, alignment: .leading)
     }
 
     // The bindings are built from closure literals at the call site: passing a method
