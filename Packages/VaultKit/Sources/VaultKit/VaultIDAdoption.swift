@@ -104,17 +104,21 @@ public enum VaultIDAdoption {
 
     /// Moves the support folder of `record.from` to `record.to`, or merges it into it (what is there already
     /// stays). Throws when anything could not move, so the journal stays and a later run tries again.
-    static func moveSupportFolder(of record: Record, applicationSupport: URL) throws {
+    /// `move` renames one item; a test stops the work with it at any point.
+    static func moveSupportFolder(
+        of record: Record, applicationSupport: URL,
+        move: (URL, URL) throws -> Void = { try FileManager.default.moveItem(at: $0, to: $1) }
+    ) throws {
         let parent = applicationSupport.appendingPathComponent("Note62", isDirectory: true)
         VaultSupportFolder.adoptLegacyFolder(in: parent, vaultID: record.from)
         let source = parent.appendingPathComponent(VaultSupportFolder.name(for: record.from), isDirectory: true)
         let destination = parent.appendingPathComponent(VaultSupportFolder.name(for: record.to), isDirectory: true)
         guard FileManager.default.fileExists(atPath: source.path) else { return }
         if FileManager.default.fileExists(atPath: destination.path) {
-            try replaceSyncFolder(in: destination, withStatesOf: source)
-            try merge(source, into: destination)
+            try replaceSyncFolder(in: destination, withStatesOf: source, move: move)
+            try merge(source, into: destination, move: move)
         } else {
-            try FileManager.default.moveItem(at: source, to: destination)
+            try move(source, destination)
         }
     }
 
@@ -124,7 +128,9 @@ public enum VaultIDAdoption {
     ///
     /// The states move in one rename at the end, so a crash at any point leaves them all in `source` (this runs again)
     /// or all in `destination` (nothing is left to do).
-    private static func replaceSyncFolder(in destination: URL, withStatesOf source: URL) throws {
+    private static func replaceSyncFolder(
+        in destination: URL, withStatesOf source: URL, move: (URL, URL) throws -> Void
+    ) throws {
         let fileManager = FileManager.default
         func isState(_ name: String) -> Bool { name.hasPrefix(VaultSupportFolder.syncStatePrefix) }
         let own = source.appendingPathComponent("sync", isDirectory: true)
@@ -135,15 +141,15 @@ public enum VaultIDAdoption {
         for name in try fileManager.contentsOfDirectory(atPath: other.path) where !isState(name) {
             let target = own.appendingPathComponent(name)
             if fileManager.fileExists(atPath: target.path) { try fileManager.removeItem(at: target) }
-            try fileManager.moveItem(at: other.appendingPathComponent(name), to: target)
+            try move(other.appendingPathComponent(name), target)
         }
         try fileManager.removeItem(at: other)
-        try fileManager.moveItem(at: own, to: other)
+        try move(own, other)
     }
 
     /// Moves what `destination` lacks from `source` into it, folder by folder. Something in the way (a file where
     /// a folder is to go) or a failed move throws; the files both sides have stay as they are in `destination`.
-    private static func merge(_ source: URL, into destination: URL) throws {
+    private static func merge(_ source: URL, into destination: URL, move: (URL, URL) throws -> Void) throws {
         let fileManager = FileManager.default
         guard isDirectory(destination) else {
             throw CocoaError(.fileWriteFileExists, userInfo: [NSURLErrorKey: destination])
@@ -152,9 +158,9 @@ public enum VaultIDAdoption {
             let from = source.appendingPathComponent(name)
             let to = destination.appendingPathComponent(name)
             if !fileManager.fileExists(atPath: to.path) {
-                try fileManager.moveItem(at: from, to: to)
+                try move(from, to)
             } else if isDirectory(from) {
-                try merge(from, into: to)
+                try merge(from, into: to, move: move)
             }
         }
         if try fileManager.contentsOfDirectory(atPath: source.path).isEmpty { try fileManager.removeItem(at: source) }
