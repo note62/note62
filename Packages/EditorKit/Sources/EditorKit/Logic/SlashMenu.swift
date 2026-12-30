@@ -41,10 +41,11 @@ public struct SlashItem: Equatable, Sendable, Identifiable {
     }
 
     public let id: String
-    /// The name in English and in Czech: both are matched whatever the language of the app is.
+    /// The English name: the one shown when the resources have none.
     public let english: String
-    public let czech: String
-    /// More words that find the command (both languages, any case, with or without diacritics).
+    /// The names in the other languages of the package: all are matched whatever the language of the app is.
+    public let otherNames: [String]
+    /// More words that find the command (every language, any case, with or without diacritics).
     public let keywords: [String]
     /// A command that makes a block: only at the start of a line.
     public let isBlock: Bool
@@ -57,12 +58,12 @@ public struct SlashItem: Equatable, Sendable, Identifiable {
     public let templateName: String?
 
     public init(
-        id: String, english: String, czech: String, keywords: [String], isBlock: Bool, symbol: AppIcon,
-        followUp: FollowUp, group: Group = .blocks, templateName: String? = nil
+        id: String, english: String, otherNames: [String] = [], keywords: [String] = [], isBlock: Bool,
+        symbol: AppIcon, followUp: FollowUp, group: Group = .blocks, templateName: String? = nil
     ) {
         self.id = id
         self.english = english
-        self.czech = czech
+        self.otherNames = otherNames
         self.keywords = keywords
         self.isBlock = isBlock
         self.symbol = symbol
@@ -136,74 +137,69 @@ public enum SlashMenu {
     // MARK: Commands
 
     private static func item(
-        _ id: String, _ english: String, _ czech: String, _ symbol: AppIcon, _ group: SlashItem.Group = .blocks,
-        block: Bool = true, followUp: SlashItem.FollowUp = .none, keywords: [String] = []
+        _ id: String, _ english: String, _ symbol: AppIcon, _ group: SlashItem.Group = .blocks,
+        block: Bool = true, followUp: SlashItem.FollowUp = .none
     ) -> SlashItem {
         SlashItem(
-            id: id, english: english, czech: czech, keywords: keywords, isBlock: block, symbol: symbol,
-            followUp: followUp, group: group)
+            id: id, english: english, otherNames: texts("slash." + id).filter { $0 != english },
+            keywords: words("slash.keywords." + id), isBlock: block, symbol: symbol, followUp: followUp, group: group)
     }
 
+    /// The resources of every language of the package. The menu is searched in all of them, so a language is added
+    /// by its `.lproj` alone.
+    private static let languages: [Bundle] = Bundle.module.localizations.sorted().compactMap {
+        Bundle.module.path(forResource: $0, ofType: "lproj").flatMap(Bundle.init(path:))
+    }
+
+    /// A text of the resources in every language that has it.
+    private static func texts(_ key: String) -> [String] {
+        languages.map { $0.localizedString(forKey: key, value: nil, table: nil) }.filter { $0 != key && !$0.isEmpty }
+    }
+
+    /// The words of a text (split by blanks) in every language.
+    private static func words(_ key: String) -> [String] {
+        texts(key).flatMap { $0.split(separator: " ").map(String.init) }
+    }
+
+    /// `Template: %@` in every language, and the words that find a template.
+    private static let templateFormats = texts("slash.template")
+    private static let templateWords = words("slash.keywords.template")
+
     public static let items: [SlashItem] = [
-        item("h1", "Heading 1", "Nadpis 1", .heading1, .headings, keywords: ["h1", "title", "nadpis"]),
-        item("h2", "Heading 2", "Nadpis 2", .heading2, .headings, keywords: ["h2", "title", "nadpis"]),
-        item("h3", "Heading 3", "Nadpis 3", .heading3, .headings, keywords: ["h3", "title", "nadpis"]),
-        item("task", "Task", "Úkol", .tasks, .lists, keywords: ["todo", "checkbox", "ukol"]),
-        item("bullets", "List", "Seznam", .bulletList, .lists, keywords: ["bullet", "odrazky", "list"]),
-        item("numbers", "Numbered list", "Číslovaný seznam", .numberedList, .lists, keywords: ["ordered", "cisla"]),
-        item("quote", "Quote", "Citace", .quote, keywords: ["blockquote"]),
-        item("callout-note", "Callout: note", "Callout: poznámka", .edit, keywords: ["callout", "note"]),
-        item("callout-info", "Callout: info", "Callout: informace", .info, keywords: ["callout", "info", "informace"]),
-        item("callout-tip", "Callout: tip", "Callout: tip", .tip, keywords: ["callout", "hint"]),
-        item(
-            "callout-success", "Callout: success", "Callout: hotovo", .checkCircle,
-            keywords: ["callout", "done", "check", "hotovo"]),
-        item(
-            "callout-question", "Callout: question", "Callout: otázka", .help,
-            keywords: ["callout", "help", "faq", "otazka"]),
-        item(
-            "callout-warning", "Callout: warning", "Callout: varování", .alert,
-            keywords: ["callout", "caution", "varovani"]),
-        item(
-            "callout-danger", "Callout: danger", "Callout: nebezpečí", .danger, keywords: ["callout", "error"]),
-        item("callout-bug", "Callout: bug", "Callout: chyba", .bug, keywords: ["callout", "bug", "chyba"]),
-        item(
-            "callout-example", "Callout: example", "Callout: příklad", .bulletList,
-            keywords: ["callout", "example", "priklad"]),
-        item("callout-quote", "Callout: quote", "Callout: citát", .quote, keywords: ["callout", "cite", "citat"]),
-        item(
-            "callout-you", "Callout: you", "Callout: ty", .user, keywords: ["callout", "you", "ty", "user", "uzivatel"]),
-        item("callout-agent", "Callout: agent", "Callout: agent", .agent, keywords: ["callout", "agent", "ai", "bot"]),
-        item(
-            "callout-custom", "Callout: custom name…", "Callout: vlastní název…", .editLine,
-            keywords: ["callout", "custom", "vlastni", "nazev", "name"]),
-        item("table", "Table", "Tabulka", .table, keywords: ["grid"]),
-        item(
-            "code", "Code block", "Kódový blok", .codeBlock, keywords: ["fence", "kod"]),
-        item(
-            "mermaid", "Mermaid diagram", "Diagram Mermaid", .diagram, keywords: ["graf"]
-        ),
-        item(
-            "plantuml", "PlantUML diagram", "Diagram PlantUML", .plantuml,
-            keywords: ["uml", "diagram", "graf"]),
-        item("math", "Math", "Matematika", .math, keywords: ["latex", "katex", "rovnice", "equation"]),
-        item("divider", "Divider", "Oddělovač", .minus, keywords: ["rule", "hr", "cara", "line"]),
-        item("toc", "Table of contents", "Obsah", .outline, keywords: ["toc", "osnova"]),
-        item(
-            "date", "Today's date", "Dnešní datum", .calendar, .inserts, block: false, followUp: .date,
-            keywords: ["datum", "date"]),
-        item(
-            "badge", "Badge", "Štítek", .tag, .inserts, block: false, followUp: .badge,
-            keywords: ["stitek", "label", "chip"]),
-        item(
-            "link", "Link to a note", "Odkaz na poznámku", .link, .inserts, block: false, followUp: .link,
-            keywords: ["wikilink", "odkaz"]),
-        item(
-            "attachment", "Attachment…", "Příloha…", .attachment, .inserts, block: false, followUp: .attachment,
-            keywords: ["priloha", "soubor", "obrazek", "pdf", "attachment", "file", "image"]),
+        item("h1", "Heading 1", .heading1, .headings),
+        item("h2", "Heading 2", .heading2, .headings),
+        item("h3", "Heading 3", .heading3, .headings),
+        item("task", "Task", .tasks, .lists),
+        item("bullets", "List", .bulletList, .lists),
+        item("numbers", "Numbered list", .numberedList, .lists),
+        item("quote", "Quote", .quote),
+        item("callout-note", "Callout: note", .edit),
+        item("callout-info", "Callout: info", .info),
+        item("callout-tip", "Callout: tip", .tip),
+        item("callout-success", "Callout: success", .checkCircle),
+        item("callout-question", "Callout: question", .help),
+        item("callout-warning", "Callout: warning", .alert),
+        item("callout-danger", "Callout: danger", .danger),
+        item("callout-bug", "Callout: bug", .bug),
+        item("callout-example", "Callout: example", .bulletList),
+        item("callout-quote", "Callout: quote", .quote),
+        item("callout-you", "Callout: you", .user),
+        item("callout-agent", "Callout: agent", .agent),
+        item("callout-custom", "Callout: custom name…", .editLine),
+        item("table", "Table", .table),
+        item("code", "Code block", .codeBlock),
+        item("mermaid", "Mermaid diagram", .diagram),
+        item("plantuml", "PlantUML diagram", .plantuml),
+        item("math", "Math", .math),
+        item("divider", "Divider", .minus),
+        item("toc", "Table of contents", .outline),
+        item("date", "Today's date", .calendar, .inserts, block: false, followUp: .date),
+        item("badge", "Badge", .tag, .inserts, block: false, followUp: .badge),
+        item("link", "Link to a note", .link, .inserts, block: false, followUp: .link),
+        item("attachment", "Attachment…", .attachment, .inserts, block: false, followUp: .attachment),
     ]
 
-    /// The commands that match `query` (names and keywords in both languages, without regard to case and
+    /// The commands that match `query` (names and keywords in every language, without regard to case and
     /// diacritics, by the start of a word), in the order of the menu: those whose name starts with the query come
     /// first. `templates` add one command each (`Template: name`), when there are any.
     public static func items(
@@ -215,8 +211,8 @@ public enum SlashMenu {
             pool += templates.map { template in
                 SlashItem(
                     id: "template:" + template.path, english: "Template: " + template.name,
-                    czech: "Šablona: " + template.name, keywords: ["template", "sablona"], isBlock: true,
-                    symbol: .noteAdd, followUp: .none, group: .templates,
+                    otherNames: templateFormats.map { String(format: $0, template.name) }, keywords: templateWords,
+                    isBlock: true, symbol: .noteAdd, followUp: .none, group: .templates,
                     templateName: template.name)
             }
         }
@@ -224,7 +220,7 @@ public enum SlashMenu {
         var starts: [SlashItem] = []
         var others: [SlashItem] = []
         for item in pool {
-            let names = [fold(item.english), fold(item.czech)]
+            let names = ([item.english] + item.otherNames).map(fold)
             if names.contains(where: { $0.hasPrefix(needle) }) {
                 starts.append(item)
             } else if (names + item.keywords.map(fold)).contains(where: { wordStarts($0, with: needle) }) {

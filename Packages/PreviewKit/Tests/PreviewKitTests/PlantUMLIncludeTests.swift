@@ -444,7 +444,7 @@ struct PlantUMLIncludeTests {
             #expect(!message.hasPrefix("include."), "\(failure) has no translation")
             #expect(!message.contains("%@"), "\(failure)")
         }
-        for language in ["cs", "en"] {
+        for language in Bundle.module.localizations {
             let path = try #require(Bundle.module.path(forResource: language, ofType: "lproj"))
             let bundle = try #require(Bundle(path: path))
             for key in [

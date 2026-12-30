@@ -12,6 +12,10 @@ APP=${1:?usage: check-ios-archive.sh <Note62.app> [version build]}
   exit 1
 }
 
+# The languages of the app, the source language first.
+LANGUAGES=$(sed -n 's/^    case [A-Za-z]* = "\([A-Za-z-]*\)"$/\1/p' \
+  "$(dirname "$0")/../Packages/VaultKit/Sources/VaultKit/TextLanguage.swift")
+
 # The asset catalog of the built app, as JSON for the icon check.
 ASSETS=$(xcrun assetutil --info "$APP/Assets.car")
 
@@ -19,7 +23,8 @@ printf '%s' "$ASSETS" | python3 -I -c '
 import json, pathlib, plistlib, re, subprocess, sys
 
 app = pathlib.Path(sys.argv[1])
-expected = sys.argv[2:]
+languages = sys.argv[2].split()  # the first one is the source language
+expected = sys.argv[3:]
 problems = []
 
 
@@ -52,7 +57,7 @@ pad = set(info.get("UISupportedInterfaceOrientations~ipad", []))
 check(phone == sides | {portrait}, f"iPhone orientations: {sorted(phone)}")
 check(pad == sides | {portrait, upside}, f"iPad orientations: {sorted(pad)}")
 
-# Usage texts: every permission the app asks for, with a Czech translation.
+# Usage texts: every permission the app asks for, in every language of the app (TextLanguage.swift).
 usage = [
     "NSCameraUsageDescription",
     "NSFaceIDUsageDescription",
@@ -60,11 +65,14 @@ usage = [
     "NSMicrophoneUsageDescription",
     "NSSpeechRecognitionUsageDescription",
 ]
-czech_path = app / "cs.lproj" / "InfoPlist.strings"
-czech = load(czech_path) if czech_path.is_file() else {}
 for key in usage:
     check(str(info.get(key, "")).strip(), f"{key} is missing")
-    check(str(czech.get(key, "")).strip(), f"{key} has no Czech text")
+check(len(languages) > 1, "cannot read the languages of the app")
+for language in languages[1:]:
+    texts_path = app / f"{language}.lproj" / "InfoPlist.strings"
+    texts = load(texts_path) if texts_path.is_file() else {}
+    for key in usage:
+        check(str(texts.get(key, "")).strip(), f"{key} has no text in {language}")
 
 # Privacy manifest of the app (the reasons of docs/11).
 reasons = {
@@ -141,4 +149,4 @@ check(all(e.get("Opaque", True) for e in large), "the 1024x1024 app icon has tra
 if problems:
     sys.exit("\n".join("check-ios-archive: " + p for p in problems))
 print(f"check-ios-archive: {app.name} {version} ({build}) ok")
-' "$APP" "${@:2}"
+' "$APP" "$LANGUAGES" "${@:2}"

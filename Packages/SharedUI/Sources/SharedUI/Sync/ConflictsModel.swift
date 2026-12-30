@@ -581,7 +581,8 @@ public final class ConflictsModel {
             case .changedMeanwhile(let path): return .changedMeanwhile(path)
             case .rollbackFailed(let path): return .rollbackFailed(path)
             case .contentMissing: return .contentMissing
-            case .notForLockedNote: return .other("This choice is not available for a protected note.")
+            case .notForLockedNote:
+                return .other(String(localized: "This choice is not available for a protected note."))
             }
         default:
             return .other((error as NSError).localizedDescription)
