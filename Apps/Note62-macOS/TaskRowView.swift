@@ -93,8 +93,9 @@ struct TaskRowView: View {
     }
 
     private var details: some View {
-        HStack(spacing: 6) {
+        TaskRowDetails {
             dueButton
+        } others: {
             priorityMenu
             ForEach(task.tags, id: \.self) { tag in
                 Text(verbatim: "#\(tag)").chromeFont(11.5).foregroundStyle(chrome.tag).lineLimit(1)
@@ -289,47 +290,6 @@ struct TaskRowView: View {
         if let priority = task.priority { parts.append(priority.token) }
         parts.append(row.noteLink.fullPath)
         return Text(verbatim: parts.joined(separator: ", "))
-    }
-}
-
-/// The row of a task: marker, text, details, note link and an invisible measure of the note name. The marker keeps
-/// its size, the details too unless they do not fit next to the link; the text and the link share the rest by
-/// `TaskRowWidths`.
-private struct TaskRowLayout: Layout {
-    let spacing: CGFloat
-    /// The icon of the link and the gap after it (`NoteLink`).
-    private static let linkIconWidth: CGFloat = 15.5
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let height = subviews.prefix(4).map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
-        return CGSize(width: proposal.width ?? 400, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard subviews.count == 5 else { return }
-        let marker = subviews[0].sizeThatFits(.unspecified)
-        let linkIdeal = subviews[3].sizeThatFits(.unspecified).width
-        let linkMinimum = min(linkIdeal, Self.linkIconWidth + subviews[4].sizeThatFits(.unspecified).width)
-        let room = bounds.width - marker.width - 3 * spacing
-        // The details give way only when they do not fit next to the shortest link.
-        let detailsWidth = min(subviews[2].sizeThatFits(.unspecified).width, max(0, room - linkMinimum))
-        let share = TaskRowWidths.widths(
-            available: room - detailsWidth,
-            textIdeal: subviews[1].sizeThatFits(.unspecified).width,
-            linkIdeal: linkIdeal,
-            linkMinimum: linkMinimum)
-        func put(_ view: LayoutSubview, at x: CGFloat, width: CGFloat) {
-            view.place(
-                at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
-                proposal: ProposedViewSize(width: width, height: bounds.height))
-        }
-        // The details follow the text; the link stays at the right end.
-        let textWidth = min(share.text, subviews[1].sizeThatFits(.unspecified).width)
-        put(subviews[0], at: bounds.minX, width: marker.width)
-        put(subviews[1], at: bounds.minX + marker.width + spacing, width: textWidth)
-        put(subviews[2], at: bounds.minX + marker.width + textWidth + 2 * spacing, width: detailsWidth)
-        put(subviews[3], at: bounds.maxX - share.link, width: share.link)
-        put(subviews[4], at: bounds.minX, width: 0)
     }
 }
 
