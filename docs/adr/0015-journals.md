@@ -135,7 +135,7 @@ Missing, needed before a protected journal is complete:
 
 - One icon **Journals** (Lucide `book-heart`) in the ribbon of the Mac and the rail of the iPad, an item in the side menu of the iPhone.
 - The list of journals has **New Journal**; the settings sheet holds the rows of the issue. Turning protection on or off runs the existing protection of the folder with its dialog, which also says that a lost password and recovery key mean a lost journal.
-- **New Entry** opens an empty field. Nothing is created until there is text or a picture; an entry left empty is removed.
+- **New Entry** opens an empty field. Text, place and pictures wait in it, the pictures in memory, and nothing is created before Done, or before the journal is left or closes with something in the field. The Mac, the iPhone and the iPad share the rules (`JournalEntryDraft`); the Mac never opens the editor for a photo (#1545). An entry emptied later is removed.
 - Suggestions: on iPhone the Journaling Suggestions picker (the app gets only what was picked; it needs the entitlement `com.apple.developer.journal.allow`, to be verified with the signing of the public repository). None on the Mac.
 - Export of a trip: the existing export of notes, joined for a journal. A protected journal can be exported as PDF after unlocking and a confirmation (docs/16), although the app refuses the export of other protected content today.
 
