@@ -82,7 +82,8 @@ public struct TitleAndChoice<Title: View, Choice: View>: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             title
             Spacer(minLength: 0)
-            choice(showsLabel)
+            // The row is used only when all of it fits; without its own width the stack could still cut the label.
+            choice(showsLabel).fixedSize(horizontal: true, vertical: false)
         }
     }
 

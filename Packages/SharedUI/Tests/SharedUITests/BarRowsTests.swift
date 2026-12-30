@@ -92,6 +92,37 @@ import Testing
         #expect(isUnder ? log.frames["label", default: choice].minX == 0 : choice.maxX == width)
     }
 
+    /// The label is whole or not there, also at a width where the row just fits (#1583); so are the title and its count.
+    @Test func theLabelOfTheChoiceIsNeverCut() throws {
+        func natural(_ text: String) -> CGFloat {
+            NSHostingView(rootView: Text(verbatim: text).fixedSize()).fittingSize.width
+        }
+        // A stack asks the title last because it is wider than the label, and offers the choice only a share before it.
+        let texts = ["Overdue tasks", "5 tasks", "Group by", "Nothing"]
+        var labelled = 0
+        for width in stride(from: 150.0, through: 340, by: 2) {
+            let log = FrameLog()
+            func text(_ index: Int) -> some View {
+                logged(Text(verbatim: texts[index]).lineLimit(1), texts[index], log)
+            }
+            lay(
+                TitleAndChoice {
+                    text(0)
+                    text(1)
+                } choice: { showsLabel in
+                    HStack(spacing: 8) {
+                        if showsLabel { text(2) }
+                        text(3).padding(.horizontal, 12).fixedSize()
+                    }
+                }, width: width)
+            for (name, frame) in log.frames {
+                #expect(frame.width >= natural(name) - 0.5, "\(name) at \(width)")
+            }
+            if log.frames["Group by"] != nil { labelled += 1 }
+        }
+        #expect(labelled > 0)
+    }
+
     /// With room to spare a button is still only as wide as its text; a long text is cut at the limit.
     @Test func aLimitedTextIsAsWideAsItNeeds() throws {
         let log = FrameLog()
