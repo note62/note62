@@ -117,7 +117,7 @@ struct JournalEntryForm: View {
     }
 }
 
-/// A chosen photo in small, with the button that takes it out of the entry again.
+/// A chosen photo in small; its name and the button that takes it out of the entry again are under it.
 private struct PhotoTile: View {
     let name: String
     let preview: CGImage?
@@ -125,33 +125,37 @@ private struct PhotoTile: View {
     @Environment(\.themePalette) private var palette
 
     var body: some View {
-        // The picture fills its frame, so it says nothing about the size of the tile.
-        palette.accentSoft
-            .frame(height: 72)
-            .overlay {
-                if let preview {
-                    Image(decorative: preview, scale: 1).resizable().scaledToFill()
-                } else {
-                    AppIconView(.photo).foregroundStyle(palette.muted)
+        VStack(spacing: 4) {
+            // The picture fills its frame, so it says nothing about the size of the tile.
+            palette.accentSoft
+                .frame(height: 72)
+                .overlay {
+                    if let preview {
+                        Image(decorative: preview, scale: 1).resizable().scaledToFill()
+                    } else {
+                        AppIconView(.photo).foregroundStyle(palette.muted)
+                    }
                 }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous))
-            .overlay(alignment: .topTrailing) {
+                .clipShape(RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous))
+            HStack(spacing: 4) {
+                Text(verbatim: name)
+                    .font(palette.font(11))
+                    .foregroundStyle(palette.muted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(Text(verbatim: name))
+                Spacer(minLength: 0)
                 Button(action: remove) {
-                    AppIconView(.close, size: 10)
-                        .frame(width: 20, height: 20)
-                        .background(palette.areaBackground, in: Circle())
-                        .contentShape(Circle())
+                    AppIconView(.close, size: 10).frame(width: 16, height: 16).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(palette.text)
-                .help("Remove")
+                .foregroundStyle(palette.muted)
+                .help(Text("Remove \(name)"))
                 .accessibilityLabel(Text("Remove \(name)"))
-                .padding(4)
             }
-            .help(Text(verbatim: name))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text(verbatim: name))
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: name))
     }
 }
 #endif
