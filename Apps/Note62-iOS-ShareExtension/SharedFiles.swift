@@ -17,7 +17,8 @@ struct SharedFiles {
             types.contains { provider.hasItemConformingToTypeIdentifier($0.identifier) }
         }
         if conforms([.fileURL, .image, .movie, .audio, .pdf, .archive]) { return true }
-        if conforms([.url, .plainText]) { return false }
+        // A property list without a file is what the script read in a page of Safari.
+        if conforms([.url, .plainText, .propertyList]) { return false }
         return !provider.registeredTypeIdentifiers.isEmpty
     }
 

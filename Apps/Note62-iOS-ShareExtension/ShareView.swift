@@ -67,6 +67,9 @@ struct ShareView: View {
     private func fields(_ palette: SharePalette) -> some View {
         Section {
             TextField("Title", text: $model.draft.title)
+            if model.articlePreview != nil {
+                ArticleChoice(savesArticle: $model.draft.savesArticle, palette: palette)
+            }
             HStack(spacing: 8) {
                 Text("Place")
                 Spacer()
@@ -108,6 +111,9 @@ struct ShareView: View {
                 quoted(.globe, Text(verbatim: model.draft.url), label: Text("Address"), lines: 2)
                 if let selection = model.draft.selection {
                     quoted(.quote, Text(verbatim: selection), label: Text("Selected text"), lines: 4)
+                }
+                if model.draft.savesArticle, let article = model.articlePreview {
+                    quoted(.note, Text(verbatim: article), label: Text("Article"), lines: 8)
                 }
             } else if model.files.isEmpty, let text = model.draft.text {
                 quoted(.quote, Text(verbatim: String(text.prefix(2000))), label: Text("Text"), lines: 8)

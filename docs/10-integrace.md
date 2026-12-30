@@ -11,7 +11,7 @@ Z libovolné aplikace přes Sdílet → Note62.
 | Obrázek / PDF / soubor | příloha + poznámka s embedem |
 
 - Okno rozšíření: cíl (**Inbox** výchozí, denní poznámka, vybraná poznámka – připojit na konec), název, tagy, volba „Celý článek“.
-- **Celý článek:** extrakce hlavního obsahu stránky. Na iOS přes JavaScript preprocessing v Safari (`NSExtensionJavaScriptPreprocessingFile`) – dostaneme DOM stránky tak, jak ji uživatel vidí, včetně stránek za přihlášením. Extrakce Readability.js + převod Turndown na Markdown. Obrázky z článku volitelně stáhnout jako přílohy (výchozí: jen odkazy).
+- **Celý článek:** extrakce hlavního obsahu stránky. Na iOS přes JavaScript preprocessing v Safari (`NSExtensionJavaScriptPreprocessingFile`) – dostaneme DOM stránky tak, jak ji uživatel vidí, včetně stránek za přihlášením. Extrakce Readability.js + převod Turndown na Markdown. Obrázky z článku stáhne aplikace jako přílohy. Hotovo v #1560, viz [níže](#the-article-of-a-page-from-safari-1560).
 - Nová poznámka ze sdílení má frontmatter `source_url`, `captured`, `type: source` (návrh, nastavitelné šablonou „Clip“).
 - Extension zapisuje rovnou do vaultu přes App Group kontejner nebo bookmark sdílený s aplikací a `NSFileCoordinator`. Synchronizace proběhne po otevření aplikace nebo na pozadí.
 - Limit paměti rozšíření (~120 MB na iOS, neověřeno pro aktuální verzi) – žádný index ani náhled v rozšíření, jen zápis souboru.
@@ -62,7 +62,7 @@ The record of the mailbox (`ShareClip`) also carries what the iPhone and the iPa
 - page text makes no HTML, link, embed, tag, task, math or comment in the note; a code block keeps only the name of a language of plain code (never a view or a diagram); tables are written by our own rule, never as HTML,
 - a page of more than 50 000 elements or an article over 1 MiB of Markdown gives only the link (the memory of an extension).
 
-The window does not use the script yet (the last part of #1560).
+**Window:** with an article the window has, under the title, the choice **Whole Article** / **Link Only** (two flat buttons, the whole article first at every share) and shows the beginning of the article as plain text. Without an article, and from other apps, there is only the link as before. `SharedPage` (`VaultKit`) checks once more what the script handed over.
 
 **Record and note:** `ShareClip.article` holds the Markdown with the web addresses of the pictures. The note has the link, the comment, the selected text as a quote and the article.
 
