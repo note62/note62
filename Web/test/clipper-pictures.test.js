@@ -146,6 +146,41 @@ describe("advertising blocks", () => {
 });
 
 describe("addresses", () => {
+  const places = ["srcset", "src", "data-src", "data-srcset", "source srcset", "source data-srcset"];
+  const placeholders = {
+    nothing: null,
+    empty: "",
+    "a data address": "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+    "one pixel": "/i/1x1.gif",
+    "a blank picture": "/blank.gif",
+    "a blurred picture": "/i/bed-blur.jpg",
+    "a tiny size": "/i/bed.jpg?w=20",
+  };
+
+  /** A picture with `real` in the places `where` and `placeholder` in all the others. */
+  function image(where, placeholder, names) {
+    const attribute = (place) => {
+      const value = where.includes(place) ? "/i/bed.jpg" : placeholder;
+      if (value === null) return "";
+      return ` ${place.replace("source ", "")}="${value}${value && place.endsWith("srcset") ? " 1x" : ""}"`;
+    };
+    const [own, source] = [places.slice(0, 4), places.slice(4)].map((some) => some.map(attribute).join(""));
+    return `<picture><source${source}><img class="${names}" alt="Bed"${own}></picture>`;
+  }
+
+  // Every place and every two places of the real picture, with every placeholder in all the others.
+  const cases = places.flatMap((one, index) => places.slice(index).map((two) => [...new Set([one, two])]));
+  test.each(cases.map((where) => [where.join(" and "), where]))("the picture in %s wins over any placeholder", (_, where) => {
+    for (const [name, placeholder] of Object.entries(placeholders)) {
+      for (const names of ["", "lazyload"]) {
+        const inner = image(where, placeholder, names);
+        expect(pictures(markdown(`<article>${headline}<p>${filler}</p>${inner}${text}</article>`)), `${name}: ${inner}`).toEqual([
+          "https://news.example/i/bed.jpg",
+        ]);
+      }
+    }
+  });
+
   test("a set gives the biggest picture that is not bigger than a note needs", () => {
     expect(largest("/a.jpg 320w, /b.jpg 1600w, /c.jpg 4096w", "https://e.example/")).toBe("https://e.example/b.jpg");
     expect(largest("/c.jpg 4096w, /b.jpg 3000w", "https://e.example/")).toBe("https://e.example/b.jpg");

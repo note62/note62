@@ -60,40 +60,50 @@ function namesPicture(value) {
   return HAS_FILE.test(address) && !/["'{}]/.test(address) && (!size || /^[\d.]+[xw],?$/.test(size));
 }
 
-/** The address of `image`: from its set, a lazy attribute, `src`, or the sources of its `picture`. */
+/** A set of more than one picture, which no page makes of a placeholder. */
+const SEVERAL = /\s[\d.]+[xw]\s*,\s*\S/;
+const PLACEHOLDER = /[/_.,:-](?:blank|blur(?:red)?|placeholder|spacer|transparent|pixel|lqip|loading|loader|1x1)(?=[/_.,:?-]|\d|$)/i;
+
+/** Whether `address` says that its picture only holds the place of another one, by its name or its tiny width. */
+function isPlaceholder(address) {
+  const width = /[?&/,](?:w|width)[=_-](\d+)/i.exec(address)?.[1];
+  return PLACEHOLDER.test(address) || (width !== undefined && Number(width) <= 64);
+}
+
+/**
+ * The address of `image`. The page may give it in the set, a lazy-loading attribute, `src` or the sources of its
+ * `picture`, with a placeholder in the others: the first one in the order below that is no placeholder is taken.
+ */
 export function pictureAddress(image, base) {
   const read = (name) => {
     const value = image.getAttribute(name);
     return value && value.length <= LIMITS.attribute ? webAddress(value, base) : null;
   };
-  const set = (element) => {
-    for (const name of ["srcset", ...LAZY_SETS]) {
-      const address = largest(element.getAttribute(name), base);
-      if (address) return address;
-    }
-    return null;
-  };
-  const own = set(image);
-  if (own) return own;
-  const source = read("src");
+  const isReal = (address) => address && !isPlaceholder(address);
+  const sets = (element, names) => names.map((name) => largest(element.getAttribute(name), base));
+  const picture = image.parentNode?.nodeName === "PICTURE" ? Array.from(image.parentNode.children) : [];
+  const sources = picture.filter((element) => element.nodeName === "SOURCE").slice(0, 20);
+  const plain = read("src");
   const isLazy = /lazy/i.test(image.getAttribute("class"));
-  let lazy = LAZY.map(read).find(Boolean);
-  if (!lazy && (isLazy || !source)) {
+  const all = LAZY.map(read);
+  if (!all.some(isReal) && (isLazy || !isReal(plain))) {
     // Every library has its own attribute: one that holds the address of a picture, or a set of them.
-    const value = Array.from(image.attributes)
-      .filter(({ name, value }) => name.startsWith("data-") && value.length <= LIMITS.attribute)
-      .find(({ value }) => namesPicture(value))?.value;
-    lazy = largest(value, base);
+    for (const { name, value } of Array.from(image.attributes)) {
+      if (name.startsWith("data-") && value.length <= LIMITS.attribute && namesPicture(value)) all.push(largest(value, base));
+    }
   }
-  // `src` is only a placeholder then. A service of pictures may have the name of the file anywhere in the address.
-  if (lazy && (isLazy || HAS_FILE.test(lazy))) return lazy;
-  const plain = source ?? lazy;
-  if (plain || image.parentNode?.nodeName !== "PICTURE") return plain ?? null;
-  for (const other of image.parentNode.children) {
-    const address = other.nodeName === "SOURCE" && set(other);
-    if (address) return address;
-  }
-  return null;
+  const lazy = all.find(isReal);
+  const isLazyFirst = lazy && (isLazy || HAS_FILE.test(lazy)) && !SEVERAL.test(image.getAttribute("srcset"));
+  const addresses = [
+    ...sets(image, LAZY_SETS),
+    ...sources.flatMap((source) => sets(source, LAZY_SETS)),
+    isLazyFirst ? lazy : null,
+    ...sets(image, ["srcset"]),
+    ...sources.flatMap((source) => sets(source, ["srcset"])),
+    plain,
+    ...all,
+  ];
+  return addresses.find(isReal) ?? addresses.find(Boolean) ?? null;
 }
 
 /** Gives every picture of `copy` its address as a plain `src`, so that the reader neither drops nor changes it. */
@@ -101,7 +111,12 @@ export function settlePictures(copy, base) {
   for (const image of copy.querySelectorAll("img")) {
     const address = pictureAddress(image, base);
     if (!address) continue;
-    for (const name of ["srcset", ...LAZY_SETS, ...LAZY]) image.removeAttribute(name);
+    for (const { name } of Array.from(image.attributes)) {
+      if (name === "srcset" || name.startsWith("data-")) image.removeAttribute(name);
+    }
+    if (image.parentNode?.nodeName === "PICTURE") {
+      for (const source of image.parentNode.querySelectorAll("source")) source.remove();
+    }
     image.setAttribute("src", address);
     const names = image.getAttribute("class");
     if (names) image.setAttribute("class", names.replace(/lazy/gi, "")); // Readability would search other attributes
