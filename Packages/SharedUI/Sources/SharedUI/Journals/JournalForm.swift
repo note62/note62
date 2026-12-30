@@ -71,10 +71,10 @@ public struct JournalForm: View {
                 .frame(maxWidth: .infinity, minHeight: AppButtonStyle.height)
                 .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(palette.control))
                 .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(palette.border))
-            if model.path == nil {
-                note("A folder of the same name is created in “\(session.newJournalsFolder)”.")
-            } else {
+            if model.path != nil {
                 note("The folder of the journal has the same name.")
+            } else if session.newJournalsProblem == nil {
+                note("A folder of the same name is created in “\(session.newJournalsFolder)”.")
             }
         }
         row("Privacy") {
