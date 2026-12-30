@@ -24,6 +24,7 @@ extension Vault {
             if CloudPlaceholder.standsIn(for: rootURL.appendingPathComponent(destination).path) {
                 throw VaultError.alreadyExists(destination)
             }
+            let templates = locked ? templateSettings(beforeMoving: actualSource) : nil
             try performMove(from: source, to: destination)
             let actualDestination = actualSpelling(of: destination)
             followFolderRoles(from: actualSource, to: actualDestination, locked: locked)
@@ -32,6 +33,7 @@ extension Vault {
                 let moves = [(from: actualSource, to: actualDestination)]
                 try? applyHomePageChange { $0.following(moves) }
                 try? applyQuickNoteChange { QuickNote.following($0, moves) }
+                followTemplates(templates, from: actualSource, to: actualDestination)
             }
         }
     }
