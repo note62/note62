@@ -28,14 +28,60 @@ function webAddress(value, base) {
   }
 }
 
-/** The biggest picture of a `srcset` by its width or density. */
-function largest(srcset, base) {
+/** The biggest picture of a `srcset` by its width or density. Read word by word: a page can make it very long. */
+export function largest(srcset, base) {
   let best = null;
-  for (const [, address, size] of (srcset ?? "").matchAll(/(\S*[^,\s])(?:\s+([\d.]+)[xw])?\s*(?:,|$)/g)) {
-    const url = webAddress(address, base);
-    if (url && (!best || Number(size ?? 1) > best.size)) best = { url, size: Number(size ?? 1) };
+  let address = null;
+  const take = (size) => {
+    const url = address && webAddress(address, base);
+    if (url && (!best || size > best.size)) best = { url, size };
+    address = null;
+  };
+  for (const word of (srcset ?? "").slice(0, 20000).split(/\s+/)) {
+    const size = address && /^([\d.]+)[xw](?:,|$)/.exec(word);
+    if (size) take(Number(size[1]));
+    else take(1);
+    const rest = (size ? word.slice(size[0].length) : word).replace(/^,+/, "");
+    if (!rest) continue;
+    address = rest;
+    if (rest.endsWith(",")) {
+      address = rest.slice(0, -1);
+      take(1);
+    }
   }
+  take(1);
   return best?.url ?? null;
+}
+
+/**
+ * The cells of `table` in their columns: a place covered by a spanning cell is `null`. `null` for a table whose spans
+ * would make it many times bigger than what the page holds.
+ */
+function grid(table) {
+  const span = (cell, name) => Math.max(1, Math.min(1000, Number(cell.getAttribute(name)) || 1));
+  const covered = []; // by column: how many of the next rows a cell above reaches into
+  const rows = [];
+  let size = 0;
+  for (const row of table.rows) {
+    const line = [];
+    const below = [];
+    for (const cell of row.cells) {
+      while (covered[line.length] > 0) line.push(null);
+      const width = span(cell, "colspan");
+      const height = span(cell, "rowspan");
+      for (let i = 0; i < width; i++) {
+        if (height > 1) below.push([line.length, height]);
+        line.push(i === 0 ? cell : null);
+      }
+      if (size + line.length > LIMITS.elements) return null;
+    }
+    size += Math.max(line.length, covered.length);
+    if (size > LIMITS.elements) return null;
+    for (let i = 0; i < covered.length; i++) if (covered[i] > 0) covered[i]--;
+    for (const [column, height] of below) covered[column] = height - 1;
+    rows.push(line);
+  }
+  return rows;
 }
 
 function converter(base) {
@@ -101,12 +147,13 @@ function converter(base) {
   service.addRule("table", {
     filter: "table",
     replacement: (content, node) => {
-      const rows = Array.from(node.rows, (row) => Array.from(row.cells));
+      const rows = grid(node) ?? [];
       const columns = Math.max(0, ...rows.map((row) => row.length));
       const isLayout =
         rows.length < 2 || columns < 2 || node.querySelector("table, pre, ul, ol, blockquote, h1, h2, h3, h4, h5, h6");
       if (isLayout) return `\n\n${content}\n\n`;
-      const cell = (element) => service.turndown(element).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
+      const cell = (element) =>
+        element === null ? "" : service.turndown(element).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
       const line = (row) => `| ${row.map(cell).join(" | ")} |`;
       const lines = rows.map(line);
       // Only the first row says how many columns there are; filling up the others could multiply the page.
