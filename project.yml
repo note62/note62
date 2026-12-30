@@ -128,6 +128,8 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - Apps/Note62-ShareExtension
+      - path: Apps/Note62-iOS-ShareExtension/ArticlePreprocessing.js
+        buildPhase: resources
     entitlements:
       path: Apps/Note62-ShareExtension/Note62-Share.entitlements
       # A Share extension must be sandboxed. The App Group is the one of the app: NOTE62_APP_GROUP (with the team prefix)
