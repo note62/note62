@@ -100,16 +100,18 @@ import ThemeKit
         #expect(Set(log.tops.values).count == 1)
     }
 
+    /// The main buttons share a row in Czech; in the long language they do not fit next to each other either.
     @Test(arguments: [
-        ["Nastavení…", "Přesto synchronizovat", "Synchronizovat teď"],
-        ["Settings…", "Synchronize Anyway", "Sync Now"].map(LongLanguage.text),
+        (["Nastavení…", "Přesto synchronizovat", "Synchronizovat teď"], true),
+        (["Settings…", "Synchronize Anyway", "Sync Now"].map(LongLanguage.text), false),
     ])
-    func longButtonsGoIntoTwoRowsAndAreWhole(titles: [String]) throws {
+    func longButtonsGoIntoMoreRowsAndAreWhole(titles: [String], mainShareARow: Bool) throws {
         let log = RowLog()
         _ = host(rows(titles, log), width: 330)
         let tops = try titles.map { try #require(log.tops[$0]) }
-        #expect(tops[1] == tops[2])
-        #expect(tops[0] > tops[1])
+        #expect((tops[1] == tops[2]) == mainShareARow)
+        #expect(tops[1] <= tops[2])
+        #expect(tops[0] > tops[2])
         for title in titles { #expect(try #require(log.widths[title]) >= natural(title) - 1, "\(title)") }
     }
 

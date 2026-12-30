@@ -248,7 +248,7 @@ The language menu and `scripts/check-ios-archive.sh` take the languages from the
 
 Other languages need more room than English. `LongLanguage` in the tests of SharedUI makes the English texts 40 % longer; the labels of the ribbon and of the rail and the rows below are checked with it (#1566). Where the texts do not fit, the Mac app changes the layout instead of cutting them; where they fit, nothing changes:
 
-- **Popover of the synchronization** (`ButtonRows`): the main buttons stay in the first row, Settings… goes under them.
+- **Popover of the synchronization** (`ButtonRows`): the main buttons stay in the first row, Settings… goes under them; when the main ones do not fit next to each other either, every button has its own row.
 - **Bar of a view** (`LevelRow`, `ViewBarDetail`): the buttons of the sections become icons with a tooltip (the name and what it is set to) and the same label for VoiceOver; when that is not enough, the state of saving is left out and VoiceOver reads it on the first of the save buttons. The row is one view at all levels, so an open popover stays open.
 - **Window of the conflicts** (`TextAndButtons`): the three buttons are always whole, the text beside them takes the rest and is whole in its tooltip.
 - **Labels of a form** (`LabelColumn`, ThemeKit): the column is as wide as its longest label, within limits: 52 to 84 points in the date picker, 92 to 130 in the editor of a view.

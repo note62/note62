@@ -47,7 +47,8 @@ public struct LevelRow<Content: View>: View {
 }
 
 /// The buttons at the bottom of a narrow popover (#1566): in one row with the first group on the left; when their
-/// titles do not fit, the main ones stay in the first row and the others go under them.
+/// titles do not fit, the main ones stay in the first row and the others go under them; when the main ones do not fit
+/// next to each other either, every button has its own row.
 public struct ButtonRows<Side: View, Main: View>: View {
     private let side: Side
     private let main: Main
@@ -67,6 +68,11 @@ public struct ButtonRows<Side: View, Main: View>: View {
             VStack(alignment: .trailing, spacing: 8) {
                 HStack { main }
                 HStack { side }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            VStack(alignment: .trailing, spacing: 8) {
+                main
+                side
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         }

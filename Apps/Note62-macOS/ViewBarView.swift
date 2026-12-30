@@ -5,7 +5,8 @@ import ThemeKit
 
 /// The bar above an open view (docs/09, docs/18), as high and as plain as the bar of a note: a button for the filter,
 /// the sorting, the grouping and the properties of the view, each with a popover of the controls, and what it is set to
-/// on the button. When they do not fit, the buttons are icons only (#1566). On the right: the advanced text of the definition, a new view, the state of saving and Save.
+/// on the button. When they do not fit, the buttons are icons only (#1566). On the right: the advanced text of the
+/// definition, a new view, the state of saving and Save.
 struct ViewBarView: View {
     static let height: CGFloat = NoteBarView.height
 
