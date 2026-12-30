@@ -365,7 +365,7 @@ public struct LiveSyncBackend: SyncBackend {
             let outcome = try await VaultConversion.transfer(
                 local: VaultLocalStore(vault: vault, syncsLockJournal: true), destination: destination,
                 options: SyncOptions(deviceName: deviceName), lock: Self.lockSupport(for: vault),
-                storage: FileSyncStateStorage(directory: staging), progress: progress)
+                storage: FileSyncStateStorage(directory: staging, vault: vault), progress: progress)
             return ConvertedVault(
                 outcome: outcome,
                 adopt: {
@@ -424,9 +424,8 @@ public struct LiveSyncBackend: SyncBackend {
         return SyncEngine(
             local: VaultLocalStore(vault: vault, syncsLockJournal: true),
             adapter: adapter,
-            storage: FileSyncStateStorage(
-                directory: Self.stateFolder(
-                    applicationSupport: applicationSupport, vault: vault.id, kind: account.kind, principal: principal)),
+            storage: Self.stateStorage(
+                applicationSupport: applicationSupport, vault: vault, kind: account.kind, principal: principal),
             history: history, options: options, lock: Self.lockSupport(for: vault),
             newNotes: VaultNewNoteRules.make(vault))
     }

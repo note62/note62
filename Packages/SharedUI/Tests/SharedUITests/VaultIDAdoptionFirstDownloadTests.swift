@@ -7,7 +7,7 @@ import VaultKit
 
 /// The server in memory with the sync state in files, as the live backend keeps it: the state moves with the support
 /// folder of the vault.
-private struct StoredStateBackend: SyncBackend {
+struct StoredStateBackend: SyncBackend {
     let memory: MemorySyncBackend
     let applicationSupport: URL
 
@@ -28,9 +28,8 @@ private struct StoredStateBackend: SyncBackend {
         return SyncEngine(
             local: VaultLocalStore(vault: vault),
             adapter: try await preparation.prepare(try await makeAdapter(account: account, vault: vault)),
-            storage: FileSyncStateStorage(
-                directory: LiveSyncBackend.stateFolder(
-                    applicationSupport: applicationSupport, vault: vault.id, kind: account.kind, principal: principal)),
+            storage: LiveSyncBackend.stateStorage(
+                applicationSupport: applicationSupport, vault: vault, kind: account.kind, principal: principal),
             options: options)
     }
 }
@@ -106,7 +105,8 @@ private struct StoredStateBackend: SyncBackend {
         // Time for an adoption that must not come before the download is complete.
         let adopted = await eventually(timeout: firstDownload ? 1 : 20) { model.session?.vault.id == shared }
         #expect(adopted == !firstDownload)
-        #expect(await eventually { model.session?.sync?.lastRun != nil })
+        // The vault is open again before its synchronization has started; until then `syncNow` does nothing.
+        #expect(await eventually { model.session?.sync?.started == true })
         await model.session?.sync?.syncNow()
         await model.session?.sync?.syncNow()
         #expect(!device.folder.exists("Two.md"))
