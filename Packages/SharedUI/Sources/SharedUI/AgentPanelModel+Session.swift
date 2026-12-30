@@ -16,7 +16,9 @@ extension AgentPanelModel {
     func acpAgent(_ id: String) -> ACPAgentSetting? { effective.acpAgents.first { $0.id == id } }
 
     func prepareSession() throws -> AgentSession {
-        guard let index = indexProvider() else { throw AgentError.malformedResponse("The index is not ready.") }
+        guard let index = indexProvider() else {
+            throw AgentError.malformedResponse(String(localized: "The search index is not available."))
+        }
         let current = effective
         if let built, built.index === index {
             if built.excludedFolders == current.excludedFolders { return built.session }

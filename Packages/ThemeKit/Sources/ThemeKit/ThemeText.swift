@@ -1,10 +1,13 @@
 import Foundation
 
 /// A user-visible text of a theme. Texts of user themes are literal (whatever the author wrote); texts of the
-/// built-in themes are keys into the package's localization (`Localizable.strings`, cs and en).
+/// built-in themes are keys into the package's localization (`Localizable.strings`, see ``languages``).
 public enum ThemeText: Sendable, Equatable {
     case literal(String)
     case localized(key: String)
+
+    /// The languages the package is translated into.
+    static var languages: [String] { Bundle.module.localizations }
 
     /// The text for the first of `languages` (BCP 47 tags such as `cs` or `cs-CZ`) that the package is
     /// translated into, otherwise English. A literal is returned unchanged.

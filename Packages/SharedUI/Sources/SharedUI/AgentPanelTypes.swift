@@ -58,7 +58,11 @@ public enum AgentFailure: Equatable, Sendable {
         case .contextTooLarge?: self = .contextTooLarge
         case .toolRoundLimit(let rounds)?: self = .toolRoundLimit(rounds)
         case .attachment(let problem)?: self = .attachment(AgentAttachmentText.message(problem))
-        case let known?: self = .other(known.description)
+        case .malformedResponse(let detail)?: self = .other(String(localized: "Unexpected response: \(detail)"))
+        case .secretStore(let detail)?: self = .other(String(localized: "The Keychain is not available: \(detail)"))
+        case .turnInProgress?: self = .other(String(localized: "The previous request is still running."))
+        case .insecureEndpoint?: self = .other(String(localized: "The endpoint must use HTTPS."))
+        case .cancelled?: self = .other(String(localized: "Cancelled."))
         case nil: self = .other((error as NSError).localizedDescription)
         }
     }

@@ -4,10 +4,8 @@ import Observation
 import VaultKit
 
 extension ParaFolderNames {
-    /// The names of the PARA folders in the language the app runs in (Czech, else English; docs/01).
-    public static var forApp: ParaFolderNames {
-        Bundle.main.preferredLocalizations.first == "cs" ? .czech : .english
-    }
+    /// The names of the PARA folders in the language the app runs in (docs/01).
+    public static var forApp: ParaFolderNames { ParaFolderNames(language: .ofApp) }
 }
 
 /// What a role can be set to: nothing yet (the default applies), "Don't use" (Journal only) or a folder.
