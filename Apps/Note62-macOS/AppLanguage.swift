@@ -115,7 +115,7 @@ struct GeneralSettingsView: View {
                     AppPopup(options: startupChoices.map { ($0, $0.title) }, selection: $startup)
                 }
             } footer: {
-                Text("When Note62 starts hint")
+                Text("When Note62 Starts hint")
                     .foregroundStyle(.secondary)
             }
         }

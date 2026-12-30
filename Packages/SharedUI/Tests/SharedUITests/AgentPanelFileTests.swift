@@ -121,6 +121,14 @@ import VaultKit
         #expect(!failure.allowsRetry)
     }
 
+    /// The texts are in the catalogs of the apps, not the English descriptions of `AgentError` (#1562).
+    @Test func anErrorOfTheProviderIsWordedForThePerson() {
+        #expect(AgentFailure(AgentError.malformedResponse("cut")) == .other("Unexpected response: cut"))
+        #expect(AgentFailure(AgentError.secretStore("denied")) == .other("The Keychain is not available: denied"))
+        #expect(AgentFailure(AgentError.turnInProgress) == .other("The previous request is still running."))
+        #expect(AgentFailure(AgentError.insecureEndpoint) == .other("The endpoint must use HTTPS."))
+    }
+
     @Test func anSVGImageIsAttachedAsATextFileNotRefused() async throws {
         let setup = try await setup()
         defer { finish(setup) }

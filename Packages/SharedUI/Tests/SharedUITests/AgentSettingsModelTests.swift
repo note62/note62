@@ -52,7 +52,7 @@ import Testing
         }
         let model = AgentSettingsModel(store: MemoryAgentSettingsStore(), secrets: Failing())
         await model.refreshKey()
-        #expect(model.keyState == .unavailable("Secret store error: denied"))
+        #expect(model.keyState == .unavailable("denied"))
         #expect(await !model.saveKey("sk-ant-x"))
         guard case .unavailable(let message) = model.keyState else {
             Issue.record("expected unavailable")
