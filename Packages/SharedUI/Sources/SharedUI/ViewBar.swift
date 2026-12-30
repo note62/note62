@@ -49,7 +49,24 @@ public enum ViewBarActivity: Equatable, Sendable {
     }
 }
 
+/// How much the bar says; the first level that fits is shown (#1566).
+public enum ViewBarDetail: CaseIterable, Sendable {
+    case everything
+    /// The buttons of the sections are icons with a tooltip.
+    case icons
+    /// The state of saving is not shown either; Save says that there is something to save, and VoiceOver reads it.
+    case iconsWithoutState
+
+    public var showsTitles: Bool { self == .everything }
+    public var showsState: Bool { self != .iconsWithoutState }
+}
+
 public enum ViewBar {
+    /// The tooltip of a button that is only an icon: its name and what it is set to.
+    public static func tooltip(of section: ViewBarSection, activity: ViewBarActivity) -> String {
+        activity.spoken.map { "\(section.title): \($0)" } ?? section.title
+    }
+
     /// The buttons a layout has: every layout has a filter; the table has all four, a board has no properties (a
     /// card is its title), a calendar has no sorting or grouping, and its one property is the folder of the daily
     /// notes.

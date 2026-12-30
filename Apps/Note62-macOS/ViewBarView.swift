@@ -5,7 +5,8 @@ import ThemeKit
 
 /// The bar above an open view (docs/09, docs/18), as high and as plain as the bar of a note: a button for the filter,
 /// the sorting, the grouping and the properties of the view, each with a popover of the controls, and what it is set to
-/// on the button. On the right: the advanced text of the definition, a new view, the state of saving and Save.
+/// on the button. When they do not fit, the buttons are icons only (#1566). On the right: the advanced text of the
+/// definition, a new view, the state of saving and Save.
 struct ViewBarView: View {
     static let height: CGFloat = NoteBarView.height
 
@@ -18,9 +19,21 @@ struct ViewBarView: View {
     @State private var open: ViewBarSection?
 
     var body: some View {
+        LevelRow(levels: ViewBarDetail.allCases.count) { level, isMeasured in
+            row(ViewBarDetail.allCases[level], isMeasured: isMeasured)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: Self.height)
+        .background(chrome.background)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func row(_ detail: ViewBarDetail, isMeasured: Bool) -> some View {
         HStack(spacing: 6) {
             ForEach(ViewBar.sections(for: model.definition.layout)) { section in
-                SectionButton(query: query, section: section, open: $open)
+                SectionButton(
+                    query: query, section: section, showsTitle: detail.showsTitles,
+                    open: isMeasured ? .constant(nil) : $open)
             }
             Spacer(minLength: 8)
             Button {
@@ -32,7 +45,7 @@ struct ViewBarView: View {
             .buttonStyle(AppButtonStyle(showsAdvanced ? .selected : .text, palette: chrome))
             .help("The text of the definition of the view")
             NewViewMenu(session: session)
-            if let state = model.saveState.label {
+            if detail.showsState, let state = model.saveState.label {
                 Text(state)
                     .chromeFont(11)
                     .foregroundStyle(chrome.muted)
@@ -40,15 +53,13 @@ struct ViewBarView: View {
                     .padding(.vertical, 2)
                     .background(chrome.control, in: Capsule())
             }
-            saveButtons
+            // VoiceOver reads the state on the first of the buttons when the bar has no room to show it.
+            saveButtons(hiddenState: detail.showsState ? "" : model.saveState.label ?? "")
         }
-        .padding(.horizontal, 12)
-        .frame(height: Self.height)
-        .background(chrome.background)
-        .accessibilityElement(children: .contain)
     }
 
-    @ViewBuilder private var saveButtons: some View {
+    @ViewBuilder private func saveButtons(hiddenState: String) -> some View {
+        let isSaved = model.name != nil
         if model.name != nil, model.hasUnsavedChanges {
             Button("Save") {
                 do {
@@ -60,10 +71,12 @@ struct ViewBarView: View {
             .buttonStyle(AppButtonStyle(.primary, palette: chrome))
             .disabled(!model.canSave)
             .help(model.canSave ? Text("Save the changes of the view") : Text("The text of the view is not valid."))
+            .accessibilityValue(Text(hiddenState))
         }
         Button(model.name == nil ? "Save View…" : "Save As…") { saving = true }
             .buttonStyle(AppButtonStyle(model.name == nil ? .primary : .secondary, palette: chrome))
             .disabled(!model.canSave)
+            .accessibilityValue(Text(isSaved ? "" : hiddenState))
     }
 }
 
@@ -71,6 +84,7 @@ struct ViewBarView: View {
 private struct SectionButton: View {
     let query: ViewQueryEditorModel
     let section: ViewBarSection
+    let showsTitle: Bool
     @Binding var open: ViewBarSection?
     @Environment(\.chrome) private var chrome
 
@@ -91,15 +105,19 @@ private struct SectionButton: View {
                 AppIconView(section.symbol, size: 12)
                     .foregroundStyle(chrome.muted)
                     .accessibilityHidden(true)
-                Text(section.title)
-                switch activity {
-                case .none: EmptyView()
-                case .count(let count): Text(verbatim: CountText.number(count)).monospacedDigit()
-                case .text(let text): Text(text).lineLimit(1).frame(maxWidth: 140)
+                if showsTitle {
+                    Text(section.title)
+                    switch activity {
+                    case .none: EmptyView()
+                    case .count(let count): Text(verbatim: CountText.number(count)).monospacedDigit()
+                    case .text(let text): Text(text).lineLimit(1).frame(maxWidth: 140)
+                    }
                 }
             }
         }
         .buttonStyle(AppButtonStyle(activity == .none && open != section ? .text : .selected, palette: chrome))
+        .help(showsTitle ? "" : ViewBar.tooltip(of: section, activity: activity))
+        .accessibilityLabel(Text(section.title))
         .accessibilityValue(Text(activity.spoken ?? ""))
         .popover(isPresented: isOpen, arrowEdge: .bottom) {
             ScrollView { ViewQuerySection(query: query, section: section) }
