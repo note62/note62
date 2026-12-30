@@ -42,7 +42,7 @@ public struct LockFlowForm<SharedChoice: View>: View {
 
     @ViewBuilder private var texts: some View {
         Text(model.message).fixedSize(horizontal: false, vertical: true)
-        if case .lock = model.flow { attachments }
+        LockFlowAttachments(model: model) { sharedChoice }
     }
 
     /// The warning belongs to the fields: it does not scroll away with the texts.
@@ -72,42 +72,6 @@ public struct LockFlowForm<SharedChoice: View>: View {
                 .buttonStyle(AppButtonStyle(.primary, palette: palette))
                 .disabled(!model.canPerform)
             }
-        }
-    }
-
-    /// The first names of a list, for a sentence.
-    private static func names(_ paths: [String]) -> String {
-        paths.prefix(3).map { VaultPath.name(of: $0) }.joined(separator: ", ")
-    }
-
-    /// What happens to the attachments: encrypted with the note, shared ones asked about, too big ones named.
-    @ViewBuilder private var attachments: some View {
-        // Holds the line of the counts until they are known, so that the sheet opens in its final height.
-        if model.isPlanning, model.isFolder {
-            Text(verbatim: " ").font(.callout).accessibilityHidden(true)
-        }
-        // A folder says how much is encrypted and which files are not; a note says it about its attachments.
-        ForEach(model.folderNotices, id: \.self) { notice in
-            Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
-        }
-        if model.folderScope == nil, !model.plan.exclusive.isEmpty {
-            Text(
-                "\(model.plan.exclusive.count) attachments used only by this note will be encrypted too."
-            )
-            .font(.callout).fixedSize(horizontal: false, vertical: true)
-        }
-        if !model.plan.shared.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(
-                    "Attachments used by other notes too (\(model.plan.shared.count)): \(Self.names(model.plan.shared.map(\.path)))"
-                )
-                .font(.callout).fixedSize(horizontal: false, vertical: true)
-                sharedChoice.accessibilityLabel("Shared attachments")
-            }
-        }
-        if model.folderScope == nil, !model.plan.tooLarge.isEmpty {
-            Text("These attachments are over 50 MB and stay readable: \(Self.names(model.plan.tooLarge))")
-                .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

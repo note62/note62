@@ -41,10 +41,8 @@ struct LockFlowSheet: View {
             } else {
                 LockFlowForm(model: model, palette: chrome, onClose: onClose) {
                     AppPopup(
-                        options: [
-                            (SharedAttachmentChoice.copy, Text("Encrypt a copy for the protected notes")),
-                            (SharedAttachmentChoice.keepReadable, Text("Keep them readable")),
-                        ], selection: $model.sharedChoice)
+                        options: SharedAttachmentChoice.allCases.map { ($0, Text(verbatim: $0.title)) },
+                        selection: $model.sharedChoice)
                 }
             }
         }
