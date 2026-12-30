@@ -109,24 +109,27 @@ import VaultKit
 
     // MARK: - Creating and settings
 
-    @Test func aNewJournalIsANewFolderInTheRoot() async throws {
+    @Test func aNewJournalIsANewFolder() async throws {
         let folder = try TempFolder()
-        try folder.write("Trip/Plan.md")
+        try folder.write("Journals/Trip/Plan.md")
+        try folder.write("Journals/Forms/Person.md")
+        try folder.write("Journals/Days/2026-12-29.md")
         let session = try await makeSession(folder)
         defer { session.stop() }
+        try session.setTemplatesFolder("Journals/Forms")
+        try session.vault.setFolderRole(.journal, to: "Journals/Days")
         let model = JournalSettingsModel(session: session)
         #expect(!model.canSubmit)
         #expect(model.lockAfter == 60 && model.suggestions && !model.recordPlace && !model.agents)
 
         model.name = "Trip"
         #expect(await model.submit() == nil)
-        #expect(model.error == .alreadyExists("Trip"), "an existing folder cannot become a journal")
+        #expect(model.error == .alreadyExists("Journals/Trip"), "an existing folder cannot become a journal")
         #expect(try marks(folder).isEmpty)
-        for name in ["templates", session.settings.dailyFolder] {
+        for name in ["forms", "Days"] {
             model.name = name
             #expect(await model.submit() == nil)
-            #expect(model.error == .reservedFolder(name))
-            #expect(!folder.exists(name))
+            #expect(model.error == .reservedFolder("Journals/" + name))
         }
         model.name = "///"
         #expect(await model.submit() == nil)
@@ -140,7 +143,7 @@ import VaultKit
             Issue.record("not created")
             return
         }
-        #expect(path == "Italy 2026" && protect && model.error == nil)
+        #expect(path == "Journals/Italy 2026" && protect && model.error == nil)
         #expect(session.root.item(at: path)?.isFolder == true)
         // Agents never get into a journal that is about to be protected.
         #expect(await session.journalSettings(of: path) == JournalSettings(path: path, lockAfter: 0, agents: false))
@@ -150,9 +153,10 @@ import VaultKit
         let folder = try TempFolder()
         let session = try await makeSession(folder)
         defer { session.stop() }
-        try JournalStore(vault: session.vault).save(JournalSettings(path: "Trip", agents: true))
+        try JournalStore(vault: session.vault).save(JournalSettings(path: "Journals/Trip", agents: true))
         try await session.createJournal(named: "Trip", settings: JournalSettings(path: ""))
-        #expect(await session.journalSettings(of: "Trip") == JournalSettings(path: "Trip"))
+        #expect(
+            await session.journalSettings(of: "Journals/Trip") == JournalSettings(path: "Journals/Trip"))
     }
 
     @Test func settingsAreWrittenOnlyToAJournalThatIsThere() async throws {
@@ -166,7 +170,7 @@ import VaultKit
         model.lockAfter = 300
         model.recordPlace = true
         model.agents = true
-        guard case .saved("Diary") = await model.submit() else {
+        guard case .saved("Journals/Diary") = await model.submit() else {
             Issue.record("not saved")
             return
         }
@@ -174,8 +178,8 @@ import VaultKit
             await session.journalSettings(of: path)
                 == JournalSettings(path: path, lockAfter: 300, recordPlace: true, agents: true))
         // Neither a normal folder nor a journal that is gone becomes one.
-        try folder.remove("Diary")
-        for gone in ["Notes", "Diary"] {
+        try folder.remove("Journals/Diary")
+        for gone in ["Notes", "Journals/Diary"] {
             await #expect(throws: JournalError.notFound(gone)) {
                 try await session.saveJournalSettings(JournalSettings(path: gone))
             }

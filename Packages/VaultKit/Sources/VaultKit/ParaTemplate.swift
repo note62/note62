@@ -29,7 +29,8 @@ public struct ParaFolderNames: Sendable, Equatable {
         inbox: "Inbox", projects: "Projekty", areas: "Oblasti", resources: "Zdroje", archive: "Archiv",
         journal: "Denní poznámky")
 
-    public func name(for role: FolderRole) -> String {
+    /// `nil` for a role the template has no folder for.
+    public func name(for role: FolderRole) -> String? {
         switch role {
         case .inbox: inbox
         case .projects: projects
@@ -37,6 +38,7 @@ public struct ParaFolderNames: Sendable, Equatable {
         case .resources: resources
         case .archive: archive
         case .journal: journal
+        case .newJournals: nil
         }
     }
 }
@@ -56,7 +58,7 @@ extension Vault {
         var seen = Set<String>()
         var paths: [(FolderRole, String)] = []
         for role in FolderRole.allCases {
-            let name = names.name(for: role).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let name = names.name(for: role)?.trimmingCharacters(in: .whitespacesAndNewlines) else { continue }
             guard let path = FolderRoles.usable(name), VaultPath.components(path).count == 1,
                 seen.insert(VaultPath.folded(path)).inserted
             else { throw VaultError.invalidPath(name) }

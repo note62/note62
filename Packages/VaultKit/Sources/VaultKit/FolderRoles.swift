@@ -15,6 +15,9 @@ public enum FolderRole: String, CaseIterable, Sendable, Hashable {
     case archive
     /// The daily notes (docs/03). Besides a folder this role can be "not used": daily notes are off then.
     case journal
+    /// The folder where new journals are created (ADR 0015), not to be confused with ``journal``. Without a choice it is
+    /// `Journals`, see ``Vault/newJournalsFolder``.
+    case newJournals
 }
 
 /// The roles of the folders of a vault: at most one folder per role and at most one role per folder. Folders are
@@ -465,10 +468,20 @@ extension Vault {
     /// made on the roles in `vault.json`, not on this value's snapshot, because another opener may have assigned
     /// a role since. The move itself has happened, so a failure to write the file is not an error of the move: the
     /// roles are then right in memory and the move is replayed by the next write.
-    func followFolderRoles(from source: String, to destination: String?, locked: Bool) {
+    ///
+    /// With `takesNewJournals` the folder was the one of new journals by default: it gets the role, so that it stays it.
+    func followFolderRoles(
+        from source: String, to destination: String?, locked: Bool, takesNewJournals: Bool = false
+    ) {
         if locked {
             do {
-                try applyFolderRoleChange { $0.follow(from: source, to: destination) }
+                try applyFolderRoleChange { roles in
+                    roles.follow(from: source, to: destination)
+                    if takesNewJournals, let destination, roles[.newJournals] == nil {
+                        // A place no role can have (a hidden folder) leaves the default.
+                        try? roles.set(.newJournals, to: destination)
+                    }
+                }
                 return
             } catch {}
         }
