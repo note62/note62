@@ -1,6 +1,306 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%lld notes and %lld other files will be encrypted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@notes@ a %#@files@."
+          },
+          "substitutions": {
+            "notes": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Zašifruje se %arg poznámka"
+                    }
+                  },
+                  "few": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Zašifrují se %arg poznámky"
+                    }
+                  },
+                  "many": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Zašifruje se %arg poznámky"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Zašifruje se %arg poznámek"
+                    }
+                  }
+                }
+              }
+            },
+            "files": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg další soubor"
+                    }
+                  },
+                  "few": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg další soubory"
+                    }
+                  },
+                  "many": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg dalšího souboru"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg dalších souborů"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@notes@ and %#@files@ will be encrypted."
+          },
+          "substitutions": {
+            "notes": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg note"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg notes"
+                    }
+                  }
+                }
+              }
+            },
+            "files": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg other file"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg other files"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld notes will be encrypted.": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifruje se %lld poznámka."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifrují se %lld poznámky."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifruje se %lld poznámky."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifruje se %lld poznámek."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld note will be encrypted."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notes will be encrypted."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files will be encrypted.": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifruje se %lld soubor."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifrují se %lld soubory."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifruje se %lld souboru."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifruje se %lld souborů."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file will be encrypted."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files will be encrypted."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld attachments used only by this note will be encrypted too.": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifruje se i %lld příloha, kterou používá jen tato poznámka."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifrují se i %lld přílohy, které používá jen tato poznámka."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifruje se i %lld přílohy, kterou používá jen tato poznámka."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifruje se i %lld příloh, které používá jen tato poznámka."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld attachment used only by this note will be encrypted too."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld attachments used only by this note will be encrypted too."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Unlocks all protected notes of this vault until they lock again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odemkne všechny chráněné poznámky tohoto vaultu, dokud se znovu nezamknou."
+          }
+        }
+      }
+    },
+    "Attachments used by other notes too (%lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohy, které používají i jiné poznámky (%lld): %@"
+          }
+        }
+      }
+    },
     "Contribute to Development": {
       "localizations": {
         "cs": {
@@ -37,6 +337,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Už nezobrazovat"
+          }
+        }
+      }
+    },
+    "Encrypt a copy for the protected notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zašifrovat kopii pro chráněné poznámky"
           }
         }
       }
@@ -1113,6 +1423,16 @@
         }
       }
     },
+    "Keep them readable": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nechat je čitelné"
+          }
+        }
+      }
+    },
     "Last 24 Months": {
       "localizations": {
         "cs": {
@@ -1413,6 +1733,16 @@
         }
       }
     },
+    "Older copies of the vault (backups, the server) still open with the old password.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starší kopie vaultu (zálohy, server) jdou dál otevřít starým heslem."
+          }
+        }
+      }
+    },
     "Open ${note}": {
       "localizations": {
         "cs": {
@@ -1665,6 +1995,16 @@
         }
       }
     },
+    "Saved conversations with the agent that hold this text cannot be encrypted (%lld). If you protect the notes, those conversations are deleted.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uložené konverzace s agentem, které obsahují tento text, nejde zašifrovat (%lld). Když poznámky ochráníte, tyto konverzace se smažou."
+          }
+        }
+      }
+    },
     "Saved. Note62 adds it after you unlock the device.": {
       "localizations": {
         "cs": {
@@ -1693,6 +2033,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saves a text as a new note in the Inbox."
+          }
+        }
+      }
+    },
+    "Shared attachments": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sdílené přílohy"
           }
         }
       }
@@ -1755,22 +2105,6 @@
         }
       }
     },
-    "Files of this folder that are in the trash stay as they are.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Soubory z této složky, které jsou v koši, zůstanou, jak jsou."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Files of this folder that are in the trash stay as they are."
-          }
-        }
-      }
-    },
     "Habit": {
       "localizations": {
         "cs": {
@@ -1793,22 +2127,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "How often"
-          }
-        }
-      }
-    },
-    "Notes to encrypt: %lld. Other files to encrypt: %lld.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Poznámek k zašifrování: %1$lld. Dalších souborů k zašifrování: %2$lld."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notes to encrypt: %1$lld. Other files to encrypt: %2$lld."
           }
         }
       }
@@ -2625,6 +2943,16 @@
         }
       }
     },
+    "The new password applies to everything protected in this vault. The recovery key and Touch ID or Face ID keep working.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové heslo platí pro vše chráněné v tomto vaultu. Klíč pro obnovení i Touch ID nebo Face ID fungují dál."
+          }
+        }
+      }
+    },
     "The next reminder can appear on %@ at the earliest.": {
       "localizations": {
         "cs": {
@@ -2699,18 +3027,22 @@
         }
       }
     },
-    "The notes and files are decrypted and stored as readable files again.": {
+    "The note will be encrypted. What the trash, backups, the server or an AI agent already have can stay readable.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Poznámky a soubory se dešifrují a znovu uloží jako čitelné soubory."
+            "value": "Poznámka se zašifruje. Co už je v koši, v zálohách, na serveru nebo u AI agenta, může zůstat čitelné."
           }
-        },
-        "en": {
+        }
+      }
+    },
+    "The note will be stored as a readable file again.": {
+      "localizations": {
+        "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "The notes and files are decrypted and stored as readable files again."
+            "value": "Poznámka se znovu uloží jako čitelný soubor."
           }
         }
       }
@@ -2743,6 +3075,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "The key of the encrypted vault is not on this device. Set up the synchronization again."
+          }
+        }
+      }
+    },
+    "The notes and files in this folder will be encrypted. What the trash, backups, the server or an AI agent already have can stay readable.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky a soubory ve složce se zašifrují. Co už je v koši, v zálohách, na serveru nebo u AI agenta, může zůstat čitelné."
+          }
+        }
+      }
+    },
+    "The notes and files will be stored as readable files again.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poznámky a soubory se znovu uloží jako čitelné soubory."
           }
         }
       }
@@ -2795,6 +3147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The program can learn the names of all journals, also of closed and locked ones, and add entries to them, but never read them."
+          }
+        }
+      }
+    },
+    "The recovery key opens the protected notes when you forget the password, and replaces an earlier key. Keep it somewhere safe and offline.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klíč pro obnovení otevře chráněné poznámky, když zapomenete heslo, a nahradí dřívější klíč. Uschovejte ho na bezpečném místě mimo počítač."
           }
         }
       }
@@ -2935,6 +3297,16 @@
         }
       }
     },
+    "These attachments are over 50 MB and stay readable: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tyto přílohy mají přes 50 MB a zůstanou čitelné: %@"
+          }
+        }
+      }
+    },
     "These were moved into a protected folder but are not encrypted (they could not be, or notes outside the folder use them): %@": {
       "localizations": {
         "cs": {
@@ -3035,6 +3407,16 @@
         }
       }
     },
+    "This vault has no password yet. Every vault has its own. Without the password and the recovery key you cannot get to the content.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tento vault zatím nemá heslo, každý má svoje. Bez hesla a klíče pro obnovení se k obsahu nedostanete."
+          }
+        }
+      }
+    },
     "this week": {
       "localizations": {
         "cs": {
@@ -3073,6 +3455,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "today"
+          }
+        }
+      }
+    },
+    "Touch ID is not available because its key could not be stored on this Mac. Unlock the notes with the password.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID není dostupné, protože se jeho klíč nepodařilo na tomto Macu uložit. Poznámky odemkněte heslem."
           }
         }
       }
@@ -9964,22 +10356,6 @@
         }
       }
     },
-    "Saved conversations with the agent hold the text of these notes and cannot be encrypted (%lld). If you protect the notes, those conversations are deleted. If you do not, nothing is changed.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uložené konverzace s agentem obsahují text těchto poznámek a nejdou zašifrovat (%lld). Když poznámky ochráníte, konverzace se smažou. Když ne, nic se nezmění."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved conversations with the agent hold the text of these notes and cannot be encrypted (%lld). If you protect the notes, those conversations are deleted. If you do not, nothing is changed."
-          }
-        }
-      }
-    },
     "Save the changes of the view": {
       "localizations": {
         "cs": {
@@ -11024,22 +11400,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "a protected item"
-          }
-        }
-      }
-    },
-    "A recovery key opens the locked notes when you forget the password. It replaces an earlier one. Keep it somewhere safe and offline.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Klíč pro obnovení otevře zamčené poznámky, když zapomenete heslo. Nahradí dřívější klíč. Uschovejte ho bezpečně a offline."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A recovery key opens the locked notes when you forget the password. It replaces an earlier one. Keep it somewhere safe and offline."
           }
         }
       }
@@ -12640,22 +13000,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose a folder with your notes"
-          }
-        }
-      }
-    },
-    "Choose a password for the locked notes of this vault. It is not stored anywhere. Without it and without the recovery key, locked notes are lost for good.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zvolte heslo k zamčeným poznámkám tohoto vaultu. Nikam se neukládá. Bez něj a bez klíče pro obnovení jsou zamčené poznámky nenávratně ztracené."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a password for the locked notes of this vault. It is not stored anywhere. Without it and without the recovery key, locked notes are lost for good."
           }
         }
       }
@@ -23744,22 +24088,6 @@
         }
       }
     },
-    "The notes are decrypted and stored as plain Markdown files again.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Poznámky se dešifrují a znovu uloží jako běžné soubory Markdown."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The notes are decrypted and stored as plain Markdown files again."
-          }
-        }
-      }
-    },
     "The notes could not be locked": {
       "localizations": {
         "cs": {
@@ -24348,22 +24676,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The text has comment lines (#), which the editor would remove."
-          }
-        }
-      }
-    },
-    "The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text se zašifruje a nešifrovaný soubor se z vaultu odstraní. Kopie mimo Note62 zůstanou: zálohy, verze souborů na serveru, historie synchronizace. Pokud obsahovaly citlivý text, smažte je."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text."
           }
         }
       }
@@ -25388,38 +25700,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Touch ID is not available for this vault yet. Unlock with the password once."
-          }
-        }
-      }
-    },
-    "Touch ID is not available: the key could not be stored in the Keychain on this Mac. Unlock the notes with the password.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touch ID není dostupné: klíč se nepodařilo uložit do Klíčenky na tomto Macu. Poznámky odemykejte heslem."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touch ID is not available: the key could not be stored in the Keychain on this Mac. Unlock the notes with the password."
-          }
-        }
-      }
-    },
-    "Touch ID or the password unlocks all password protected notes of this vault until they lock again.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touch ID nebo heslo odemkne všechny chráněné poznámky ve vaultu, dokud se znovu nezamknou."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touch ID or the password unlocks all password protected notes of this vault until they lock again."
           }
         }
       }
@@ -28540,22 +28820,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The agent sees the notes it reads with its tools, and the note and the selection you attach in the panel. With the direct API they go to the provider you chose; an agent program and its provider get what the agent reads. Locked notes and the folders below are never sent.\n\nNote62 cannot influence two things: an agent program may keep its own record of its sessions outside Note62, and a provider of the direct API may keep what it receives, by its own rules. Deleting a conversation here deletes only the copy of Note62."
-          }
-        }
-      }
-    },
-    "The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text. A saved conversation with the agent that held the text of this note is encrypted too and opens only while the notes are unlocked. The records an agent program keeps on its own and what an API provider received are out of the reach of Note62.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text se zašifruje a nešifrovaný soubor se z vaultu odstraní. Kopie mimo Note62 zůstanou: zálohy, verze souborů na serveru, historie synchronizace. Pokud obsahovaly citlivý text, smažte je. Uložená konverzace s agentem, která obsahovala text této poznámky, se zašifruje také a otevře se jen při odemčených poznámkách. Záznamy, které si vede program agenta sám, a data, která dostal poskytovatel API, Note62 ovlivnit nemůže."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The text is encrypted and the plain file is removed from the vault. Copies outside Note62 stay: backups, file versions of a server, the history of a synchronization. Delete those if they held sensitive text. A saved conversation with the agent that held the text of this note is encrypted too and opens only while the notes are unlocked. The records an agent program keeps on its own and what an API provider received are out of the reach of Note62."
           }
         }
       }
@@ -38586,38 +38850,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Journals"
-          }
-        }
-      }
-    },
-    "The new password applies to all protected notes and journals of this vault. The recovery key and unlocking with Touch ID or Face ID keep working.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nové heslo platí pro všechny chráněné poznámky a deníky tohoto vaultu. Klíč pro obnovení a odemykání přes Touch ID nebo Face ID fungují dál."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The new password applies to all protected notes and journals of this vault. The recovery key and unlocking with Touch ID or Face ID keep working."
-          }
-        }
-      }
-    },
-    "A copy of the vault made before the change (a backup, the history of a server) still opens with the old password.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kopie vaultu pořízená před změnou (záloha, historie na serveru) se dál otevře starým heslem."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A copy of the vault made before the change (a backup, the history of a server) still opens with the old password."
           }
         }
       }

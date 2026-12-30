@@ -156,7 +156,7 @@ struct DeviceKeyNotice: View {
                 .accessibilityHidden(true)
             Text(
                 """
-                Face ID and Touch ID are not available: the key could not be stored in the Keychain of this device. \
+                Face ID and Touch ID are not available because the key could not be stored on this device. \
                 Unlock the notes with the password.
                 """
             )
@@ -223,7 +223,7 @@ struct LockFlowSheet: View {
     @ViewBuilder private var unlockAll: some View {
         Text(model.title).font(.headline)
         Text(
-            "Face ID, Touch ID or the password unlocks all password protected notes of this vault until they lock again."
+            "Unlocks all protected notes of this vault until they lock again."
         )
         .fixedSize(horizontal: false, vertical: true)
         UnlockPanelView(session: session, startsWithRecovery: model.startsWithRecovery)
@@ -238,13 +238,8 @@ struct LockFlowSheet: View {
             Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
         }
         if model.needsSetUp {
-            Text(
-                """
-                Choose a password for the locked notes of this vault. It is not stored anywhere. \
-                Without it and without the recovery key, locked notes are lost for good.
-                """
-            )
-            .font(.callout).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
+            Text(model.setUpMessage)
+                .font(.callout).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
             SecureField("Password", text: $model.password).textFieldStyle(.roundedBorder)
             SecureField("Repeat the password", text: $model.repeated).textFieldStyle(.roundedBorder)
             Toggle("Create a recovery key (24 words)", isOn: $model.withRecovery)

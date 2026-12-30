@@ -53,18 +53,15 @@ public final class ChangeLockPasswordModel {
     public static var scope: String {
         String(
             localized: """
-                The new password applies to all protected notes and journals of this vault. The recovery key and \
-                unlocking with Touch ID or Face ID keep working.
+                The new password applies to everything protected in this vault. The recovery key and Touch ID or \
+                Face ID keep working.
                 """)
     }
 
     /// What the change cannot do.
     public static var olderCopies: String {
         String(
-            localized: """
-                A copy of the vault made before the change (a backup, the history of a server) still opens with the \
-                old password.
-                """)
+            localized: "Older copies of the vault (backups, the server) still open with the old password.")
     }
 
     /// Returns `true` when the password was changed and the dialog can close.
