@@ -118,29 +118,45 @@ struct SyncPopover: View {
                 Text("Synchronization of this vault is off. Set up a WebDAV or S3 server in Settings.")
                     .foregroundStyle(.secondary)
             }
-            HStack {
-                Button("Settings…") {
-                    UserDefaults.standard.set(SettingsSection.sync.rawValue, forKey: SettingsSection.storageKey)
-                    openSettings()
-                    dismiss()
+            // The buttons in one row; in two when their titles do not fit.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    settingsButton
+                    Spacer()
+                    syncButtons
                 }
-                .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                Spacer()
-                if service.account.isEnabled {
-                    if service.failure?.kind == .suspiciousDeletion {
-                        Button("Synchronize Anyway") { Task { await service.syncNow(allowMassDeletion: true) } }
-                            .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                            .disabled(service.isRunning)
-                    }
-                    Button("Sync Now") { Task { await service.syncNow() } }
-                        .buttonStyle(AppButtonStyle(.primary, palette: chrome))
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(service.isRunning)
+                VStack(alignment: .trailing, spacing: 8) {
+                    HStack { syncButtons }
+                    settingsButton
                 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .padding(16)
         .frame(width: 330)
+    }
+
+    private var settingsButton: some View {
+        Button("Settings…") {
+            UserDefaults.standard.set(SettingsSection.sync.rawValue, forKey: SettingsSection.storageKey)
+            openSettings()
+            dismiss()
+        }
+        .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+    }
+
+    @ViewBuilder private var syncButtons: some View {
+        if service.account.isEnabled {
+            if service.failure?.kind == .suspiciousDeletion {
+                Button("Synchronize Anyway") { Task { await service.syncNow(allowMassDeletion: true) } }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                    .disabled(service.isRunning)
+            }
+            Button("Sync Now") { Task { await service.syncNow() } }
+                .buttonStyle(AppButtonStyle(.primary, palette: chrome))
+                .keyboardShortcut(.defaultAction)
+                .disabled(service.isRunning)
+        }
     }
 
     private var headline: LocalizedStringKey { service.indicator.headline }

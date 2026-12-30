@@ -92,7 +92,7 @@ struct QueryRow<Content: View>: View {
             Text(title)
                 .chromeFont(12, .medium)
                 .foregroundStyle(chrome.muted)
-                .frame(width: 92, alignment: .leading)
+                .frame(width: 100, alignment: .leading)
                 .frame(minHeight: AppButtonStyle.height)
             VStack(alignment: .leading, spacing: 6) { content }
             Spacer(minLength: 0)

@@ -265,6 +265,25 @@ private struct MonthGridView: View {
     }
 }
 
+/// The column of the labels of the date picker: as wide as its longest label, so that none is cut in any language.
+enum DateLabelColumn {
+    static let keys = [
+        "date.time", "date.repeat", "recurrence.custom.every", "recurrence.custom.from", "recurrence.custom.ends",
+        "recurrence.custom.ends.until", "recurrence.custom.ends.count",
+    ]
+
+    static var width: CGFloat {
+        width(of: keys.map { Bundle.module.localizedString(forKey: $0, value: nil, table: nil) })
+    }
+
+    /// At least the width the English labels always had, at most what leaves room for the controls.
+    static func width(of labels: [String]) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: 12)
+        let widest = labels.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return min(max(52, widest.rounded(.up) + 1), 84)
+    }
+}
+
 /// The date picker (docs/07, "Výběr data a času"): the quick choices in a 2×2 grid, the calendar, a form with the
 /// time and the repeat in a column of labels, and the buttons at the bottom. The one component of the popover of
 /// the editor and of the popover of the due date of a task; it is as wide as its calendar.
@@ -389,7 +408,7 @@ public struct DatePickerPanel: View {
         Text(key, bundle: .module)
             .font(.system(size: 12))
             .foregroundStyle(palette.muted)
-            .frame(width: 52, alignment: .leading)
+            .frame(width: DateLabelColumn.width, alignment: .leading)
     }
 
     private var timeField: some View {
