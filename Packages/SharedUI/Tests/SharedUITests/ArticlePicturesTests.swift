@@ -152,6 +152,25 @@ private final class FakeNetwork: RemoteImageTransport, @unchecked Sendable {
         #expect(session.attachmentFailure == nil)
     }
 
+    @Test func aPictureThatCannotBeStoredIsTriedOnce() async throws {
+        let (folder, session) = try await start()
+        defer { session.stop() }
+        // The place of a GIF cannot be removed, so it is never stored; every try asks for the time once.
+        let address = "https://e.com/b.gif"
+        let picture = RemoteImageResponse(data: try SyntheticPhoto.data(.gif), mimeType: "image/gif")
+        let article = Array(repeating: "![B](\(address))", count: 5).joined(separator: "\n\n")
+        var tries = 0
+        session.now = {
+            tries += 1
+            return Date()
+        }
+        let written = session.storeArticlePictures(
+            [address: picture], of: article, since: Date(), note: "Resources/WebClips/Garden.md")
+        #expect(written == article)
+        #expect(tries == 1)
+        #expect(attachments(in: folder).isEmpty)
+    }
+
     // MARK: - Protected folder
 
     private func lockable() async throws -> (TempFolder, VaultSession) {

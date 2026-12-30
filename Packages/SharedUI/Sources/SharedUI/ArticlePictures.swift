@@ -101,8 +101,10 @@ extension VaultSession {
         defer { attachmentFailure = failure }
         var stored: [String: String] = [:]
         var used = Set<String>()
+        // Also a picture that cannot be stored is tried once, however often the article shows it.
+        var tried = Set<String>()
         let images = RemoteImages.find(in: article).filter { !$0.isHTML }
-        for image in images where stored[image.url] == nil {
+        for image in images where tried.insert(image.url).inserted {
             guard let response = pictures[image.url], let url = URL(string: image.url),
                 let fileExtension = RemoteImageFormat.fileExtension(for: response.data, mimeType: response.mimeType)
             else { continue }
