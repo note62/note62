@@ -1,18 +1,29 @@
 import Foundation
 
 extension VaultSettings {
-    /// Writes the templates folder and the daily template into `settings.json` (docs/03, #1093). The other keys of
-    /// the file stay; a value that is the default is taken out. A file that is not a JSON object is not overwritten,
-    /// neither is one that is not downloaded. It waits for a move of a folder that is just changing the same keys
-    /// (``Vault/move(from:to:)``).
-    public static func saveTemplates(folder: String, dailyTemplate: String?, to vault: Vault) throws {
+    /// Writes the templates folder into `settings.json` (docs/03, #1093). The other keys of the file stay, also the
+    /// daily template; the default is taken out. A file that is not a JSON object is not overwritten, neither is one
+    /// that is not downloaded. It waits for a move of a folder that is just changing the same file
+    /// (``Vault/move(from:to:)``) and keeps what the move wrote.
+    public static func saveTemplatesFolder(_ folder: String, to vault: Vault) throws {
         try vault.serializingFolderRoles(requireLock: false) { _ in
-            try writeTemplates(folder: folder, dailyTemplate: dailyTemplate, to: vault)
+            try write(to: vault) { setTemplatesFolder(folder, in: &$0) }
         }
     }
 
-    /// The part of ``saveTemplates(folder:dailyTemplate:to:)`` that runs under the lock (the caller holds it).
-    fileprivate static func writeTemplates(folder: String, dailyTemplate: String?, to vault: Vault) throws {
+    /// Writes the template of the daily notes, `nil` for none, like ``saveTemplatesFolder(_:to:)``.
+    public static func saveDailyTemplate(_ template: String?, to vault: Vault) throws {
+        try vault.serializingFolderRoles(requireLock: false) { _ in
+            try write(to: vault) { $0["dailyTemplate"] = template }
+        }
+    }
+
+    fileprivate static func setTemplatesFolder(_ folder: String, in object: inout [String: Any]) {
+        object["templatesFolder"] = folder == defaultTemplatesFolder ? nil : folder
+    }
+
+    /// Reads the file, changes its keys and writes it (the caller holds the lock).
+    fileprivate static func write(to vault: Vault, change: (inout [String: Any]) -> Void) throws {
         let components = [Vault.metadataFolderName, "settings.json"]
         let path = components.joined(separator: "/")
         let url = vault.rootURL.appendingPathComponent(path)
@@ -26,8 +37,7 @@ extension VaultSettings {
         } catch VaultError.notFound {
             // No settings yet. An evicted file is `notDownloaded`, not missing.
         }
-        object["templatesFolder"] = folder == defaultTemplatesFolder ? nil : folder
-        object["dailyTemplate"] = dailyTemplate
+        change(&object)
         let data = try JSONSerialization.data(
             withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         let directory = try vault.openDirectory([Vault.metadataFolderName], create: true, path: url.path)
@@ -73,7 +83,9 @@ extension Vault {
         guard let before else { return }
         let after = before.following(from: source, to: destination)
         guard after != before else { return }
-        try? VaultSettings.writeTemplates(
-            folder: after.templatesFolder, dailyTemplate: after.dailyTemplate, to: self)
+        try? VaultSettings.write(to: self) {
+            VaultSettings.setTemplatesFolder(after.templatesFolder, in: &$0)
+            $0["dailyTemplate"] = after.dailyTemplate
+        }
     }
 }
