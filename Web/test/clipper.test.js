@@ -3,7 +3,7 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, test } from "vitest";
 import fs from "node:fs";
-import { LIMITS, readPage } from "../clipper/article.js";
+import { LIMITS, largest, readPage } from "../clipper/article.js";
 import { OUT, script } from "../scripts/clipper.mjs";
 import { tokenRegExp } from "../src/task-grammar.js";
 
@@ -85,6 +85,19 @@ describe("links and pictures", () => {
     expect(text).toContain("![A](https://example.com/l.jpg)");
     expect(text).toContain("![B](https://example.com/w2.jpg)");
     expect(text).not.toContain("![C]");
+  });
+
+  test("a set of pictures is read however it is written, and fast", () => {
+    const text = markdown(
+      `<p><img srcset="/a,b.jpg 1x,/c.jpg 3x,  /d.jpg 2x" alt="A"> <img srcset="/only.jpg" alt="B">` +
+        ` <img srcset="/x.jpg, /y.jpg 2x" alt="C"></p>`,
+    );
+    expect(text).toContain("![A](https://example.com/c.jpg)");
+    expect(text).toContain("![B](https://example.com/only.jpg)");
+    expect(text).toContain("![C](https://example.com/y.jpg)");
+    const start = performance.now();
+    expect(largest(",".repeat(200000), "https://example.com/")).toBeNull();
+    expect(performance.now() - start).toBeLessThan(500);
   });
 
   test("a tracking pixel is left out", () => {
@@ -172,6 +185,24 @@ describe("tables", () => {
     const row = "<tr><td>1</td><td>2</td></tr>";
     const text = markdown(`<table><caption>Harvest in <b>kilograms</b></caption>${row}${row}</table>`);
     expect(text).toContain("Harvest in **kilograms**\n\n| 1 | 2 |\n| --- | --- |\n| 1 | 2 |");
+  });
+
+  test("values under a spanning cell stay in their columns", () => {
+    const text = markdown(
+      `<table><tr><th rowspan="2">Country</th><th colspan="2">Cities</th></tr><tr><th>First</th><th>Second</th></tr>` +
+        `<tr><td rowspan="2">France</td><td>Paris</td><td>1</td></tr><tr><td>Lyon</td><td>2</td></tr></table>`,
+    );
+    expect(text).toContain(
+      "| Country | Cities |  |\n| --- | --- | --- |\n|  | First | Second |\n| France | Paris | 1 |\n|  | Lyon | 2 |",
+    );
+  });
+
+  test("huge spans give the text of the table, not a huge table", () => {
+    const row = `<tr><td colspan="1000" rowspan="1000">a</td><td>b</td></tr>`;
+    const text = markdown(`<table>${row.repeat(300)}</table>`);
+    expect(text).not.toContain("|");
+    expect(text).toContain("a");
+    expect(text.length).toBeLessThan(10000);
   });
 
   test("a table used for layout gives its content, no HTML", () => {
