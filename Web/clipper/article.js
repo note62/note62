@@ -106,6 +106,28 @@ function grid(table) {
   return rows;
 }
 
+/**
+ * `text` with a backslash before every pipe that would end a table cell. The table parser of Note62 keeps a pipe inside
+ * a code span of single backticks, where a backslash would be shown, so this reads the backticks the way it does.
+ */
+function escapePipes(text) {
+  let result = "";
+  let code = false;
+  let long = 0;
+  let escaped = false;
+  for (const [token] of text.matchAll(/`+|\\|\||[^`\\|]+/g)) {
+    if (token === "|" && !code && !escaped) result += "\\";
+    if (token.length > 1 && token[0] === "`") {
+      if (!code) long = long === 0 ? token.length : long === token.length ? 0 : long;
+    } else if (token === "`" && (code || (!escaped && long === 0))) {
+      code = !code;
+    }
+    escaped = token === "\\";
+    result += token;
+  }
+  return result;
+}
+
 function converter(base) {
   const service = new TurndownService({
     headingStyle: "atx",
@@ -187,7 +209,7 @@ function converter(base) {
         rows.length < 2 || columns < 2 || node.querySelector("table, pre, ul, ol, blockquote, h1, h2, h3, h4, h5, h6");
       if (isLayout) return `\n\n${content}\n\n`;
       const cell = (element) =>
-        element === null ? "" : oneLine(convert(element)).replace(/(?<!\\)\|/g, "\\|");
+        element === null ? "" : escapePipes(oneLine(convert(element)));
       const line = (row) => `| ${row.map(cell).join(" | ")} |`;
       const lines = rows.map(line);
       // Only the first row says how many columns there are; filling up the others could multiply the page.
