@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Testing
+import VaultKit
 
 @testable import SharedUI
 
@@ -98,8 +99,8 @@ import Testing
         #expect(NoteFolderPath.text(ofNoteAt: nil) == "")
     }
 
-    /// Every label is in the catalog of the iOS app in both languages, and fits on one line.
-    @Test(arguments: RailItem.allCases) func labelsFitInBothLanguages(item: RailItem) throws {
+    /// Every label is in the catalog of the iOS app in every language, and fits on one line.
+    @Test(arguments: RailItem.allCases) func labelsFitInEveryLanguage(item: RailItem) throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -109,7 +110,7 @@ import Testing
         let entry = try #require(strings[item.labelKey] as? [String: Any])
         let localizations = try #require(entry["localizations"] as? [String: Any])
 
-        for language in ["en", "cs"] {
+        for language in TextLanguage.allCases.map(\.rawValue) {
             let localization = try #require(localizations[language] as? [String: Any])
             let unit = try #require(localization["stringUnit"] as? [String: Any])
             let text = try #require(unit["value"] as? String)

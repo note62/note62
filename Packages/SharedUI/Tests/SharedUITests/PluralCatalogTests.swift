@@ -1,6 +1,7 @@
 import AgentKit
 import Foundation
 import Testing
+import VaultKit
 
 @testable import SharedUI
 
@@ -96,6 +97,29 @@ import Testing
     ]
 
     private static let counts = [1, 2, 5, 21]
+
+    /// The plural forms a text needs in a language (CLDR). A new language is asked for here by the compiler.
+    private static func categories(_ language: TextLanguage) -> Set<String> {
+        switch language {
+        case .english: ["one", "other"]
+        case .czech: ["one", "few", "many", "other"]
+        }
+    }
+
+    /// A text with plural forms has all of them in every language of the app.
+    @Test(arguments: ["Note62-macOS", "Note62-iOS"])
+    func pluralFormsAreCompleteInEveryLanguage(app: String) throws {
+        var checked = 0
+        for (key, value) in try Self.catalog(app) {
+            guard let entry = value as? [String: Any], Self.forms(entry, "en") != nil else { continue }
+            for language in TextLanguage.allCases {
+                let forms = Self.forms(entry, language.rawValue).map { Set($0.keys) }
+                #expect(forms == Self.categories(language), "\(key) in \(language) of \(app)")
+            }
+            checked += 1
+        }
+        #expect(checked > 40)
+    }
 
     @Test(arguments: ["Note62-macOS", "Note62-iOS"])
     func textsWithACountReadCorrectly(app: String) throws {
