@@ -28,9 +28,10 @@ private func definition(_ text: String) throws -> ViewDefinition {
         #expect(ViewBar.tooltip(of: .filter, activity: .text("title ↑")) == "\(filter): title ↑")
     }
 
-    @Test func aNarrowBarLosesTheTitlesFirstAndTheStateLast() {
-        #expect(ViewBarDetail.allCases.map(\.showsTitles) == [true, false, false])
-        #expect(ViewBarDetail.allCases.map(\.showsState) == [true, true, false])
+    @Test func aNarrowBarLosesTheTitlesThenTheStateAndThenTheActions() {
+        #expect(ViewBarDetail.allCases.map(\.showsTitles) == [true, false, false, false])
+        #expect(ViewBarDetail.allCases.map(\.showsState) == [true, true, false, false])
+        #expect(ViewBarDetail.allCases.map(\.showsActions) == [true, true, true, false])
     }
 
     @Test func aViewWithNothingSetShowsNothingOnItsButtons() throws {

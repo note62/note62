@@ -56,9 +56,12 @@ public enum ViewBarDetail: CaseIterable, Sendable {
     case icons
     /// The state of saving is not shown either; Save says that there is something to save, and VoiceOver reads it.
     case iconsWithoutState
+    /// Advanced and Save As… are in a menu, so that Save is whole (#1579).
+    case menu
 
     public var showsTitles: Bool { self == .everything }
-    public var showsState: Bool { self != .iconsWithoutState }
+    public var showsState: Bool { self == .everything || self == .icons }
+    public var showsActions: Bool { self != .menu }
 }
 
 public enum ViewBar {
