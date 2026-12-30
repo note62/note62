@@ -55,6 +55,8 @@ describe("the main picture", () => {
     ["a lazy address over a placeholder", `class="lazy" src="/blank.gif" data-src="${sized("bed", 1400)}"`],
     ["a lazy address of a service", `src="/blank.gif" data-src="https://cdn.example/image?file=bed.jpg"`, "https://cdn.example/image?file=bed.jpg"],
     ["a lazy address without a file", `class="lazyload" src="/blank.gif" data-src="https://cdn.example/7"`, "https://cdn.example/7"],
+    ["another attribute", `class="lazyload" src="/blank.gif" data-id="7" data-url="/real.jpg?a=1"`, "https://news.example/real.jpg?a=1"],
+    ["a set in another attribute", `src="data:image/gif;base64,R0" data-sizes-of="/s.jpg 300w, /l.jpg 900w"`, "https://news.example/l.jpg"],
     ["a small src beside a set", `src="${sized("bed", 320)}" srcset="${set("bed")}"`],
   ])("is found from %s", (_, attributes, address = `https:${sized("bed", 1400)}`) => {
     expect(pictures(markdown(news(attributes)))).toEqual([address]);

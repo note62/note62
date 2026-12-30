@@ -52,6 +52,13 @@ export function largest(srcset, base) {
 const LAZY_SETS = ["data-srcset", "data-lazy-srcset"];
 const LAZY = ["data-src", "data-lazy-src", "data-original"];
 const FILE = /\.(?:jpe?g|png|webp|avif|gif|heic)$/i;
+const HAS_FILE = /\.(?:jpe?g|png|webp|avif|gif|heic)\b/i;
+
+/** Whether `value` of an attribute is the address of a picture or a set of them, not a text or data. */
+function namesPicture(value) {
+  const [address, size] = value.trim().split(/\s+/, 2);
+  return HAS_FILE.test(address) && !/["'{}]/.test(address) && (!size || /^[\d.]+[xw],?$/.test(size));
+}
 
 /** The address of `image`: from its set, a lazy attribute, `src`, or the sources of its `picture`. */
 export function pictureAddress(image, base) {
@@ -68,13 +75,22 @@ export function pictureAddress(image, base) {
   };
   const own = set(image);
   if (own) return own;
-  const lazy = LAZY.map(read).find(Boolean);
+  const source = read("src");
+  const isLazy = /lazy/i.test(image.getAttribute("class"));
+  let lazy = LAZY.map(read).find(Boolean);
+  if (!lazy && (isLazy || !source)) {
+    // Every library has its own attribute: one that holds the address of a picture, or a set of them.
+    const value = Array.from(image.attributes)
+      .filter(({ name, value }) => name.startsWith("data-") && value.length <= LIMITS.attribute)
+      .find(({ value }) => namesPicture(value))?.value;
+    lazy = largest(value, base);
+  }
   // `src` is only a placeholder then. A service of pictures may have the name of the file anywhere in the address.
-  if (lazy && (/\.(?:jpe?g|png|webp|avif|gif|heic)\b/i.test(lazy) || /lazy/i.test(image.getAttribute("class")))) return lazy;
-  const plain = read("src") ?? lazy;
+  if (lazy && (isLazy || HAS_FILE.test(lazy))) return lazy;
+  const plain = source ?? lazy;
   if (plain || image.parentNode?.nodeName !== "PICTURE") return plain ?? null;
-  for (const source of image.parentNode.children) {
-    const address = source.nodeName === "SOURCE" && set(source);
+  for (const other of image.parentNode.children) {
+    const address = other.nodeName === "SOURCE" && set(other);
     if (address) return address;
   }
   return null;
