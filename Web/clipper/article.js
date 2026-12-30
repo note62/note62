@@ -17,6 +17,8 @@ const LANGUAGES = new Set(
   ).split(" "),
 );
 
+const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"];
+
 /** `address` in a Markdown link: what an address may hold and Markdown or Note62 would read as a mark is escaped. */
 function destination(address) {
   return address
@@ -150,7 +152,7 @@ function converter(base) {
   });
 
   service.addRule("heading", {
-    filter: ["h1", "h2", "h3", "h4", "h5", "h6"],
+    filter: HEADINGS,
     replacement: (content, node) => `\n\n${"#".repeat(Number(node.nodeName[1]))} ${oneLine(content)}\n\n`,
   });
 
@@ -253,6 +255,19 @@ function prepare(element) {
   }
 }
 
+/** The note has the title of the article as its heading of level 1, so the highest one of `element` gets level 2. */
+function lowerHeadings(element) {
+  const headings = Array.from(element.querySelectorAll(HEADINGS.join())).filter((heading) => heading.textContent.trim());
+  const highest = headings.reduce((level, heading) => Math.min(level, Number(heading.nodeName[1])), 6);
+  if (highest === 2) return;
+  for (const heading of headings) {
+    const level = Math.min(6, Number(heading.nodeName[1]) + 2 - highest);
+    const other = element.ownerDocument.createElement(`h${level}`);
+    while (heading.firstChild) other.append(heading.firstChild);
+    heading.replaceWith(other);
+  }
+}
+
 const BLOCKS = new Set(
   (
     "ADDRESS ARTICLE ASIDE BLOCKQUOTE BR CAPTION DD DIV DL DT FIGCAPTION FIGURE FOOTER H1 H2 H3 H4 H5 H6 HEADER HR LI " +
@@ -301,6 +316,7 @@ function readArticle(document) {
   if (!found?.content) return null;
   addMainPicture(document, found.content, found.title);
   prepare(found.content);
+  lowerHeadings(found.content);
   const markdown = converter(document.baseURI)(found.content);
   if (!markdown || new TextEncoder().encode(markdown).length > LIMITS.markdownBytes) return null;
   return { title: found.title, markdown, preview: plainPreview(found.content) };

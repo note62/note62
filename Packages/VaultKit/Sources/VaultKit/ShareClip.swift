@@ -140,19 +140,26 @@ public enum WebClipNote {
     public static func fileName(title: String, url: URL?) -> String {
         let name = shorten(clean(title))
         if !name.isEmpty { return name }
-        let host = url?.host() ?? ""
-        let domain = shorten(clean(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host))
+        let domain = shorten(clean(url.map(siteName) ?? ""))
         return domain.isEmpty ? "Web clip" : domain
     }
 
     /// The text of the note: the frontmatter (`source_url`, `captured`, `type: source`, `tags`), the link, the
-    /// comment, the selection as a quote and the article.
+    /// comment, the selection as a quote and the article. With an article the title is a heading above the link, whose
+    /// text is then the name of the site (#1586).
     /// `id` (the identity of the record in the mailbox) is written as `share_id`, so an interrupted import is
     /// recognized by the note it already made. `files`: the links to the contact cards that came with the address.
     public static func text(for clip: ShareClip, url: URL, id: String? = nil, files: [String] = []) -> String {
         var lines = frontmatter(
             for: clip, id: id, source: ["source_url: \(quoted(url.absoluteString))"], type: ["type: source"])
-        lines.append(link(title: displayTitle(clip, url: url), url: url))
+        let article = paragraph(clip.article)
+        if article == nil {
+            lines.append(link(title: displayTitle(clip, url: url), url: url))
+        } else {
+            let site = siteName(of: url)
+            let title = plainText(clip.title)
+            lines += ["# " + (title.isEmpty ? plainText(site) : title), "", link(title: site, url: url)]
+        }
         if let comment = paragraph(clip.comment) {
             lines.append("")
             lines.append(comment)
@@ -163,7 +170,7 @@ public enum WebClipNote {
             lines.append("")
             lines.append(quote)
         }
-        if let article = paragraph(clip.article) { lines += ["", article] }
+        if let article { lines += ["", article] }
         if !files.isEmpty {
             lines.append("")
             lines += files
@@ -241,6 +248,37 @@ public enum WebClipNote {
         )
         .trimmingCharacters(in: .whitespacesAndNewlines)
         return result.isEmpty ? nil : result
+    }
+
+    /// The host of `url` without `www.`.
+    private static func siteName(of url: URL) -> String {
+        let host = url.host() ?? ""
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
+    /// `text` of a page on one line of Markdown, in which nothing but text is made of it: no link, also of a bare
+    /// address, no embed, tag, HTML, code, math, comment or formatting. A mark that means nothing where it is stays
+    /// without a backslash.
+    static func plainText(_ text: String) -> String {
+        let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let marks = Array(line.unicodeScalars.filter { $0.properties.generalCategory != .control })
+        var result = String.UnicodeScalarView()
+        for (index, mark) in marks.enumerated() {
+            let before = index > 0 ? marks[index - 1] : " "
+            let after = index + 1 < marks.count ? marks[index + 1] : " "
+            let isMark =
+                switch mark {
+                case "\\", "`", "*", "_", "[", "]", "<", "$", "^", "|", "~", "{", "#": true
+                case "%", "=": before == mark || after == mark
+                case "&", "@": after != " "
+                case ":": after != " " && !("0"..."9").contains(after)
+                case ".": String(String.UnicodeScalarView(marks[..<index].suffix(3))).lowercased() == "www"
+                default: false
+                }
+            if isMark { result.append("\\") }
+            result.append(mark)
+        }
+        return String(result)
     }
 
     private static func displayTitle(_ clip: ShareClip, url: URL) -> String {

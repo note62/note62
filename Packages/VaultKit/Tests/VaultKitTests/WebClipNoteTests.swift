@@ -136,14 +136,35 @@ import Testing
 
     // MARK: Article
 
-    @Test func theArticleComesAfterTheLinkTheCommentAndTheSelection() throws {
+    @Test func theArticleComesAfterTheHeadingTheLinkTheCommentAndTheSelection() throws {
         var article = clip(selection: "Marked")
         article.comment = "Read later"
         article.article = "\n## Soil\r\n\nA deep bed.\n"
         let text = WebClipNote.text(for: article, url: try #require(page))
         #expect(
             text.hasSuffix(
-                "[Fancy page](https://www.example.com/a/b?x=1)\n\nRead later\n\n> Marked\n\n## Soil\n\nA deep bed.\n"))
+                "---\n\n# Fancy page\n\n[example.com](https://www.example.com/a/b?x=1)\n\nRead later\n\n> Marked"
+                    + "\n\n## Soil\n\nA deep bed.\n"))
+    }
+
+    @Test func anArticleWithoutATitleHasTheSiteAsItsHeading() throws {
+        var article = clip(title: " \n")
+        article.article = "Text"
+        #expect(WebClipNote.text(for: article, url: try #require(page)).contains("\n# example.com\n\n[example.com]("))
+    }
+
+    @Test(arguments: [
+        ("One\r\ntwo\u{2028}three\u{0}", "One two three"),
+        ("![[Secret]] [a](b) <b>", "!\\[\\[Secret\\]\\] \\[a\\](b) \\<b>"),
+        ("#tag C# `x` $1$ *a* _b_ ##", "\\#tag C\\# \\`x\\` \\$1\\$ \\*a\\* \\_b\\_ \\#\\#"),
+        ("%%x%% ==y== ~~z~~ ^id &lt;", "\\%\\%x\\%\\% \\=\\=y\\=\\= \\~\\~z\\~\\~ \\^id \\&lt;"),
+        ("https://e.example WWW.e.example a@e.example", "https\\://e.example WWW\\.e.example a\\@e.example"),
+        ("Q & A: 100 % at 12:30, a = b!", "Q & A: 100 % at 12:30, a = b!"),
+    ])
+    func aTitleIsOnlyTextInTheHeading(title: String, heading: String) throws {
+        var article = clip(title: title)
+        article.article = "Text"
+        #expect(WebClipNote.text(for: article, url: try #require(page)).contains("\n# \(heading)\n\n[example.com]("))
     }
 
     @Test func aRecordOfAnOlderBuildHasNoArticle() throws {

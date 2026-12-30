@@ -69,7 +69,7 @@ The record of the mailbox (`ShareClip`) also carries what the iPhone and the iPa
 
 **Mac:** the same script, choice and pictures in the window "Add to WebClips". Apple documents the script for Share extensions of macOS too ([App Extension Keys](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/AppExtensionKeys.html)); when Safari does not run it, the window offers the link as before.
 
-**Record and note:** `ShareClip.article` holds the Markdown with the web addresses of the pictures. The note has the link, the comment, the selected text as a quote and the article.
+**Record and note:** `ShareClip.article` holds the Markdown with the web addresses of the pictures. The note has the title of the article as a heading of level 1, under it the link with the name of the site as its text (`[example.com](https://example.com/article)`), the comment, the selected text as a quote and the article, whose headings start at level 2. In the heading the title is only text: nothing in it makes a link, a tag, an embed or formatting, and it stays on one line. With **Link Only** the text of the link is the title and there is no heading.
 
 **Pictures:** the app downloads them when it takes the record (`ArticlePictures`), not the extension, which has little memory and closes on Save.
 
