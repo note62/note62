@@ -81,16 +81,21 @@ export function largest(srcset, base) {
  */
 function grid(table) {
   const span = (cell, name) => Math.max(1, Math.min(1000, Number(cell.getAttribute(name)) || 1));
+  const left = new Map(); // by part of the table: its rows from the current one on, a cell reaches no further
+  for (const { parentNode } of table.rows) left.set(parentNode, (left.get(parentNode) ?? 0) + 1);
   const covered = []; // by column: how many of the next rows a cell above reaches into
   const rows = [];
   let size = 0;
   for (const row of table.rows) {
     const line = [];
     const below = [];
+    const rest = left.get(row.parentNode);
+    left.set(row.parentNode, rest - 1);
     for (const cell of row.cells) {
       while (covered[line.length] > 0) line.push(null);
       const width = span(cell, "colspan");
-      const height = span(cell, "rowspan");
+      // Zero is a span to the end of the part.
+      const height = /^\s*0+\s*$/.test(cell.getAttribute("rowspan")) ? rest : Math.min(rest, span(cell, "rowspan"));
       for (let i = 0; i < width; i++) {
         if (height > 1) below.push([line.length, height]);
         line.push(i === 0 ? cell : null);
@@ -131,7 +136,7 @@ function escapePipes(text) {
 function converter(base) {
   const service = new TurndownService({
     headingStyle: "atx",
-    hr: "---",
+    hr: "***", // `---` at the beginning would open frontmatter
     bulletListMarker: "-",
     codeBlockStyle: "fenced",
   });
@@ -145,9 +150,9 @@ function converter(base) {
       .replace(/(?<![\p{L}\p{N}_\\])#(?=[^\s#]|$)/gu, "\\#")
       .replace(/\$/g, "\\$")
       .replace(/%(?=%|$)|(?<=%)%|^%/g, "\\%")
-      .replace(/=(?==|$)|(?<==)=|(?<!\\)^=/g, "\\=")
+      .replace(/(?<!\\)=(?==|$)|(?<==)=|^=/g, "\\=")
       .replace(/(^|\s)\^/g, "$1\\^")
-      .replace(/~(?=~|$)|(?<=~)~|^~/g, "\\~")
+      .replace(/(?<!\\)~(?=~|$)|(?<=~)~|^~/g, "\\~")
       .replace(/\|/g, "\\|")
       .replace(/^(\d+)\)/, "$1\\)")
       .replace(/^\+$/, "\\+")
@@ -163,6 +168,8 @@ function converter(base) {
     replacement: (content, node) => {
       const href = webAddress(node.getAttribute("href"), base);
       const text = oneLine(content);
+      // The mark of a heading that links to itself.
+      if (/^(\\?#|¶|§)?$/.test(text) && node.closest("h1, h2, h3, h4, h5, h6")) return "";
       return href && text ? `[${text}](${destination(href)})` : content;
     },
   });
@@ -178,6 +185,11 @@ function converter(base) {
     },
   });
 
+  service.addRule("heading", {
+    filter: ["h1", "h2", "h3", "h4", "h5", "h6"],
+    replacement: (content, node) => `\n\n${"#".repeat(Number(node.nodeName[1]))} ${oneLine(content)}\n\n`,
+  });
+
   // `prepare` made its content one text and its class the language.
   service.addRule("code", {
     filter: "pre",
@@ -190,8 +202,8 @@ function converter(base) {
 
   service.addRule("inlineCode", {
     filter: "code",
-    replacement: (content) => {
-      const code = content.replace(/[\r\n]+/g, " ");
+    replacement: (_, node) => {
+      const code = node.textContent.replace(/[\r\n]+/g, " ");
       if (!code.trim()) return code;
       const marks = fence(code, 1);
       const space = /^[` ]|[` ]$/.test(code) ? " " : "";
@@ -206,7 +218,10 @@ function converter(base) {
       const rows = grid(node) ?? [];
       const columns = Math.max(0, ...rows.map((row) => row.length));
       const isLayout =
-        rows.length < 2 || columns < 2 || node.querySelector("table, pre, ul, ol, blockquote, h1, h2, h3, h4, h5, h6");
+        rows.length < 2 ||
+        columns < 2 ||
+        node.querySelector("table, pre, blockquote, h1, h2, h3, h4, h5, h6") ||
+        (node.querySelector("ul, ol") && !node.querySelector("th"));
       if (isLayout) return `\n\n${content}\n\n`;
       const cell = (element) =>
         element === null ? "" : escapePipes(oneLine(convert(element)));
@@ -260,10 +275,15 @@ function prepare(element) {
     const classes = `${pre.querySelector("code")?.getAttribute("class") ?? ""} ${pre.getAttribute("class") ?? ""}`;
     const named = /(?:^|\s)(?:language|lang)-([\w+#-]+)/.exec(classes)?.[1].toLowerCase();
     for (const line of pre.querySelectorAll("br")) line.replaceWith("\n");
+    // Lines that are blocks have no new line between them in the text.
+    for (const { nextSibling, lastChild } of pre.querySelectorAll("div, p, li, tr")) {
+      if (nextSibling && !nextSibling.data?.startsWith("\n") && !lastChild?.data?.endsWith("\n")) nextSibling.before("\n");
+    }
     // A lone carriage return is a new line in Markdown too: it would leave the list or the quote the code is in.
     pre.textContent = pre.textContent.replace(/\r\n?/g, "\n");
     pre.setAttribute("class", LANGUAGES.has(named) ? named : "");
   }
+  for (const line of element.querySelectorAll("code br")) line.replaceWith("\n");
   for (const list of element.querySelectorAll("ol[start]")) {
     if (!/^\d{1,8}$/.test(list.getAttribute("start"))) list.removeAttribute("start");
   }
