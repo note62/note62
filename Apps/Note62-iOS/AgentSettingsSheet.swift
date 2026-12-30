@@ -39,7 +39,7 @@ struct AgentSettingsSheet: View {
                 }
                 RemoteAgentsSection(settings: settings, vaultID: vaultID)
                 AgentVaultRulesSection(session: session, openNote: openNote, showsWizard: $showsWizard)
-                AgentPrivacySection(settings: settings, vaultID: vaultID)
+                AgentPrivacySection(settings: settings, session: session)
                 AgentConversationsSection(settings: settings, vaultID: vaultID)
             }
             .flatForm()

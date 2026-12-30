@@ -118,6 +118,8 @@ final class ItemTracking {
     var lastTrashed: TrashedItem?
     let undoBar = UndoBarVisibility()
     var pathChange = PathChange()
+    /// ``VaultSession/folderIcon(atPath:)``.
+    var specialFolders = SpecialFolders()
     /// ``VaultSession/unmarkedJournals``.
     var unmarkedJournals: [String] = []
     /// The entries that are being written in the pages of the journals (``VaultSession/journalDraft(in:)``).

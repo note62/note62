@@ -9,6 +9,7 @@ import ThemeKit
 struct PrivacySection: View {
     let vaultID: UUID?
     @Environment(AgentSettingsModel.self) private var settings
+    @Environment(ActiveSync.self) private var activeSync
     @Environment(\.chrome) private var chrome
     @State private var folderField = ""
 
@@ -21,7 +22,7 @@ struct PrivacySection: View {
             }
             ForEach(folders, id: \.self) { folder in
                 HStack {
-                    Label(folder, icon: .folder).chromeFont(12.5)
+                    Label(folder, icon: activeSync.session?.folderIcon(atPath: folder) ?? .folder).chromeFont(12.5)
                     Spacer()
                     AppIconButton(.minusCircle, label: "Remove the folder “\(folder)”") {
                         settings.removeExcludedFolder(folder, for: vaultID)

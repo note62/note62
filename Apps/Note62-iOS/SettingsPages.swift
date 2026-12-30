@@ -127,7 +127,9 @@ struct FolderRolesSettingsPage: View {
             Picker("Templates folder", selection: folder) {
                 // The value of the picker draws the icon against the text, without any space: an en space keeps them
                 // apart.
-                ForEach(session.templateFolderChoices, id: \.self) { Label("\u{2002}" + $0, icon: .folder).tag($0) }
+                ForEach(session.templateFolderChoices, id: \.self) {
+                    Label("\u{2002}" + $0, icon: session.folderIcon(atPath: $0)).tag($0)
+                }
             }
             Picker("Daily note template", selection: binding(session.dailyTemplatePath, session.setDailyTemplate)) {
                 Text("None").tag("")
@@ -161,7 +163,7 @@ struct FolderRolesSettingsPage: View {
             if role == .journal { Text("Don’t use").tag(RoleChoice.dontUse) }
             Divider()
             ForEach(model.folders(for: role), id: \.self) { name in
-                Label(name, icon: .folder).tag(RoleChoice.folder(name))
+                Label(name, icon: session.folderIcon(atPath: name)).tag(RoleChoice.folder(name))
             }
         }
     }

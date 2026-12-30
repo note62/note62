@@ -274,6 +274,14 @@ struct AppearanceSettingsView: View {
                 hint: String(localized: "Dimmed folders hint")
             ) { appearance.setDimFolders($0) }
             .padding(14)
+            SettingsBoxDivider()
+            SettingsRow("Dim the Archive") {
+                Toggle(
+                    "Dim the Archive",
+                    isOn: Binding(get: { appearance.settings.dimsArchive }, set: { appearance.setDimsArchive($0) })
+                )
+                .labelsHidden()
+            }
         }
     }
 

@@ -59,6 +59,8 @@ public struct AppearanceSettings: Sendable, Codable, Equatable {
     /// The dimmed folders (paths from the vault root). Paths in the vault, not a look, so one list for every
     /// theme and both palettes.
     public var dimFolders: [String] = []
+    /// The folder with the role Archive is dimmed too (#1536); the list above does not name it.
+    public var dimsArchive = true
     /// Folder names in bold in the sidebar. A setting of the app, the same for every theme.
     public var boldFolders = true
     /// The icon in the Dock while the app runs (#927); the default is the icon of the app.
@@ -94,6 +96,7 @@ public struct AppearanceSettings: Sendable, Codable, Equatable {
         } else {
             migrateBoldFolders()
         }
+        dimsArchive = (try? container.decodeIfPresent(Bool.self, forKey: .dimsArchive)) ?? defaults.dimsArchive
         dockIcon = (try? container.decodeIfPresent(DockIconStyle.self, forKey: .dockIcon)) ?? defaults.dockIcon
         menuBarIcon =
             (try? container.decodeIfPresent(MenuBarIconStyle.self, forKey: .menuBarIcon)) ?? defaults.menuBarIcon
@@ -336,6 +339,11 @@ public final class AppearanceModel {
     /// The dimmed folders (paths from the vault root), for every theme; the list is cleaned.
     public func setDimFolders(_ folders: [String]) {
         update { $0.dimFolders = AppearanceSettings.cleaned(folders) }
+    }
+
+    /// Whether the folder with the role Archive is dimmed, for every theme.
+    public func setDimsArchive(_ enabled: Bool) {
+        update { $0.dimsArchive = enabled }
     }
 
     /// Stores the value of an option of a theme; a value the option does not accept is refused.

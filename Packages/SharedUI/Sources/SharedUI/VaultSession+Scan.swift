@@ -9,8 +9,9 @@ extension VaultSession {
     /// Rescans the whole vault.
     public func reload() async {
         let vault = vault
-        let result = await OffMain.job { Self.scanAll(vault) }.value
+        let (result, journals) = await OffMain.job { (Self.scanAll(vault), JournalStore(vault: vault).marks()) }.value
         refreshLockedFolders()
+        followJournals(journals)
         switch result {
         case .success(let tree):
             scanFailure = nil

@@ -70,7 +70,7 @@ struct SpotlightSettingsPage: View {
                     textSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
                 row {
-                    Label(folder, icon: .folder)
+                    Label(folder, icon: session.folderIcon(atPath: folder))
                     if !textSize.isAccessibilitySize { Spacer() }
                     ActionButton(title: "Include Again") {
                         settings = SpotlightSettingsStore.update { $0.include(folder: folder) }
@@ -78,7 +78,9 @@ struct SpotlightSettingsPage: View {
                 }
             }
             NavigationLink("Exclude Folder…") {
-                ExcludableFolders(folders: settings.excludableFolders(among: session.allFolders)) { folder in
+                ExcludableFolders(
+                    session: session, folders: settings.excludableFolders(among: session.allFolders)
+                ) { folder in
                     settings = SpotlightSettingsStore.update { $0.exclude(folder: folder) }
                 }
                 .flatBack()
@@ -116,6 +118,7 @@ private struct JournalOfShortcuts: View {
 
 /// The folders of the open vault that can still be excluded; a tap excludes one and goes back.
 private struct ExcludableFolders: View {
+    let session: VaultSession
     let folders: [String]
     let exclude: (String) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -131,7 +134,7 @@ private struct ExcludableFolders: View {
                     exclude(folder)
                     dismiss()
                 } label: {
-                    Label(folder, icon: .folder)
+                    Label(folder, icon: session.folderIcon(atPath: folder))
                 }
             }
         }

@@ -48,7 +48,9 @@ import VaultKit
         let agents = try #require(session.root.item(at: "Templates/AGENTS.md"))
         #expect(session.noteIcon(of: agents) == .agent)
         let parent = try #require(session.root.item(at: "Templates"))
-        #expect(session.noteIcon(of: parent) == .folder)
+        #expect(session.noteIcon(of: parent) == .template, "the folder itself (#1536)")
+        let nested = try #require(session.root.item(at: "Templates/Work"))
+        #expect(session.noteIcon(of: nested) == .folder)
     }
 
     @Test func anotherFolderInTheSettingsShowsAtOnce() async throws {

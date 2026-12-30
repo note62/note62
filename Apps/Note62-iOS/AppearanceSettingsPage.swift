@@ -116,6 +116,9 @@ struct AppearanceSettingsPage: View {
                     appearance.setDimFolders($0)
                 }
             }
+            Toggle(
+                "Dim the Archive",
+                isOn: Binding(get: { appearance.settings.dimsArchive }, set: { appearance.setDimsArchive($0) }))
         } header: {
             Text("Sidebar Folders")
         } footer: {

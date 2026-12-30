@@ -159,15 +159,16 @@ extension VaultSession {
                 try? await Task.sleep(for: interval)
                 guard !Task.isCancelled, let self else { return }
                 let saves = settingsSaves
-                let read = await Task.detached(priority: .utility) {
+                let (read, journals) = await Task.detached(priority: .utility) {
                     vault.refreshFolderRoles()
-                    return await readSettings(vault)
+                    return (await readSettings(vault), JournalStore(vault: vault).marks())
                 }.value
                 // `settings.json` changes outside this window too (the templates, #1093). A file that is not
                 // downloaded says nothing, and neither does a read that this window has saved over meanwhile: what
                 // is loaded stays. Nothing is set when nothing changed, so observers are not woken every interval.
                 let current = saves == settingsSaves ? read : nil
                 applyFolderRoles(to: current ?? loadedSettings)
+                followJournals(journals)
                 refreshHomePage()
                 // The watcher does not report the marks either: one that was asked for may be here.
                 if !protection.marks.isComplete { refreshLockedFolders() }
@@ -188,6 +189,7 @@ extension VaultSession {
         if resolved != settings { settings = resolved }
         let enabled = !vault.folderRoles.isUnused(.journal)
         if enabled != dailyNotesEnabled { dailyNotesEnabled = enabled }
+        followFolderRoles()
         // The tasks of the archive and of the folders "Tasks only in notes" stay out of the overviews: another folder
         // (or none) changes what they hold. The index reads the roles itself, so the views, the counts and the tags
         // only have to read again.
