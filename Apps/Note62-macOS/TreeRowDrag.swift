@@ -13,10 +13,13 @@ struct TreeRowDrag: ViewModifier {
 
     func body(content: Content) -> some View {
         let item = DraggedItem(vault: vault, path: path)
+        // The tree marks where the item will land, for which it has to know what is dragged.
         if chrome.paintsGradient {
-            content.draggable(item) { LiftedItem(title: title, icon: icon, palette: chrome) }
+            content.draggable(RunningTreeDrag.shared.start(item)) {
+                LiftedItem(title: title, icon: icon, palette: chrome)
+            }
         } else {
-            content.draggable(item)
+            content.draggable(RunningTreeDrag.shared.start(item))
         }
     }
 }

@@ -475,6 +475,23 @@ The iPad has the same tree (#1229): the files directly in the vault are below th
 - **Drag and drop**: notes and folders can be dragged onto a folder; onto a folder of the tree or a file in it (which stands for its folder), by the rules of the Mac: a folder does not go into itself, one item is moved through the dialog when other notes change, a selection at once, links are updated.
 - **Undo** of a rename and a move: a bar with Undo (as on the Mac), and ⌘Z and the undo gestures of the system while no text has the focus; the same for the move to the trash. In the editor undo stays with the text. It refuses when a note was changed meanwhile.
 
+## Dragging over the tree (#1548)
+
+While items are dragged over the tree of the Mac, the iPhone or the iPad, it shows where a drop will put them: a border in the accent color of the theme with a light tint behind it.
+
+| Under the pointer | What is marked |
+| --- | --- |
+| a folder | the row of the folder |
+| a file in a folder | the folder with its visible content |
+| a file in the root, or the space below the rows | the whole tree |
+
+- **Nothing is marked when the drop would do nothing**: a folder onto itself or into its own subfolder, an item into the folder where it is, an item of another vault. Of a selection it is enough that one item would move.
+- **Files from outside of the app** (the Mac) are marked the same way. They are copied, so it does not matter where they come from.
+- **On the Mac a closed folder opens** when the pointer stays over it for 0.7 s, and stays open. A folder does not open under itself.
+- The mark goes away with the drop, a cancelled drag and when the pointer leaves the tree.
+
+One rule in SharedUI decides for all the devices (`VaultSession.dropFolder(at:)` and `dropMark(at:dragging:)`); the drop goes to the same folder. The system does not tell what is dragged before the drop, so the app remembers its own item when the drag starts (`RunningTreeDrag`). Of what comes from outside only the kind (a file or a link) is known. `ThemePalette.dropMarkColors` keeps the border at a contrast of 3 : 1 and the names of the rows on the tint at 4.5 : 1 in every theme. Only the views of the mark read the state of the drag (`TreeDropModel`), so a tree of thousands of rows is not drawn again.
+
 ## Restoring a version (#1189)
 
 The history of a note (Mac popover and iOS sheet) has “Restore This Version” at the chosen version: a saved version of the app, and on the Mac a Git version too. It replaces the whole text of the note, frontmatter included, with that version (`VaultSession.restoreNote`).

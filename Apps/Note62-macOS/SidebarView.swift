@@ -231,6 +231,7 @@ private struct FilesSidebar: View {
     @Environment(\.gitState) private var git
     @Environment(\.newItemBinding) private var newItem
     @FocusState private var focused: Bool
+    @State private var drops = TreeDropModel(opensFolders: true)
 
     /// The actions on the selected item, for the File menu while the tree has the focus (⌘⌫ moves it to the trash).
     private var selectionActions: [NoteAction]? {
@@ -248,18 +249,19 @@ private struct FilesSidebar: View {
             SelectedFolderReadableStrip(session: session)
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 1) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(session.rows) { row in
                             treeRow(row, folderStyle: folderStyle)
                         }
                     }
                     .padding(.horizontal, 6)
                     .padding(.vertical, 8)
-                    // The empty space below the rows is the vault itself: files dropped there go to its root.
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .dropDestination(for: DraggedItem.self) { items, _ in _ = move(items, into: "") }
-                    .dropDestination(for: URL.self) { urls, _ in _ = drop(urls, into: "") }
+                    .frame(maxWidth: .infinity, alignment: .top)
                 }
+                // The space around the rows is the vault itself, down to the end of the column also with a few rows.
+                .treeDrop(drops, at: .space, session: session, move: move)
+                .treeFileDrop(drops, at: .space, session: session, copy: drop)
+                .treeDropFrame(drops, session: session)
                 .focusable()
                 .focused($focused)
                 .focusEffectDisabled()
@@ -370,12 +372,10 @@ private struct FilesSidebar: View {
             TreeRowDrag(
                 vault: session.vault.id, path: row.id, title: row.item.treeTitle, icon: session.noteIcon(of: row.item))
         )
-        .dropDestination(for: DraggedItem.self) { items, _ in
-            _ = move(items, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
-        }
-        .dropDestination(for: URL.self) { urls, _ in
-            _ = drop(urls, into: row.item.isFolder ? row.id : VaultPath.parent(of: row.id))
-        }
+        .padding(.bottom, 1).contentShape(Rectangle())  // A drag across the rows is never over the vault in between.
+        .treeDropRowMark(drops, path: row.id)
+        .treeDrop(drops, at: .row(row.id), session: session, move: move)
+        .treeFileDrop(drops, at: .row(row.id), session: session, copy: drop)
     }
 
     /// The field that takes the place of the name while the row is being renamed.

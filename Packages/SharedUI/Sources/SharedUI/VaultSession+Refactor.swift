@@ -497,14 +497,17 @@ extension VaultSession {
 
     /// The model of a move of `path` into `folder`; `nil` when the item is not movable or is there already.
     public func moveModel(for path: String, into folder: String) -> RefactorModel? {
-        guard root.item(at: path) != nil, !path.isEmpty,
-            VaultPath.normalized(VaultPath.parent(of: path)) != VaultPath.normalized(folder),
-            !VaultPath.isDescendant(folder, of: path)
-        else { return nil }
+        guard canMove(path, into: folder) else { return nil }
         let model = RefactorModel(session: self, path: path, kind: .move)
         model.destinationFolder = folder
         model.autoSubmit = true
         return model
+    }
+
+    /// Whether a move of `path` into `folder` changes something: not into the folder it is in, nor a folder into itself.
+    func canMove(_ path: String, into folder: String) -> Bool {
+        !path.isEmpty && VaultPath.normalized(VaultPath.parent(of: path)) != VaultPath.normalized(folder)
+            && !VaultPath.isDescendant(folder, of: path) && root.item(at: path) != nil
     }
 
     /// The dialog of a move whose folder the user chooses (it starts at the folder the item is in).
