@@ -281,6 +281,19 @@ describe("tables", () => {
     expect(text).toContain("Harvest in **kilograms**\n\n| 1 | 2 |\n| --- | --- |\n| 1 | 2 |");
   });
 
+  test("a pipe inside code in a cell stays as it is, one in code with a backtick keeps the table", () => {
+    const row = `<tr><td>Cherries ripen in June, the sour ones a month later.</td><td>1</td></tr>`;
+    const cells = (inner) =>
+      [...rendered(`<table><tr><td>${inner}</td><td>z</td></tr>${row}</table>`).querySelectorAll("tr")]
+        .at(0)
+        .querySelectorAll("th, td");
+    for (const code of ["a | b", "a || b", "a \\| b"]) {
+      expect([...cells(`<code>${code}</code>`)].map((cell) => cell.textContent.trim())).toEqual([code, "z"]);
+    }
+    expect(cells("x | <code>a</code> | y")[0].textContent.trim()).toBe("x | a | y");
+    expect(cells("<code>a ` | b</code>")).toHaveLength(2);
+  });
+
   test("values under a spanning cell stay in their columns", () => {
     const text = markdown(
       `<table><tr><th rowspan="2">Country</th><th colspan="2">Cities</th></tr><tr><th>First</th><th>Second</th></tr>` +

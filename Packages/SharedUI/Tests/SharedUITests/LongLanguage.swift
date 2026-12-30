@@ -1,0 +1,57 @@
+#if canImport(AppKit)
+import AppKit
+import Testing
+
+@testable import SharedUI
+
+/// An artificially long language (#1566): the English texts 40 % longer, short ones by three letters at least, as
+/// German or French can be. It exists in the tests only and is not a case of `TextLanguage`, so no app can show it.
+enum LongLanguage {
+    static func text(_ english: String) -> String {
+        let end = english.lastIndex(where: \.isLetter).map(english.index(after:)) ?? english.endIndex
+        let count = max(3, (english.count * 2 + 4) / 5)
+        let extra = String(repeating: "aneriogeistlumo", count: count / 15 + 1).prefix(count)
+        return String(english[..<end]) + extra + String(english[end...])
+    }
+}
+
+/// The narrowest labels of the apps in the long language. They are on one line and shrink at most to
+/// `minimumScaleFactor`; a label longer than that is cut.
+@Suite struct LongLanguageTests {
+    @Test func textsAreLongerAndKeepTheirEnd() {
+        #expect(LongLanguage.text("Tag") == "Tagane")
+        #expect(LongLanguage.text("Save As…") == "Save Asaner…")
+        #expect(LongLanguage.text(String(repeating: "a", count: 100)).count == 140)
+    }
+
+    /// The English text of a key in the catalog of an app.
+    private func english(_ key: String, app: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Apps/Note62-\(app)/Localizable.xcstrings"))
+        let catalog = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try #require(catalog["strings"] as? [String: [String: Any]])
+        let localizations = try #require(strings[key]?["localizations"] as? [String: [String: Any]])
+        return try #require((localizations["en"]?["stringUnit"] as? [String: Any])?["value"] as? String)
+    }
+
+    private func width(_ text: String, size: CGFloat) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: size, weight: .semibold)
+        return (text as NSString).size(withAttributes: [.font: font]).width
+    }
+
+    /// The ribbon of the Mac app (`RibbonView`, scale 0.8).
+    @Test(arguments: RibbonItem.allCases) func theRibbonHoldsLongLabels(item: RibbonItem) throws {
+        let text = LongLanguage.text(try english(item.labelKey, app: "macOS"))
+        let room = RibbonMetrics.labeledWidth - 2 * RibbonMetrics.labelInset
+        #expect(width(text, size: RibbonMetrics.labelSize) * 0.8 <= room, "\(text)")
+    }
+
+    /// The rail of the iPad (`TabletRail`, scale 0.7).
+    @Test(arguments: RailItem.allCases) func theRailHoldsLongLabels(item: RailItem) throws {
+        let text = LongLanguage.text(try english(item.labelKey, app: "iOS"))
+        #expect(width(text, size: 11) * 0.7 <= TabletRailMetrics.labeledWidth - 4, "\(text)")
+    }
+}
+#endif
