@@ -22,6 +22,7 @@ struct NotesTree: View {
     var onPage = false
     /// The note the list was last scrolled to while it was on screen.
     @State private var scrolledTo: String?
+    @State private var drops = TreeDropModel(opensFolders: false)
 
     /// What decides the scrolling to the marked row.
     private struct Marked: Equatable {
@@ -37,6 +38,7 @@ struct NotesTree: View {
                         folderRow(row)
                         if row.isExpanded && !session.readableInProtected(row.id).isEmpty {
                             ReadableFilesStrip(session: session, path: row.id, palette: palette)
+                                .treeDropRowMark(drops, path: row.id, isBelowRow: true, inset: 6)
                                 .listRowInsets(EdgeInsets())
                                 .listRowSeparator(.hidden)
                         }
@@ -46,9 +48,7 @@ struct NotesTree: View {
                             depth: row.depth
                         )
                         // A drop on a file goes to its folder, as on the Mac.
-                        .modifier(
-                            FolderDragDrop(
-                                vault: session.vault.id, path: VaultPath.parent(of: row.id), isDraggable: false))
+                        .modifier(TreeRowDrop(session: session, model: drops, place: .row(row.id)))
                     }
                 }
                 if session.rows.isEmpty && !session.isLoading {
@@ -62,7 +62,7 @@ struct NotesTree: View {
                 if !session.rows.isEmpty {
                     Color.clear
                         .frame(height: 44)
-                        .modifier(FolderDragDrop(vault: session.vault.id, path: ""))
+                        .modifier(TreeRowDrop(session: session, model: drops, place: .space))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                         .accessibilityHidden(true)
@@ -73,6 +73,7 @@ struct NotesTree: View {
             .environment(\.defaultMinListRowHeight, 0)
             .listRowSpacing(0)
             .scrollContentBackground(.hidden)
+            .treeDropFrame(drops, session: session)
             .background(palette.underGradient(onPage ? palette.background : palette.chrome))
             // The marked row comes into view when a link, a search or an intent opened it; a visible one stays.
             .onChange(of: Marked(path: session.openNotePath, isShown: isShown), initial: true) {
@@ -115,7 +116,7 @@ struct NotesTree: View {
             Divider()
             FolderMenuItems(session: session, path: row.id, actions: actions)
         }
-        .modifier(FolderDragDrop(vault: session.vault.id, path: row.id, icon: icon))
+        .modifier(TreeRowDrop(session: session, model: drops, place: .row(row.id), folderIcon: icon))
     }
 
     private func value(of row: TreeRow, count: Int) -> Text {

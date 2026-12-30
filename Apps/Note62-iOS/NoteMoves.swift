@@ -104,40 +104,33 @@ struct NoteDrag: ViewModifier {
     }
 }
 
-/// A folder takes what is dragged onto it (`""` is the vault) and can be dragged itself. A file of the tree takes it for
-/// its folder, which is not dragged by it.
-struct FolderDragDrop: ViewModifier {
-    let vault: UUID
-    let path: String
-    var icon = AppIcon.folder
-    var isDraggable = true
+/// A row of the tree, or the space below it, takes what is dragged onto it, and the tree marks the folder it goes to. A
+/// folder can be dragged itself; a file has its drag in its row.
+struct TreeRowDrop: ViewModifier {
+    let session: VaultSession
+    let model: TreeDropModel
+    let place: TreeDropPlace
+    /// The icon of a folder, which can be dragged.
+    var folderIcon: AppIcon?
     @Environment(\.itemActions) private var actions
-    @Environment(\.themePalette) private var palette
-    @State private var isTargeted = false
 
     func body(content: Content) -> some View {
-        if path.isEmpty || !isDraggable {
-            target(content)
-        } else {
+        if case .row(let path) = place, let folderIcon {
             target(
                 content.rowDraggable(
-                    DraggedItem(vault: vault, path: path), title: (path as NSString).lastPathComponent,
-                    icon: icon))
+                    DraggedItem(vault: session.vault.id, path: path), title: (path as NSString).lastPathComponent,
+                    icon: folderIcon)
+            )
+            .treeDropRowMark(model, path: path, inset: 6)
+        } else if case .row(let path) = place {
+            target(content).treeDropRowMark(model, path: path, inset: 6)
+        } else {
+            target(content)
         }
     }
 
     private func target(_ content: some View) -> some View {
-        content
-            .dropDestination(for: DraggedItem.self) { items, _ in
-                actions.drop(items, path)
-            } isTargeted: {
-                isTargeted = $0
-            }
-            .overlay {
-                if isTargeted {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(palette.accent, lineWidth: 2)
-                }
-            }
+        content.treeDrop(model, at: place, session: session, move: actions.drop)
     }
 }
 

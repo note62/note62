@@ -20,17 +20,20 @@ private struct RowContextMenu<MenuItems: View>: ViewModifier {
     }
 }
 
-private struct RowDrag<Item: Transferable>: ViewModifier {
-    let item: Item
+private struct RowDrag: ViewModifier {
+    let item: DraggedItem
     let title: String
     let icon: AppIcon
     @Environment(\.themePalette) private var palette
 
     func body(content: Content) -> some View {
+        // The tree marks where the item will land, for which it has to know what is dragged.
         if palette.paintsGradient {
-            content.draggable(item) { LiftedItem(title: title, icon: icon, palette: palette) }
+            content.draggable(RunningTreeDrag.shared.start(item)) {
+                LiftedItem(title: title, icon: icon, palette: palette)
+            }
         } else {
-            content.draggable(item)
+            content.draggable(RunningTreeDrag.shared.start(item))
         }
     }
 }
@@ -40,7 +43,7 @@ extension View {
         modifier(RowContextMenu(title: title, icon: icon, items: items))
     }
 
-    func rowDraggable(_ item: some Transferable, title: String, icon: AppIcon) -> some View {
+    func rowDraggable(_ item: DraggedItem, title: String, icon: AppIcon) -> some View {
         modifier(RowDrag(item: item, title: title, icon: icon))
     }
 }
