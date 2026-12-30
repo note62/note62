@@ -27,6 +27,8 @@ final class ShareModel {
     private(set) var leftOut: [ShareFileRefusal] = []
     /// The note is a web clip; `files` are then the contact cards that belong to its address.
     private(set) var isWebClip = false
+    /// The beginning of the article of the page as plain text; `nil`: there is only the link.
+    private(set) var articlePreview: String?
     private var staging: ShareStaging?
     /// Saved or cancelled: the window is closing and its buttons do nothing more.
     private var hasEnded = false
@@ -91,7 +93,8 @@ final class ShareModel {
         } else if let url = content.url {
             draft = ShareClipDraft(
                 url: url.absoluteString, title: content.title.isEmpty ? (url.host ?? "") : content.title,
-                selection: content.selection)
+                selection: content.selection, article: content.article)
+            articlePreview = content.article == nil ? nil : content.articlePreview
             place = .webClips
         } else if acceptsText, let text = content.text {
             draft = ShareClipDraft(title: WebClipNote.fileName(title: content.title, text: text), text: text)
