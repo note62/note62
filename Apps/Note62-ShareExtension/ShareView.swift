@@ -55,6 +55,9 @@ struct ShareView: View {
                     .focused($titleFocused)
                     .onSubmit { model.save() }
             }
+            if model.articlePreview != nil {
+                ArticleChoice(savesArticle: $model.draft.savesArticle, palette: palette)
+            }
             field("Tags", icon: .tag, palette) {
                 TextField("Tags (optional)", text: $model.draft.tagsText)
                     .onSubmit { model.save() }
@@ -76,6 +79,16 @@ struct ShareView: View {
                 .foregroundStyle(palette.muted)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(Text("Selected text"))
+            }
+            if model.draft.savesArticle, let article = model.articlePreview {
+                HStack(alignment: .top, spacing: 6) {
+                    AppIconView(.note, size: 12)
+                    Text(verbatim: article).lineLimit(8).truncationMode(.tail)
+                }
+                .font(palette.font(11))
+                .foregroundStyle(palette.muted)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(Text("Article"))
             }
         }
     }
