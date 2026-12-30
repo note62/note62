@@ -9092,6 +9092,22 @@
         }
       }
     },
+    "View Actions": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akce pohledu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Actions"
+          }
+        }
+      }
+    },
     "Open as Vault": {
       "localizations": {
         "cs": {
