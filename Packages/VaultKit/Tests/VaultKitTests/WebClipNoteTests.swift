@@ -133,4 +133,28 @@ import Testing
         let text = WebClipNote.text(for: clip(tags: ["a\"b\\c"]), url: url)
         #expect(text.contains("tags: [\"a\\\"b\\\\c\"]"))
     }
+
+    // MARK: Article
+
+    @Test func theArticleComesAfterTheLinkTheCommentAndTheSelection() throws {
+        var article = clip(selection: "Marked")
+        article.comment = "Read later"
+        article.article = "\n## Soil\r\n\nA deep bed.\n"
+        let text = WebClipNote.text(for: article, url: try #require(page))
+        #expect(
+            text.hasSuffix(
+                "[Fancy page](https://www.example.com/a/b?x=1)\n\nRead later\n\n> Marked\n\n## Soil\n\nA deep bed.\n"))
+    }
+
+    @Test func aRecordOfAnOlderBuildHasNoArticle() throws {
+        let old = Data(#"{"url":"https://example.com/","title":"A","tags":[],"captured":"2026-12-18T09:30:00Z"}"#.utf8)
+        #expect(try ShareClip.decoder().decode(ShareClip.self, from: old).article == nil)
+    }
+
+    @Test func linkOnlyLeavesTheArticleOut() {
+        var draft = ShareClipDraft(url: "https://example.com/", article: "Text")
+        #expect(draft.clip(captured: .now).article == "Text")
+        draft.savesArticle = false
+        #expect(draft.clip(captured: .now).article == nil)
+    }
 }

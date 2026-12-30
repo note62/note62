@@ -29,6 +29,11 @@ enum ShareTakeover {
                     // A photo of the library is stored like one inserted into a note (docs/05).
                     guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
                     return await ImageAttachment.source(data, type: UTType(filenameExtension: url.pathExtension))
+                },
+                pictures: {
+                    // The background refresh has about 30 seconds, also for the synchronization.
+                    let inBackground = UIApplication.shared.applicationState == .background
+                    return ArticlePictures(limits: .init(time: .seconds(inBackground ? 8 : 30)))
                 })
             Self.intake = intake
             intake.start()
