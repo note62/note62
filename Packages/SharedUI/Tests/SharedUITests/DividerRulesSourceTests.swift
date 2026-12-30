@@ -42,6 +42,7 @@ struct DividerRulesSourceTests {
         "Apps/Note62-macOS/TaskViewPanel.swift": 3,
         "Apps/Note62-macOS/VaultActions.swift": 10,
         "Apps/Note62-macOS/VaultSettingsView.swift": 1,
+        "Apps/Note62-macOS/ViewBarView.swift": 1,
     ]
 
     static var repositoryRoot: URL {
