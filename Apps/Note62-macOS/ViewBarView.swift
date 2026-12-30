@@ -47,21 +47,21 @@ struct ViewBarView: View {
                         .labelStyle(.titleAndIcon)
                 }
                 .buttonStyle(AppButtonStyle(showsAdvanced ? .selected : .text, palette: chrome))
+                .fixedSize()
                 .help("The text of the definition of the view")
             }
             NewViewMenu(session: session)
             if detail.showsState, let state = model.saveState.label {
                 Text(state)
                     .chromeFont(11)
+                    .fixedSize()
                     .foregroundStyle(chrome.muted)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2)
                     .background(chrome.control, in: Capsule())
             }
             // VoiceOver reads the state on the first of the buttons when the bar has no room to show it.
-            saveButtons(
-                hiddenState: detail.showsState ? "" : model.saveState.label ?? "",
-                showsSaveAs: detail.showsActions || model.name == nil)
+            saveButtons(detail)
             if !detail.showsActions { actionsMenu }
         }
     }
@@ -85,8 +85,9 @@ struct ViewBarView: View {
         .accessibilityLabel(Text("View Actions"))
     }
 
-    @ViewBuilder private func saveButtons(hiddenState: String, showsSaveAs: Bool) -> some View {
+    @ViewBuilder private func saveButtons(_ detail: ViewBarDetail) -> some View {
         let isSaved = model.name != nil
+        let hiddenState = detail.showsState ? "" : model.saveState.label ?? ""
         if model.name != nil, model.hasUnsavedChanges {
             Button("Save") {
                 do {
@@ -101,10 +102,10 @@ struct ViewBarView: View {
             .help(model.canSave ? Text("Save the changes of the view") : Text("The text of the view is not valid."))
             .accessibilityValue(Text(hiddenState))
         }
-        if showsSaveAs {
+        if detail.showsActions || !isSaved {
             Button(model.name == nil ? "Save View…" : "Save As…") { saving = true }
                 .buttonStyle(AppButtonStyle(model.name == nil ? .primary : .secondary, palette: chrome))
-                .fixedSize()
+                .fixedSize(horizontal: detail.showsActions, vertical: false)
                 .disabled(!model.canSave)
                 .accessibilityValue(Text(isSaved ? "" : hiddenState))
         }
