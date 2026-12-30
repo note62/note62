@@ -64,4 +64,37 @@ import Testing
             #expect(vault.folderRoles[.newJournals] == nil)
         }
     }
+
+    @Test func theTemplateLeavesTheChosenFolderAlone() throws {
+        try withVault { vault, folder in
+            for name in ["Projects", "Daily Notes"] {
+                try folder.mkdir(name)
+                try vault.setNewJournalsFolder(name)
+                try vault.applyParaTemplate(names: .english)
+                #expect(vault.newJournalsFolder == name)
+                #expect(vault.folderRoles.role(of: name) == .newJournals)
+                #expect(vault.folderRoles[.areas] == "Areas", "the other roles are given")
+                try vault.setFolderRole(.journal, to: nil)
+            }
+        }
+    }
+
+    @Test(.enabled(if: geteuid() != 0, "root ignores the permissions"))
+    func aMoveOfTheDefaultThatCannotBeWrittenIsWrittenLater() throws {
+        try withVault { vault, folder in
+            try folder.mkdir("Journals")
+            try folder.mkdir("Books")
+            let metadata = folder.url.appendingPathComponent(".note62").path
+            #expect(chmod(metadata, 0o500) == 0)
+            defer { chmod(metadata, 0o700) }
+            try vault.move(from: "Journals", to: "Diaries")
+            #expect(vault.newJournalsFolder == "Diaries")
+            // Reading the file again does not bring the default back.
+            vault.refreshFolderRoles(replayingMoves: false)
+            #expect(vault.newJournalsFolder == "Diaries")
+            chmod(metadata, 0o700)
+            try vault.setFolderRole(.resources, to: "Books")
+            #expect(try roles(folder) == ["newJournals": "Diaries", "resources": "Books"])
+        }
+    }
 }
