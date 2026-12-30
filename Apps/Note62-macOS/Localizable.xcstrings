@@ -5032,6 +5032,22 @@
         }
       }
     },
+    "Dim the Archive": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ztlumit archiv"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dim the Archive"
+          }
+        }
+      }
+    },
     "Dimmed Folders": {
       "localizations": {
         "cs": {

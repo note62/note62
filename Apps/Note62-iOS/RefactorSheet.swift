@@ -121,7 +121,7 @@ struct RefactorSheet: View {
         } label: {
             HStack(spacing: 8) {
                 Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
-                AppIconView(path.isEmpty ? .inbox : .folder)
+                AppIconView(path.isEmpty ? .inbox : session.folderIcon(atPath: path))
                     .foregroundStyle(chosen ? palette.accentText : palette.muted)
                     .iconColumn()
                 Text(verbatim: name).lineLimitForTextSize()

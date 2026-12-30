@@ -558,13 +558,14 @@ public final class VaultSession {
         sync?.vaultDidChange(batch)
         let vault = vault
         let current = root
-        let outcome = await OffMain.job {
+        let (outcome, journals) = await OffMain.job {
             // A folder that moved or went to the trash took its role along, and `vault.json` may have changed.
             vault.refreshFolderRoles()
-            return Self.refresh(vault: vault, root: current, batch: batch)
+            return (Self.refresh(vault: vault, root: current, batch: batch), JournalStore(vault: vault).marks())
         }.value
         guard !Task.isCancelled else { return }
         applyFolderRoles(to: loadedSettings)
+        followJournals(journals)
         switch outcome.result {
         case .success(let tree):
             scanFailure = nil

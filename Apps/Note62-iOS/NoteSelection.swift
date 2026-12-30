@@ -89,7 +89,7 @@ private struct NoteSelecting: ViewModifier {
         .toolbar(.hidden, for: .tabBar)
     }
 
-    private var folderStyle: TreeFolderStyle { TreeFolderStyle(settings: appearance.settings) }
+    private var folderStyle: TreeFolderStyle { session.folderStyle(appearance.settings) }
 
     private func pickRow(_ note: TreeItem, depth: Int) -> some View {
         HStack(spacing: 8) {
@@ -124,7 +124,7 @@ private struct NoteSelecting: ViewModifier {
                     .iconColumn(28, icon: 14.5)
                     .opacity(row.isExpandable ? 1 : 0)
                 HStack(spacing: 8) {
-                    AppIconView(row.item.treeIcon)
+                    AppIconView(session.noteIcon(of: row.item))
                         .foregroundStyle(palette.dimColor(folderStyle.isDimmed(row.id)) ?? palette.muted)
                         .iconColumn()
                     Text(verbatim: row.item.treeTitle)
@@ -286,7 +286,7 @@ private struct BulkMoveSheet: View {
         } label: {
             HStack(spacing: 8) {
                 Color.clear.frame(width: CGFloat(depth) * 16, height: 1)
-                AppIconView(path.isEmpty ? .inbox : .folder)
+                AppIconView(path.isEmpty ? .inbox : session.folderIcon(atPath: path))
                     .foregroundStyle(chosen ? palette.accentText : palette.muted)
                     .iconColumn()
                 Text(verbatim: name).lineLimitForTextSize()

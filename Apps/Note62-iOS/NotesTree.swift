@@ -88,13 +88,14 @@ struct NotesTree: View {
         }
     }
 
-    private var folderStyle: TreeFolderStyle { TreeFolderStyle(settings: appearance.settings) }
+    private var folderStyle: TreeFolderStyle { session.folderStyle(appearance.settings) }
 
     private func folderRow(_ row: TreeRow) -> some View {
         let toggle = { session.toggle(row.id) }
         let count = row.item.documentCount
+        let icon = session.noteIcon(of: row.item)
         return SelectableRow(
-            selected: false, select: toggle, title: Text(verbatim: row.item.treeTitle), icon: row.item.treeIcon,
+            selected: false, select: toggle, title: Text(verbatim: row.item.treeTitle), icon: icon,
             count: count, depth: row.depth, disclosure: row.isExpandable ? (row.isExpanded, toggle) : nil,
             marks: FolderMarks(session: session, path: row.id),
             bold: folderStyle.isBold(isFolder: true), dimmed: folderStyle.isDimmed(row.id), isTree: true
@@ -105,7 +106,7 @@ struct NotesTree: View {
         .accessibilityValue(value(of: row, count: count))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, toggle)
-        .rowContextMenu(title: row.item.treeTitle, icon: row.item.treeIcon) {
+        .rowContextMenu(title: row.item.treeTitle, icon: icon) {
             Button("New Note", icon: .newNote) { newNote(row.id) }
             Button("New Folder…", icon: .newFolder) { newFolder(row.id) }
             TemplateMenu(templates: session.templates) {
@@ -114,7 +115,7 @@ struct NotesTree: View {
             Divider()
             FolderMenuItems(session: session, path: row.id, actions: actions)
         }
-        .modifier(FolderDragDrop(vault: session.vault.id, path: row.id))
+        .modifier(FolderDragDrop(vault: session.vault.id, path: row.id, icon: icon))
     }
 
     private func value(of row: TreeRow, count: Int) -> Text {

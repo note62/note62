@@ -243,7 +243,7 @@ private struct FilesSidebar: View {
 
     var body: some View {
         // The settings that style the tree (docs/14): bold and dimmed folders, the same for every theme.
-        let folderStyle = TreeFolderStyle(settings: appearance.settings)
+        let folderStyle = session.folderStyle(appearance.settings)
         VStack(spacing: 0) {
             SelectedFolderReadableStrip(session: session)
             ScrollViewReader { proxy in
@@ -511,7 +511,7 @@ struct SidebarRow: View {
     var isLockedFolder = false
     /// A readable file in a protected folder (docs/16).
     var isReadable = false
-    var icon: AppIcon?  // Set for a habit.
+    var icon: AppIcon?  // Set for a habit, a template and a special folder.
     /// A folder with the role "Tasks only in notes" (docs/07).
     var hasLocalTasks = false
     /// The state of the file in Git, or of the files below the folder (docs/09); nil when unchanged.

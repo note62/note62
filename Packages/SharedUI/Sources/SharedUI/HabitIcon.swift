@@ -3,8 +3,11 @@ import VaultKit
 
 extension VaultSession {
     /// The icon of the note at `path` where the app shows `icon` for a note: a template (#1535) and a habit
-    /// (#1434) have their own instead of the plain note icon. The lock and the icon of an agent file stay.
-    public func noteIcon(of item: TreeItem) -> AppIcon { noteIcon(item.treeIcon, atPath: item.id) }
+    /// (#1434) have their own instead of the plain note icon. The lock and the icon of an agent file stay. A folder
+    /// has the icon of ``folderIcon(atPath:)``.
+    public func noteIcon(of item: TreeItem) -> AppIcon {
+        item.isFolder ? folderIcon(atPath: item.id) : noteIcon(item.treeIcon, atPath: item.id)
+    }
 
     /// As ``noteIcon(of:)`` for a place that shows another icon of the note.
     public func noteIcon(_ icon: AppIcon, atPath path: String) -> AppIcon {

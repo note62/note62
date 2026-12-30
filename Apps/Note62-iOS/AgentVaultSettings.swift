@@ -187,9 +187,10 @@ struct AgentWizardForm: View {
 /// What the agent sees and where the data goes, and the folders it never sees.
 struct AgentPrivacySection: View {
     let settings: AgentSettingsModel
-    let vaultID: UUID
+    let session: VaultSession
     @State private var folderField = ""
 
+    private var vaultID: UUID { session.vault.id }
     private var folders: [String] { settings.settings(for: vaultID).excludedFolders }
 
     var body: some View {
@@ -198,7 +199,7 @@ struct AgentPrivacySection: View {
                 Text("No folders are excluded.").foregroundStyle(.secondary)
             }
             ForEach(folders, id: \.self) { folder in
-                Label(folder, icon: .folder)
+                Label(folder, icon: session.folderIcon(atPath: folder))
             }
             .onDelete { offsets in
                 for folder in offsets.map({ folders[$0] }) { settings.removeExcludedFolder(folder, for: vaultID) }
