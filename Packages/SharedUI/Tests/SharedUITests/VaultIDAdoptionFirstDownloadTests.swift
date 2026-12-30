@@ -105,7 +105,8 @@ struct StoredStateBackend: SyncBackend {
         // Time for an adoption that must not come before the download is complete.
         let adopted = await eventually(timeout: firstDownload ? 1 : 20) { model.session?.vault.id == shared }
         #expect(adopted == !firstDownload)
-        #expect(await eventually { model.session?.sync?.lastRun != nil })
+        // The vault is open again before its synchronization has started; until then `syncNow` does nothing.
+        #expect(await eventually { model.session?.sync?.started == true })
         await model.session?.sync?.syncNow()
         await model.session?.sync?.syncNow()
         #expect(!device.folder.exists("Two.md"))
@@ -114,8 +115,6 @@ struct StoredStateBackend: SyncBackend {
 
         // The file arrives, and only then the vault takes the ID of the server.
         device.hooks.setFault(nil)
-        // Twice: the first call can only wait for a run that began before the file was readable.
-        await model.session?.sync?.syncNow()
         await model.session?.sync?.syncNow()
         #expect(await eventually { model.session?.vault.id == shared && model.session?.sync?.lastRun != nil })
         #expect(device.folder.exists("Two.md"))

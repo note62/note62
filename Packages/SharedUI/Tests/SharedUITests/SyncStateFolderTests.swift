@@ -16,9 +16,9 @@ import VaultKit
         let model = device.model()
         await model.open(folder: folder.url)
         let sync = try #require(model.session?.sync)
+        #expect(await eventually { sync.started })
         await sync.syncNow()
-        await sync.syncNow()
-        #expect(sync.lastRun != nil)
+        #expect(sync.failure == nil && sync.failedFiles.isEmpty)
         model.shutdown()
     }
 
