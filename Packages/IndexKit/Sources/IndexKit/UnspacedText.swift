@@ -1,6 +1,7 @@
 import Foundation
 
-/// Text of the scripts that put no spaces between words (Han, Hiragana, Katakana; #1518).
+/// Text of the scripts that put no spaces between words (Han, Hiragana, Katakana; #1518), and of Korean (Hangul; #1571),
+/// which joins words to compounds and puts endings after them.
 ///
 /// The tokenizer of SQLite takes a whole run of such characters as one word, so only its beginning could be found.
 /// The text is therefore stored in the full text tables with a separator around every such character, which makes each
@@ -24,8 +25,16 @@ enum UnspacedText {
             0x20000...0x3FFFD:  // Han of the supplementary planes
             return true
         default:
-            return false
+            return isHangul(scalar)
         }
+    }
+
+    /// The syllables of Korean. Single letters (`ㅋㅋ`) stay words as they are written.
+    static func isHangul(_ scalar: Unicode.Scalar) -> Bool { (0xAC00...0xD7A3).contains(scalar.value) }
+
+    /// Told by the first byte in UTF-8 (EA to ED) before the characters are read.
+    static func containsHangul(_ text: String) -> Bool {
+        text.utf8.contains { $0 >= 0xEA && $0 <= 0xED } && text.unicodeScalars.contains(where: isHangul)
     }
 
     static func contains(_ text: String) -> Bool {

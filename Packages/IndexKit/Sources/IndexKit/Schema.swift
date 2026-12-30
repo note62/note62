@@ -36,28 +36,35 @@ enum Schema {
             try db.execute(sql: v7)
         }
         migrator.registerMigration("v8") { db in
-            try separateStoredText(db: db)
+            try rewriteStoredText(db: db, where: UnspacedText.contains)
+        }
+        migrator.registerMigration("v9") { db in
+            try rewriteStoredText(db: db) { DotlessI.isIn($0) || UnspacedText.containsHangul($0) }
         }
         return migrator
     }
 
-    /// Texts without spaces between words are stored with separators (`UnspacedText`, #1518). A migration and not a new
-    /// content version, so that the identities, the vectors and the text of the attachments stay. The attachments are
-    /// not read again, so their stored text is rewritten here; the notes are read again once by the next run of the
-    /// indexer (the same mark as for the chunks of `v2`), in batches and only when there is such a text among them.
-    private static func separateStoredText(db: Database) throws {
+    /// Texts without spaces between words are stored with separators (`UnspacedText`, #1518), since `v9` also Korean, and
+    /// the Turkish `ı` in a form that is found as `i` (`DotlessI`, #1571). A migration and not a new content version, so
+    /// that the identities, the vectors and the text of the attachments stay. The attachments are not read again, so
+    /// their stored text is rewritten here; the notes are read again once by the next run of the indexer (the same mark
+    /// as for the chunks of `v2`), in batches and only when there is such a text among them.
+    ///
+    /// - Parameter affected: whether a stored text has something that is stored in another way now.
+    private static func rewriteStoredText(db: Database, where affected: (String) -> Bool) throws {
         let attachments = try Int64.fetchAll(db, sql: "SELECT rowid FROM attachment_fts")
         for id in attachments {
             let sql = "SELECT text FROM attachment_fts WHERE rowid = ?"
-            guard let text = try String.fetchOne(db, sql: sql, arguments: [id]) else { continue }
-            let separated = UnspacedText.separated(text)
+            guard let text = try String.fetchOne(db, sql: sql, arguments: [id]), affected(text) else { continue }
+            let stored = IndexText.stored(IndexText.original(text))
             // Compared by bytes: `==` compares characters.
-            guard !separated.utf8.elementsEqual(text.utf8) else { continue }
-            try db.execute(sql: "UPDATE attachment_fts SET text = ? WHERE rowid = ?", arguments: [separated, id])
+            guard !stored.utf8.elementsEqual(text.utf8) else { continue }
+            try db.execute(sql: "UPDATE attachment_fts SET text = ? WHERE rowid = ?", arguments: [stored, id])
         }
         let notes = try Row.fetchCursor(db, sql: "SELECT title, body FROM notes_fts")
         while let row = try notes.next() {
-            guard UnspacedText.contains(row["title"]) || UnspacedText.contains(row["body"]) else { continue }
+            let title: String = row["title"]
+            guard affected(title.precomposedStringWithCanonicalMapping) || affected(row["body"]) else { continue }
             try db.execute(sql: "INSERT OR REPLACE INTO meta(key, value) VALUES ('chunksPending', '1')")
             return
         }
