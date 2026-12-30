@@ -18,7 +18,7 @@ Z libovolné aplikace přes Sdílet → Note62.
 
 ### Mac: „Přidat do WebClips“ (#803)
 
-Na Macu (přímá distribuce) jde sdílet stránku nebo cokoli s odkazem položkou **Note62** v systémovém menu Sdílet (okno po jejím výběru se jmenuje „Přidat do WebClips“). Pravidla cíle, názvu souboru a obsahu platí i pro rozšíření Safari (#722); celý článek se nestahuje.
+Na Macu (přímá distribuce) jde sdílet stránku nebo cokoli s odkazem položkou **Note62** v systémovém menu Sdílet (okno po jejím výběru se jmenuje „Přidat do WebClips“). Pravidla cíle, názvu souboru a obsahu platí i pro rozšíření Safari (#722). Ze Safari se ukládá celý článek jako na iPhonu, viz [The article of a page from Safari](#the-article-of-a-page-from-safari-1560).
 
 - **Rozšíření** (`Apps/Note62-ShareExtension`, target `Note62-ShareExtension`, bundle ID `com.note62.app.direct.share`): Share extension `com.apple.share-services`, nabízí se jen pro sdílenou webovou adresu (`NSExtensionActivationSupportsWebURLWithMaxCount`). Položka v menu se jmenuje jen **Note62** (všechny jazyky, `CFBundleDisplayName` v `Info.plist` a `InfoPlist.xcstrings`, #836); nadpis okna rozšíření zůstává „Přidat do WebClips“. Okno sdílení má **Název** (předvyplněný titulkem stránky, jinak doménou; jde upravit), **Tagy** (volitelné, oddělené mezerou nebo čárkou, `#` smí být), náhled adresy a označený text, pokud ho sdílející aplikace poslala (jako text, který se nerovná adrese ani titulku), a tlačítka Zrušit / Uložit (Return uloží, Esc zruší). Ikony jsou jen z Lucide přes `AppIcon`, barvy z palety tématu (`ThemePalette`) podle systémového vzhledu, texty v `Localizable.xcstrings` (cs, en). Uložení složí `ShareClipDraft` (`VaultKit`, testovaný bez oken) do záznamu `ShareClip` a zapíše ho do schránky (`ShareClipMailbox.submit`); okno se zavře. Selže-li zápis, okno zůstane otevřené s chybou. Bez App Group (nepodepsaný build) okno řekne, že sdílení není nastavené, a Uložit je neaktivní. Cíl ani poznámku okno nenabízí: cíl je dán pravidly níže, formát záznamu se nemění.
 - **Předání:** rozšíření (sandbox) vidí vault jen přes aplikaci, proto zapíše záznam do **schránky ve sdíleném kontejneru** (App Group) a skončí. Schránka je složka `ShareClips` v kontejneru, záznam je jeden soubor JSON (`ShareClip` v `VaultKit`: `url`, `title`, `tags`, `selection`, `captured`), publikovaný atomicky (skrytý dočasný soubor, pak přejmenování), takže aplikace nikdy nečte půlku.
@@ -63,6 +63,8 @@ The record of the mailbox (`ShareClip`) also carries what the iPhone and the iPa
 - a page of more than 50 000 elements or an article over 1 MiB of Markdown gives only the link (the memory of an extension).
 
 **Window:** with an article the window has, under the title, the choice **Whole Article** / **Link Only** (two flat buttons, the whole article first at every share) and shows the beginning of the article as plain text. Without an article, and from other apps, there is only the link as before. `SharedPage` (`VaultKit`) checks once more what the script handed over.
+
+**Mac:** the same script, choice and pictures in the window "Add to WebClips". Apple documents the script for Share extensions of macOS too ([App Extension Keys](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/AppExtensionKeys.html)); when Safari does not run it, the window offers the link as before.
 
 **Record and note:** `ShareClip.article` holds the Markdown with the web addresses of the pictures. The note has the link, the comment, the selected text as a quote and the article.
 

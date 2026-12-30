@@ -13,6 +13,12 @@
         "en": { "stringUnit": { "state": "translated", "value": "Address" } }
       }
     },
+    "Article": {
+      "localizations": {
+        "cs": { "stringUnit": { "state": "translated", "value": "Článek" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Article" } }
+      }
+    },
     "Cancel": {
       "localizations": {
         "cs": { "stringUnit": { "state": "translated", "value": "Zrušit" } },

@@ -10,6 +10,8 @@ struct SharePalette {
     let text: Color
     let muted: Color
     let accent: Color
+    /// The track of a segmented control, as in the palette of the app.
+    var control: Color { text.opacity(0.08) }
     /// The colors of the flat buttons of the app.
     let buttons: AppButtonColors
     private let uiFont: String
