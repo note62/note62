@@ -9,6 +9,12 @@ public enum JournalText {
         case .alreadyExists(let path): String(localized: "“\(path)” exists already. Nothing was replaced.")
         case .reservedFolder(let path):
             String(localized: "“\(path)” is the folder of the archive, the templates or the daily notes.")
+        case .folderInJournal(let path):
+            String(
+                localized: """
+                    “\(path)” is a journal or lies in one, so no journal can be created there. \
+                    Choose another folder for new journals in Settings › Folders and Roles.
+                    """)
         case .notFound(let path): String(localized: "“\(path)” no longer exists.")
         case .busy: String(localized: "The journal is being changed right now. Try again in a moment.")
         case .locked: String(localized: "The journal is locked. Unlock it and try again.")
@@ -24,8 +30,9 @@ public enum JournalText {
         switch notice {
         case .failed(let error): message(error)
         case .photoNotStored(let failure):
-            String(localized: "The picture could not be added, so the entry was not saved. \(failure.message)")
+            String(localized: "The picture could not be added, so the entry was not saved. \(failure.namedMessage)")
         case .photoUnreadable: String(localized: "A picture could not be read, so it was not added.")
+        case .photosNotAdded(let failures): failures.map(\.namedMessage).joined(separator: "\n")
         case .placeNotRecorded: String(localized: "This journal does not record places, so nothing was added.")
         case .keptEntryIsLocked:
             String(

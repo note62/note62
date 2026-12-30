@@ -37,7 +37,7 @@ One file per journal, `.note62/journals/<id>.json`, where `<id>` is the same has
 
 Journals cannot be nested and cannot be the vault root, the trash, the archive, the templates or the folder of daily notes.
 
-**New Journal** creates the folder in the root of the vault. In the first version an existing folder cannot become a journal and a journal cannot stop being one.
+**New Journal** creates the folder in the folder for new journals: the role Journals in Folders and Roles (`newJournals` in `vault.json`, [01](../01-architektura.md#role-složek)), `Journals` without a choice (#1547; at first it was the root of the vault). Existing journals stay where they are, and a journal is one wherever its folder lies. A folder that is a journal or lies in one cannot be chosen. When the folder for new journals is a journal all the same (a journal called `Journals` from earlier, a folder that was moved), New Journal creates nothing and asks for another folder, rather than putting the journal elsewhere without a word. In the first version an existing folder cannot become a journal and a journal cannot stop being one.
 
 ## Entries
 
@@ -135,7 +135,7 @@ Missing, needed before a protected journal is complete:
 
 - One icon **Journals** (Lucide `book-heart`) in the ribbon of the Mac and the rail of the iPad, an item in the side menu of the iPhone.
 - The list of journals has **New Journal**; the settings sheet holds the rows of the issue. Turning protection on or off runs the existing protection of the folder with its dialog, which also says that a lost password and recovery key mean a lost journal.
-- **New Entry** opens an empty field. Nothing is created until there is text or a picture; an entry left empty is removed.
+- **New Entry** opens an empty field. Text, place and pictures wait in it, the pictures in memory, and nothing is created before Done, or before the journal is left or closes with something in the field. The Mac, the iPhone and the iPad share the rules (`JournalEntryDraft`); the Mac never opens the editor for a photo (#1545). An entry emptied later is removed.
 - Suggestions: on iPhone the Journaling Suggestions picker (the app gets only what was picked; it needs the entitlement `com.apple.developer.journal.allow`, to be verified with the signing of the public repository). None on the Mac.
 - Export of a trip: the existing export of notes, joined for a journal. A protected journal can be exported as PDF after unlocking and a confirmation (docs/16), although the app refuses the export of other protected content today.
 
@@ -163,7 +163,7 @@ Each is at most about 800 added lines; J5 to J7 are split further when they grow
 
 Decided on 29 December 2026 (issue #1289).
 
-1. New Journal creates the folder in the root of the vault.
+1. New Journal creates the folder in the folder for new journals, `Journals` by default (changed by #1547).
 2. An existing folder cannot become a journal, and a journal cannot stop being one, in the first version.
 3. A protected journal asks for Face ID, Touch ID or the password every time it is closed, also when the notes are already unlocked, and closes again by its own time after it is left.
 4. Unlocking a journal also unlocks the other locked notes; other protected journals stay closed.

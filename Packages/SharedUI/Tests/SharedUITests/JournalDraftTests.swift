@@ -64,10 +64,10 @@ import VaultKit
         session.beginJournalEntry(in: "Diary")
         let draft = try #require(session.journalDraft(in: "Diary"))
         draft.text = "Kept"
-        draft.place = "Harbour"
+        draft.writePlace("Harbour")
         try JournalStore(vault: session.vault).remove("Diary")
         await session.finishJournalDraft(draft)
-        #expect(session.journalDraft(in: "Diary")?.text == "Kept" && draft.error == .notFound("Diary"))
+        #expect(session.journalDraft(in: "Diary")?.text == "Kept" && draft.notice == .failed(.notFound("Diary")))
 
         session.remapPaths([(from: "Diary", to: "Life")])
         #expect(session.journalDraft(in: "Diary") == nil)
@@ -104,7 +104,7 @@ import VaultKit
         #expect(session.shownJournalDraft(in: "Trip", isClosed: true) == nil)
         try JournalStore(vault: session.vault).remove("Trip")
         await session.finishJournalDraft(draft)
-        #expect(draft.error != nil)
+        #expect(draft.notice != nil)
         #expect(session.shownJournalDraft(in: "Trip", isClosed: true) === draft)
     }
 
@@ -117,60 +117,6 @@ import VaultKit
         #expect(fixture.session.shows("Trip"))
         fixture.session.endShowingFile(showing)
         #expect(!fixture.session.shows("Trip"))
-    }
-
-    @Test func photosGoToTheEndOfTheEntryInTheEditor() async throws {
-        let fixture = try await JournalFixture()
-        let session = fixture.session
-        defer { session.stop() }
-        session.openJournal(containing: "Trip")
-        let source = try TempFolder()
-        try source.writeBytes("sea.png", imageBytes("s"))
-        session.beginJournalEntry(in: "Trip")
-        let draft = try #require(session.journalDraft(in: "Trip"))
-        draft.date = try #require(JournalDate("2027-01-02"))
-        draft.text = "By the sea"
-        await session.addPhotos([source.url.appendingPathComponent("sea.png")], to: draft)
-        #expect(session.journalDraft(in: "Trip") == nil)
-        #expect(session.openNote?.path == "Trip/2027-01-02.md.n62lock")
-        let text = try #require(session.openNote?.editor.text)
-        let (words, link) = (try #require(text.range(of: "By the sea")), try #require(text.range(of: "![[sea")))
-        #expect(words.upperBound < link.lowerBound)
-        let files = try FileManager.default.contentsOfDirectory(
-            atPath: fixture.folder.url.appendingPathComponent("Trip/attachments").path)
-        #expect(
-            files.contains { $0.hasPrefix("sea") }
-                && files.allSatisfy { !$0.hasPrefix("sea") || $0.hasSuffix(".n62lock") })
-    }
-
-    @Test func anEntryMadeForAPhotoThatCannotBeStoredGoesAgain() async throws {
-        let folder = try TempFolder()
-        let session = try await session(folder)
-        defer { session.stop() }
-        session.beginJournalEntry(in: "Diary")
-        let draft = try #require(session.journalDraft(in: "Diary"))
-        await session.addPhotos([folder.url.appendingPathComponent("gone.png")], to: draft)
-        #expect(try await entries(session).count == 1)
-        #expect(session.shownJournalPath == "Diary")
-    }
-
-    @Test func anEntryMadeForAPhotoStaysWhileAnotherWindowShowsIt() async throws {
-        let folder = try TempFolder()
-        let session = try await session(folder)
-        defer { session.stop() }
-        let window = VaultSession(
-            vault: try Vault.open(at: folder.url), watcherBackend: .polling(interval: 0.1), workspaceStore: nil)
-        defer { window.stop() }
-        await window.start()
-        session.beginJournalEntry(in: "Diary")
-        let draft = try #require(session.journalDraft(in: "Diary"))
-        let path = try #require(await draft.makeForPicture())
-        #expect(await eventually { window.root.item(at: path) != nil })
-        window.open(path)
-        #expect(await eventually { window.openNote?.path == path })
-        await session.addPhotos([folder.url.appendingPathComponent("gone.png")], to: draft)
-        #expect(folder.exists(path) && window.openNote?.path == path)
-        #expect(await eventually { session.openNote?.path == path })
     }
 }
 #endif

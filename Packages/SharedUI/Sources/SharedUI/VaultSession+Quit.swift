@@ -7,7 +7,7 @@ extension VaultSession {
     /// the vault just like the note does).
     func hasUnsavedText() -> Bool {
         // The entries of journals that are being written are no notes yet.
-        if !journalsWithDraftText.isEmpty || openEntryDrafts.contains(where: \.isUnsaved) { return true }
+        if !journalsWithDraft.isEmpty || openEntryDrafts.contains(where: \.isUnsaved) { return true }
         return ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }.contains { note in
             note.flushNow()
             return note.editor.isDirty
@@ -20,7 +20,7 @@ extension VaultSession {
         commitPendingForms()
         return ([openNote] + unsavedClosedNotes.map(Optional.some)).compactMap { $0 }
             .filter { $0.textWouldBeLostOnQuit() }
-            .map { VaultPath.name(of: $0.path) } + journalsWithDraftText + journalsWithUnkeptEntry
+            .map { VaultPath.name(of: $0.path) } + journalsWithDraft + journalsWithUnkeptEntry
     }
 
     /// The app stays open after ``notesAtRiskOnQuit()``: the copies it wrote go, the text is still in the editors.

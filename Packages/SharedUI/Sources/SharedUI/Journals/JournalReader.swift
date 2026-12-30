@@ -102,7 +102,7 @@ struct JournalReader: Sendable {
         return try? Data(contentsOf: url)
     }
 
-    private static func scaled(_ data: Data, maxPixels: Int) -> CGImage? {
+    static func scaled(_ data: Data, maxPixels: Int) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

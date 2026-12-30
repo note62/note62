@@ -13,9 +13,7 @@ private struct JournalSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.themePalette) private var palette
 
-    private var isProtected: Bool {
-        model.path.map(session.isInLockedFolder) ?? model.protects
-    }
+    private var isProtected: Bool { model.isProtected(in: session) }
 
     /// The protection of an existing journal can be removed only while the notes are unlocked.
     private var cannotUnprotect: Bool {
@@ -77,8 +75,10 @@ private struct JournalSettingsSheet: View {
                 .focused($nameFocused)
                 .submitLabel(.done)
         } footer: {
-            if let error = model.error {
+            if let error = model.problem(in: session) {
                 Label(JournalText.message(error), icon: .alert).foregroundStyle(palette.danger)
+            } else if model.path == nil {
+                Text("A folder of the same name is created in “\(session.newJournalsFolder)”.")
             } else {
                 Text("The folder of the journal has the same name.")
             }
@@ -87,7 +87,8 @@ private struct JournalSettingsSheet: View {
 
     private var privacy: some View {
         Section {
-            Toggle("Protect with a password and Face ID", isOn: protection).disabled(cannotUnprotect)
+            Toggle("Protect with a password and Face ID", isOn: protection)
+                .disabled(cannotUnprotect || model.isProtectedByFolder(in: session))
             if isProtected {
                 Picker("Lock", selection: $model.lockAfter) {
                     ForEach(JournalSettings.lockChoices, id: \.self) { Text(Self.lockTitle($0)).tag($0) }
@@ -97,6 +98,9 @@ private struct JournalSettingsSheet: View {
             Text("Privacy")
         } footer: {
             if cannotUnprotect { Text("Unlock the notes first to remove the protection.") }
+            if model.isProtectedByFolder(in: session) {
+                Text("“\(session.newJournalsFolder)” is protected, so the journal is too.")
+            }
         }
     }
 

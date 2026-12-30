@@ -125,11 +125,7 @@ struct FolderRolesSettingsPage: View {
         Section {
             let folder = binding(session.settings.templatesFolder, session.setTemplatesFolder)
             Picker("Templates folder", selection: folder) {
-                // The value of the picker draws the icon against the text, without any space: an en space keeps them
-                // apart.
-                ForEach(session.templateFolderChoices, id: \.self) {
-                    Label("\u{2002}" + $0, icon: session.folderIcon(atPath: $0)).tag($0)
-                }
+                ForEach(session.templateFolderChoices, id: \.self) { folderLabel($0).tag($0) }
             }
             Picker("Daily note template", selection: binding(session.dailyTemplatePath, session.setDailyTemplate)) {
                 Text("None").tag("")
@@ -159,13 +155,21 @@ struct FolderRolesSettingsPage: View {
             Self.title(role),
             selection: Binding(get: { model.choice(for: role) }, set: { model.set($0, for: role) })
         ) {
-            Text("Not assigned").tag(RoleChoice.notAssigned)
-            if role == .journal { Text("Don’t use").tag(RoleChoice.dontUse) }
-            Divider()
+            if model.canBeUnassigned(role) {
+                Text("Not assigned").tag(RoleChoice.notAssigned)
+                if role == .journal { Text("Don’t use").tag(RoleChoice.dontUse) }
+                Divider()
+            }
             ForEach(model.folders(for: role), id: \.self) { name in
-                Label(name, icon: session.folderIcon(atPath: name)).tag(RoleChoice.folder(name))
+                folderLabel(name).tag(RoleChoice.folder(name))
             }
         }
+    }
+
+    /// A folder in a picker. The value of the picker draws the icon against the text, without any space: an en space
+    /// keeps them apart.
+    private func folderLabel(_ path: String) -> some View {
+        Label("\u{2002}" + path, icon: session.folderIcon(atPath: path))
     }
 
     private static func title(_ role: FolderRole) -> LocalizedStringKey {
@@ -176,6 +180,7 @@ struct FolderRolesSettingsPage: View {
         case .resources: "Resources"
         case .archive: "Archive"
         case .journal: "Daily Notes"
+        case .newJournals: "Journals"
         }
     }
 }

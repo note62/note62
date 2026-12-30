@@ -219,8 +219,8 @@ Když máte zápis ze stejného dne v některém dřívějším roce, je nahoře
 2. Pište. Den je dnešní, jiný vyberete přes „Změnit den…“. Když deník zapisuje místo, doplňte ho do pole „Místo“; na Macu ho vždy píšete sami.
 3. Uložte zápis tlačítkem „Hotovo“ (⌘↩).
 
-- **„Přidat fotky…“** zápis hned uloží, otevře ho v editoru a fotky vloží na jeho konec.
-- **Odchod bez „Hotovo“:** když přejdete jinam nebo se deník zamkne, rozepsaný text se uloží jako zápis. Když se uložit nedá, zůstane v poli i s důvodem. „Zrušit“ se před zahozením textu zeptá.
+- **„Přidat fotky…“** přidá fotky pod text jako malé náhledy. Křížkem fotku zase odeberete. Do vaultu se uloží až se zápisem.
+- **Odchod bez „Hotovo“:** když přejdete jinam nebo se deník zamkne, rozepsaný text i fotky se uloží jako zápis. Když se uložit nedají, zůstanou ve formuláři i s důvodem. „Zrušit“ se před zahozením textu nebo fotek zeptá.
 - **Prázdný zápis:** když z uloženého zápisu smažete všechen text a odejdete z něj, aplikace ho odstraní.
 
 ### Export deníku do PDF

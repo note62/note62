@@ -281,6 +281,22 @@
         }
       }
     },
+    "A folder of the same name is created in “%@”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ve složce „%@“ se vytvoří složka se stejným názvem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder of the same name is created in “%@”."
+          }
+        }
+      }
+    },
     "Attachments used by other notes too (%lld): %@": {
       "localizations": {
         "cs": {
@@ -317,6 +333,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sdílené přílohy"
+          }
+        }
+      }
+    },
+    "That folder is a journal or lies in one.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato složka je deník nebo v deníku leží."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That folder is a journal or lies in one."
           }
         }
       }
@@ -5178,13 +5210,13 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Role říká, k čemu složka slouží. Úkoly se podle ní seskupují do oblastí a projektů. Oblastí je každá podsložka složky s rolí Oblasti, projektem každá podsložka složky s rolí Projekty. Denní poznámky se zakládají ve složce s rolí Denní poznámky; „Nepoužívat“ denní poznámky vypne (existující soubory se nemění). Role sleduje složku při přejmenování a přesunu."
+            "value": "Role říká, k čemu složka slouží. Úkoly se podle ní seskupují do oblastí a projektů. Oblastí je každá podsložka složky s rolí Oblasti, projektem každá podsložka složky s rolí Projekty. Denní poznámky se zakládají ve složce s rolí Denní poznámky; „Nepoužívat“ denní poznámky vypne (existující soubory se nemění). Nové deníky se zakládají ve složce s rolí Deníky. Role sleduje složku při přejmenování a přesunu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. Daily notes are created in the folder with the role Daily Notes; “Don’t use” turns the daily notes off (existing files are not touched). A role follows its folder when it is renamed or moved."
+            "value": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. Daily notes are created in the folder with the role Daily Notes; “Don’t use” turns the daily notes off (existing files are not touched). New journals are created in the folder with the role Journals. A role follows its folder when it is renamed or moved."
           }
         }
       }
@@ -30123,6 +30155,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "The password of the protected notes was changed on another device at the same time, and that password is valid now. A password or a recovery key set on this device meanwhile was not used. Set it again in the settings if you need it."
+          }
+        }
+      }
+    },
+    "“%@” is protected, so the journal is too.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Složka „%@“ je chráněná, takže bude chráněný i deník."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is protected, so the journal is too."
+          }
+        }
+      }
+    },
+    "“%@” is a journal or lies in one, so no journal can be created there. Choose another folder for new journals in Settings › Folders and Roles.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ je deník nebo v deníku leží, takže tam nový deník nejde vytvořit. Vyberte pro nové deníky jinou složku v Nastavení › Složky a role."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is a journal or lies in one, so no journal can be created there. Choose another folder for new journals in Settings › Folders and Roles."
           }
         }
       }

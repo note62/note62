@@ -34,8 +34,11 @@ import VaultKit
         return CGSize(width: image.width / 2, height: image.height / 2)
     }
 
-    /// The same for a view with a text field of AppKit, which `ImageRenderer` does not draw. There is no window.
-    private func renderHosted(_ name: String, _ size: CGSize, dark: Bool = false, _ view: some View) throws {
+    /// The same for a view with a text field of AppKit, which `ImageRenderer` does not draw. There is no window. The
+    /// view disappears with the result, and the page of a journal writes its entry then.
+    private func renderHosted(
+        _ name: String, _ size: CGSize, dark: Bool = false, _ view: some View
+    ) throws -> NSView {
         let palette = ThemePalette(
             ActiveTheme(theme: .note62, appearance: dark ? .dark : .light, accent: nil, options: [:]))
         let host = NSHostingView(
@@ -50,6 +53,7 @@ import VaultKit
             try image.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: target).appendingPathComponent("\(name).png"))
         }
+        return host
     }
 
     private func form(_ session: VaultSession, _ model: JournalSettingsModel) -> some View {
@@ -208,10 +212,19 @@ import VaultKit
         let draft = try #require(session.journalDraft(in: "Trip"))
         draft.date = try #require(JournalDate("2026-12-25"))
         let writing = await page(session, "Trip", model, trip)
-        try renderHosted("new-entry", CGSize(width: 620, height: 270), writing)
+        var shown = [try renderHosted("new-entry", CGSize(width: 620, height: 270), writing)]
         draft.text = "We walked to the lighthouse."
-        draft.place = "Harbour"
-        try renderHosted("new-entry-text", CGSize(width: 620, height: 270), writing)
+        draft.writePlace("Harbour")
+        shown.append(try renderHosted("new-entry-text", CGSize(width: 620, height: 270), writing))
+        let names = ["a", "b", "1", "2", "3", "4"]
+        await draft.add(photos: names.map { folder.url.appendingPathComponent("Trip/attachments/\($0).png") })
+        #expect(draft.picks.count == names.count)
+        #expect(draft.picks.allSatisfy { $0.preview != nil })
+        for dark in [false, true] {
+            let name = dark ? "new-entry-photos-dark" : "new-entry-photos"
+            shown.append(try renderHosted(name, CGSize(width: 620, height: 420), dark: dark, writing))
+        }
+        #expect(!draft.isWorking && shown.count == 4)
     }
 
     @Test func aClosedJournalShowsOnlyHowToUnlockIt() async throws {

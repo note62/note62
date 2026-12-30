@@ -259,26 +259,30 @@ extension VaultSession {
 
     /// The contents of a file the user handed over; a folder or an unreadable file is a failure.
     private func read(_ url: URL, limit: Int = maxAttachmentSize) -> Data? {
-        let didStart = url.startAccessingSecurityScopedResource()
-        defer { if didStart { url.stopAccessingSecurityScopedResource() } }
         do {
-            let values = try url.resourceValues(forKeys: [.isDirectoryKey])
-            if values.isDirectory == true {
-                throw CocoaError(.fileReadInvalidFileName, userInfo: [NSLocalizedDescriptionKey: "A folder."])
-            }
             // The file is read here, on the calling thread (the editor asks for the link of a paste at once): a file
             // that is too big is refused instead of freezing the window.
-            if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > limit {
-                throw CocoaError(
-                    .fileReadTooLarge,
-                    userInfo: [NSLocalizedDescriptionKey: Self.tooLargeMessage(limit: limit)])
-            }
-            return try Data(contentsOf: url, options: .mappedIfSafe)
+            return try Self.contents(of: url, limit: limit, options: .mappedIfSafe)
         } catch {
             attachmentFailure = AttachmentFailure(
                 name: url.lastPathComponent, message: (error as NSError).localizedDescription)
             return nil
         }
+    }
+
+    /// The bytes of a file outside the vault; a folder and a file over `limit` are refused before the reading.
+    nonisolated static func contents(of url: URL, limit: Int, options: Data.ReadingOptions = []) throws -> Data {
+        let didStart = url.startAccessingSecurityScopedResource()
+        defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+        let values = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+        if values.isDirectory == true {
+            throw CocoaError(.fileReadInvalidFileName, userInfo: [NSLocalizedDescriptionKey: "A folder."])
+        }
+        if let size = values.fileSize, size > limit {
+            throw CocoaError(
+                .fileReadTooLarge, userInfo: [NSLocalizedDescriptionKey: tooLargeMessage(limit: limit)])
+        }
+        return try Data(contentsOf: url, options: options)
     }
 
     /// Writes `data` under the first free name. Every file that is put into the vault from outside comes here (pasted,

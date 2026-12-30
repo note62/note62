@@ -63,7 +63,9 @@ extension VaultSession {
     public func archiveOffer(for path: String) -> ArchiveOffer {
         guard shouldOfferArchive(path), let item = root.item(at: path) else { return .hidden }
         if item.isLocked { return .unavailable(.locked) }
-        if item.isFolder, vault.folderRoles.assigned.contains(where: { VaultPath.isDescendant($0.path, of: path) }) {
+        // The folder of new journals has its role also by default.
+        let withRole = vault.folderRoles.assigned.map(\.path) + [newJournalsFolder]
+        if item.isFolder, withRole.contains(where: { VaultPath.isDescendant($0, of: path) }) {
             return .unavailable(.hasRole)
         }
         guard let archive = archiveFolder else { return .unavailable(.noFolder) }
