@@ -234,7 +234,7 @@ struct AgentExternalChangesCard: View {
             .chromeFont(11).foregroundStyle(chrome.muted).fixedSize(horizontal: false, vertical: true)
             ForEach(paths, id: \.self) { path in
                 HStack(spacing: 8) {
-                    AppIconView(isNote(path) ? .note : .folder, size: 12)
+                    AppIconView(isNote(path) ? session.noteIcon(.note, atPath: path) : .folder, size: 12)
                         .foregroundStyle(chrome.muted).accessibilityHidden(true)
                     Text(path).chromeFont(11).foregroundStyle(chrome.text).lineLimit(2).truncationMode(.middle)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -287,7 +287,7 @@ struct AgentRemoteConflictsCard: View {
             ForEach(conflicts, id: \.path) { conflict in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        AppIconView(.note, size: 12)
+                        AppIconView(session.noteIcon(.note, atPath: conflict.path), size: 12)
                             .foregroundStyle(chrome.muted).accessibilityHidden(true)
                         Text(conflict.path).chromeFont(11).foregroundStyle(chrome.text).lineLimit(2)
                             .truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)

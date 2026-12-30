@@ -81,7 +81,7 @@ struct LinksPanel: View {
                 Button {
                     session.open(group.path, line: group.mentions.first.map { .disk(DiskLine($0.line)) })
                 } label: {
-                    PanelLinkRow(icon: .note, title: group.title)
+                    PanelLinkRow(icon: session.noteIcon(.note, atPath: group.path), title: group.title)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(group.title))
@@ -102,7 +102,8 @@ struct LinksPanel: View {
                     activate(link)
                 } label: {
                     PanelLinkRow(
-                        icon: .note, title: link.title, detail: link.anchor, count: link.count, isBroken: link.isBroken)
+                        icon: link.path.map { session.noteIcon(.note, atPath: $0) } ?? .note, title: link.title,
+                        detail: link.anchor, count: link.count, isBroken: link.isBroken)
                 }
                 .buttonStyle(.plain)
                 .help(helpText(of: link))

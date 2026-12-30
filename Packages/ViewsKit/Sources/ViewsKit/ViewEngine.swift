@@ -40,7 +40,8 @@ public struct ViewEngine: Sendable {
             return .kanban(definition.evaluateKanban(tasks: records, context: context))
         case .calendar(let layout):
             let records = try await taskRecords(definition.source, loader)
-            let all = try await index.notes(inFolder: layout.dailyFolder)
+            let isTemplate = index.templatesLeftOutFilter(folder: layout.dailyFolder)
+            let all = try await index.notes(inFolder: layout.dailyFolder).filter { !isTemplate($0.path) }
             return .calendar(
                 definition.evaluateCalendar(
                     tasks: records, range: calendarRange ?? monthOfToday,

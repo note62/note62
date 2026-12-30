@@ -65,7 +65,7 @@ struct NoteRow: View {
         .rowContextMenu(title: note.treeTitle, icon: session.noteIcon(note.treeIcon, atPath: note.id)) {
             noteMenu(note)
         }
-        .modifier(NoteDrag(vault: session.vault.id, path: note.id))
+        .modifier(NoteDrag(vault: session.vault.id, path: note.id, icon: session.noteIcon(.note, atPath: note.id)))
     }
 
     /// A note or a file the editor shows opens beside or over the list; the others open in Quick Look, like a

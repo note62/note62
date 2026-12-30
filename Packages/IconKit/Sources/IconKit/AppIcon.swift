@@ -73,6 +73,7 @@ public enum AppIcon: String, CaseIterable, Sendable {
     // Content
     case folder = "folder"
     case note = "file-text"
+    case template = "notepad-text-dashed"
     case file = "file"
     case fileJson = "file-json"
     case fileCode = "file-code"

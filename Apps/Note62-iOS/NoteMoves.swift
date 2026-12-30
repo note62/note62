@@ -1,3 +1,4 @@
+import IconKit
 import SharedUI
 import SwiftUI
 import UIKit
@@ -93,12 +94,13 @@ private struct RefactorPresentation: ViewModifier {
 struct NoteDrag: ViewModifier {
     let vault: UUID
     let path: String
+    let icon: AppIcon
     var selection: [String] = []
 
     func body(content: Content) -> some View {
         content.rowDraggable(
             DraggedItem(vault: vault, path: path, selection: selection),
-            title: (path as NSString).lastPathComponent, icon: .note)
+            title: (path as NSString).lastPathComponent, icon: icon)
     }
 }
 
