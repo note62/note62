@@ -61,7 +61,19 @@ public final class JournalSettingsModel: Identifiable {
     public var canSubmit: Bool { !isWorking && !name.allSatisfy(\.isWhitespace) }
 
     /// Whether the journal is protected now or, a new one, is to be.
-    public func isProtected(in session: VaultSession) -> Bool { path.map(session.isInLockedFolder) ?? protects }
+    public func isProtected(in session: VaultSession) -> Bool {
+        path.map(session.isInLockedFolder) ?? (protects || isProtectedByFolder(in: session))
+    }
+
+    /// Whether a new journal is protected as part of the folder it is created in: there is nothing to choose then.
+    public func isProtectedByFolder(in session: VaultSession) -> Bool {
+        path == nil && session.isInLockedFolder(session.newJournalsFolder)
+    }
+
+    /// What the form says is wrong: why it failed, or why a new journal cannot be created at all.
+    public func problem(in session: VaultSession) -> JournalError? {
+        error ?? (path == nil ? session.newJournalsProblem : nil)
+    }
 
     /// The protection of an existing journal can be removed only while the notes are unlocked.
     public func cannotUnprotect(in session: VaultSession) -> Bool {
@@ -87,7 +99,7 @@ public final class JournalSettingsModel: Identifiable {
         do {
             guard let path else {
                 let made = try await session.createJournal(named: name, settings: settings(at: ""))
-                return .created(path: made, protect: protects)
+                return .created(path: made, protect: protects && !session.isInLockedFolder(made))
             }
             try await session.saveJournalSettings(settings(at: path))
             session.setOffersInShortcuts(shortcuts, path)

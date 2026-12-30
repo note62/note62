@@ -121,8 +121,8 @@ import VaultKit
         session.moveJournalsOfShortcuts([(from: "Diary", to: "Days")])
         #expect(session.offersInShortcuts("Days") && !session.offersInShortcuts("Diary"))
 
-        session.setOffersInShortcuts(true, "Fresh")
+        session.setOffersInShortcuts(true, "Journals/Fresh")
         _ = try await session.createJournal(named: "Fresh", settings: JournalSettings(path: ""))
-        #expect(!session.offersInShortcuts("Fresh"))
+        #expect(!session.offersInShortcuts("Journals/Fresh"))
     }
 }

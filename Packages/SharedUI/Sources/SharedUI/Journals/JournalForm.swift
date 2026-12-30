@@ -47,7 +47,7 @@ public struct JournalForm: View {
                 rows
             }
             .disabled(model.isWorking)
-            if let error = model.error {
+            if let error = model.problem(in: session) {
                 Label(JournalText.message(error), icon: .alert)
                     .foregroundStyle(palette.dangerText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -71,12 +71,19 @@ public struct JournalForm: View {
                 .frame(maxWidth: .infinity, minHeight: AppButtonStyle.height)
                 .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(palette.control))
                 .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(palette.border))
-            note("The folder of the journal has the same name.")
+            if model.path != nil {
+                note("The folder of the journal has the same name.")
+            } else if session.newJournalsProblem == nil {
+                note("A folder of the same name is created in “\(session.newJournalsFolder)”.")
+            }
         }
         row("Privacy") {
             Toggle("Protect with a password", isOn: protection)
                 .toggleStyle(.checkbox)
-                .disabled(model.cannotUnprotect(in: session))
+                .disabled(model.cannotUnprotect(in: session) || model.isProtectedByFolder(in: session))
+            if model.isProtectedByFolder(in: session) {
+                note("“\(session.newJournalsFolder)” is protected, so the journal is too.")
+            }
             if model.cannotUnprotect(in: session) { note("Unlock the notes first to remove the protection.") }
         }
         if isProtected {

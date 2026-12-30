@@ -10,11 +10,13 @@ struct SpecialFolders: Equatable {
     var journals: Set<String> = []
     /// The folder of the role Archive.
     var archive: String?
+    /// The folder where new journals are created. It may not exist yet.
+    var newJournals = Vault.defaultNewJournalsFolder
 }
 
 extension VaultSession {
     /// The icon of the folder at `path` wherever the app shows the icon of a folder: the folders of the roles Inbox,
-    /// Archive and Daily Notes, the folder of the templates and the journals have their own. Reads no disk, a list asks
+    /// Archive, Daily Notes and Journals, the folder of the templates and the journals have their own. Reads no disk, a list asks
     /// for every row.
     public func folderIcon(atPath path: String) -> AppIcon {
         if VaultPath.name(of: path) == AttachmentNaming.folderName { return .attachment }
@@ -33,9 +35,12 @@ extension VaultSession {
         let roles = vault.folderRoles
         var special = items.specialFolders
         special.archive = roles[.archive]
+        special.newJournals = vault.newJournalsFolder
         special.icons = [:]
-        // The role wins over the setting of the templates, should both name one folder.
+        // A role wins over the default of the new journals and over the setting of the templates, should both name one
+        // folder.
         let folders: [(String?, AppIcon)] = [
+            (special.newJournals, .journal),
             (settings.templatesFolder, .template), (dailyNotesEnabled ? settings.dailyFolder : nil, .dailyNotes),
             (roles[.inbox], .inbox), (special.archive, .archive),
         ]

@@ -19,7 +19,7 @@ import VaultKit
     private let note = "Life/Note.md"
 
     private func shown(_ session: VaultSession, _ window: Window) -> Binding<ViewMode> {
-        session.shownMode(Binding { window.mode } set: { window.mode = $0 })
+        session.shownMode(Binding(get: { window.mode }, set: { window.mode = $0 }))
     }
 
     @Test(arguments: [ViewMode.editor, .split, .preview])

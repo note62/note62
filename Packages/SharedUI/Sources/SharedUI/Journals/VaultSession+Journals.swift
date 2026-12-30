@@ -55,13 +55,29 @@ extension VaultSession {
 
     // MARK: - Creating and settings
 
-    /// Creates a journal called `name`: a new folder in the root of the vault, and its mark. The path in `settings` is
-    /// not used. Protecting it is the next step of the caller, the protection of the folder with its dialog (docs/16).
-    /// Returns the path.
+    /// The folder where new journals are created: the choice in Folders and Roles, else `Journals` (#1547). It may not
+    /// exist yet.
+    public var newJournalsFolder: String { items.specialFolders.newJournals }
+
+    /// Why no journal can be created in ``newJournalsFolder`` now, as far as the tree tells.
+    public var newJournalsProblem: JournalError? {
+        let folder = Self.journalKey(newJournalsFolder)
+        let isInJournal = items.specialFolders.journals.contains { VaultPath.isDescendant(folder, of: $0) }
+        guard isInJournal, root.item(at: newJournalsFolder)?.isFolder == true else { return nil }
+        return .folderInJournal(newJournalsFolder)
+    }
+
+    /// Creates a journal called `name`: a new folder in ``newJournalsFolder``, which is made when it is not there, and
+    /// its mark. The path in `settings` is not used. Protecting it is the next step of the caller, the protection of the
+    /// folder with its dialog (docs/16). Returns the path.
     @discardableResult
     public func createJournal(named name: String, settings: JournalSettings) async throws -> String {
-        let path = Self.fileName(forTitle: name)
-        guard !path.isEmpty else { throw JournalError.invalidName }
+        let folderName = Self.fileName(forTitle: name)
+        guard !folderName.isEmpty else { throw JournalError.invalidName }
+        // Another window or device may have changed the choice.
+        folderRolesDidChange()
+        let parent = newJournalsFolder
+        let path = VaultPath.join(parent, folderName)
         guard !isHeldByMove(path) else { throw JournalError.busy }
         guard !isReservedForJournals(path) else { throw JournalError.reservedFolder(path) }
         let vault = vault
@@ -70,6 +86,14 @@ extension VaultSession {
         settings.path = path
         do {
             try await OffMain.job { [settings] in
+                let store = JournalStore(vault: vault)
+                let isNewParent = !Self.isFolder(parent, in: vault)
+                if let journal = store.settings(containing: parent)?.path {
+                    guard !Self.isFolder(journal, in: vault) else { throw JournalError.folderInJournal(parent) }
+                    // The mark of a folder that was deleted outside Note62.
+                    try store.remove(journal)
+                }
+                try vault.createDirectory(at: parent)
                 let url = try vault.url(for: path)
                 do {
                     // Exclusively: a folder that is there already, also since a moment ago, never becomes a journal.
@@ -78,13 +102,19 @@ extension VaultSession {
                     throw JournalError.alreadyExists(path)
                 }
                 do {
-                    let store = JournalStore(vault: vault)
                     // The mark of a folder that was deleted outside Note62.
                     try store.remove(path)
+                    // Agents never read a journal that is protected with the folder it is in.
+                    let protection = FolderProtection(vault: vault).marks().resolved(among: [path])
+                    var settings = settings
+                    settings.agents =
+                        settings.agents && !protection.isUnclear
+                        && !LockedFolderStorage.isLocked(folder: path, among: protection.folders)
                     try store.create(settings, forbidding: reserved)
                 } catch {
-                    // Only while it is empty.
+                    // Only while they are empty.
                     rmdir(url.path)
+                    if isNewParent { rmdir(url.deletingLastPathComponent().path) }
                     throw error
                 }
             }.value

@@ -29,7 +29,8 @@ public struct ParaFolderNames: Sendable, Equatable {
         inbox: "Inbox", projects: "Projekty", areas: "Oblasti", resources: "Zdroje", archive: "Archiv",
         journal: "Denní poznámky")
 
-    public func name(for role: FolderRole) -> String {
+    /// `nil` for a role the template has no folder for.
+    public func name(for role: FolderRole) -> String? {
         switch role {
         case .inbox: inbox
         case .projects: projects
@@ -37,6 +38,7 @@ public struct ParaFolderNames: Sendable, Equatable {
         case .resources: resources
         case .archive: archive
         case .journal: journal
+        case .newJournals: nil
         }
     }
 }
@@ -56,7 +58,7 @@ extension Vault {
         var seen = Set<String>()
         var paths: [(FolderRole, String)] = []
         for role in FolderRole.allCases {
-            let name = names.name(for: role).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let name = names.name(for: role)?.trimmingCharacters(in: .whitespacesAndNewlines) else { continue }
             guard let path = FolderRoles.usable(name), VaultPath.components(path).count == 1,
                 seen.insert(VaultPath.folded(path)).inserted
             else { throw VaultError.invalidPath(name) }
@@ -83,7 +85,9 @@ extension Vault {
                 // The template repairs mixed-up PARA roles (it takes a folder from another of them), but it never takes
                 // the folder of the journal: the daily notes would go elsewhere. The role of that name is then left
                 // out (nothing is created, nothing is assigned), which is safer than a second folder with another name.
-                if role != .journal, roles.role(of: actualSpelling(of: target)) == .journal { continue }
+                // The same goes for the folder chosen for new journals.
+                let owner = roles.role(of: actualSpelling(of: target))
+                if owner == .newJournals || (role != .journal && owner == .journal) { continue }
                 try createDirectory(at: target)
                 try roles.assign(role, replacingOwnerOf: actualSpelling(of: target))
             }
