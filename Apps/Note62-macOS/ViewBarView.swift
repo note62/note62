@@ -6,7 +6,8 @@ import ThemeKit
 /// The bar above an open view (docs/09, docs/18), as high and as plain as the bar of a note: a button for the filter,
 /// the sorting, the grouping and the properties of the view, each with a popover of the controls, and what it is set to
 /// on the button. When they do not fit, the buttons are icons only (#1566). On the right: the advanced text of the
-/// definition, a new view, the state of saving and Save.
+/// definition, a new view, the state of saving and Save. In the narrowest bar the advanced text and Save As… are in a
+/// menu (#1579).
 struct ViewBarView: View {
     static let height: CGFloat = NoteBarView.height
 
@@ -33,33 +34,60 @@ struct ViewBarView: View {
             ForEach(ViewBar.sections(for: model.definition.layout)) { section in
                 SectionButton(
                     query: query, section: section, showsTitle: detail.showsTitles,
-                    open: isMeasured ? .constant(nil) : $open)
+                    open: isMeasured ? .constant(nil) : $open
+                )
+                .fixedSize()
             }
             Spacer(minLength: 8)
-            Button {
-                showsAdvanced.toggle()
-            } label: {
-                Label("Advanced", icon: showsAdvanced ? .chevronDown : .chevronRight)
-                    .labelStyle(.titleAndIcon)
+            if detail.showsActions {
+                Button {
+                    showsAdvanced.toggle()
+                } label: {
+                    Label("Advanced", icon: showsAdvanced ? .chevronDown : .chevronRight)
+                        .labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(AppButtonStyle(showsAdvanced ? .selected : .text, palette: chrome))
+                .fixedSize()
+                .help("The text of the definition of the view")
             }
-            .buttonStyle(AppButtonStyle(showsAdvanced ? .selected : .text, palette: chrome))
-            .help("The text of the definition of the view")
             NewViewMenu(session: session)
             if detail.showsState, let state = model.saveState.label {
                 Text(state)
                     .chromeFont(11)
+                    .fixedSize()
                     .foregroundStyle(chrome.muted)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2)
                     .background(chrome.control, in: Capsule())
             }
             // VoiceOver reads the state on the first of the buttons when the bar has no room to show it.
-            saveButtons(hiddenState: detail.showsState ? "" : model.saveState.label ?? "")
+            saveButtons(detail)
+            if !detail.showsActions { actionsMenu }
         }
     }
 
-    @ViewBuilder private func saveButtons(hiddenState: String) -> some View {
+    /// What the narrowest bar has no room for. A view without a name keeps its button Save View… in the bar.
+    private var actionsMenu: some View {
+        Menu {
+            Toggle("Advanced", isOn: $showsAdvanced)
+            if model.name != nil {
+                Divider()
+                Button("Save As…") { saving = true }.disabled(!model.canSave)
+            }
+        } label: {
+            AppIconView(.more, size: 13)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(AppButtonStyle(showsAdvanced ? .selected : .text, palette: chrome))
+        .fixedSize()
+        .help("View Actions")
+        .accessibilityLabel(Text("View Actions"))
+    }
+
+    @ViewBuilder private func saveButtons(_ detail: ViewBarDetail) -> some View {
         let isSaved = model.name != nil
+        let hiddenState = detail.showsState ? "" : model.saveState.label ?? ""
         if model.name != nil, model.hasUnsavedChanges {
             Button("Save") {
                 do {
@@ -69,14 +97,18 @@ struct ViewBarView: View {
                 }
             }
             .buttonStyle(AppButtonStyle(.primary, palette: chrome))
+            .fixedSize()
             .disabled(!model.canSave)
             .help(model.canSave ? Text("Save the changes of the view") : Text("The text of the view is not valid."))
             .accessibilityValue(Text(hiddenState))
         }
-        Button(model.name == nil ? "Save View…" : "Save As…") { saving = true }
-            .buttonStyle(AppButtonStyle(model.name == nil ? .primary : .secondary, palette: chrome))
-            .disabled(!model.canSave)
-            .accessibilityValue(Text(isSaved ? "" : hiddenState))
+        if detail.showsActions || !isSaved {
+            Button(model.name == nil ? "Save View…" : "Save As…") { saving = true }
+                .buttonStyle(AppButtonStyle(model.name == nil ? .primary : .secondary, palette: chrome))
+                .fixedSize(horizontal: detail.showsActions, vertical: false)
+                .disabled(!model.canSave)
+                .accessibilityValue(Text(isSaved ? "" : hiddenState))
+        }
     }
 }
 
@@ -110,7 +142,7 @@ private struct SectionButton: View {
                     switch activity {
                     case .none: EmptyView()
                     case .count(let count): Text(verbatim: CountText.number(count)).monospacedDigit()
-                    case .text(let text): Text(text).lineLimit(1).frame(maxWidth: 140)
+                    case .text(let text): WidthLimit(140) { Text(text).lineLimit(1) }
                     }
                 }
             }

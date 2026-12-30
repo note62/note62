@@ -62,17 +62,19 @@ struct TaskViewPanel: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            TitleAndChoice {
                 TaskViewTitle.text(model.kind)
                     .chromeFont(16, .semibold)
                     .foregroundStyle(chrome.text)
+                    .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Text(countText)
                     .chromeFont(12)
                     .foregroundStyle(chrome.muted)
                     .monospacedDigit()
-                Spacer(minLength: 0)
-                GroupingPicker(model: model)
+                    .lineLimit(1)
+            } choice: { showsLabel in
+                GroupingPicker(model: model, showsLabel: showsLabel)
             }
             TaskFilterBar(model: model)
         }
@@ -143,13 +145,14 @@ struct TaskViewPanel: View {
 
 // MARK: - Filters
 
-/// The chips over the list: folder, tag and priority (and the look back of the done view).
+/// The chips over the list: folder, tag and priority (and the look back of the done view), in more rows when they do
+/// not fit (#1579).
 private struct TaskFilterBar: View {
     @Bindable var model: TaskViewModel
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        HStack(spacing: 10) {
+        FlowRows(spacing: 10, rowSpacing: 8, isCentered: true) {
             FilterChip(title: model.folder.map { Text(verbatim: $0) } ?? Text("Folder"), isOn: model.folder != nil) {
                 Button("All Folders") { model.folder = nil }
                 if !model.folders.isEmpty { Divider() }
@@ -193,7 +196,6 @@ private struct TaskFilterBar: View {
                 Button("Clear") { model.clearFilters() }
                     .buttonStyle(AppButtonStyle(.text, palette: chrome))
             }
-            Spacer(minLength: 0)
         }
     }
 
@@ -225,7 +227,6 @@ private struct FilterChip<Content: View>: View {
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(AppButtonStyle(isOn ? .selected : .secondary, palette: chrome))
-        .fixedSize()
     }
 }
 
@@ -257,23 +258,36 @@ private struct TaskSectionHeader: View {
 }
 
 /// "Group by": nothing (the groups of the view), the top-level folder, the area or the project; remembered for
-/// each kind of view.
+/// each kind of view. Without the label its name is the tooltip.
 private struct GroupingPicker: View {
     @Bindable var model: TaskViewModel
+    let showsLabel: Bool
     @Environment(\.chrome) private var chrome
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text("Group by")
-                .chromeFont(12)
-                .foregroundStyle(chrome.muted)
-            AppPopup(
-                options: [
-                    (nil, Text("Nothing")), (TaskGrouping.topLevelFolder, Text("Folder")),
-                    (TaskGrouping.area, Text("Area")), (TaskGrouping.project, Text("Project")),
-                ],
-                selection: $model.grouping)
+        if showsLabel {
+            HStack(spacing: 6) {
+                Text("Group by")
+                    .chromeFont(12)
+                    .foregroundStyle(chrome.muted)
+                    .lineLimit(1)
+                popup
+            }
+        } else {
+            popup
+                .help("Group by")
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text("Group by"))
         }
+    }
+
+    private var popup: some View {
+        AppPopup(
+            options: [
+                (nil, Text("Nothing")), (TaskGrouping.topLevelFolder, Text("Folder")),
+                (TaskGrouping.area, Text("Area")), (TaskGrouping.project, Text("Project")),
+            ],
+            selection: $model.grouping)
     }
 }
 
