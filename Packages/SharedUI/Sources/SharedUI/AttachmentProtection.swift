@@ -12,7 +12,7 @@ import VaultKit
 // temporary plain file or the Trash. It runs off the main thread (see `VaultSession+LockAttachments`).
 
 /// What to do with an attachment that other (plain) notes link to as well when its note is protected.
-public enum SharedAttachmentChoice: Sendable, Equatable {
+public enum SharedAttachmentChoice: CaseIterable, Sendable, Equatable {
     /// An encrypted copy for the protected note, whose link is redirected to it (the default). The original stays
     /// readable for the other notes.
     case copy

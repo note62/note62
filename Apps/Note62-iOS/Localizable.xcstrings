@@ -229,6 +229,108 @@
         }
       }
     },
+    "%lld attachments used only by this note will be encrypted too.": {
+      "localizations": {
+        "cs": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifruje se i %lld příloha, kterou používá jen tato poznámka."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifrují se i %lld přílohy, které používá jen tato poznámka."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifruje se i %lld přílohy, kterou používá jen tato poznámka."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Zašifruje se i %lld příloh, které používá jen tato poznámka."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld attachment used only by this note will be encrypted too."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld attachments used only by this note will be encrypted too."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Attachments used by other notes too (%lld): %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Přílohy, které používají i jiné poznámky (%lld): %@"
+          }
+        }
+      }
+    },
+    "Encrypt a copy for the protected notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zašifrovat kopii pro chráněné poznámky"
+          }
+        }
+      }
+    },
+    "Keep them readable": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nechat je čitelné"
+          }
+        }
+      }
+    },
+    "Shared attachments": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sdílené přílohy"
+          }
+        }
+      }
+    },
+    "These attachments are over 50 MB and stay readable: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tyto přílohy mají přes 50 MB a zůstanou čitelné: %@"
+          }
+        }
+      }
+    },
     "Unlocks all protected notes of this vault until they lock again.": {
       "localizations": {
         "cs": {
