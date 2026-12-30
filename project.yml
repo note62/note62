@@ -244,6 +244,7 @@ targets:
       - Apps/Note62-ShareExtension/ShareModel.swift
       - Apps/Note62-ShareExtension/SharedContent.swift
       - Apps/Note62-ShareExtension/SharePalette.swift
+      - Apps/Note62-ShareExtension/ArticleChoice.swift
     dependencies:
       - package: VaultKit
       - package: ThemeKit
