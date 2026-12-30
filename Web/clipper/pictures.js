@@ -70,6 +70,10 @@ function isPlaceholder(address) {
   return PLACEHOLDER.test(address) || (width !== undefined && Number(width) <= 64);
 }
 
+/** The formats the app stores; a browser passes over a source in a format it does not know. */
+const FORMATS = /^\s*image\/(?:jpe?g|png|gif|webp|avif|hei[cf]|svg\+xml)\s*(?:;|$)/i;
+const isKnown = (source) => !source.getAttribute("type") || FORMATS.test(source.getAttribute("type"));
+
 /** Whether the page would take its picture from `source` now: a source may be only for print or for another width. */
 function isForScreen(source) {
   const media = source.getAttribute("media");
@@ -88,7 +92,7 @@ export function pictureAddress(image, base) {
   const isReal = (address) => address && !isPlaceholder(address);
   const sets = (element, names) => names.map((name) => largest(element.getAttribute(name), base));
   const picture = image.parentNode?.nodeName === "PICTURE" ? Array.from(image.parentNode.children) : [];
-  const every = picture.filter((element) => element.nodeName === "SOURCE").slice(0, 20);
+  const every = picture.filter((element) => element.nodeName === "SOURCE" && isKnown(element)).slice(0, 20);
   const sources = every.filter(isForScreen);
   const plain = read("src");
   const isLazy = /lazy/i.test(image.getAttribute("class"));
@@ -143,13 +147,19 @@ const SIZING = new Set(
   "w h q s width height quality size fit crop auto format fm fl dpr resize strip ssl".split(" "),
 );
 
-/** What stays of an address without the size of the picture and what a service does with it (a list with commas). */
+/**
+ * What stays of an address without the size of the picture and what a service does with it (a list with commas). Where
+ * the path names no file, the parameters may be all that tells two pictures apart, so only plain sizes are left out.
+ */
 function identity(address) {
   const url = new URL(address);
   const path = url.pathname
     .replace(/\/(?:(?:w|h|width|height|size)[_-]?\d+|\d+x\d*)(?:,[^/]*)?(?=\/)/gi, "")
     .replace(/[-_]\d{2,4}x\d{2,4}(?=\.\w+$)/, "");
-  const kept = Array.from(url.searchParams).filter(([name, value]) => !SIZING.has(name) && !value.includes(","));
+  const isSizing = FILE.test(path)
+    ? ([name, value]) => SIZING.has(name) || value.includes(",")
+    : ([name]) => /^(?:w|h|q|width|height|quality|dpr)$/.test(name);
+  const kept = Array.from(url.searchParams).filter((parameter) => !isSizing(parameter));
   return `${url.host}${path}?${new URLSearchParams(kept)}`;
 }
 
@@ -158,7 +168,7 @@ export function samePicture(one, other) {
 }
 
 /** A word of a class, an `id` or an address that says advertising. */
-const AD = /^(?:ads?|adinfo|adchoices|adsbygoogle|adslot|adunit|aboutads|whythisad|advert\w*|reklam\w*|werbung|publicite|publicidad)$/;
+const AD = /^(?:ads?|adinfo|adchoices|adsbygoogle|adslot|adunit|aboutads|whythisad|adverts?|advertisements?|advertising|reklam[ay]|reklamni|werbung|publicite|publicidad)$/;
 
 const words = (text) => text.toLowerCase().split(/[^a-z0-9]+/);
 const named = (element) => words(`${element.getAttribute("class") ?? ""} ${element.id || ""}`.slice(0, 1000));
@@ -277,9 +287,14 @@ export function addMainPicture(document, content, title) {
   let caption = main.image.closest("figure")?.querySelector("figcaption");
   for (const image of same) {
     const figure = image.closest("figure");
-    const isAlone = figure?.querySelectorAll("img").length === 1;
-    if (isAlone) caption ??= figure.querySelector("figcaption");
-    (isAlone ? figure : image).remove();
+    image.remove();
+    if (!figure || figure.querySelector("img, table, pre, video, audio, iframe, object, embed, math")) continue;
+    // The figure goes only when nothing is lost with it: its caption is the one kept, or becomes it.
+    const own = figure.querySelector("figcaption");
+    if (letters(figure.textContent) !== letters(own?.textContent)) continue;
+    if (own && caption && letters(own.textContent) !== letters(caption.textContent)) continue;
+    caption ??= own;
+    figure.remove();
   }
   const figure = owner.createElement("figure");
   const image = figure.appendChild(owner.createElement("img"));
@@ -291,15 +306,23 @@ export function addMainPicture(document, content, title) {
 
 const ABOUT_ADS = /^(?:no|has|have|with|without|hide|show|enabled|disabled|free)$/;
 
-/** Whether `element` has only a little text, as an advertisement has. Stops soon, so a deep page takes no long time. */
-function isShort(element) {
+const TEXT_PARTS = new Set(
+  "H1 H2 H3 H4 H5 H6 ARTICLE MAIN PRE TABLE BLOCKQUOTE FIGCAPTION UL OL DL MATH DETAILS".split(" "),
+);
+
+/**
+ * Whether `element` is a box with no more than a label or a slogan. A heading, a list, a table and the like are of the
+ * article, whatever the box is called. Stops soon, so a deep page takes no long time.
+ */
+function isAdBox(element) {
+  if (!/^(?:DIV|ASIDE|SECTION|INS|.*-.*)$/.test(element.nodeName)) return false;
   const walker = element.ownerDocument.createTreeWalker(element, 5);
   let length = 0;
   for (let nodes = 0; walker.nextNode(); nodes++) {
     const node = walker.currentNode;
-    if (nodes > 500 || node.nodeName === "H1" || node.nodeName === "ARTICLE" || node.nodeName === "MAIN") return false;
+    if (nodes > 500 || TEXT_PARTS.has(node.nodeName.toUpperCase())) return false;
     const isText = node.nodeType === 3 && !/^(?:SCRIPT|STYLE|NOSCRIPT)$/.test(node.parentNode.nodeName);
-    if (isText && (length += node.data.trim().length) > 400) return false;
+    if (isText && (length += node.data.trim().length) > 100) return false;
   }
   return true;
 }
@@ -324,7 +347,7 @@ export function removeAds(document, copy) {
   }
   for (const element of copy.querySelectorAll("body [class], body [id]")) {
     const names = named(element);
-    if (names.some((word) => AD.test(word)) && !names.some((word) => ABOUT_ADS.test(word)) && isShort(element)) {
+    if (names.some((word) => AD.test(word)) && !names.some((word) => ABOUT_ADS.test(word)) && isAdBox(element)) {
       element.remove();
     }
   }

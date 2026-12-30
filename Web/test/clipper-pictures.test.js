@@ -81,6 +81,19 @@ describe("the main picture", () => {
     expect(read.split("June")).toHaveLength(2);
   });
 
+  test.each([
+    ["a table", "<table><tr><th>A</th><th>B</th></tr><tr><td>kept</td><td>2</td></tr></table>"],
+    ["code", "<pre>kept()</pre>"],
+    ["paragraphs", "<p>Text kept.</p>"],
+    ["another caption", "<figcaption>Text kept.</figcaption>"],
+    ["another picture", `<img src="/kept.jpg">`],
+  ])("found in the text again takes nothing with it: %s", (_, inner) => {
+    const top = `${headline}<div><figure><img src="/i/bed.jpg"><figcaption>June</figcaption></figure></div>`;
+    const read = markdown(`${top}<div><article>${text}<figure><img src="/i/bed.jpg">${inner}</figure>${text}</article></div>`);
+    expect(read).toContain("kept");
+    expect(read.split("/i/bed.jpg")).toHaveLength(2);
+  });
+
   test("stays where the reader has it at the start", () => {
     const read = markdown(`<article>${headline}<figure><img src="/bed.jpg"><figcaption>June</figcaption></figure>${text}</article>`);
     expect(pictures(read)).toEqual(["https://news.example/bed.jpg"]);
@@ -134,6 +147,21 @@ describe("advertising blocks", () => {
     expect(inside(`<div class="download shadow"><p>Read more.</p></div>`)).toContain("Read more.");
   });
 
+  test.each([
+    ["a heading named by its text", `<h2 id="advertising-rules">Rules kept</h2>`],
+    ["a short section", `<section id="ads"><h2>Rules</h2><p>Text kept.</p></section>`],
+    ["a paragraph", `<p class="ad">Text kept.</p>`],
+    ["a word in a sentence", `<p>The <span class="ad">text kept</span> is here.</p>`],
+    ["a list", `<div class="ads"><ul><li>Text kept</li></ul></div>`],
+    ["a table", `<div class="ads"><table><tr><th>A</th><th>B</th></tr><tr><td>kept</td><td>2</td></tr></table></div>`],
+    ["code", `<div class="ads"><pre>kept()</pre></div>`],
+    ["a quote", `<div class="ads"><blockquote>Text kept.</blockquote></div>`],
+    ["a picture with a caption", `<div class="ads"><figure><img src="/a.jpg"><figcaption>Text kept.</figcaption></figure></div>`],
+    ["a sentence or two", `<div class="ad"><p>${filler.slice(0, 150)} kept.</p></div>`],
+    ["an advertorial", `<div class="advertorial"><p>Text kept.</p></div>`],
+    ["the text of a link to a page about advertising", `<p><a href="/ads"><img src="/i.svg"> Text kept</a></p>`],
+  ])("%s of the article is never left out", (_, inner) => expect(inside(inner)).toContain("kept"));
+
   test("pictures and links of the article stay", () => {
     const read = inside(
       `<p><a href="https://ci.example/build"><img src="https://ci.example/badge.svg" alt="Build"></a></p>` +
@@ -149,6 +177,14 @@ describe("advertising blocks", () => {
 
 describe("addresses", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  test("a source in a format the browser would pass over is not taken", () => {
+    const source = `<source type="image/jxl" srcset="/a.jxl">`;
+    const read = (inner) => pictures(markdown(`<article>${headline}<p>${filler}</p><picture>${inner}</picture>${text}</article>`));
+    expect(read(`${source}<img src="/plain.jpg">`)).toEqual(["https://news.example/plain.jpg"]);
+    expect(read(`${source}<img src="/blank.gif">`)).toEqual(["https://news.example/blank.gif"]);
+    expect(read(`<source type="image/webp" srcset="/a.webp"><img src="/plain.jpg">`)).toEqual(["https://news.example/a.webp"]);
+  });
 
   test("a source for another medium is not taken before what the page shows", () => {
     vi.stubGlobal("matchMedia", (media) => ({ matches: media === "screen" }));
@@ -206,6 +242,8 @@ describe("addresses", () => {
     ["https://e.example/w800/a.jpg", "https://e.example/w1200/a.jpg", true],
     ["https://e.example/image?url=a&w=1", "https://e.example/image?url=a&w=2", true],
     ["https://e.example/image?url=a&w=1", "https://e.example/image?url=b&w=1", false],
+    ["https://e.example/image?s=1", "https://e.example/image?s=2", false],
+    ["https://e.example/image?of=1,2", "https://e.example/image?of=1,3", false],
     ["https://e.example/2025/a.jpg", "https://e.example/2026/a.jpg", false],
   ])("%s and %s", (one, other, same) => expect(samePicture(one, other)).toBe(same));
 
