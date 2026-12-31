@@ -3,8 +3,11 @@ import Foundation
 /// A validated theme (`theme.json`, see `docs/14-temata.md`). A `Theme` value is always loadable: every token of
 /// every declared appearance resolves without a cycle or a missing reference, so `resolved(_:accent:)` cannot fail.
 public struct Theme: Sendable, Equatable {
-    /// The version of the `theme.json` schema this code reads.
+    /// The newest version of the `theme.json` schema an imported theme may have.
     public static let supportedSchemaVersion = 1
+    /// The newest version the themes of the app may have. Version 2 adds `style`; it opens to imported themes when
+    /// the whole app draws it (#1654).
+    static let builtInSchemaVersion = 2
 
     /// A stable identifier, also the name of the theme folder (`a-z`, `0-9`, `-`).
     public let id: String
@@ -16,6 +19,8 @@ public struct Theme: Sendable, Equatable {
     public let appearances: [Appearance]
     public let fonts: ThemeFonts
     public let options: [ThemeOption]
+    /// The measures and shapes, the same in both appearances.
+    public let style: ThemeStyle
 
     /// Tokens of each declared appearance after merging with the default theme: always complete.
     let tokens: [Appearance: TokenSet]
@@ -37,7 +42,7 @@ public struct Theme: Sendable, Equatable {
     init(
         id: String, name: String, version: String, author: String?, appearances: [Appearance], fonts: ThemeFonts,
         options: [ThemeOption], tokens: [Appearance: TokenSet], resolved: [Appearance: ResolvedTokens],
-        nameKey: String? = nil, fixedVariables: [String] = []
+        style: ThemeStyle = .standard, nameKey: String? = nil, fixedVariables: [String] = []
     ) {
         self.id = id
         self.name = name
@@ -46,6 +51,7 @@ public struct Theme: Sendable, Equatable {
         self.appearances = appearances
         self.fonts = fonts
         self.options = options
+        self.style = style
         self.tokens = tokens
         self.resolvedBase = resolved
         self.nameKey = nameKey

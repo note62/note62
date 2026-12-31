@@ -108,6 +108,40 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 - **Kontrast:** WCAG 2.x (poměr, AA 4,5 : 1). Vestavěná témata splňují AA pro text na pozadí okna, panelu, výběru, čipů a kódu.
 - **Načítání:** složka `<id>/` s `theme.json` a volitelným `preview.css` (symbolické odkazy se nenásledují, velikost je omezená, `</style` v CSS je chyba). Import a export `.note62theme` viz níže.
 
+### Measures and shapes (`style`, schema 2)
+
+The whole design is in #1641. `style` is an optional object beside `tokens`. It is shared by the light and the dark appearance, so switching between them moves nothing (`ThemeStyle`, `Theme.style`). A key that is missing keeps the look the app has without it. A theme chooses only from this table; it cannot move, reorder or hide a control.
+
+**State:** ThemeKit reads and checks `style`, for the themes of the app only. The apps draw it step by step (#1644 to #1652). Until all of it is drawn, an imported theme stays at schema 1 (`Theme.supportedSchemaVersion`); #1654 opens schema 2 to it.
+
+| Key | Values | Without it | Where |
+| --- | --- | --- | --- |
+| `ribbon.width` | 64 to 120 pt | 64 | Mac, ribbon with labels; without labels it is 40 pt in every theme |
+| `ribbon.labelSize` | 10 to 12 pt | 10 | Mac |
+| `ribbon.iconSize` | 16.5 to 20 pt | 16.5 | Mac |
+| `ribbon.item` | `tile`, `stripe`, `plain` | `tile` | the active item of the ribbon, of the rail of the iPad and of the bottom bar of the iPhone |
+| `toolbar.from` | `rail`, `sidebar` | `rail` | Mac: the band at the top starts over the ribbon, or beside it |
+| `statusBar` | `full`, `besideRibbon`, `panels` | `full` | Mac: one band under everything, one beside the ribbon, or a part under each panel |
+| `selection` | `tile`, `stripe`, `full` | `tile` | the selected row of a list |
+| `tab` | `sheet`, `underline`, `pill` | `sheet` | Mac: the active tab |
+| `corners` | `square`, `small`, `standard`, `round` | `standard` | the radii of the app and of the preview |
+| `lines` | `none`, `hairline`, `strong` | `hairline` | the lines between the parts of the window |
+| `button` | `outline`, `soft` | `outline` | buttons that are not prominent |
+| `newButton` | `plain`, `filled` | `plain` | the button for a new note or a new task |
+| `chips` | `rounded`, `capsule` | `rounded` | dates and tags; `rounded` is the shape each place has today |
+| `callout` | `frame`, `stripe` | `frame` | callouts |
+| `rowHeight` | 22 to 28 pt | 24 | Mac: rows of the left panel |
+
+```json
+"schemaVersion": 2,
+"style": { "ribbon": { "width": 90 }, "statusBar": "panels", "selection": "stripe" }
+```
+
+- **A wrong value is an error**, with the path and what is allowed (`style.ribbon.width: expected 64 to 120, found 140`). It is not clamped: the author would not learn about it, and a range that changes later would change the theme silently.
+- **`style` needs `"schemaVersion": 2`.** Without it the theme would work here and fail in an older app for no visible reason.
+- **A newer schema** is refused with one message (“this theme needs a newer Note62”), before any other key is checked.
+- **The person wins over the theme:** larger text, Increase Contrast and a narrow window limit these values when the window is drawn. No value changes the size of a touch target on the iPhone and the iPad.
+
 ### Balíček `.note62theme`
 
 `.note62theme` je zip složky tématu (`ThemePackage` v ThemeKitu, knihovna ZIPFoundation, [11](11-distribuce.md)):
