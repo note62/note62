@@ -162,14 +162,16 @@ import ThemeKit
         let window = ThemePalette(ActiveTheme(theme: theme, appearance: .light, accent: nil, options: [:]))
         let rail = window.scoped(to: .rail)
         #expect(WindowPartPaletteTests.drawnRatio(rail.members.accentText, rail.base) < 3, "the premise")
-        #expect(rail.tabletRail.lit == RGBA(hex: "#FFC98F")?.color)
-        #expect(rail.tabletRail.active == rail.tabletRail.lit && rail.tabletRail.tile == nil)
+        #expect(rail.tabletRail(columnShown: true).lit == RGBA(hex: "#FFC98F")?.color)
+        #expect(
+            rail.tabletRail(columnShown: true).active == rail.tabletRail(columnShown: true).lit
+                && rail.tabletRail(columnShown: true).tile == nil)
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
                 .appendingPathComponent("Apps/Note62-iOS/TabletRail.swift"), encoding: .utf8)
         #expect(source.contains("palette.tabletRail") && !source.contains("accentText"))
-        #expect(ThemePalette.fallback.tabletRail.lit == ThemePalette.fallback.accentText)
+        #expect(ThemePalette.fallback.tabletRail(columnShown: true).lit == ThemePalette.fallback.accentText)
     }
 
     /// A pair that does not read on its own tile is still replaced, and every mark holds on the ribbon.

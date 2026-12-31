@@ -28,12 +28,14 @@ struct TabletRail: View {
     let session: VaultSession
     /// What the column beside the rail shows.
     let section: ContentSection
+    /// The column is on screen, beside the rail.
+    let columnShown: Bool
     let choose: (RailItem) -> Void
     @Environment(\.themePalette) private var palette
     @Environment(\.dynamicTypeSize) private var textSize
     @AppStorage(RibbonLabels.storageKey) private var showsLabels = RibbonLabels.shownByDefault
 
-    private var colors: ThemePalette.TabletRail { palette.tabletRail }
+    private var colors: ThemePalette.TabletRail { palette.tabletRail(columnShown: columnShown) }
 
     private var width: CGFloat { TabletRailMetrics.width(showsLabels: showsLabels) }
 
@@ -142,12 +144,13 @@ private struct RailClip: Shape {
     }
 }
 
-/// What the rail is painted with. Behind the clock is the color of the bar of the column beside it.
+/// What the rail is painted with. Behind the clock is the color of what is beside it.
 private struct TabletRailBackground: ViewModifier {
+    let columnShown: Bool
     @Environment(\.themePalette) private var palette
 
     func body(content: Content) -> some View {
-        let rail = palette.tabletRail
+        let rail = palette.tabletRail(columnShown: columnShown)
         content
             .environment(\.themePalette, rail.palette)
             .background(rail.fill.style, ignoresSafeAreaEdges: rail.top == nil ? .all : [.horizontal, .bottom])
@@ -157,5 +160,7 @@ private struct TabletRailBackground: ViewModifier {
 
 extension View {
     /// From outside, so that the rail itself reads the colors of the part.
-    func tabletRailBackground() -> some View { modifier(TabletRailBackground()) }
+    func tabletRailBackground(columnShown: Bool) -> some View {
+        modifier(TabletRailBackground(columnShown: columnShown))
+    }
 }

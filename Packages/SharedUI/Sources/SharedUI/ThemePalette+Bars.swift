@@ -70,11 +70,11 @@ extension ThemePalette {
         public var palette: ThemePalette
         /// What the rail is painted with.
         public var fill: AreaFill
-        /// What lies behind the clock over the rail: the color of the bar beside it. The clock lies over the rail and
-        /// the column at once and has one color, so a rail with its own color starts below it. `nil` over the gradient
-        /// of the sidebar, which goes on to the top.
+        /// What lies behind the clock over the rail: the color beside it, of the bar or of the top of the gradient the
+        /// column shows. The clock lies over both at once and has one color, so a rail with another color starts below
+        /// it. `nil` when the rail has the same gradient, which goes on to the top.
         public var top: Color?
-        /// The rail has a color of its own, so its line and its items end below the clock too.
+        /// The rail has another color than what is beside the clock, so its line and its items end below it too.
         public var startsBelowClock: Bool
         /// Home and Today while their note is on screen, and the active place without a mark.
         public var lit: Color
@@ -88,16 +88,24 @@ extension ThemePalette {
 
     /// A theme that sets neither a color for the rail nor a tile keeps the frame of the app with the accent for the
     /// active place; its `rail.icon` and the like stay with the Mac.
-    public var tabletRail: TabletRail {
+    ///
+    /// - Parameter columnShown: the column with the gradient of the sidebar is beside the rail; without it the bar of
+    ///   the note is, which has the color `toolbar.bg`.
+    public func tabletRail(columnShown: Bool) -> TabletRail {
         let page = scoped(to: .page)
         let hasOwnColor = defined.contains(.railBG) || defined.contains(.railBGEnd)
         let isColored = hasOwnColor || hasSidebarGradient || defined.contains(.tabletRailActiveBG)
         let palette = isColored ? page.scoped(to: .rail) : page
         let lit = isColored ? palette.ribbonLitRGBA : page.members.accentText
+        // A theme without a `toolbar.bg` of its own paints the bar with the top of the gradient.
+        let gradientTop =
+            columnShown || resolved.gradientAreas.contains(.toolbar) ? resolved.gradientColors(of: .sidebar)?.top : nil
+        let continuesGradient = gradientTop != nil && !hasOwnColor
         var rail = TabletRail(
             palette: palette, fill: isColored ? palette.fill(of: .rail, inside: page) : .solid(page.chrome),
-            top: hasSidebarGradient && !hasOwnColor ? nil : page.scoped(to: .toolbar).chrome,
-            startsBelowClock: hasOwnColor, lit: lit.color, active: lit.color, tile: nil, stripe: nil, activeRGBA: lit)
+            top: continuesGradient ? nil : gradientTop?.color ?? page.scoped(to: .toolbar).chrome,
+            startsBelowClock: hasOwnColor || (hasSidebarGradient && !continuesGradient), lit: lit.color,
+            active: lit.color, tile: nil, stripe: nil, activeRGBA: lit)
         let tile = resolved[.tabletRailActiveBG]
         switch style.ribbon.item {
         case .tile where tile.alpha > 0:

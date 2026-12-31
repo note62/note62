@@ -67,8 +67,8 @@ struct TabletLayout: View {
         let width = TabletColumnArrangement.columnWidth
         let onScreen = TabletColumnArrangement.isOnScreen(beside: beside, shown: columnShown, hidden: columnHidden)
         HStack(spacing: 0) {
-            TabletRail(session: session, section: section, choose: chooseOnRail)
-                .tabletRailBackground()
+            TabletRail(session: session, section: section, columnShown: onScreen, choose: chooseOnRail)
+                .tabletRailBackground(columnShown: onScreen)
                 .zIndex(1)
                 .accessibilitySortPriority(3)
             ZStack(alignment: .leading) {
