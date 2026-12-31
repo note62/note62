@@ -167,6 +167,6 @@ These words decide whether people keep their data. Use exactly one Spanish term 
 
 ## Names the app writes into a vault
 
-They are in the code and stay English in a Spanish app, so the texts that mention them say the English name: the folders Inbox, Projects, Areas, Resources, Archive and Daily Notes, the note Scratchpad, the heading “Vault structure” in `AGENTS.md`. The roles of folders are texts of the app and are translated: Bandeja de entrada, Proyectos, Áreas, Recursos, Archivadas, Notas diarias.
+They are in the code and stay English in a Spanish app, so the texts that mention them say the English name: the folders Inbox, Projects, Areas, Resources, Archive and Daily Notes and the note Scratchpad. The text of the block in `AGENTS.md` is Spanish; its heading is “Estructura de la bóveda”. The roles of folders are texts of the app and are translated: Bandeja de entrada, Proyectos, Áreas, Recursos, Archivadas, Notas diarias.
 
 English *lock* means two things. Hiding protected notes until the password is entered is *bloquear*. Encrypting a note for good (an interrupted lock, waiting for the lock) is *proteger, protección*.
