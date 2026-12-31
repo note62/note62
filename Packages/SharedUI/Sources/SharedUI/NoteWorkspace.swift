@@ -133,7 +133,10 @@ public struct NoteWorkspace: View {
         .onChange(of: previewText) {
             if mode != .editor { host.show(text: previewText, path: note.path) }
         }
-        .onChange(of: session.root) { if mode != .editor { host.updateLinks(root: session.root, note: note.path) } }
+        // the tree or an alias changed (the aliases come from the index, after the page was first drawn)
+        .onChange(of: session.linkRevision) {
+            if mode != .editor { host.updateLinks(root: session.root, note: note.path) }
+        }
         .onChange(of: theme) { if mode != .editor { host.applyTheme(theme) } }
         // a snippet was turned on or off, or its file changed (docs/14)
         .onChange(of: session.snippetRevision) { if mode != .editor { host.applyTheme(theme) } }

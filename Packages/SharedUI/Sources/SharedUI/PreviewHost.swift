@@ -267,27 +267,10 @@ public final class PreviewHost: PreviewControllerDelegate {
         let index = NoteLinkIndex(root: root)
         linkIndex = index
         var environment = controller.environment
-        baseLinks = Self.links(of: index, from: note)
+        baseLinks = Self.links(of: session?.linkResolver(index: index), index: index, from: note)
         environment.links = baseLinks.merging(diagramLinks) { _, diagram in diagram }
         controller.environment = environment
         refreshDiagramEmbeds()
-    }
-
-    private static func links(of index: NoteLinkIndex, from note: String) -> [String: PreviewLinkTarget] {
-        var links: [String: PreviewLinkTarget] = [:]
-        for (key, target) in index.targets(from: note) {
-            // A diagram file is embedded as a note whose text is its diagram (``DiagramEmbeds``).
-            // A CSV file is embedded as a note whose text is its table (``CSVEmbeds``).
-            let shown = DiagramEmbeds.shownPath(target.path)
-            var path = target.path
-            if DiagramEmbeds.isDiagram(path) {
-                path = DiagramFile.embedPath(for: shown)
-            } else if CSVEmbeds.isCSV(path) {
-                path = CSVFile.embedPath(for: shown)
-            }
-            links[key] = PreviewLinkTarget(path: path, isAmbiguous: target.isAmbiguous)
-        }
-        return links
     }
 
     /// An exporter for the open note: its own page with the given theme and the links of the
@@ -307,7 +290,8 @@ public final class PreviewHost: PreviewControllerDelegate {
         let (files, texts) = Self.embedFiles(
             in: text, from: note, index: index, vault: session.vault,
             session: opensProtected ? session.locks.currentSession : nil)
-        environment.links = Self.links(of: index, from: note).merging(files.links) { _, new in new }
+        environment.links = Self.links(of: session.linkResolver(index: index), index: index, from: note)
+            .merging(files.links) { _, new in new }
         environment.embeddedNotes = texts
         // The blocks the preview shows now (a block that was never evaluated is exported as a placeholder, like
         // a ```tasks block).
@@ -581,5 +565,27 @@ extension PreviewHost {
     public func preview(_ preview: PreviewController, openTag name: String) {
         // A file outside the vault has no notes to show with its tags.
         if session?.externalFile == nil { session?.tagOpener?(name) }
+    }
+}
+
+extension PreviewHost {
+    /// The links by name and path, and by alias when there is a resolver of the vault.
+    fileprivate static func links(
+        of resolver: LinkResolver?, index: NoteLinkIndex, from note: String
+    ) -> [String: PreviewLinkTarget] {
+        var links: [String: PreviewLinkTarget] = [:]
+        for (key, target) in resolver?.targets(from: note) ?? index.targets(from: note) {
+            // A diagram file is embedded as a note whose text is its diagram (``DiagramEmbeds``).
+            // A CSV file is embedded as a note whose text is its table (``CSVEmbeds``).
+            let shown = DiagramEmbeds.shownPath(target.path)
+            var path = target.path
+            if DiagramEmbeds.isDiagram(path) {
+                path = DiagramFile.embedPath(for: shown)
+            } else if CSVEmbeds.isCSV(path) {
+                path = CSVFile.embedPath(for: shown)
+            }
+            links[key] = PreviewLinkTarget(path: path, isAmbiguous: target.isAmbiguous)
+        }
+        return links
     }
 }

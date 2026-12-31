@@ -83,13 +83,16 @@ extension VaultSession {
         let notes = (try? await index.notes()) ?? []
         indexedNotes = notes
         var aliases: [String: [String]] = [:]
+        var names = Set<String>()
         for note in notes {
             for alias in Self.aliases(inFrontmatter: note.frontmatterJSON) {
+                names.insert(alias)
                 aliases[VaultPath.folded(alias), default: []].append(note.path)
             }
         }
-        if aliases != linkAliases {
+        if aliases != linkAliases || names != linkAliasNames {
             linkAliases = aliases
+            linkAliasNames = names
             linkRevision += 1
         }
         editorTags = ((try? await index.tags()) ?? []).map { EditorTag(name: $0.name, count: $0.noteCount) }
@@ -127,7 +130,12 @@ extension VaultSession {
     }
 
     /// What resolves links: a copy that can be used off the main thread (the tree and the aliases as they are now).
-    var linkResolver: LinkResolver { LinkResolver(index: linkIndex, aliases: linkAliases) }
+    var linkResolver: LinkResolver { linkResolver(index: linkIndex) }
+
+    /// The same with an index the caller has already made.
+    func linkResolver(index: NoteLinkIndex) -> LinkResolver {
+        LinkResolver(index: index, aliases: linkAliases, aliasNames: linkAliasNames)
+    }
 
     /// `../x/a.md` written in `note`, as a path of the vault; `nil` when it leaves the vault.
     nonisolated static func relativePath(_ target: String, from note: String) -> String? {

@@ -9,6 +9,8 @@ struct LinkResolver: Sendable {
     let index: NoteLinkIndex
     /// Aliases (folded) to the notes that have them.
     let aliases: [String: [String]]
+    /// The aliases as they are written in the notes, for ``targets(from:)``.
+    var aliasNames: Set<String> = []
 
     /// What a link in the note `note` points to: a path (with `isAmbiguous` when several notes are as near), or
     /// `nil` when it points nowhere.
@@ -34,5 +36,19 @@ struct LinkResolver: Sendable {
             }
             return nil
         }
+    }
+
+    /// The targets of the links the preview can meet in `note`, by what the link says: the names and paths of
+    /// `NoteLinkIndex.targets(from:)` and the aliases, as written and in lower case (the page looks both up). A file of
+    /// the name wins over an alias, as in ``resolve(_:from:)``.
+    func targets(from note: String) -> [String: NoteLinkTarget] {
+        var targets = index.targets(from: note)
+        for alias in aliasNames {
+            for key in [alias, alias.lowercased()] where targets[key] == nil {
+                let link = EditorLink(kind: .wikilink, range: NSRange(location: 0, length: 0), target: key)
+                targets[key] = resolve(link, from: note)
+            }
+        }
+        return targets
     }
 }
