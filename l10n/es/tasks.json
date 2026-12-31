@@ -19,7 +19,7 @@
   "%lld years ago": {"many": "Hace %lld años", "one": "Hace un año", "other": "Hace %lld años"},
   "%lld× a month": "%lld× al mes",
   "%lld× a week": "%lld× a la semana",
-  "+%lld more": "+%lld más",
+  "+%lld more": {"one": "+%lld más", "many": "+%lld más", "other": "+%lld más"},
   "A column has a type (for example price:number), which the editor cannot set.": "Una columna tiene un tipo (por ejemplo, price:number), que el editor no puede definir.",
   "A column name cannot contain a colon (it would be read as a type).": "El nombre de una columna no puede contener dos puntos (se leería como un tipo).",
   "A folder of the same name is created in “%@”.": "Se crea una carpeta con el mismo nombre en “%@”.",

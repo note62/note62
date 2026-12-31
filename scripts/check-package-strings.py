@@ -21,6 +21,7 @@ parameter has to be added here; keeping to the ways above is enough.
 Besides the texts of the sources, every entry of every catalog in Apps (the names of the file types and the usage texts
 of `InfoPlist.xcstrings`, the phrases of the shortcuts, …) needs every language, and every string table of a package
 has to exist in every language with the same keys. The languages are `TextLanguage.allCases` (#1565).
+An English text with a number and a plural noun (`%lld files`) needs plural forms, or a reason in `WITHOUT_PLURALS`.
 
 The compared keys ignore the kind of the format specifiers (`%@`, `%lld`, `%1$@`): the types of the interpolations
 cannot be read from the source.
@@ -77,6 +78,21 @@ CONDITIONS = {
 # Texts that a target never shows: {(target, key): reason}. The key is written as in `find_texts`, with `%` for every
 # interpolation. An entry whose text is gone from the sources fails the check, so the list cannot go stale.
 EXCEPTIONS = {}
+
+# English texts with a number and a plural noun that need no plural forms, with the reason.
+WITHOUT_PLURALS = {
+    "After %lld minutes": "one minute has its own text",
+    "A message can hold up to %lld images.": "a fixed limit",
+    "A message can hold up to %lld images and %lld files.": "a fixed limit",
+    "Showing the first %lld differences of each kind.": "a fixed limit",
+    "The agent used more than %lld rounds of tools and was stopped.": "a fixed limit",
+    "The text is too long (more than %lld characters).": "a fixed limit",
+    "Show all %lld tasks of the day": "only for more than four tasks",
+    "Downloading: %1$lld of %2$lld files": "the total of a progress",
+    "Uploading %lld of %lld files…": "the total of a progress",
+    "%1$lld of %2$lld images downloaded": "the total of a progress",
+}
+COUNTED_NOUN = re.compile(r"%(?:\d+\$)?lld (?:\w+ ){0,2}?\w+s\b")
 
 # Calls whose first argument is a key.
 CALLS = {
@@ -344,6 +360,19 @@ def entry_problems(path, strings):
             for key, missing in ((key, missing_languages(entry)) for key, entry in strings.items()) if missing]
 
 
+def plural_problems(path, strings):
+    """The texts like `%lld files` without plural forms: they read "1 files" for one."""
+    result = []
+    for key, entry in strings.items():
+        english = entry.get("localizations", {}).get(LANGUAGES[0], {})
+        text = english.get("stringUnit", {}).get("value", key)
+        if {"variations", "substitutions"} & set(english) or text in WITHOUT_PLURALS:
+            continue
+        if COUNTED_NOUN.search(text):
+            result.append(f"{path}: needs plural forms, or a line in WITHOUT_PLURALS: {key!r}")
+    return result
+
+
 def app_catalogs():
     """Every string catalog of Apps."""
     apps = os.path.join(ROOT, "Apps")
@@ -427,7 +456,8 @@ def main():
     texts = collect_texts()
     found = unknown_folders([f"Apps/{name}" for name in folders]) + problems(texts, catalogs, EXCEPTIONS)
     for path in app_catalogs():
-        found += entry_problems(path, load_catalog(path))
+        strings = load_catalog(path)
+        found += entry_problems(path, strings) + plural_problems(path, strings)
     for package in sorted(os.listdir(os.path.join(ROOT, "Packages"))):
         for table, languages in sorted(tables(os.path.join(ROOT, "Packages", package)).items()):
             found += table_problems(table, languages)
