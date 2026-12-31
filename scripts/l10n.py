@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The translations of the apps: work lists and checks (docs/24-preklady.md).
+"""The translations of the apps: work lists, checks and writing a language into the catalogs (docs/24-preklady.md).
 
 A language is translated in `l10n/<code>/`, outside the catalogs, so that a half-finished one never reaches an app:
 - `notes.json`, `tasks.json`, `sync.json`, `app.json`: the translations, `{key: text}`, one text per line,
@@ -11,6 +11,7 @@ A language is translated in `l10n/<code>/`, outside the catalogs, so that a half
     scripts/l10n.py check [--strict] [<code> …]           checks the translations (every language by default)
     scripts/l10n.py format <code>                         sorts the files and puts one text on a line
     scripts/l10n.py accept <code> [<key> …]               records the English texts of new (or the named) translations
+    scripts/l10n.py write <code> …                        writes complete languages into all catalogs and tables
 
 The value of a key is the text, or the plural forms (`{"one": "…", "other": "…"}`). A text with more counted things
 is `{"text": "%#@notes@, %#@files@", "notes": {"one": …}, "files": {"one": …}}`. A key has one translation in all
@@ -25,6 +26,7 @@ import os
 import plistlib
 import re
 import sys
+from xml.sax.saxutils import escape
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 
@@ -141,6 +143,10 @@ def unescape(text):
     return strings.unescape(text, "")
 
 
+def escape_table(text):
+    return text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
+
+
 def read_sources():
     """{name of the catalog: {key: (English, Czech)}} of everything that is to be translated."""
     result = {}
@@ -237,6 +243,10 @@ class Language:
 
     def write(self, name, entries):
         write_if_changed(self.path(name), render(entries))
+
+    def text(self, key, catalog):
+        """The translation of a key for one catalog."""
+        return self.texts.get(key + EXCEPTION + catalog, self.texts.get(key))
 
 
 def write_if_changed(path, text):
@@ -463,6 +473,124 @@ def work_lists(items, sources, all_languages):
     return result
 
 
+# MARK: - Writing a language into the catalogs
+
+def unit(text):
+    return {"stringUnit": {"state": "translated", "value": text}}
+
+
+def variations(forms):
+    return {"plural": {form: unit(text) for form, text in forms.items()}}
+
+
+def catalog_entry(value, english):
+    """The entry of a language in a catalog; `english` is the English one, which has the types of the arguments."""
+    if isinstance(value, str):
+        return unit(value)
+    if "text" not in value:
+        return {"variations": variations(value)}
+    parts = {name: {**part, "variations": variations(value[name])} for name, part in english["substitutions"].items()}
+    return {**unit(value["text"]), "substitutions": parts}
+
+
+def insert(texts, code, entry):
+    """`texts` with the entry of a language; the others keep their order, a new one goes before the first larger."""
+    if code in texts:
+        return {**texts, code: entry}
+    result = {}
+    for other, value in texts.items():
+        if other > code and code not in result:
+            result[code] = entry
+        result[other] = value
+    result.setdefault(code, entry)
+    return result
+
+
+def dump_catalog(data, original):
+    """The text of a catalog in the style its file has: Xcode writes `"key" : value`, some files are without the space
+    or without the last line break."""
+    for separator in (": ", " : "):
+        for end in ("\n", ""):
+            if json.dumps(json.loads(original), ensure_ascii=False, indent=2, separators=(",", separator)) + end \
+                    == original:
+                return json.dumps(data, ensure_ascii=False, indent=2, separators=(",", separator)) + end
+    raise ValueError("the file is not formatted as Xcode does it")
+
+
+def written_catalog(original, name, all_languages):
+    data = json.loads(original)
+    for key, entry in data["strings"].items():
+        if entry.get("shouldTranslate") is False:
+            continue
+        texts = entry.get("localizations", {})
+        for language in all_languages:
+            text = language.text(key, name)
+            if text is not None:  # a text that no code uses has no translation
+                texts = insert(texts, language.code, catalog_entry(text, texts.get("en")))
+                entry["localizations"] = texts
+    return dump_catalog(data, original)
+
+
+def written_table(english, name, language):
+    """A `.strings` file of a language: the English one, its comments and order, with the texts replaced."""
+    def replace(match):
+        return f'"{match.group(1)}" = "{escape_table(language.text(unescape(match.group(1)), name))}";'
+    return TABLE_LINE.sub(replace, english)
+
+
+def written_plurals(english, name, language):
+    """A `.stringsdict` file of a language, in the form of the English one."""
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+             '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">', '<plist version="1.0">', "<dict>"]
+    for key, entry in plistlib.loads(english).items():
+        variable = plural_variable(key, entry)
+        lines += [f"\t<key>{escape(key)}</key>", "\t<dict>", "\t\t<key>NSStringLocalizedFormatKey</key>",
+                  f"\t\t<string>{escape(entry['NSStringLocalizedFormatKey'])}</string>",
+                  f"\t\t<key>{variable}</key>", "\t\t<dict>"]
+        settings = {form: text for form, text in entry[variable].items() if form.startswith("NSString")}
+        for form, text in {**settings, **language.text(key, name)}.items():
+            lines += [f"\t\t\t<key>{form}</key>", f"\t\t\t<string>{escape(text)}</string>"]
+        lines += ["\t\t</dict>", "\t</dict>"]
+    return "\n".join([*lines, "</dict>", "</plist>", ""])
+
+
+def written_files(all_languages):
+    """{path: text} of every catalog and table with the languages in it."""
+    result = {}
+    for name, path in CATALOGS.items():
+        with open(os.path.join(ROOT, path), encoding="utf-8", newline="") as f:
+            original = f.read()
+        try:
+            result[path] = written_catalog(original, name, all_languages)
+        except ValueError as error:
+            raise SystemExit(f"l10n: {path}: {error}") from None
+    for name, path in TABLES.items():
+        source = os.path.join(path, "en.lproj", "Localizable.strings")
+        for language in all_languages:
+            target = os.path.join(path, f"{language.code}.lproj", "Localizable.strings")
+            with open(os.path.join(ROOT, source), encoding="utf-8", newline="") as f:
+                result[target] = written_table(f.read(), name, language)
+            if os.path.exists(os.path.join(ROOT, source + "dict")):
+                with open(os.path.join(ROOT, source + "dict"), "rb") as f:
+                    result[target + "dict"] = written_plurals(f.read(), name, language)
+    return result
+
+
+def outdated_files(language):
+    """The catalogs and tables that differ from the translations of a language that is switched on."""
+    result = []
+    for path, text in written_files([language]).items():
+        path_on_disk = os.path.join(ROOT, path)
+        current = None
+        if os.path.exists(path_on_disk):
+            with open(path_on_disk, encoding="utf-8", newline="") as f:
+                current = f.read()
+        if current != text:
+            result.append(f"{path}: differs from l10n/{language.code}, run scripts/l10n.py write {language.code}")
+    return result
+
+
 # MARK: - Commands
 
 def export(arguments, items, sources):
@@ -494,6 +622,8 @@ def check(arguments, items, sources):
         switched_on = language.code in strings.LANGUAGES
         if arguments.strict or switched_on:
             found += [f"{language.code}: no translation of {key!r}" for key in missing]
+        if switched_on and not found:
+            found += outdated_files(language)
         errors += found
         print(f"l10n: {language.code}: {needed - len(missing)} of {needed} texts translated")
     if errors:
@@ -525,6 +655,20 @@ def accept(arguments, items, sources):
             language.write(name, source)
 
 
+def write(arguments, items, sources):
+    all_languages = [Language(code) for code in arguments.codes]
+    errors, unused = unknown_catalogs(), unused_keys(items)
+    for language in all_languages:
+        found, missing = check_language(language, items, sources)
+        errors += found + [f"{language.code}: no translation of {key!r}" for key in missing if key not in unused]
+    if errors:
+        print("\n".join(errors), file=sys.stderr)
+        raise SystemExit(f"l10n: {len(errors)} problems, nothing was written")
+    changed = [path for path, text in written_files(all_languages).items()
+               if write_if_changed(os.path.join(ROOT, path), text)]
+    print("\n".join([*changed, f"l10n: {len(changed)} files changed"]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(required=True)
@@ -543,6 +687,9 @@ def main():
     command.add_argument("code")
     command.add_argument("keys", nargs="*")
     command.set_defaults(run=accept)
+    command = commands.add_parser("write")
+    command.add_argument("codes", nargs="+")
+    command.set_defaults(run=write)
     arguments = parser.parse_args()
     sources = read_sources()
     arguments.run(arguments, items_of(sources), sources)
