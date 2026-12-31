@@ -142,9 +142,9 @@ export function linksPlugin(md) {
           if (/^[a-z][a-z0-9+.-]*:/i.test(href)) {
             tok.attrSet("class", "external");
             tok.attrSet("data-external", "1");
-          } else if (href.startsWith("#") && href.length > 1 && state.env && state.env.anchorPrefix) {
+          } else if (href.startsWith("#") && href.length > 1) {
             // `[x](#sekce)` inside a transcluded note points to that note's own (prefixed) heading
-            tok.attrSet("href", "#" + state.env.anchorPrefix + href.slice(1));
+            tok.attrSet("href", "#" + ((state.env && state.env.anchorPrefix) || "") + anchorNFC(href.slice(1)));
           } else if (!href.startsWith("#") && href !== "") {
             const [p, frag] = splitFragment(href);
             const path = resolveRelative(notePath, p);
@@ -179,6 +179,13 @@ export function linksPlugin(md) {
 function splitFragment(href) {
   const i = href.indexOf("#");
   return i < 0 ? [href, ""] : [href.slice(0, i), href.slice(i + 1)];
+}
+
+/** The ids of headings are NFC (`slugify`); an anchor written decomposed leads to the same heading. */
+function anchorNFC(anchor) {
+  const id = safeDecode(anchor);
+  const name = id.normalize("NFC");
+  return name === id ? anchor : encodeURIComponent(name);
 }
 
 function safeDecode(s) {
