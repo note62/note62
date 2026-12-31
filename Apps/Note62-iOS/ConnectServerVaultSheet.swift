@@ -24,11 +24,9 @@ struct ConnectServerVaultSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            CardForm {
                 if let model { content(model) }
             }
-            .scrollContentBackground(.hidden)
-            .background(palette.background)
             .flatBar(title: Text("Connect a Vault"))
             .toolbar {
                 FlatToolbarItem(placement: .cancellationAction) {

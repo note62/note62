@@ -16,7 +16,7 @@ struct ManageVaultsSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            CardList {
                 Section("Vaults") {
                     ForEach(model.listedRecents) { recent in
                         let row = vaultRow(recent.name, isOpen: recent.id == session.vault.id) {
@@ -43,8 +43,6 @@ struct ManageVaultsSheet: View {
                     Button("Close Vault") { close { model.closeVault() } }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(palette.background)
             .navigationTitle("Manage Vaults")
             .flatBar()
             .navigationBarTitleDisplayMode(.inline)

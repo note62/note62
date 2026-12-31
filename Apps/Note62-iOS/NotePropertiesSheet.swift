@@ -15,7 +15,6 @@ struct NotePropertiesSheet: View {
     var body: some View {
         NavigationStack {
             NotePropertiesForm(session: session, panel: panel, isInPanel: false, close: close)
-                .flatForm()
                 .flatBar(title: Text("Properties and Information"))
         }
         .presentationDetents([.medium, .large])
@@ -38,14 +37,10 @@ struct NotePropertiesForm: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        Form {
-            Group {
-                properties
-                NoteInformationSection(session: session)
-            }
-            .clearRowOnColoredPanel()
+        CardForm {
+            properties
+            NoteInformationSection(session: session)
         }
-        .clearFormOnColoredPanel()
         .toolbar {
             if !isInPanel {
                 FlatToolbarItem(placement: .confirmationAction) {

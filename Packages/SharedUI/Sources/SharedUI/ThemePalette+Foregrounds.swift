@@ -292,6 +292,17 @@ extension ThemePalette {
     public func onSurface(_ token: ColorToken) -> ThemePalette {
         let page = scoped(to: .page)
         guard let found = page.surfaceForegrounds(token) else { return page }
+        return page.onSurface(found)
+    }
+
+    /// The same for a color that is no token (a card of a form); over the page background itself it is this page.
+    func onOpaque(_ color: RGBA) -> ThemePalette {
+        color == base ? self : onSurface(foregrounds(onOpaque: color, ownHover: true))
+    }
+
+    /// `self` is the page the surface lies on.
+    private func onSurface(_ found: Foregrounds) -> ThemePalette {
+        let page = self
         var palette = page
         palette.apply(found)
         palette.background = found.background.color

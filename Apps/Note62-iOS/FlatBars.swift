@@ -79,9 +79,6 @@ extension View {
 
     /// The opaque background of a sheet or a popover; the system makes one of a part of the height of glass.
     func flatSheet() -> some View { modifier(FlatSheet()) }
-
-    /// A form on the background of the theme instead of the grouped one of the system.
-    func flatForm() -> some View { modifier(FlatForm()) }
 }
 
 extension ThemePalette {
@@ -90,16 +87,6 @@ extension ThemePalette {
         DateSheetColors(
             background: background, bar: scoped(to: .toolbar).chrome, accent: accent,
             scheme: paintedBarColorScheme, states: stateColors)
-    }
-}
-
-private struct FlatForm: ViewModifier {
-    @Environment(\.themePalette) private var palette
-
-    func body(content: Content) -> some View {
-        content
-            .scrollContentBackground(.hidden)
-            .background(palette.background)
     }
 }
 

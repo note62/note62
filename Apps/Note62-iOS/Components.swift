@@ -162,7 +162,7 @@ struct ActionButton: View {
 }
 
 extension EnvironmentValues {
-    /// Set on the sheets of forms: their buttons sit on the cards of the system.
+    /// Set on the sheets of forms: their buttons sit on cards.
     @Entry var buttonsOnCard = false
 }
 

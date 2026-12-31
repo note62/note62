@@ -72,7 +72,7 @@ private struct TemplateNoteSheet: View {
 
     private var nameForm: some View {
         NavigationStack {
-            Form {
+            CardForm {
                 Section {
                     TextField("Name", text: $model.name, selection: $selection)
                         .focused($nameFocused)
@@ -87,7 +87,6 @@ private struct TemplateNoteSheet: View {
                     Section { HabitGoalFields(draft: $model.habit) }
                 }
             }
-            .flatForm()
             .flatBar(title: Text(title))
             .toolbar {
                 FlatToolbarItem(placement: .cancellationAction) {
