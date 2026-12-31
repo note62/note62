@@ -86,6 +86,38 @@ import Testing
         }
     }
 
+    /// A writer that waits while it runs and writes the same note again is refused there, so it ends, and the locking
+    /// that waits for it goes on.
+    @Test(.timeLimit(.minutes(1))) func aWriterThatWritesTheNoteAgainDoesNotBlockTheLocking() async throws {
+        let folder = try TempFolder()
+        let vault = try Vault.open(at: folder.url)
+        try folder.write("a.md", "one\n")
+        let (gate, ended) = (vault.lockGate, Locked<Bool>(false))
+        let (begun, signal) = AsyncStream.makeStream(of: Void.self)
+        let writer = Task {
+            try await gate.writing(to: "a.md") {
+                gate.begin(["a.md"])
+                signal.finish()
+                try await Task.sleep(for: .milliseconds(200))
+                defer { ended.set(true) }
+                try vault.replaceNote("two\n", at: "a.md")
+            }
+        }
+        for await _ in begun {}
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global().async {
+                gate.waitForWriters(of: ["a.md"])
+                done.resume()
+            }
+        }
+        #expect(ended.get())
+        await #expect(throws: VaultError.noteBeingLocked("a.md")) { try await writer.value }
+        await #expect(throws: VaultError.noteBeingLocked("a.md")) { try await gate.writing(to: "a.md") {} }
+        gate.end(["a.md"])
+        try await gate.writing(to: "a.md") {}
+        #expect(try text(folder, "a.md") == "one\n")
+    }
+
     @Test func aWriteThatIsAlreadyRunningFinishesBeforeTheLockingReadsTheFile() throws {
         try withVault { vault, folder in
             try folder.write("a.md", "one\n")

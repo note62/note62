@@ -527,6 +527,7 @@ extension VaultSession {
             vault.lockGate.waitForWriters(of: held)
             return Self.recoverPending(vault: vault, journal: journal, key: key, session: session)
         }.value
+        await forgetVersionsAfterRecovery(of: held)
         vault.lockGate.end(held)
         if result.changed { await reload() }
         if result.kept.isEmpty, let uncovered = result.uncovered.first {

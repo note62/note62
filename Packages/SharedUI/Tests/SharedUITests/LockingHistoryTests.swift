@@ -1,4 +1,5 @@
 import Foundation
+import LockKit
 import MCPKit
 import Testing
 import VaultKit
@@ -113,6 +114,79 @@ import VaultKit
             #expect(try await self.versions(history, "Old.md").isEmpty)
         }
         try await session.lockNote("Plan.md")
+        #expect(try await versions(history, "Plan.md").isEmpty)
+    }
+
+    /// A failure after the notes are held: the hold ends, and the note, its attachment and the history work as before.
+    @Test func aLockingThatFailsAfterTheHoldLeavesTheNoteUsable() async throws {
+        let (folder, support) = (try TempFolder(), try TempFolder())
+        try folder.write("Plan.md", Self.note + "\n![[flow.puml]]\n")
+        try folder.write("flow.puml", "@startuml\n@enduml\n")
+        let (session, history) = try await session(folder, support)
+        defer { session.stop() }
+        let store = SharedVersionHistories.history(directory: history, deviceName: SyncServices.deviceName())
+        try await store.preserve(path: "flow.puml", data: Data("older\n".utf8), reason: .saved)
+        var steps: [HistoryProtectionStep] = []
+        _ = session.observeGuardedProtection { _, step in
+            steps.append(step)
+            return 0
+        }
+        let files = FileManager.default
+        _ = session.observeProtection { _ in
+            // From here on the versions of the attachment cannot be forgotten.
+            #expect(session.pathsBeingLocked == ["Plan.md"])
+            try? files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: history.path)
+        }
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: history.path) }
+        await #expect(throws: NoteLockFailure.failed("the version history of the attachments cannot be cleaned")) {
+            try await session.lockNote("Plan.md")
+        }
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: history.path)
+        #expect(session.pathsBeingLocked.isEmpty && steps.last == .retract)
+        #expect(folder.exists("Plan.md") && folder.exists("flow.puml") && !folder.exists("Plan.md.n62lock"))
+        #expect(try await session.deleteCompletedTasks(inNote: "Plan.md") == 1)
+        #expect(try await versions(history, "Plan.md").count == 2)
+    }
+
+    /// What is typed in another window while the note is held is refused, kept in the editor, and saved when the
+    /// locking did not happen.
+    @Test(.timeLimit(.minutes(1))) func textWhoseSaveWasRefusedIsSavedAfterARefusedLocking() async throws {
+        struct Refusal: Error {}
+        let (folder, support) = (try TempFolder(), try TempFolder())
+        try folder.write("Plan.md", Self.note)
+        let (session, _) = try await session(folder, support)
+        defer { session.stop() }
+        let second = try await makeLockSession(folder, services: session.locks.services)
+        defer { second.stop() }
+        let (open, buffer) = try #require(await openForEditing(second, "Plan.md"))
+        _ = session.addProtectionStep { (_: [String]) async throws in
+            buffer.type("typed meanwhile\n", in: open)
+            open.flushNow()
+            #expect(open.isDirty && open.editor.text.contains("typed meanwhile"))
+            #expect(try folder.read("Plan.md") == Data(Self.note.utf8))
+            throw Refusal()
+        }
+        await #expect(throws: NoteLockFailure.self) { try await session.lockNote("Plan.md") }
+        #expect(await eventually { !open.isDirty })
+        #expect(dataContains(try folder.read("Plan.md"), "typed meanwhile"))
+    }
+
+    /// A crash in the middle: the next run ends the locking, and what was kept of the note in between goes too.
+    @Test func theRecoveryOfALockingForgetsTheVersionsToo() async throws {
+        let (folder, support) = (try TempFolder(), try TempFolder())
+        try folder.write("Plan.md", Self.note)
+        let (session, history) = try await session(folder, support)
+        defer { session.stop() }
+        session.lockDeviceID = "mac-test"
+        let store = SharedVersionHistories.history(directory: history, deviceName: SyncServices.deviceName())
+        try await store.preserve(path: "Plan.md", data: Data(secret.utf8), reason: .saved)
+        try session.lockJournal.beginPending(
+            try LockJournalRecord.transition(
+                .lock, items: [.init(from: "Plan.md", to: "Plan.md.n62lock")], device: "mac-test"),
+            covered: ["Plan.md": []])
+        await session.recoverLockTransitions()
+        #expect(folder.exists("Plan.md.n62lock") && !folder.exists("Plan.md"))
+        #expect(session.pathsBeingLocked.isEmpty)
         #expect(try await versions(history, "Plan.md").isEmpty)
     }
 }

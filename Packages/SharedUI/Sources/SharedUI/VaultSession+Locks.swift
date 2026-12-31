@@ -401,6 +401,7 @@ extension VaultSession {
             (held, attachmentEditor) = try await closeAndHoldAttachments(of: plan, besides: locking)
         } catch {
             vault.lockGate.end(locking)
+            retractProtection(of: paths)
             if let reopened { startOpening(reopened) }  // nothing was changed
             throw error
         }
@@ -416,6 +417,7 @@ extension VaultSession {
         vault.lockGate.end(held)
         scrubWanted = true
         guard case .done(let outcomes, let attachments) = job else {
+            retractProtection(of: paths)
             if let reopened { startOpening(reopened) }  // nothing was changed
             if let attachmentEditor { startOpening(attachmentEditor) }
             throw NoteLockFailure.failed("the transition journal cannot be written")

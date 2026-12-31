@@ -56,10 +56,27 @@ extension VaultSession {
         for step in observers.steps.values {
             do { try await step(paths) } catch {
                 // The locking does not happen: the protection of the conversations registered above is taken back.
-                for observer in observers.guarded.values { _ = observer(paths, .retract) }
+                retractProtection(of: paths)
                 throw NoteLockFailure.failed("the version history of the agent cannot be cleaned")
             }
         }
+    }
+
+    /// The notes are not locked after all: the agent panel no longer takes them for protected.
+    func retractProtection(of paths: [String]) {
+        for observer in observers.guarded.values { _ = observer(paths, .retract) }
+    }
+
+    /// After a recovery ended a locking of an earlier run, while it still holds the files: a version that was kept
+    /// between the two runs goes too. It cannot refuse anything any more; what fails is cleaned at the next start.
+    func forgetVersionsAfterRecovery(of held: Set<String>) async {
+        let files = FileManager.default
+        let locked = held.filter { path in
+            guard let url = try? vault.url(for: path) else { return false }
+            return !files.fileExists(atPath: url.path) && files.fileExists(atPath: url.path + Vault.lockedSuffix)
+        }
+        guard !locked.isEmpty else { return }
+        for step in observers.steps.values { try? await step(Array(locked)) }
     }
 
     private func protectConversations(of paths: [String]) async throws {

@@ -89,7 +89,7 @@ import VaultKit
     }
 
     @Test(arguments: [false, true])
-    func aLockingThatStartsDuringTheReadGetsNoPlainTextIntoTheHistory(isDone: Bool) async throws {
+    func nothingIsKeptOfANoteWhoseLockingBeganAfterTheRead(isDone: Bool) async throws {
         let folder = try TempFolder()
         try folder.write("Plan.md", Self.note)
         let support = try TempFolder()
