@@ -1,9 +1,9 @@
 import Foundation
 import PreviewKit
 import Testing
-import ThemeKit
 
 @testable import SharedUI
+@testable import ThemeKit
 
 /// The `preview.css` of the user theme reaches the preview and the export through `ActiveTheme` (#994).
 @MainActor
@@ -57,6 +57,23 @@ import ThemeKit
         // the views compare the active theme, so the open preview is updated
         #expect(before != after)
         #expect(after.previewCSS == "a { color: blue; }")
+    }
+
+    /// The rules of a dark card reach the page as rules; the variables of the page stay the ones of the page.
+    @Test func previewThemeKeepsTheSurfacesApartFromTheVariables() throws {
+        let json = ##"""
+            {"schemaVersion": 2, "id": "test", "name": "Test", "version": "1.0.0", "appearances": ["light"],
+             "tokens": {"light": {"background": "#FFFFFF", "text": "#1F2329", "card": {"bg": "#202020"}}}}
+            """##
+        let theme = try ThemeParser.parse(Data(json.utf8), base: .note62, latest: Theme.builtInSchemaVersion)
+        let hostile = ActiveTheme(
+            theme: theme, appearance: .light, accent: nil, options: [:], previewCSS: "</style><script>")
+        let preview = hostile.previewTheme(css: try #require(hostile.css))
+        #expect(preview.variables["--n62-text"] == "#1F2329" && preview.rejected.isEmpty)
+        #expect(preview.customCSS.hasPrefix(".view-card { color: var(--n62-text); --n62-text: #FFFFFF;"))
+        #expect(!preview.customCSS.contains("script"))
+        let plain = ActiveTheme(theme: .note62, appearance: .light, accent: nil, options: [:])
+        #expect(plain.previewTheme(css: try #require(plain.css)).customCSS.isEmpty)
     }
 
     @Test func previewThemeTakesTheCSSAndRefusesAHostileOne() {
