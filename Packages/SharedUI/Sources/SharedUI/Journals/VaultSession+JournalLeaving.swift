@@ -25,6 +25,13 @@ extension VaultSession {
         if let open = openNote?.path, isIn(open, journals) {
             await removeLeftEntry(open)
         }
+        // One that was left just before, and the same one again: closing its editor reports it as left, and only one
+        // of the two removes the file. The journal closes when the entry and its tab are gone.
+        while let left = windowsOfVault.flatMap(\.items.entriesBeingLeft.values).first(where: {
+            isIn($0.path, journals)
+        }) {
+            await left.task.value
+        }
         return closeJournal(containing: path)
     }
 
@@ -32,12 +39,12 @@ extension VaultSession {
         guard isPossibleEntry(path) else { return }
         // Its journal counts as left now, but closes only after the entry is dealt with.
         let id = UUID()
-        items.entriesBeingLeft[id] = path
-        Task {
+        let task = Task {
             await removeLeftEntry(path)
             items.entriesBeingLeft[id] = nil
             closeLeftJournals()
         }
+        items.entriesBeingLeft[id] = ItemTracking.EntryBeingLeft(path: path, task: task)
     }
 
     /// Says without reading anything whether the note can be an entry; a rename moves its file itself.

@@ -195,7 +195,7 @@ private struct MenuWindowNote: View {
                 .frame(height: Self.editorHeight)
                 .frame(maxWidth: .infinity)
                 .background(box.areaBackground)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(box.rect(8))
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 14)
     }

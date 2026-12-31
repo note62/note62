@@ -253,7 +253,7 @@ private struct CalendarDayList: View {
         }
         .buttonStyle(.plain)
         .overlay {
-            if isChosen { RoundedRectangle(cornerRadius: 8).strokeBorder(palette.accent, lineWidth: 1.5) }
+            if isChosen { palette.rect(8).strokeBorder(palette.accent, lineWidth: 1.5) }
         }
         .modifier(DayDrop(model: model, date: day.date))
         // Seven columns do not fit larger digits; the large content viewer shows them.
@@ -400,7 +400,7 @@ private struct CalendarEntryRow: View {
     }
 
     private var label: some View {
-        let shape = RoundedRectangle(cornerRadius: isCompact ? 5 : 8)
+        let shape = palette.rect(isCompact ? 5 : 8)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 if look.showsRepeatIcon {

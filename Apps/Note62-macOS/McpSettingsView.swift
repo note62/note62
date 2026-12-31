@@ -133,7 +133,7 @@ struct McpSettingsSection: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
-                .background(chrome.background, in: RoundedRectangle(cornerRadius: 6))
+                .background(chrome.background, in: chrome.rect(6))
             HStack {
                 Button {
                     copy()

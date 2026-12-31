@@ -220,7 +220,7 @@ private struct SyncNotice: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(tint.opacity(0.12)))
+        .background(palette.rect(8).fill(tint.opacity(0.12)))
     }
 }
 
@@ -279,6 +279,6 @@ private struct SizeOnlyComparison: View {
         .font(.callout)
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(palette.control))
+        .background(palette.rect(8).fill(palette.control))
     }
 }

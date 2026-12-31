@@ -263,8 +263,8 @@ private struct UserMessage: View {
                     .background(
                         chrome.parts.agentUserBackground,
                         in: UnevenRoundedRectangle(
-                            topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 4,
-                            topTrailingRadius: 14)
+                            topLeadingRadius: chrome.radius(14), bottomLeadingRadius: chrome.radius(14),
+                            bottomTrailingRadius: chrome.radius(4), topTrailingRadius: chrome.radius(14))
                     )
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.leading, 40)
@@ -416,7 +416,7 @@ private struct FailureView: View {
         }
         .padding(10)
         // The surface draws its color itself (over the page), so that the text is worked out for what is drawn.
-        .pageSurface(in: RoundedRectangle(cornerRadius: 10), surface: .diffRemovedBG)
+        .pageSurface(in: chrome.rect(10), surface: .diffRemovedBG)
         .accessibilityElement(children: .combine)
     }
 
@@ -533,8 +533,8 @@ private struct AgentComposer: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .pageSurface(in: RoundedRectangle(cornerRadius: 14), surface: .agentComposerBG)
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(chrome.parts.agentComposerBorder))
+        .pageSurface(in: chrome.rect(14), surface: .agentComposerBG)
+        .overlay(chrome.rect(14).strokeBorder(chrome.parts.agentComposerBorder))
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 16)

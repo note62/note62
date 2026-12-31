@@ -76,7 +76,7 @@ struct RefactorSheet: View {
                 .foregroundStyle(palette.text)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(palette.border))
+                .background(palette.rect(8).strokeBorder(palette.border))
         } else {
             folderList
         }

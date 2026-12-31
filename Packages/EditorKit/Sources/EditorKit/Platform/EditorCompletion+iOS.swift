@@ -172,7 +172,7 @@ extension EditorController {
         }
         textView.bringSubviewToFront(panel)
         panel.layer.borderWidth = 1
-        panel.layer.cornerRadius = 8
+        panel.layer.cornerRadius = core.style.tokens.style.corners.radius(8)
         let visible = textView.bounds.inset(by: textView.adjustedContentInset)
         let height = panel.height(for: textView.traitCollection, maxHeight: 360)
         panel.frame = SuggestionListLayout.popupFrame(

@@ -39,9 +39,9 @@ struct AgentModelChipLabel: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 24)
-        .pageSurface(in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(chrome.border))
-        .contentShape(RoundedRectangle(cornerRadius: 7))
+        .pageSurface(in: chrome.rect(7))
+        .overlay(chrome.rect(7).strokeBorder(chrome.border))
+        .contentShape(chrome.rect(7))
     }
 }
 

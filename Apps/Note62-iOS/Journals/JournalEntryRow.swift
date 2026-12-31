@@ -114,7 +114,7 @@ private struct EntryContent: View {
             .overlay {
                 if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .clipShape(palette.rect(6))
     }
 }
 
