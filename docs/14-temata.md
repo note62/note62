@@ -78,7 +78,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
   | `noteBar` | `bg`, `fg`, `icon` | záhlaví poznámky: cesta (`fg`) a ikony (`icon`) | `background`, `textMuted`, `textMuted` |
   | `inspector` | `bg`, `fg`, `tabIcon`, `tabIconActive` | panel vpravo a jeho lišta; `tabIconActive` je ikona vybrané karty na `tree.selection.bg` | `chrome` na 50 % přes `background`, `text`, `textMuted`, `tree.selection.fg` |
   | `agent` | `userBg`, `userFg`, `composerBg`, `composerBorder` | zpráva uživatele v panelu agenta a pole pro zprávu | `text`, `background`, `background`, `border` |
-  | `statusBar` | `bg`, `fg`, `icon` | stavový řádek, jeden pruh pod všemi částmi okna (čára nad ním je `divider`); its three parts are the same in every theme ([09](09-gui.md#status-bar-mac-1645)) | `chrome`, `textMuted`, `statusBar.fg` |
+  | `statusBar` | `bg`, `fg`, `icon` | stavový řádek, jeden pruh pod všemi částmi okna (čára nad ním je `divider`), not used with `statusBar: panels` of `style`; its three parts are the same in every theme ([09](09-gui.md#status-bar-mac-1645)) | `chrome`, `textMuted`, `statusBar.fg` |
   | `divider` | (barva) | dělicí čáry mezi oblastmi | `border` |
   | `diff` | `addedBg`, `addedFg`, `removedBg`, `removedFg` | návrh změn agenta | pevné barvy světlého a tmavého vzhledu, které okno mělo dřív |
 
@@ -121,7 +121,7 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 | `ribbon.iconSize` | 16.5 to 20 pt | 16.5 | Mac |
 | `ribbon.item` | `tile`, `stripe`, `plain` | `tile` | the active item of the ribbon, of the rail of the iPad and of the bottom bar of the iPhone |
 | `toolbar.from` | `rail`, `sidebar` | `rail` | Mac: the band at the top starts over the ribbon, or beside it |
-| `statusBar` | `full`, `besideRibbon`, `panels` | `full` | Mac: one band under everything, one beside the ribbon, or a part under each panel |
+| `statusBar` | `full`, `besideRibbon`, `panels` | `full` | Mac: one band under everything, one beside the ribbon, or a part under each panel ([09](09-gui.md#status-bar-mac-1645)) |
 | `selection` | `tile`, `stripe`, `full` | `tile` | the selected row of a list |
 | `tab` | `sheet`, `underline`, `pill` | `sheet` | Mac: the active tab |
 | `corners` | `square`, `small`, `standard`, `round` | `standard` | the radii of the app and of the preview |
@@ -141,6 +141,7 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 - **`style` needs `"schemaVersion": 2`.** Without it the theme would work here and fail in an older app for no visible reason.
 - **A newer schema** is refused with one message (“this theme needs a newer Note62”), before any other key is checked.
 - **The person wins over the theme:** larger text, Increase Contrast and a narrow window limit these values when the window is drawn. No value changes the size of a touch target on the iPhone and the iPad.
+- **The status bar** (#1646): in `besideRibbon` and `panels` the ribbon reaches the bottom edge of the window. In `panels` the tokens `statusBar.*` are not used: the part under the left panel has the colors of `sidebar`, the middle of `noteBar` (with the note surface) and the part under the right panel of `inspector`. The texts have the muted color of the panel where it reads (4.5 : 1), else its text color. The gradient of the left panel ends at the bottom edge like the one of the ribbon, in `panels` the gradient of the right panel too; the parts of the bar show it.
 
 ### New color tokens (schema 2)
 
