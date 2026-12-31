@@ -852,7 +852,6 @@
   "transclusion.limit": "Eingebettete Notiz nicht dargestellt (Zyklus oder zu tief)",
   "used in %lld notes": {"one": "in %lld Notiz verwendet", "other": "in %lld Notizen verwendet"},
   "welcome.note.body": "# Willkommen bei Note62\n\nIhre Notizen sind gewöhnliche Markdown-Dateien in diesem Ordner. Auch jede andere App kann sie öffnen.\n\n## Aufgaben\n\n- [ ] Meine erste Notiz schreiben\n- [x] Den Vault erstellen\n\nEine Aufgabe ist ein Listeneintrag: `- [ ] Etwas zu tun`. Die Aufgabenansichten sammeln die Aufgaben aller Notizen an einem Ort.\n\n## Links und Tags\n\nVerknüpfen Sie Notizen mit `[[Name der Notiz]]`. Ein Tag beginnt mit einer Raute, zum Beispiel #beispiel.\n\n## Tabelle\n\n| Eingabe | Ergebnis |\n| --- | --- |\n| `**fett**` | **fett** |\n| `*kursiv*` | *kursiv* |\n| `~~durchgestrichen~~` | ~~durchgestrichen~~ |\n\n## Diagramm\n\n```mermaid\ngraph LR\n  A[Idee] --> B[Notiz] --> C[Aufgabe]\n```\n\n## Code\n\n```swift\nlet greeting = \"Hallo, Note62\"\nprint(greeting)\n```\n\n> Diese Notiz ist nur ein Beispiel. Löschen Sie sie, wann immer Sie möchten.\n",
-  "welcome.note.fileName": "Willkommen bei Note62.md",
   "“%@” cannot be read, so its links are not fixed.": "„%@“ kann nicht gelesen werden. Die Links darin werden daher nicht angepasst.",
   "“%@” cannot be read.": "„%@“ kann nicht gelesen werden.",
   "“%@” changed since the preview. Try again.": "„%@“ hat sich seit der Vorschau geändert. Versuchen Sie es erneut.",

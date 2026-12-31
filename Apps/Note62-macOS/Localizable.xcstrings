@@ -6968,34 +6968,34 @@
         }
       }
     },
-    "Some files are changing on the server or wait for a lock, so this Mac may hold an older version of them. Wait a moment and try again.": {
+    "Some files are changing on the server or are waiting for protection, so this Mac may hold an older version of them. Wait a moment and try again.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Některé soubory se na serveru mění nebo čekají na zámek, takže tento Mac může mít jejich starší verzi. Chvíli počkejte a zkuste to znovu."
+            "value": "Některé soubory se na serveru mění nebo čekají na ochranu, takže tento Mac může mít jejich starší verzi. Chvíli počkejte a zkuste to znovu."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Some files are changing on the server or wait for a lock, so this Mac may hold an older version of them. Wait a moment and try again."
+            "value": "Some files are changing on the server or are waiting for protection, so this Mac may hold an older version of them. Wait a moment and try again."
           }
         }
       }
     },
-    "Some files change on the server or wait for a lock and could not be uploaded now. Try again in a moment. Nothing was changed.": {
+    "Some files are changing on the server or are waiting for protection and could not be uploaded now. Try again in a moment. Nothing was changed.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Některé soubory se na serveru mění nebo čekají na zámek a teď se nedaly nahrát. Zkuste to za chvíli. Nic se nezměnilo."
+            "value": "Některé soubory se na serveru mění nebo čekají na ochranu a teď se nedaly nahrát. Zkuste to za chvíli. Nic se nezměnilo."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Some files change on the server or wait for a lock and could not be uploaded now. Try again in a moment. Nothing was changed."
+            "value": "Some files are changing on the server or are waiting for protection and could not be uploaded now. Try again in a moment. Nothing was changed."
           }
         }
       }
@@ -15388,18 +15388,18 @@
         }
       }
     },
-    "Kept readable, waiting for the lock": {
+    "Kept readable, waiting for protection": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ponecháno čitelné, čeká se na zámek"
+            "value": "Ponecháno čitelné, čeká se na ochranu"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kept readable, waiting for the lock"
+            "value": "Kept readable, waiting for protection"
           }
         }
       }
@@ -26340,22 +26340,6 @@
         }
       }
     },
-    "welcome.note.fileName": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vítej v Note62.md"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Welcome to Note62.md"
-          }
-        }
-      }
-    },
     "Your version stays; the remote one goes to the trash and stays in the history": {
       "localizations": {
         "cs": {
@@ -37140,34 +37124,34 @@
         }
       }
     },
-    "An interrupted lock did not finish: an attachment was added or shared meanwhile, so the note stays as it is.": {
+    "Protecting a note was interrupted and did not finish: an attachment was added or is now used in another note too, so the note stays as it is.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Přerušené zamknutí se nedokončilo: mezitím přibyla nebo se začala sdílet příloha, poznámka zůstala beze změny."
+            "value": "Ochrana poznámky heslem se přerušila a nedokončila. Mezitím přibyla příloha nebo některou z příloh začala používat i jiná poznámka, proto poznámka zůstala beze změny."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An interrupted lock did not finish: an attachment was added or shared meanwhile, so the note stays as it is."
+            "value": "Protecting a note was interrupted and did not finish: an attachment was added or is now used in another note too, so the note stays as it is."
           }
         }
       }
     },
-    "An interrupted lock could not protect this attachment, so it stays readable. Lock the note again to retry.": {
+    "Protecting a note was interrupted and this attachment could not be encrypted, so it stays readable. To try again, protect the note with a password. If it is protected already, remove its protection first.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Přerušené zamknutí nemohlo tuto přílohu ochránit, proto zůstala čitelná. Zamkněte poznámku znovu."
+            "value": "Ochrana poznámky heslem se přerušila a tuto přílohu se nepodařilo zašifrovat, takže zůstala čitelná. Chcete-li to zkusit znovu, chraňte poznámku heslem. Pokud už chráněná je, nejdřív její ochranu zrušte."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An interrupted lock could not protect this attachment, so it stays readable. Lock the note again to retry."
+            "value": "Protecting a note was interrupted and this attachment could not be encrypted, so it stays readable. To try again, protect the note with a password. If it is protected already, remove its protection first."
           }
         }
       }
@@ -38166,6 +38150,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "This choice is not available for a protected note."
+          }
+        }
+      }
+    },
+    "habit.goalProgressAndState": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@. %3$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@. %3$@"
+          }
+        }
+      }
+    },
+    "habit.wordsAndSentence": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@. %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@. %2$@"
+          }
+        }
+      }
+    },
+    "habit.writtenGoal": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”"
+          }
+        }
+      }
+    },
+    "agent.limitDetails": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "calendar.monthTotals": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@:"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@:"
+          }
+        }
+      }
+    },
+    "homePage.none": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Žádná"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
           }
         }
       }

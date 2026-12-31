@@ -280,7 +280,7 @@ private struct ReportRows: View {
         count("Moved to the trash for the server's notes", report.trashedForServer.count)
         count("Merged", report.merged.count)
         count("Skipped, too large", report.skipped.count)
-        count("Kept readable, waiting for the lock", report.lockDeferred.count)
+        count("Kept readable, waiting for protection", report.lockDeferred.count)
         count("Lock records not synchronized", report.lockJournalFailures.count)
         if let issue = report.journalIssue {
             count("Journal settings not synchronized", issue.count)

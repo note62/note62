@@ -156,9 +156,9 @@ public enum SyncConversionTexts {
             #endif
         case .deferred:
             #if os(macOS)
-            "Some files are changing on the server or wait for a lock, so this Mac may hold an older version of them. Wait a moment and try again."
+            "Some files are changing on the server or are waiting for protection, so this Mac may hold an older version of them. Wait a moment and try again."
             #else
-            "Some files are changing on the server or wait for a lock, so this device may hold an older version of them. Wait a moment and try again."
+            "Some files are changing on the server or are waiting for protection, so this device may hold an older version of them. Wait a moment and try again."
             #endif
         case .lockMetadata:
             "The keys and state of the locked notes could not be synchronized. Fix that first, or locked notes could be left without their key."
@@ -194,7 +194,7 @@ public enum SyncConversionTexts {
             "The new place is on another server. Enter its user name and password: the stored credentials are not sent there."
         case .cancelled: "The conversion was cancelled. Nothing was changed."
         case .notSettled:
-            "Some files change on the server or wait for a lock and could not be uploaded now. Try again in a moment. Nothing was changed."
+            "Some files are changing on the server or are waiting for protection and could not be uploaded now. Try again in a moment. Nothing was changed."
         case .accountChanged:
             "The synchronization settings changed while the conversion was prepared. Nothing was changed."
         case .connection, .namesTooLong, .transferFailed: ""

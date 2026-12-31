@@ -195,6 +195,27 @@ import VaultKit
         #expect(cancel?.cancels == record.id && cancel?.items.map(\.from) == [pic])
     }
 
+    /// What the message about an attachment that stayed readable tells the person to do (#1618).
+    @Test func removingTheProtectionAndProtectingAgainEncryptsTheAttachmentThatStayedReadable() async throws {
+        let (folder, session) = try await vault()
+        defer { session.stop() }
+        try folder.write("Other.md", "# Other\n")
+        _ = try begin(
+            session,
+            items: [
+                .init(from: pic, to: pic + ".n62lock", isAttachment: true),
+                .init(from: secretNote, to: secretNote + ".n62lock"),
+            ])
+        _ = try recover(session, sizeLimit: 1)
+        #expect(folder.exists(secretNote + ".n62lock") && folder.exists(pic), "only the attachment is readable")
+
+        await session.reload()
+        _ = try await session.unlockNotePermanently(secretNote + ".n62lock")
+        let report = try await session.lockNote(secretNote)
+        #expect(report.issues.isEmpty)
+        #expect(folder.exists(secretNote + ".n62lock") && folder.exists(pic + ".n62lock") && !folder.exists(pic))
+    }
+
     @Test func aNoteIsNotLockedWhileItsAttachmentStillWaits() async throws {
         let (folder, session) = try await vault()
         defer { session.stop() }

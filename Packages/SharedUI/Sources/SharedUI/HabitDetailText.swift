@@ -41,25 +41,19 @@ enum HabitDetailText {
     /// The line under the name: the goal, how far the period is and the state.
     static func summary(_ habit: Habit, locale: Locale) -> String {
         if let met = metPeriod(habit), let goal = goal(habit.goal, locale: locale) {
-            return goal + ". " + met
+            return sentences(goal, met)
         }
-        var parts: [String] = []
-        if let goal = goal(habit.goal, locale: locale) {
-            if let progress = progress(habit) {
-                parts.append(goal + ", " + progress + ".")
-            } else {
-                parts.append(goal + ".")
-            }
-        } else if let written = goalWords(habit, locale: locale) {
-            parts.append(written + ".")
-        }
-        parts.append(state(habit.status))
-        return parts.joined(separator: " ")
+        let state = state(habit.status)
+        guard let goal = goalWords(habit, locale: locale) else { return state }
+        guard let progress = progress(habit) else { return sentences(goal, state) }
+        return String(localized: "habit.goalProgressAndState", defaultValue: "\(goal), \(progress). \(state)")
     }
 
     /// The goal as words; an unreadable one as it was written, nil when nothing was.
     static func goalWords(_ habit: Habit, locale: Locale) -> String? {
-        if case .unreadable(let written) = habit.goal { return written.isEmpty ? nil : "“\(written)”" }
+        if case .unreadable(let written) = habit.goal {
+            return written.isEmpty ? nil : String(localized: "habit.writtenGoal", defaultValue: "“\(written)”")
+        }
         return goal(habit.goal, locale: locale)
     }
 
@@ -68,7 +62,12 @@ enum HabitDetailText {
         if case .unreadable = habit.goal { return unreadableHint }
         if let met = metPeriod(habit) { return met }
         guard let progress = progress(habit) else { return state(habit.status) }
-        return progress + ". " + state(habit.status)
+        return sentences(progress, state(habit.status))
+    }
+
+    /// Words and the sentence behind them: "Every day. Done for today."
+    private static func sentences(_ words: String, _ sentence: String) -> String {
+        String(localized: "habit.wordsAndSentence", defaultValue: "\(words). \(sentence)")
     }
 
     static var unreadableHint: String {

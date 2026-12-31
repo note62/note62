@@ -853,7 +853,6 @@
   "transclusion.limit": "Note intégrée non affichée (cycle ou trop de niveaux)",
   "used in %lld notes": {"one": "utilisée dans %lld note", "many": "utilisée dans %lld notes", "other": "utilisée dans %lld notes"},
   "welcome.note.body": "# Bienvenue dans Note62\n\nVos notes sont des fichiers Markdown ordinaires dans ce dossier. N’importe quelle autre app peut aussi les ouvrir.\n\n## Tâches\n\n- [ ] Écrire ma première note\n- [x] Créer le coffre\n\nUne tâche est un élément de liste : `- [ ] Quelque chose à faire`. Les vues des tâches réunissent au même endroit les tâches de toutes les notes.\n\n## Liens et tags\n\nLiez des notes avec `[[Nom de la note]]`. Un tag commence par un dièse, comme #exemple.\n\n## Tableau\n\n| Vous tapez | Vous obtenez |\n| --- | --- |\n| `**gras**` | **gras** |\n| `*italique*` | *italique* |\n| `~~barré~~` | ~~barré~~ |\n\n## Diagramme\n\n```mermaid\ngraph LR\n  A[Idée] --> B[Note] --> C[Tâche]\n```\n\n## Code\n\n```swift\nlet greeting = \"Bonjour, Note62\"\nprint(greeting)\n```\n\n> Cette note n’est qu’un exemple. Supprimez-la quand vous voulez.\n",
-  "welcome.note.fileName": "Bienvenue dans Note62.md",
   "“%@” cannot be read, so its links are not fixed.": "« %@ » ne peut pas être lu, donc ses liens ne sont pas corrigés.",
   "“%@” cannot be read.": "Impossible de lire « %@ ».",
   "“%@” changed since the preview. Try again.": "« %@ » a changé depuis l’aperçu. Réessayez.",

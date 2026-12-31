@@ -98,7 +98,9 @@ public enum AgentQuotaText {
             details.append(String(localized: "resets \(timeText(reset, now: now, locale: locale, calendar: calendar))"))
         }
         let name = longName(window.kind)
-        return details.isEmpty ? name : name + ": " + details.joined(separator: ", ")
+        guard !details.isEmpty else { return name }
+        let list = details.joined(separator: ", ")
+        return String(localized: "agent.limitDetails", defaultValue: "\(name): \(list)")
     }
 
     private static func shortName(_ kind: AgentLimitWindow.Kind) -> String {
