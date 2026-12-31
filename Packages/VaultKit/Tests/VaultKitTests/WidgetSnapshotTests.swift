@@ -144,6 +144,18 @@ extension WidgetSnapshot {
         #expect(left.days == ["2026-12-11": 0, "2026-12-12": 1])
     }
 
+    /// The app and its widgets are updated together, but a file of the version before may still lie there.
+    @Test func colorsWithoutThePairOfAnOverdueDateAreRead() throws {
+        var themed = colors
+        themed.overdueChip = .init(fill: "#FFC98F", label: "#12302D")
+        let data = try JSONEncoder().encode(themed)
+        #expect(try JSONDecoder().decode(WidgetSnapshot.Colors.self, from: data) == themed)
+        var object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["overdueChip"] = nil
+        let older = try JSONSerialization.data(withJSONObject: object)
+        #expect(try JSONDecoder().decode(WidgetSnapshot.Colors.self, from: older) == colors)
+    }
+
     @Test func theFileComesBackAndGoesAway() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "widget-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
