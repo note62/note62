@@ -37789,7 +37789,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht vollständig synchronisiert"
+            "value": "Unvollständig synchronisiert"
           }
         },
         "en": {
@@ -58740,6 +58740,40 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Show the lines, the characters and whether the note is saved": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zobrazit řádky, znaky a to, zda je poznámka uložená"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeilen, Zeichen und den Sicherungsstand der Notiz anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the lines, the characters and whether the note is saved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar las líneas, los caracteres y si la nota está guardada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les lignes, les caractères et l’état d’enregistrement de la note"
           }
         }
       }

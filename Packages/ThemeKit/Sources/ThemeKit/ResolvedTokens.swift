@@ -21,7 +21,8 @@ public struct ResolvedTokens: Sendable, Equatable {
     private let colors: [ColorToken: RGBA]
     /// Whether highlighted text (`==text==`) is bold (`highlight.bold`).
     public let highlightBold: Bool
-    /// The parts of the window painted with the gradient of the sidebar (`sidebar.bg` to `sidebar.bgEnd`).
+    /// The parts of the window painted with a gradient: the one of the sidebar (`sidebar.bg` to `sidebar.bgEnd`) or
+    /// their own (`rail.bgEnd`, `inspector.bgEnd`).
     public let gradientAreas: Set<WindowArea>
 
     init(
@@ -98,7 +99,20 @@ extension ResolvedTokens {
     public func gradientColors(of area: WindowArea, frame: ResolvedTokens? = nil) -> (top: RGBA, bottom: RGBA)? {
         guard gradientAreas.contains(area) else { return nil }
         let parent = parentBackground(of: area, frame: frame)
-        return (self[.sidebarBG].composited(over: parent), self[.sidebarBGEnd].composited(over: parent))
+        let ends: (top: ColorToken, bottom: ColorToken) =
+            switch area {
+            case .rail: (.railBG, .railBGEnd)
+            case .inspector: (.inspectorBG, .inspectorBGEnd)
+            default: (.sidebarBG, .sidebarBGEnd)
+            }
+        return (self[ends.top].composited(over: parent), self[ends.bottom].composited(over: parent))
+    }
+
+    /// The color half way down a gradient.
+    static func middle(_ top: RGBA, _ bottom: RGBA) -> RGBA {
+        RGBA(
+            red: (top.red + bottom.red) / 2, green: (top.green + bottom.green) / 2, blue: (top.blue + bottom.blue) / 2,
+            alpha: 1)
     }
 
     /// Every background text of `area` can lie on: its own, or, for the rail and the sidebar with a gradient, both
@@ -108,10 +122,7 @@ extension ResolvedTokens {
         guard area != .toolbar, let ends = gradientColors(of: area, frame: frame) else {
             return [composedBackground(of: area, frame: frame)]
         }
-        let middle = RGBA(
-            red: (ends.top.red + ends.bottom.red) / 2, green: (ends.top.green + ends.bottom.green) / 2,
-            blue: (ends.top.blue + ends.bottom.blue) / 2, alpha: 1)
-        return [ends.top, middle, ends.bottom]
+        return [ends.top, Self.middle(ends.top, ends.bottom), ends.bottom]
     }
 }
 
@@ -126,11 +137,15 @@ public struct ContrastPair: Sendable, Hashable {
     /// translucent `background` is painted over (a selected row lies on the sidebar, not on the page), or the
     /// background itself when `background` is the token of the part.
     public var area: WindowArea?
+    /// The token `background` is painted over when that is neither the page nor a part of the window (the active item
+    /// lies on the bottom bar of the iPhone).
+    public var under: ColorToken?
 
     public init(
-        _ foreground: ColorToken, on background: ColorToken, in area: WindowArea? = nil,
+        _ foreground: ColorToken, on background: ColorToken, in area: WindowArea? = nil, over under: ColorToken? = nil,
         minimum: Double = Contrast.aaNormalText
     ) {
+        self.under = under
         self.foreground = foreground
         self.background = background
         self.area = area
@@ -164,6 +179,32 @@ public struct ContrastPair: Sendable, Hashable {
         ContrastPair(.statusBarFG, on: .statusBarBG, in: .statusBar),
         ContrastPair(.statusBarIcon, on: .statusBarBG, in: .statusBar, minimum: Contrast.aaLargeText),
         ContrastPair(.diffAddedFG, on: .diffAddedBG), ContrastPair(.diffRemovedFG, on: .diffRemovedBG),
+    ]
+
+    /// The pairs of the tokens of schema 2. Not in `standard` yet: the import of a theme warns by that report, and an
+    /// imported theme cannot set these tokens before #1654.
+    public static let schema2: [ContrastPair] = [
+        ContrastPair(.prominentFG, on: .prominentBG), ContrastPair(.overdueFG, on: .overdueBG),
+        ContrastPair(.stateDanger, on: .background, minimum: Contrast.aaLargeText),
+        ContrastPair(.stateDangerText, on: .background), ContrastPair(.stateSuccess, on: .background),
+        ContrastPair(.stateWarning, on: .background),
+        ContrastPair(.sectionFG, on: .sidebarBG, in: .sidebar),
+        ContrastPair(.treeSelectionStripe, on: .treeSelectionBG, in: .sidebar, minimum: Contrast.aaLargeText),
+        ContrastPair(.railIconActive, on: .tabletRailActiveBG, in: .rail, minimum: Contrast.aaLargeText),
+        ContrastPair(.inspectorTabIconActive, on: .inspectorTabActiveBG, in: .inspector, minimum: Contrast.aaLargeText),
+        ContrastPair(.editorHeading, on: .background), ContrastPair(.text, on: .tableHeadBG),
+        // As quiet as the marker of the list beside it.
+        ContrastPair(.checkboxBorder, on: .background, minimum: 2.4),
+        ContrastPair(.checkboxDone, on: .background, minimum: Contrast.aaLargeText),
+        ContrastPair(.calendarTodayFG, on: .calendarTodayBG, minimum: Contrast.aaLargeText),
+        ContrastPair(.text, on: .calendarEntryBG), ContrastPair(.text, on: .kanbanLaneBG),
+        ContrastPair(.textMuted, on: .kanbanLaneBG), ContrastPair(.text, on: .cardBG),
+        ContrastPair(.textMuted, on: .cardBG), ContrastPair(.text, on: .controlBG),
+        ContrastPair(.text, on: .controlSelectedBG, over: .controlBG), ContrastPair(.text, on: .fieldBG),
+        ContrastPair(.text, on: .dialogBG), ContrastPair(.textMuted, on: .dialogBG),
+        ContrastPair(.sidebarFG, on: .menuWindowBG), ContrastPair(.text, on: .menuWindowBox, over: .menuWindowBG),
+        ContrastPair(.bottomBarIcon, on: .bottomBarBG),
+        ContrastPair(.bottomBarIconActive, on: .bottomBarActiveBG, over: .bottomBarBG),
     ]
 
     private static let base: [ContrastPair] =
@@ -212,7 +253,9 @@ extension ResolvedTokens {
     /// Every background the pair can be drawn on: one, or three along a gradient.
     public func effectiveBackgrounds(of pair: ContrastPair) -> [RGBA] {
         guard let area = pair.area else {
-            return [self[pair.background].composited(over: self[.background].withAlpha(1))]
+            let page = self[.background].withAlpha(1)
+            let under = pair.under.map { self[$0].composited(over: page) } ?? page
+            return [self[pair.background].composited(over: under)]
         }
         if pair.background == area.backgroundToken { return backgrounds(of: area) }
         return backgrounds(of: area).map { self[pair.background].composited(over: $0) }

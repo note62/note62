@@ -112,7 +112,10 @@ struct MainWindowView: View {
                 }
             }
             WindowStatusBar(
-                session: session, agent: agent, mode: viewMode, section: sidebarSection, openTag: showTag
+                session: session, agent: agent, mode: viewMode, section: sidebarSection,
+                sidebarWidth: sidebarVisible ? clampedSidebarWidth : nil,
+                inspectorWidth: agentPanelVisible ? clampedAgentWidth : nil,
+                openTag: showTag
             ) { card in
                 inspectorTab = card
                 agentPanelVisible = true
@@ -345,15 +348,6 @@ struct MainWindowView: View {
             try? await Task.sleep(for: .seconds(3))
             await model.confirm()
         }
-    }
-
-    /// `-N62Query <text>` fills the field of the panel that `-N62Overlay` opens (Debug builds, screenshots).
-    private static var debugQuery: String {
-        #if DEBUG
-        UserDefaults.standard.string(forKey: "N62Query") ?? ""
-        #else
-        ""
-        #endif
     }
 
     /// Light, dark or the system appearance, and a command for each theme of the current appearance.

@@ -2,7 +2,8 @@ import Foundation
 import Testing
 
 /// Guards #985: the sync indicator in the status bar draws its icon and progress indicator in the foreground
-/// of its button (the text colour of the status bar), in every state, with no state colour of its own.
+/// of its button (the text colour of the status bar), with no state colour of its own. A problem is a badge that adds
+/// colour to the icon and the text (#1645), drawn by `StatusProblemBadge`.
 @Suite("Sync indicator: icon in the text colour")
 struct SyncIconColorSourceTests {
     private static func source() throws -> String {
@@ -19,5 +20,6 @@ struct SyncIconColorSourceTests {
         #expect(!text.contains("Color(hex"))
         #expect(!text.contains("chrome.danger"))
         #expect(!text.contains("chrome.accent"))
+        #expect(text.contains("StatusProblemBadge(title: title, icon: symbol, showsText: showsText)"))
     }
 }

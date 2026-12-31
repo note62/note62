@@ -57,7 +57,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 ### Upřesnění formátu (ThemeKit)
 
-- **Verze schématu:** volitelný klíč `"schemaVersion": 1` (bez něj platí 1; rozhodnuto). Novější verzi starší aplikace odmítne s vysvětlením. Verzi 2 (klíč `style`, viz [níže](#measures-and-shapes-style-schema-2)) zatím čtou jen vestavěná témata. `version` je verze samotného tématu (`1`, `1.2` nebo `1.2.3`).
+- **Verze schématu:** volitelný klíč `"schemaVersion": 1` (bez něj platí 1; rozhodnuto). Novější verzi starší aplikace odmítne s vysvětlením. Verzi 2 (klíč `style`, viz [níže](#measures-and-shapes-style-schema-2), a [nové tokeny](#new-color-tokens-schema-2)) zatím čtou jen vestavěná témata. `version` je verze samotného tématu (`1`, `1.2` nebo `1.2.3`).
 - **`id`:** malá písmena, číslice a jednotlivé pomlčky, nejvýše 64 znaků; shoduje se s názvem složky tématu. `appearances` je povinné (`light`, `dark` nebo obojí); `tokens` smí obsahovat jen deklarované vzhledy.
 - **Tokeny:** pevná sada, neznámý klíč je chyba (s cestou, např. `tokens.dark.tag.bg`). Názvy `syntax.*` odpovídají druhům tokenů `MarkdownKit`: `marker` (`syntaxMarker`, `headingMarker`, `listMarker`, …), `emphasis`, `strong`, `strikethrough`, `code` (`inlineCode`, `codeBlock`), `codeLanguage`, `link` (odkazy, wikilinky, URL), `linkTarget`, `quote`, `callout`, `math`, `comment`, `frontmatter`, `frontmatterKey`, `priority`, `blockId` (`blockID`; token se jmenuje `syntax.blockId`, rozhodnuto). Zdroj diagramů (Mermaid, PlantUML, Graphviz; [03](03-editor.md)) barví `keyword` (druh diagramu, příkazy, direktivy), `operator` (šipky a hrany), `string` (texty a popisky) a `number`, komentáře mají `comment`; vestavěná témata mají hodnoty pro světlý i tmavý vzhled s kontrastem AA na pozadí, téma bez nich převezme hodnoty výchozího tématu. Čipy mají vlastní skupiny `tag`, `date`, `badge`, `highlight` (`fg`, `bg`, u `highlight` navíc `bold`), dále `code.bg` a `quote.bar`. Čísla řádků v editoru mají skupinu `gutter` (`fg`, `current`: číslo řádku s kurzorem); chybí-li v tématu, převezme se z výchozího. Přehled je v `ColorToken` (`Packages/ThemeKit`).
 - **Hodnota barvy:** `#RGB`, `#RRGGBB`, `#RRGGBBAA`, název jiného tokenu stejného vzhledu, nebo `{ "mix": [a, b, množství] }` (`množství` 0 až 1: 0 dá `a`, 1 dá `b`) či `{ "alpha": [a, průhlednost] }` (nahradí průhlednost). Operandy mohou být zase výrazy (do hloubky 8). Cyklus v odkazech je chyba a hlásí celý řetězec (`accent → heading → accent`).
@@ -78,7 +78,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
   | `noteBar` | `bg`, `fg`, `icon` | záhlaví poznámky: cesta (`fg`) a ikony (`icon`) | `background`, `textMuted`, `textMuted` |
   | `inspector` | `bg`, `fg`, `tabIcon`, `tabIconActive` | panel vpravo a jeho lišta; `tabIconActive` je ikona vybrané karty na `tree.selection.bg` | `chrome` na 50 % přes `background`, `text`, `textMuted`, `tree.selection.fg` |
   | `agent` | `userBg`, `userFg`, `composerBg`, `composerBorder` | zpráva uživatele v panelu agenta a pole pro zprávu | `text`, `background`, `background`, `border` |
-  | `statusBar` | `bg`, `fg`, `icon` | stavový řádek (čára nad ním je `divider`) | `chrome`, `textMuted`, `statusBar.fg` |
+  | `statusBar` | `bg`, `fg`, `icon` | stavový řádek, jeden pruh pod všemi částmi okna (čára nad ním je `divider`); its three parts are the same in every theme ([09](09-gui.md#status-bar-mac-1645)) | `chrome`, `textMuted`, `statusBar.fg` |
   | `divider` | (barva) | dělicí čáry mezi oblastmi | `border` |
   | `diff` | `addedBg`, `addedFg`, `removedBg`, `removedFg` | návrh změn agenta | pevné barvy světlého a tmavého vzhledu, které okno mělo dřív |
 
@@ -151,6 +151,38 @@ The icons stay the Lucide icons of `AppIcon` ([ADR 0011](adr/0011-ikony-lucide.m
 - **Increase Contrast** turns thin lines into standard ones.
 - **Where:** the windows, the menu bar window, the menus of the app, the keyboard bar and the widgets. Icons the system draws (its own items of the menus, the tiles of Control Center) do not change. The share extensions always have the look of the Note62 theme.
 - **How:** the root of every window hands the choice of its theme to `CurrentIconLines` (`appIconLines(of:_:)`). It is one value for the whole app and not a value of the environment, because the icon of a `Label` has to be a plain image to show in a menu. The widgets read it from the snapshot (`WidgetSnapshot.Colors.iconLines`) and set the environment value `iconLines`.
+
+### New color tokens (schema 2)
+
+Optional like the tokens of the parts of the window, and not in the CSS of the preview either. A token that is missing is the color the app draws in that place today (`ColorToken.fallback(for:)`), so the five built-in themes, which set none of them, look the same (`SchemaTwoTokenTests`).
+
+| Tokens | Without them | Where |
+| --- | --- | --- |
+| `prominent.bg` | `accent` | default button of a dialog, Send, and the button for a new note or task with `newButton: filled` |
+| `prominent.fg` | white where it reads on `prominent.bg`, else black | its label |
+| `overdue.bg`, `overdue.fg` | `#FFB4A8`, `#8A1F14` | the badge of an overdue date |
+| `state.danger`, `state.dangerText` | `#D94A38`, `#B2382A` (dark `#F06A5C`, `#FF8A7A`) | marks and text of an error |
+| `state.success`, `state.warning` | `diff.addedFg`, `#8A5200` (dark `#F6C57E`) | marks and text of a state |
+| `rail.bgEnd`, `inspector.bgEnd` | `rail.bg`, `inspector.bg`: no gradient | the bottom of a gradient of their own; a rail in the gradient of the sidebar ends with `sidebar.bgEnd` |
+| `tabletRail.activeBg` | transparent | iPad: the active item of the rail |
+| `tree.selection.stripe` | `accent` | the stripe of `selection: stripe` |
+| `section.fg` | `sidebar.muted` | small headings such as TASKS; outside the left panel, without the token, the muted color of the part |
+| `inspector.tabActiveBg` | `tree.selection.bg` | the active tab of the right panel |
+| `editor.heading` | `text` | headings in the editor (`heading` is the preview) |
+| `table.headBg` | `chrome` | the head of a table |
+| `checkbox.border`, `checkbox.done` | `syntax.marker`, `accent` | check boxes of tasks |
+| `calendar.todayBg`, `calendar.todayFg`, `calendar.entryBg` | `accent`, white, `text` at 6 % | calendar |
+| `kanban.laneBg` | `chrome` | a lane of the board |
+| `card.bg`, `card.border` | `background`, `border` | a card of the board |
+| `control.bg`, `control.selectedBg` | `text` at 8 %, `background` | segmented control |
+| `field.bg`, `field.border` | `text` at 8 %, `border` | text fields |
+| `dialog.bg` | `background` | own dialogs, popovers, quick open, settings |
+| `menuWindow.bg`, `menuWindow.box` | `sidebar.bg` (with its gradient), and a color between the sidebar and the page | Mac: the menu bar window and its boxes |
+| `bottomBar.bg`, `bottomBar.icon`, `bottomBar.iconActive`, `bottomBar.activeBg` | `chrome`, `textMuted`, `date.fg`, transparent | iPhone: the bottom bar |
+
+- **State:** ThemeKit reads them, for the themes of the app only, like `style`. The apps draw them step by step (#1644 to #1652). The box of the menu bar window is already drawn from its token. In an imported theme they are unknown tokens until #1654; a theme of the app with schema 1 is told to name `"schemaVersion": 2`.
+- **Contrast:** the pairs are in `ContrastPair.schema2`, apart from `standard`, because the import of a theme warns by `standard` and an imported theme cannot set them yet.
+- **Known weak pair:** the number of today in the calendar is white on `accent`. On the pale accents of the dark appearance of Paper, High contrast, Modern and Ocean that is only about 2 : 1. The fallback keeps the look of today; a theme sets `calendar.todayFg`.
 
 ### Balíček `.note62theme`
 

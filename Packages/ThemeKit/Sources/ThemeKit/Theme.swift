@@ -5,7 +5,8 @@ import Foundation
 public struct Theme: Sendable, Equatable {
     /// The newest version of the `theme.json` schema an imported theme may have.
     public static let supportedSchemaVersion = 1
-    /// The newest version the themes of the app may have. Version 2 adds `style`; it opens to imported themes when
+    /// The newest version the themes of the app may have. Version 2 adds `style` and new
+    /// tokens (`ColorToken.isSchema2`); it opens to imported themes when
     /// the whole app draws it (#1654).
     static let builtInSchemaVersion = 2
 
