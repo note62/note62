@@ -814,9 +814,9 @@
   "the vault": "la bóveda",
   "theme.name.high-contrast": "Alto contraste",
   "theme.name.note62": "Predeterminado",
-  "theme.name.ocean": "Océano",
-  "theme.name.paper": "Papel",
-  "theme.name.studio": "Moderno",
+  "theme.name.ocean": "Lisbon",
+  "theme.name.paper": "Kyoto",
+  "theme.name.studio": "Berlin",
   "“%@” is not in the PATH of your login shell": "“%@” no está en el PATH de tu shell de inicio de sesión",
   "“%@” waits: the folder “%@” is protected and takes no files. Remove the protection or choose another folder.": "“%1$@” está en espera: la carpeta “%2$@” está protegida y no admite archivos. Quita la protección o elige otra carpeta.",
   "“%@” was left out: it is locked, excluded or missing.": "“%@” se ha omitido: está bloqueada, excluida o ya no existe."

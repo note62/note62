@@ -27,6 +27,8 @@ public struct ThemeStyle: Sendable, Equatable {
     public enum Chips: String, Sendable, CaseIterable { case rounded, capsule }
     /// The callouts of a note.
     public enum Callout: String, Sendable, CaseIterable { case frame, stripe }
+    /// The thickness of the lines of the icons.
+    public enum IconLines: String, Sendable, CaseIterable { case thin, standard, bold }
 
     /// The ribbon of the Mac. The measures are in points and hold while the labels are shown.
     public struct Ribbon: Sendable, Equatable {
@@ -58,6 +60,7 @@ public struct ThemeStyle: Sendable, Equatable {
     public var newButton = NewButton.plain
     public var chips = Chips.rounded
     public var callout = Callout.frame
+    public var iconLines = IconLines.standard
     /// The height of a row in the left panel of the Mac, in points; a row still grows with larger text.
     public var rowHeight = 24.0
 
@@ -69,7 +72,7 @@ public struct ThemeStyle: Sendable, Equatable {
 enum ThemeStyleParser {
     private static let keys: Set<String> = [
         "ribbon", "toolbar", "statusBar", "selection", "tab", "corners", "lines", "button", "newButton", "chips",
-        "callout", "rowHeight",
+        "callout", "iconLines", "rowHeight",
     ]
 
     static func parse(_ value: JSONValue, path: String, issues: inout Issues) -> ThemeStyle {
@@ -89,6 +92,7 @@ enum ThemeStyleParser {
         read(object["newButton"], path: path + ".newButton", into: &style.newButton, issues: &issues)
         read(object["chips"], path: path + ".chips", into: &style.chips, issues: &issues)
         read(object["callout"], path: path + ".callout", into: &style.callout, issues: &issues)
+        read(object["iconLines"], path: path + ".iconLines", into: &style.iconLines, issues: &issues)
         read(
             object["rowHeight"], in: ThemeStyle.rowHeightRange, path: path + ".rowHeight", into: &style.rowHeight,
             issues: &issues)

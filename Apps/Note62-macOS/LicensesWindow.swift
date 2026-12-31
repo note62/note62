@@ -31,5 +31,6 @@ struct LicensesWindowView: View {
         .background(chrome.background)
         .environment(\.chrome, chrome)
         .preferredColorScheme(appearance.preferredColorScheme)
+        .appIconLines(of: appearance.active(colorScheme, contrast), contrast)
     }
 }

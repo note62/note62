@@ -40,6 +40,19 @@ private func directory(themes: [String: String]) throws -> URL {
         #expect(model.active(system: .light).appearance == .light)
     }
 
+    /// A clean installation has nothing stored: the store and the model are the ones of the Mac, the iPhone and the
+    /// iPad (#1676).
+    @Test func aCleanInstallationGetsTheDefaultTheme() {
+        let defaults = TestDefaults()
+        defer { defaults.cleanup() }
+        let model = AppearanceModel(store: UserDefaultsAppearanceStore(defaults: defaults.defaults))
+        for appearance in Appearance.allCases {
+            #expect(model.active(system: appearance).theme.id == "note62")
+            #expect(model.active(system: appearance).theme.localizedName(languages: ["en"]) == "Default")
+        }
+        #expect(!model.usesSeparateThemes && model.accent == nil)
+    }
+
     @Test func aFixedModeOverridesTheSystem() {
         let model = model()
         model.setMode(.dark)

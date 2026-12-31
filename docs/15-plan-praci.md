@@ -92,7 +92,7 @@ Pořadí uvnitř fáze:
 6. Přílohy: vkládání, přetahování, náhled obrázků a PDF, přesun s poznámkou.
 7. Karty, historie zpět/vpřed, osnova.
 8. Denní poznámky, šablony, export PDF/HTML, tisk.
-9. ThemeKit: vestavěná témata (Note62, Papír, Vysoký kontrast), světlý a tmavý režim.
+9. ThemeKit: vestavěná témata (Výchozí, Kyoto, Vysoký kontrast), světlý a tmavý režim.
 10. Zamčené poznámky: zamknutí poznámky a složky, odemknutí Touch ID / heslem, automatické zamknutí, klíč pro obnovení, vyloučení z indexu, Spotlightu a agenta.
 
 **Hotovo, když:** se na Macu dá celý den psát v reálném vaultu bez jiné aplikace (zatím bez úkolů a synchronizace) a interní build jde přes TestFlight pro macOS.

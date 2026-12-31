@@ -142,6 +142,7 @@ struct QuickButtonsView: View {
                 button(.open)
             }
         }
+        .iconLines(of: entry.snapshot)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .containerBackground(for: .widget) {
             colors.flatMap { Color(hex: $0.background) } ?? Color(.systemBackground)

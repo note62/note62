@@ -265,6 +265,13 @@ public final class WidgetSnapshotWriter {
 }
 
 extension WidgetSnapshot.Colors {
+    /// The colors and the lines of the icons of a theme. The widget knows by itself whether the contrast is increased.
+    public init(_ active: ActiveTheme) {
+        self.init(ThemePalette(active))
+        let lines = active.iconLines(increaseContrast: false)
+        iconLines = lines == .standard ? nil : lines.rawValue
+    }
+
     /// The colors the widget takes from the window palette of a theme.
     public init(_ palette: ThemePalette) {
         func hex(_ color: Color) -> String {

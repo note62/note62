@@ -1,7 +1,7 @@
 "theme.name.note62" = "Default";
-"theme.name.paper" = "Paper";
+"theme.name.paper" = "Kyoto";
 "theme.name.high-contrast" = "High contrast";
-"theme.name.studio" = "Modern";
+"theme.name.studio" = "Berlin";
 "package.error.unreadable" = "The file is not a readable .note62theme (zip) archive.";
 "package.error.archiveTooLarge" = "The archive is too large (at most 1 MiB).";
 "package.error.tooManyEntries" = "The archive contains too many entries.";
@@ -18,7 +18,7 @@
 "package.error.idCollision" = "A theme with the id %@ is already installed.";
 "package.error.reservedID" = "The id %@ belongs to a built-in theme.";
 "package.error.fileSystem" = "A file operation failed:";
-"theme.name.ocean" = "Ocean";
+"theme.name.ocean" = "Lisbon";
 "css.ignored" = "The theme %@ is used without its preview.css.";
 "css.problem.import" = "preview.css, line %@: @import is not allowed. The CSS of a theme uses only what is in its package.";
 "css.problem.address" = "preview.css, line %1$@: the address %2$@ is not allowed. A theme can use pictures and fonts written into the file (data:) and #fragments.";

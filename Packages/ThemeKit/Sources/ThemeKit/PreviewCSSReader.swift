@@ -101,27 +101,37 @@ struct PreviewCSSReader {
                     let name = try readName()
                     try check(rule: name)
                 }
-            case "(": push(.parenthesis)
-            case "[": push(.square)
-            case "{": push(.curly)
-            case ")": try close(.parenthesis)
-            case "]": try close(.square)
-            case "}": try close(.curly)
+            case "(", "[", "{", ")", "]", "}": try readBracket(character)
             default:
-                if startsNumber(at: position) {
-                    try readNumber()
-                } else if startsName(at: position) {
-                    try readWord()
-                } else if character == "\\" || character.value >= 0x80 {
-                    // Older and newer engines do not agree on what such a character does to the word beside it.
-                    throw .notUnderstood(String(character))
-                } else {
-                    position += 1
-                }
+                try readOther(character)
             }
         }
         // At the end of the file the page goes on with other CSS, which must not end up inside.
         if let function = open.last(where: { $0.isRound }) { throw .notUnderstood(function.name + "(") }
+    }
+
+    private mutating func readBracket(_ bracket: Unicode.Scalar) throws(Reason) {
+        switch bracket {
+        case "(": push(.parenthesis)
+        case "[": push(.square)
+        case "{": push(.curly)
+        case ")": try close(.parenthesis)
+        case "]": try close(.square)
+        default: try close(.curly)
+        }
+    }
+
+    private mutating func readOther(_ character: Unicode.Scalar) throws(Reason) {
+        if startsNumber(at: position) {
+            try readNumber()
+        } else if startsName(at: position) {
+            try readWord()
+        } else if character == "\\" || character.value >= 0x80 {
+            // Older and newer engines do not agree on what such a character does to the word beside it.
+            throw .notUnderstood(String(character))
+        } else {
+            position += 1
+        }
     }
 
     private mutating func push(_ opener: Opener) {
@@ -427,7 +437,12 @@ struct PreviewCSSReader {
 
     /// Only the letters of ASCII, like the names of CSS.
     private static func lowercased(_ text: String) -> String {
-        String(decoding: text.utf8.map { (0x41...0x5A).contains($0) ? $0 + 0x20 : $0 }, as: UTF8.self)
+        var result = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            let isUpper = ("A"..."Z").contains(scalar)
+            result.append(isUpper ? Unicode.Scalar(UInt8(scalar.value) + 0x20) : scalar)
+        }
+        return String(result)
     }
 
     /// `image-set` for `-webkit-image-set`.

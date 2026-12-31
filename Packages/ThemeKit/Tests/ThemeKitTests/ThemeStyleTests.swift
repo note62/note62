@@ -39,6 +39,7 @@ private func issues(style: String, schema: Int = 2, latest: Int = Theme.builtInS
     #expect(style.newButton == .plain)
     #expect(style.chips == .rounded)
     #expect(style.callout == .frame)
+    #expect(style.iconLines == .standard)
     #expect(style.rowHeight == 24)
 }
 
@@ -74,7 +75,7 @@ private func issues(style: String, schema: Int = 2, latest: Int = Theme.builtInS
               "ribbon": { "width": 90, "labelSize": 11, "iconSize": 18, "item": "stripe" },
               "toolbar": { "from": "sidebar" }, "statusBar": "besideRibbon", "selection": "full", "tab": "pill",
               "corners": "small", "lines": "strong", "button": "soft", "newButton": "filled", "chips": "capsule",
-              "callout": "stripe", "rowHeight": 26
+              "callout": "stripe", "iconLines": "thin", "rowHeight": 26
             }
             """##
     ).style
@@ -93,6 +94,7 @@ private func issues(style: String, schema: Int = 2, latest: Int = Theme.builtInS
     expected.newButton = .filled
     expected.chips = .capsule
     expected.callout = .stripe
+    expected.iconLines = .thin
     expected.rowHeight = 26
     #expect(style == expected)
 }
@@ -104,6 +106,7 @@ private func issues(style: String, schema: Int = 2, latest: Int = Theme.builtInS
         "tab": ["sheet", "underline", "pill"], "corners": ["square", "small", "standard", "round"],
         "lines": ["none", "hairline", "strong"], "button": ["outline", "soft"], "newButton": ["plain", "filled"],
         "chips": ["rounded", "capsule"], "callout": ["frame", "stripe"],
+        "iconLines": ["thin", "standard", "bold"],
     ]
     for (key, words) in choices {
         for word in words { #expect(issues(style: "{\"\(key)\": \"\(word)\"}").isEmpty, "\(key) \(word)") }
@@ -131,6 +134,9 @@ private func issues(style: String, schema: Int = 2, latest: Int = Theme.builtInS
 }
 
 @Test func reportsWrongTypesWordsAndKeysWithTheirPaths() {
+    #expect(
+        issues(style: ##"{"iconLines": 1.5}"##)
+            == ["style.iconLines: expected one of thin, standard, bold, found a number"])
     #expect(issues(style: "3") == ["style: expected an object, found a number"])
     #expect(issues(style: ##"{"ribbon": 90}"##) == ["style.ribbon: expected an object, found a number"])
     #expect(
