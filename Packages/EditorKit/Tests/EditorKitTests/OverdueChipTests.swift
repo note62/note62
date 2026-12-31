@@ -10,8 +10,10 @@ import ThemeKit
 @MainActor @Suite struct OverdueChipTests {
     private static let themes: [Theme] = [.note62, .paper, .highContrast, .studio, .ocean]
 
+    private static let mark = NSColor(srgbRed: 1, green: 0, blue: 1, alpha: 1)
+
     /// Draws a line with a date that has the attributes of the highlighter; gives how many pixels have each color.
-    private func drawn(_ text: String, style: EditorStyle, caret: Int) throws -> (RGBA) -> Int {
+    private func drawn(_ text: String, style: EditorStyle, caret: Int, match: NSRange? = nil) throws -> (RGBA) -> Int {
         let content = NSTextContentStorage()
         let manager = NSTextLayoutManager()
         let container = NSTextContainer(size: CGSize(width: 400, height: 100))
@@ -28,6 +30,12 @@ import ThemeKit
                     .font: NSFont.monospacedSystemFont(ofSize: 40, weight: .bold),
                     .foregroundColor: style.color(.dateFG), .editorChip: ChipKind.date.rawValue,
                 ]))
+        if let match {
+            let start = try #require(content.location(content.documentRange.location, offsetBy: match.location))
+            let end = try #require(content.location(start, offsetBy: match.length))
+            manager.addRenderingAttribute(
+                .backgroundColor, value: Self.mark, for: try #require(NSTextRange(location: start, end: end)))
+        }
         manager.ensureLayout(for: manager.documentRange)
         let fragment = try #require(manager.textLayoutFragment(for: manager.documentRange.location))
         let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
@@ -63,6 +71,24 @@ import ThemeKit
         #expect(later(tokens[.dateFG]) > 200 && later(tokens[.overdueBG]) == 0)
         let open = try drawn("@2020-01-01", style: style, caret: 4)
         #expect(open(tokens[.dateFG]) > 200 && open(tokens[.overdueBG]) == 0)
+    }
+
+    /// The search marks its matches under the text; the date drawn in the pair of the theme keeps the mark.
+    @Test func aMatchOfTheSearchStaysMarkedInAnOverdueDate() throws {
+        let magenta = RGBA(red: 1, green: 0, blue: 1, alpha: 1)
+        for theme in [Theme.copenhagen, .note62] {
+            let style = EditorStyle(theme: theme, appearance: .light)
+            func marked(_ match: NSRange?) throws -> Int {
+                try drawn("@2020-01-01", style: style, caret: 0, match: match)(magenta)
+            }
+            let part = try marked(NSRange(location: 1, length: 4))
+            let whole = try marked(NSRange(location: 0, length: 11))
+            #expect(try marked(nil) == 0, "\(theme.id)")
+            #expect(part > 1000 && whole > 2 * part, "\(theme.id)")
+        }
+        let style = EditorStyle(theme: .copenhagen, appearance: .light)
+        let date = try drawn("@2020-01-01", style: style, caret: 0, match: NSRange(location: 1, length: 4))
+        #expect(date(style.tokens[.overdueFG]) > 200 && date(style.tokens[.overdueBG]) > 1000)
     }
 
     @Test(arguments: Appearance.allCases) func theThemesFromBeforeKeepTheRed(appearance: Appearance) throws {

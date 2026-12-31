@@ -84,6 +84,8 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
         let font: PlatformFont
         let color: PlatformColor
         var strikethrough = 0
+        /// The marks of the search under the word, which are left out with the characters.
+        var marks: [(rect: CGRect, color: PlatformColor)] = []
     }
 
     @MainActor
@@ -125,13 +127,43 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
                     rect: Self.bounds(of: run, in: fragment, at: point), text: text,
                     baseline: point.y + fragment.typographicBounds.minY + fragment.glyphOrigin.y,
                     font: attributes[.font] as? PlatformFont ?? chrome.style.baseFont, color: pair.text,
-                    strikethrough: attributes[.strikethroughStyle] as? Int ?? 0))
+                    strikethrough: attributes[.strikethroughStyle] as? Int ?? 0,
+                    marks: searchMarks(in: run, of: fragment, at: point)))
         }
         return words
     }
 
+    /// The backgrounds the search gives to its matches (`showSearchMatches`), where they reach into `run`.
+    @MainActor
+    private func searchMarks(
+        in run: NSRange, of fragment: NSTextLineFragment, at point: CGPoint
+    ) -> [(rect: CGRect, color: PlatformColor)] {
+        guard let manager = textLayoutManager else { return [] }
+        let document = manager.documentRange.location
+        let base = elementStart
+        guard let start = manager.location(document, offsetBy: base + run.location) else { return [] }
+        var marks: [(rect: CGRect, color: PlatformColor)] = []
+        manager.enumerateRenderingAttributes(from: start, reverse: false) { manager, attributes, range in
+            let lower = manager.offset(from: document, to: range.location) - base
+            guard lower < NSMaxRange(run) else { return false }
+            let upper = manager.offset(from: document, to: range.endLocation) - base
+            let from = max(lower, run.location)
+            let length = min(upper, NSMaxRange(run)) - from
+            if length > 0, let color = attributes[.backgroundColor] as? PlatformColor {
+                let part = NSRange(location: from, length: length)
+                marks.append((Self.bounds(of: part, in: fragment, at: point), color))
+            }
+            return true
+        }
+        return marks
+    }
+
     @MainActor
     private func draw(_ word: DrawnWord, in context: CGContext) {
+        for mark in word.marks {
+            context.setFillColor(mark.color.cgColor)
+            context.fill(mark.rect)
+        }
         let origin = CGPoint(x: word.rect.minX, y: word.baseline - word.font.ascender)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: word.font, .foregroundColor: word.color, .strikethroughStyle: word.strikethrough,
