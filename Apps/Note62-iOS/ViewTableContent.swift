@@ -129,18 +129,19 @@ struct ViewTableContent: View {
     }
 
     private var gridHeader: some View {
-        HStack(spacing: 0) {
+        let own = palette.ownSurface(.tableHeadBG)
+        return HStack(spacing: 0) {
             ForEach(table.columns, id: \.name) { column in
                 Text(column.name)
                     .font(.caption.weight(.semibold))
                     .textCase(.uppercase)
-                    .foregroundStyle(palette.muted)
+                    .foregroundStyle((own ?? palette).muted)
                     .padding(.horizontal, 12)
                     .frame(width: width(column), alignment: .leading)
             }
         }
         .frame(minHeight: 32)
-        .background(palette.chrome)
+        .background(own?.background ?? palette.chrome)
         .accessibilityAddTraits(.isHeader)
     }
 

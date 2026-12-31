@@ -43,6 +43,9 @@ private struct LaneView: View {
 
     @State private var isTargeted = false
 
+    /// The colors on the lane: the ones of the window until the theme colors the lane.
+    private var colors: ChromePalette { chrome.ownSurface(.kanbanLaneBG) ?? chrome }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
@@ -50,11 +53,14 @@ private struct LaneView: View {
                     .chromeFont(11, .semibold)
                     .textCase(.uppercase)
                     .tracking(0.66)
-                    .foregroundStyle(chrome.muted)
+                    .foregroundStyle(colors.muted)
                     .lineLimit(1)
                 Text(verbatim: CountText.limited(lane.cards.count, limit: lane.limit))
                     .chromeFont(11, .medium)
-                    .foregroundStyle(lane.isOverLimit ? chrome.danger : .secondary)
+                    .foregroundStyle(
+                        lane.isOverLimit
+                            ? colors.danger : chrome.ownSurface(.kanbanLaneBG)?.muted ?? .secondary
+                    )
                     .help(lane.isOverLimit ? Text("More cards than the limit of the lane.") : Text(""))
                 Spacer(minLength: 0)
             }
@@ -80,7 +86,10 @@ private struct LaneView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(
             chrome.rect(10)
-                .fill(isTargeted ? chrome.accent.opacity(0.12) : chrome.chrome)
+                .fill(
+                    isTargeted
+                        ? chrome.accent.opacity(0.12)
+                        : chrome.ownSurface(.kanbanLaneBG)?.background ?? chrome.chrome)
         )
         .overlay(
             chrome.rect(10)
@@ -100,6 +109,9 @@ private struct CardView: View {
     @Environment(\.chrome) private var chrome
     let card: KanbanCard
 
+    /// The colors on the card: the ones of the page until the theme colors the card.
+    private var colors: ChromePalette { chrome.ownSurface(.cardBG) ?? chrome }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Group {
@@ -110,30 +122,31 @@ private struct CardView: View {
                 }
             }
             .chromeFont(13, .medium)
-            .foregroundStyle(look.isMuted ? chrome.muted : Color.primary)
+            .foregroundStyle(look.isMuted ? colors.muted : chrome.ownSurface(.cardBG)?.text ?? Color.primary)
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
                 if let due = card.taskDue { TaskDueChip(due: due, isOverdue: card.isOverdue()) }
                 if let priority = card.priority {
-                    Text(priority.token).chromeFont(11, .bold).foregroundStyle(chrome.dangerText)
+                    Text(priority.token).chromeFont(11, .bold).foregroundStyle(colors.dangerText)
                 }
                 ForEach(card.tags, id: \.self) { tag in
-                    Text("#" + tag).chromeFont(11).foregroundStyle(chrome.muted)
+                    Text("#" + tag).chromeFont(11).foregroundStyle(colors.muted)
                 }
             }
             if card.line != nil {
-                Text(verbatim: TaskNoteLink(notePath: card.notePath).text).chromeFont(11).foregroundStyle(chrome.muted)
+                Text(verbatim: TaskNoteLink(notePath: card.notePath).text).chromeFont(11).foregroundStyle(colors.muted)
                     .lineLimit(1)
             }
         }
         .padding(10)
         .padding(.leading, showsStripe ? 3 : 0)
-        .background(chrome.background, in: chrome.rect(8))
+        .environment(\.chrome, colors)
+        .background(colors.background, in: chrome.rect(8))
         .overlay(alignment: .leading) {
-            if showsStripe { Rectangle().fill(chrome.accent).frame(width: 3) }
+            if showsStripe { Rectangle().fill(colors.accent).frame(width: 3) }
         }
         .clipShape(chrome.rect(8))
-        .overlay(chrome.rect(8).strokeBorder(chrome.border))
+        .overlay(chrome.rect(8).strokeBorder(chrome.cardBorder))
         .contentShape(chrome.rect(8))
         .help(card.line != nil ? TaskLineMarkdown.plain(card.title) : card.title)
         .accessibilityElement(children: .combine)

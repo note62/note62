@@ -50,20 +50,21 @@ struct ViewTableView: View {
     }
 
     private var headerRow: some View {
-        HStack(spacing: 0) {
+        let own = chrome.ownSurface(.tableHeadBG)
+        return HStack(spacing: 0) {
             ForEach(table.columns, id: \.name) { column in
                 Text(column.name)
                     .chromeFont(11, .semibold)
                     .textCase(.uppercase)
                     .tracking(0.66)
-                    .foregroundStyle(chrome.muted)
+                    .foregroundStyle((own ?? chrome).muted)
                     .lineLimit(1)
                     .padding(.horizontal, 12)
                     .frame(width: width(column), alignment: .leading)
             }
         }
         .frame(height: 30)
-        .background(chrome.chrome)
+        .background(own?.background ?? chrome.chrome)
         .overlay(alignment: .bottom) { ThinDivider(palette: chrome) }
     }
 

@@ -112,7 +112,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 The whole design is in #1641. `style` is an optional object beside `tokens`. It is shared by the light and the dark appearance, so switching between them moves nothing (`ThemeStyle`, `Theme.style`). A key that is missing keeps the look the app has without it. A theme chooses only from this table; it cannot move, reorder or hide a control.
 
-**State:** ThemeKit reads and checks `style`, for the themes of the app only. The apps draw it step by step (#1644 to #1652); `ribbon.*` on the Mac, `toolbar.from`, `statusBar`, `selection`, `tab`, `corners`, `lines`, `button`, `newButton`, `chips` and `rowHeight` are drawn. Until all of it is drawn, an imported theme stays at schema 1 (`Theme.supportedSchemaVersion`); #1654 opens schema 2 to it.
+**State:** ThemeKit reads and checks `style`, for the themes of the app only. The apps draw it step by step (#1644 to #1652); `ribbon.*` on the Mac, `toolbar.from`, `statusBar`, `selection`, `tab`, `corners`, `lines`, `button`, `newButton`, `chips`, `callout` and `rowHeight` are drawn. An option `calloutStripe` of the theme wins over `callout`. Until all of it is drawn, an imported theme stays at schema 1 (`Theme.supportedSchemaVersion`); #1654 opens schema 2 to it.
 
 | Key | Values | Without it | Where |
 | --- | --- | --- | --- |
@@ -153,7 +153,7 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 
 ### New color tokens (schema 2)
 
-Optional like the tokens of the parts of the window, and not in the CSS of the preview either, except the ones named under “States in the preview”. A token that is missing is the color the app draws in that place today (`ColorToken.fallback(for:)`), so the five built-in themes, which set none of them, look the same (`SchemaTwoTokenTests`).
+Optional like the tokens of the parts of the window, and not in the CSS of the preview either, except the ones named under “In the preview”. A token that is missing is the color the app draws in that place today (`ColorToken.fallback(for:)`), so the five built-in themes, which set none of them, look the same (`SchemaTwoTokenTests`).
 
 | Tokens | Without them | Where |
 | --- | --- | --- |
@@ -170,7 +170,7 @@ Optional like the tokens of the parts of the window, and not in the CSS of the p
 | `editor.heading` | `text` | headings in the editor (`heading` is the preview) |
 | `table.headBg` | `chrome` | the head of a table |
 | `checkbox.border`, `checkbox.done` | `syntax.marker`, `accent` | check boxes of tasks |
-| `calendar.todayBg`, `calendar.todayFg`, `calendar.entryBg` | `accent`, white, `text` at 6 % | calendar |
+| `calendar.todayBg`, `calendar.todayFg`, `calendar.entryBg` | `accent`, white where it reads on `calendar.todayBg`, else black, `text` at 6 % | calendar |
 | `kanban.laneBg` | `chrome` | a lane of the board |
 | `card.bg`, `card.border` | `background`, `border` | a card of the board |
 | `control.bg`, `control.selectedBg` | `text` at 8 %, `background` | segmented control |
@@ -179,14 +179,15 @@ Optional like the tokens of the parts of the window, and not in the CSS of the p
 | `menuWindow.bg`, `menuWindow.box` | `sidebar.bg` (with its gradient), and a color between the sidebar and the page | Mac: the menu bar window and its boxes |
 | `bottomBar.bg`, `bottomBar.icon`, `bottomBar.iconActive`, `bottomBar.activeBg` | `chrome`, `textMuted`, `date.fg`, transparent | iPhone: the bottom bar |
 
-- **State:** ThemeKit reads them, for the themes of the app only, like `style`. The apps draw them step by step (#1644 to #1652). The menu bar window and the gradients of the ribbon and of the right panel (#1652), `prominent.*`, `overdue.*` and `state.*` (#1647) are already drawn from their tokens. In an imported theme they are unknown tokens until #1654; a theme of the app with schema 1 is told to name `"schemaVersion": 2`.
+- **State:** ThemeKit reads them, for the themes of the app only, like `style`. The apps draw them step by step (#1644 to #1652). The menu bar window and the gradients of the ribbon and of the right panel (#1652), `prominent.*`, `overdue.*` and `state.*` (#1647), `editor.heading`, `table.headBg`, `checkbox.*`, `calendar.*`, `kanban.laneBg` and `card.*` (#1650) are already drawn from their tokens. In an imported theme they are unknown tokens until #1654; a theme of the app with schema 1 is told to name `"schemaVersion": 2`.
 - **Gradients of the ribbon and of the right panel** (`rail.bgEnd`, `inspector.bgEnd`): each part paints its own from the top to the bottom, and every text, icon and tile in it is chosen against both ends and the middle, like in the left panel. Over a ribbon with its own gradient the top bar keeps the color of the top of the left panel. The rail of the iPad has the gradient too; the right panel of the iPad does not read the `inspector.*` tokens yet and stays in the colors of the page.
 - **The menu bar window** (`menuWindow.bg`): one color instead of the look of the left panel. The palette of the window is worked out like that of a left panel of this color, and without `menuWindow.box` the boxes are derived from it.
 - **Prominent, overdue and state colors (#1647):** a label that does not read on its fill (4.5 : 1) gives way to black or white, and a state color that does not read in a part of the window gives way to the fixed one and then to the text of the part. `prominent.*` colors the button only; check boxes and selected rows stay with `accent`. The fills of a success or warning badge or banner are brighter than the text (`StateMark`): they are fixed until the theme sets `state.success` or `state.warning`, then they are made from it. An overdue date in a list keeps its danger tint until the theme sets `overdue.*`. The widgets of the iPhone and the iPad get the states and the overdue pair with their snapshot ([docs/10](10-integrace.md)); they have no tokens of their own.
 - **Colors of the system:** the texts and marks of an error, a warning and a success in the app and in the editor are red, orange and green of the system until the theme sets `state.*` (`StateColors`). They come with the palette of the part, so a view writes `.foregroundStyle(.stateDanger)`. `scripts/check-state-colors.sh` (CI and `make test`) finds a fixed color of a state outside ThemeKit.
-- **States in the preview:** `--n62-danger` is `state.dangerText`, `--n62-overdue-bg` and `--n62-overdue-fg` are `overdue.*`, and `--n62-chip-radius` is `999px` with `chips: capsule`. Each is there only when the theme sets it; the stylesheet has the values of today.
+- **In the preview:** `--n62-danger` is `state.dangerText`, `--n62-overdue-bg` and `--n62-overdue-fg` are `overdue.*`, and `--n62-chip-radius` is `999px` with `chips: capsule`; `table.headBg`, `checkbox.*`, `kanban.laneBg`, `card.*` and `calendar.*` have the variable of their name (`--n62-table-head-bg`), and `callout: stripe` is `--n62-opt-callout-stripe: 1`. Each is there only when the theme sets it; the stylesheet has the values of today. A surface the theme colors (the head of a table, a lane, a card, an entry of the calendar) also gets a rule of its own, apart from the variables, that sets the text, the muted text, the accent and the chips inside it to colors that read on it, and `--n62-checkbox-mark` is the mark that reads on the fill of a finished check box. The page applies these rules (`ThemeCSS.surfaceRules`) after its own stylesheet and before the `preview.css` of a theme.
 - **Contrast:** the pairs are in `ContrastPair.schema2`, apart from `standard`, because the import of a theme warns by `standard` and an imported theme cannot set them yet.
-- **Known weak pair:** the number of today in the calendar is white on `accent`. On the pale accents of the dark appearance of Paper, High contrast, Modern and Ocean that is only about 2 : 1. The fallback keeps the look of today; a theme sets `calendar.todayFg`.
+- **Calendar, board, table and check boxes (#1650):** a lane, a card, an entry of the calendar and the head of a table that the theme colors get texts that read on that color (`ThemePalette.ownSurface`). `checkbox.done` fills a finished box and a half of one in progress; its mark has the color of the page, or black or white where that does not read. An outline of a box that could not be seen (under 2.4 : 1) gives way to the color of the markers.
+- **The number of today** in the calendar reads at 4.5 : 1 at least in every theme and with every accent: white where white reads on the fill, else black. It used to be white always, which was only about 2 : 1 on the pale accents of the dark appearances.
 
 ### Balíček `.note62theme`
 

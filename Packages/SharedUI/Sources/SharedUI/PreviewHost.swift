@@ -550,11 +550,12 @@ public final class PreviewHost: PreviewControllerDelegate {
 }
 
 extension ActiveTheme {
-    /// What the preview and the export take from the theme: the variables (`css`) and the `preview.css` of a user
-    /// theme, which the page applies after its own stylesheet.
+    /// What the preview and the export take from the theme: the variables (`css`), the rules of the surfaces the theme
+    /// colors and the `preview.css` of a user theme, which the page applies after its own stylesheet.
     @MainActor
     func previewTheme(css: String, snippets: String? = nil, session: VaultSession? = nil) -> PreviewTheme {
         var result = PreviewTheme(css: css)
+        result.setSurfaceCSS(surfaceCSS)
         result.setCustomCSS(session.map { $0.previewCustomCSS(previewCSS) } ?? previewCSS)
         result.setSnippetCSS(snippets)
         return result
