@@ -39,9 +39,13 @@ struct NotePropertiesForm: View {
 
     var body: some View {
         Form {
-            properties
-            NoteInformationSection(session: session)
+            Group {
+                properties
+                NoteInformationSection(session: session)
+            }
+            .clearRowOnColoredPanel()
         }
+        .clearFormOnColoredPanel()
         .toolbar {
             if !isInPanel {
                 FlatToolbarItem(placement: .confirmationAction) {
@@ -348,6 +352,7 @@ private struct DayButton: View {
             }
             .frame(minWidth: 320, minHeight: 420)
             .flatSheet()
+            .dialogOfColoredPanel()
         }
     }
 

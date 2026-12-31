@@ -302,6 +302,7 @@ private struct LinksSection<Content: View>: View {
 /// An icon, a title, a second line of smaller text and the number of places. Marked when what it points to is
 /// missing.
 private struct LinkRow: View {
+    @Environment(\.stateColors) private var states
     let icon: AppIcon
     let title: String
     var detail: String?
@@ -312,11 +313,11 @@ private struct LinkRow: View {
     var body: some View {
         HStack(spacing: 8) {
             AppIconView(isBroken ? .alert : icon)
-                .foregroundStyle(isBroken ? palette.stateColors.danger : palette.muted)
+                .foregroundStyle(isBroken ? states.danger : palette.muted)
                 .iconColumn()
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .strikethrough(isBroken, color: palette.stateColors.danger)
+                    .strikethrough(isBroken, color: states.danger)
                     .foregroundStyle(isBroken ? palette.muted : palette.text)
                     .lineLimitForTextSize()
                 if let detail {

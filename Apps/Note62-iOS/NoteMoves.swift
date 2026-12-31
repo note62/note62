@@ -75,11 +75,11 @@ private struct RefactorPresentation: ViewModifier {
                 RefactorSheet(
                     session: session, model: item, onUnlock: { unlocksAfter = true }, onClose: { model = nil }
                 )
-                .onDialogPalette()
+                .onDialogPalette().dialogOfColoredPanel()
             }
             .sheet(item: $lockFlow) { flow in
                 LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
-                    .onDialogPalette()
+                    .onDialogPalette().dialogOfColoredPanel()
             }
     }
 

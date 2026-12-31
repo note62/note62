@@ -77,6 +77,7 @@ struct AgentTranscriptView: View {
 private struct AgentUserMessage: View {
     let entry: AgentChatEntry
     @Environment(\.themePalette) private var palette
+    @Environment(\.isOnColoredPanel) private var isOnColoredPanel
 
     var body: some View {
         if case .user(let text, let note, let selection) = entry.kind {
@@ -84,8 +85,11 @@ private struct AgentUserMessage: View {
                 Text(text)
                     .padding(.horizontal, 13)
                     .padding(.vertical, 9)
-                    .foregroundStyle(.white)
-                    .background(.tint, in: palette.rect(16))
+                    .foregroundStyle(isOnColoredPanel ? palette.parts.agentUserText : .white)
+                    .background(
+                        isOnColoredPanel ? AnyShapeStyle(palette.parts.agentUserBackground) : AnyShapeStyle(.tint),
+                        in: palette.rect(16)
+                    )
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.leading, 40)

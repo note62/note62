@@ -10,6 +10,7 @@ struct AgentProposalCard: View {
     let isBusy: Bool
     let model: AgentPanelModel
     @Environment(\.themePalette) private var palette
+    @Environment(\.isOnColoredPanel) private var isOnColoredPanel
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,9 +20,9 @@ struct AgentProposalCard: View {
             Divider()
             footer
         }
-        .background(Color(.secondarySystemGroupedBackground))
+        .background(isOnColoredPanel ? .clear : Color(.secondarySystemGroupedBackground))
         .clipShape(palette.rect(12))
-        .overlay(palette.rect(12).strokeBorder(Color(.separator)))
+        .overlay(palette.rect(12).strokeBorder(isOnColoredPanel ? palette.border : Color(.separator)))
         .accessibilityElement(children: .contain)
     }
 
@@ -88,6 +89,8 @@ struct AgentProposalCard: View {
 /// show all of it.
 private struct AgentDiffView: View {
     @Environment(\.stateColors) private var states
+    @Environment(\.themePalette) private var palette
+    @Environment(\.isOnColoredPanel) private var isOnColoredPanel
     let diff: [DiffLine]
     @State private var showsAll = false
 
@@ -141,7 +144,7 @@ private struct AgentDiffView: View {
         switch kind {
         case .added: states.success
         case .removed: states.danger
-        case .same: .secondary
+        case .same: isOnColoredPanel ? palette.muted : .secondary
         }
     }
 

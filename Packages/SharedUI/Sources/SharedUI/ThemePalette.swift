@@ -136,6 +136,9 @@ public struct ThemePalette: Equatable, Sendable {
     /// foregrounds read wherever the view ends up (a floating panel, an overlay, a popover).
     public var areaBackground: Color { base.color }
 
+    /// The schema of the theme: only from version 2 on the panel of the iPad has the colors `inspector.*`.
+    private(set) var schemaVersion = 1
+
     /// Whether the part of this palette is filled with a gradient (see ``fill(of:inside:)``).
     public private(set) var paintsGradient = false
     /// The composed colors of that gradient from the top to the bottom; empty without one.
@@ -177,6 +180,7 @@ public struct ThemePalette: Equatable, Sendable {
         accentText = tokens[.dateFG].color
         uiFont = active.theme.fonts.ui
         style = active.theme.style
+        schemaVersion = active.theme.schemaVersion
         priority = tokens[.syntaxPriority].color
         tag = tokens[.tagFG].color
         let dark = active.appearance == .dark
