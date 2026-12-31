@@ -76,6 +76,15 @@ extension Theme {
         }
     }
 
+    /// A card of the board: the overdue date in the orange pair and the priority in its own color, both as they are.
+    @Test(arguments: Appearance.allCases) func theCardsOfTheBoard(appearance: Appearance) throws {
+        let page = palettes(appearance).page.scoped(to: .page)
+        let card = page.ownSurface(.cardBG) ?? page
+        let chip = try #require(card.overdueChip)
+        #expect(chip.fillRGBA == card.resolved[.overdueBG] && chip.labelRGBA == card.resolved[.overdueFG])
+        #expect(card.cardPriorityRGBA == card.resolved[.syntaxPriority])
+    }
+
     /// The small window of the settings shows the marks of the ribbon; the themes from before keep theirs.
     @Test(arguments: Appearance.allCases) func theThumbnailShowsTheRibbon(appearance: Appearance) {
         let own = ThemePreviewColors(theme: .copenhagen, appearance: appearance)
