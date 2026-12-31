@@ -11,7 +11,7 @@ struct SyncFailureText: View {
             Label {
                 Text(message)
             } icon: {
-                AppIconView(.alert).foregroundStyle(.orange)
+                AppIconView(.alert).foregroundStyle(.stateWarning)
             }
             .fontWeight(.medium)
             if !failure.detail.isEmpty, failure.kind != .suspiciousDeletion, failure.kind != .firstSyncDecision {
@@ -64,7 +64,7 @@ struct SetupErrorText: View {
                 }
             }
         } icon: {
-            AppIconView(.alert).foregroundStyle(.orange)
+            AppIconView(.alert).foregroundStyle(.stateWarning)
         }
     }
 }

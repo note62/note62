@@ -123,7 +123,7 @@ struct SyncEncryptionSection: View {
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             }
         } icon: {
-            AppIconView(.alert).foregroundStyle(.orange)
+            AppIconView(.alert).foregroundStyle(.stateWarning)
         }
     }
 
@@ -134,7 +134,7 @@ struct SyncEncryptionSection: View {
                 "The recovery key of this vault was not confirmed as saved.",
                 icon: .alert
             )
-            .foregroundStyle(.orange)
+            .foregroundStyle(.stateWarning)
             Button("Decide About the Recovery Key…") { model.askAboutRecoveryKey() }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         }
@@ -172,7 +172,7 @@ struct SyncEncryptionSection: View {
                 "If you lose the password and the recovery key, nobody can read the data on the server, not even us. The notes on your Macs stay as they are."
             )
         } icon: {
-            AppIconView(.alert).foregroundStyle(.orange)
+            AppIconView(.alert).foregroundStyle(.stateWarning)
         }
         Toggle("I understand that a lost password cannot be recovered", isOn: $model.understandsPasswordLoss)
     }
@@ -196,7 +196,7 @@ struct SyncEncryptionSection: View {
                 "The server no longer holds an encrypted vault, for example because its owner turned the encryption off. Nothing is uploaded from this Mac. To go on without encryption, remove the credentials and set the synchronization up again; the notes on this Mac stay."
             )
         } icon: {
-            AppIconView(.alert).foregroundStyle(.orange)
+            AppIconView(.alert).foregroundStyle(.stateWarning)
         }
     }
 
