@@ -110,7 +110,7 @@ struct UnlockPanelView: View {
     @ViewBuilder private var passwordSection: some View {
         @Bindable var model = model
         SecureField("Password", text: $model.password)
-            .textFieldStyle(.roundedBorder)
+            .formField()
             .submitLabel(.go)
             .focused($passwordFocused)
             .onAppear { passwordFocused = model.typesPassword }
@@ -127,11 +127,11 @@ struct UnlockPanelView: View {
             if locks.hasRecoveryKey {
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("Recovery key (24 words)", text: $model.phrase, axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
+                        .formField()
                         .lineLimit(3...5)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    SecureField("New password", text: $model.newPassword).textFieldStyle(.roundedBorder)
+                    SecureField("New password", text: $model.newPassword).formField()
                     ActionButton(title: "Reset Password and Unlock") { Task { await model.resetPassword() } }
                         .disabled(!model.canReset)
                 }
@@ -236,8 +236,8 @@ struct LockFlowSheet: View {
         if model.needsSetUp {
             Text(model.setUpMessage)
                 .font(.callout).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true)
-            SecureField("Password", text: $model.password).textFieldStyle(.roundedBorder)
-            SecureField("Repeat the password", text: $model.repeated).textFieldStyle(.roundedBorder)
+            SecureField("Password", text: $model.password).formField()
+            SecureField("Repeat the password", text: $model.repeated).formField()
             Toggle("Create a recovery key (24 words)", isOn: $model.withRecovery)
         }
         if let summary = model.summary {

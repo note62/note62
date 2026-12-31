@@ -13,7 +13,7 @@ struct InlineNameField: View {
 
     var body: some View {
         TextField("New name", text: $model.name)
-            .textFieldStyle(.roundedBorder)
+            .formField()
             .controlSize(.small)
             .focused($focused)
             .onAppear { focused = true }

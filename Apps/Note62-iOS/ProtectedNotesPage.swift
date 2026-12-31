@@ -37,10 +37,10 @@ struct ProtectedNotesPage: View {
         }
         .settingsPage("Password Protection")
         .sheet(item: $flow) { item in
-            LockFlowSheet(session: session, flow: item) { flow = nil }
+            LockFlowSheet(session: session, flow: item) { flow = nil }.onDialogPalette()
         }
         .sheet(isPresented: $changesPassword) {
-            ChangeLockPasswordSheet(locks: locks) { changesPassword = false }
+            ChangeLockPasswordSheet(locks: locks) { changesPassword = false }.onDialogPalette()
         }
         .onAppear { locks.refresh() }
     }

@@ -29,7 +29,7 @@ struct SettingsBox<Content: View>: View {
             title
                 .textCase(.uppercase)
                 .font(chrome.font(11, .semibold))
-                .foregroundStyle(chrome.muted)
+                .foregroundStyle(chrome.sectionHeading)
                 .padding(.leading, 4)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) { content }

@@ -48,8 +48,8 @@ public struct LockFlowForm<SharedChoice: View>: View {
     /// The warning belongs to the fields: it does not scroll away with the texts.
     @ViewBuilder private var passwordFields: some View {
         Text(model.setUpMessage).font(.callout).fixedSize(horizontal: false, vertical: true)
-        SecureField("Password", text: $model.password).textFieldStyle(.roundedBorder)
-        SecureField("Repeat the password", text: $model.repeated).textFieldStyle(.roundedBorder)
+        SecureField("Password", text: $model.password).formField()
+        SecureField("Repeat the password", text: $model.repeated).formField()
         Toggle("Create a recovery key (24 words)", isOn: $model.withRecovery)
     }
 

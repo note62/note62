@@ -23,7 +23,7 @@ extension FocusedValues {
 /// a rounded panel over the window (like Spotlight or Open Quickly in Xcode). Arrow keys move the selection of
 /// the model, Return runs it and Escape closes the panel.
 struct PalettePanel<Content: View, Footer: View>: View {
-    @Environment(\.chrome) private var chrome
+    @Environment(\.chrome) private var frame
     let prompt: LocalizedStringKey
     let symbol: AppIcon
     @Binding var query: String
@@ -38,6 +38,7 @@ struct PalettePanel<Content: View, Footer: View>: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        let chrome = frame.onDialog()
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 AppIconView(symbol, size: 24)
@@ -71,6 +72,7 @@ struct PalettePanel<Content: View, Footer: View>: View {
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .environment(\.chrome, chrome)
         .frame(width: 620)
         .background(chrome.chrome, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))

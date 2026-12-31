@@ -107,7 +107,7 @@ public struct FindBar: View {
             .padding(.horizontal, 8)
             .frame(height: AppButtonStyle.height)
             .background(shape.fill(palette.field))
-            .overlay(shape.strokeBorder(bad ? palette.danger : palette.border))
+            .overlay(shape.strokeBorder(bad ? palette.danger : palette.fieldBorder))
     }
 
     private func toggle(_ title: String, _ help: LocalizedStringKey, isOn: Binding<Bool>) -> some View {

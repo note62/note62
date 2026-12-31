@@ -13,7 +13,7 @@ struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var chrome: ChromePalette { ChromePalette(appearance.active(colorScheme, contrast)) }
+    private var chrome: ChromePalette { ChromePalette(appearance.active(colorScheme, contrast)).onDialog(cards: true) }
 
     /// The selected section; a stored name of the old tabs or an unknown one is mapped by `SettingsSection(stored:)`.
     private var section: SettingsSection { SettingsSection(stored: stored) }
@@ -83,7 +83,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(group.title)
                             .font(chrome.font(11, .semibold))
-                            .foregroundStyle(chrome.muted)
+                            .foregroundStyle(chrome.sectionHeading)
                             .padding(.horizontal, 10)
                             .padding(.bottom, 2)
                             .accessibilityAddTraits(.isHeader)
@@ -315,7 +315,7 @@ struct FoldersField: View {
             Text(label)
             TextField("Folders, separated by commas", text: $text, prompt: Text(verbatim: ""))
                 .labelsHidden()
-                .textFieldStyle(.roundedBorder)
+                .formField()
             if let hint {
                 Text(hint).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

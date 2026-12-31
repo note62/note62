@@ -159,8 +159,8 @@ private struct FlatSearchField: View {
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .onTapGesture { focus.wrappedValue = true }
-        .background(palette.control, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.border))
+        .background(palette.field.fill, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.field.border))
     }
 
     private func button(_ icon: AppIcon, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {

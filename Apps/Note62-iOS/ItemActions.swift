@@ -65,10 +65,12 @@ struct ItemManagement: ViewModifier {
             .sheet(item: $refactor, onDismiss: unlockIfAsked) { model in
                 RefactorSheet(
                     session: session, model: model, onUnlock: { unlocksAfterRefactor = true },
-                    onClose: { refactor = nil })
+                    onClose: { refactor = nil }
+                )
+                .onDialogPalette()
             }
             .sheet(item: $lockFlow) { flow in
-                LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
+                LockFlowSheet(session: session, flow: flow) { lockFlow = nil }.onDialogPalette()
             }
             .archiveUnsetAlert($archiveUnset)
             .modifier(CompletedTasksDialog(request: $completedTasks, delete: deleteCompletedTasks))

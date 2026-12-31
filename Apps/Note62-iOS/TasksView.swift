@@ -210,7 +210,7 @@ private struct TasksContent: View {
                     .font(.caption.weight(.semibold))
                     .textCase(.uppercase)
                     .tracking(0.6)
-                    .foregroundStyle(palette.muted)
+                    .foregroundStyle(palette.sectionHeading)
                     .accessibilityAddTraits(.isHeader)
             }
         }
@@ -223,7 +223,7 @@ private struct TasksContent: View {
                 .font(.caption.weight(.semibold))
                 .textCase(.uppercase)
                 .tracking(0.6)
-                .foregroundStyle(section.kind == .overdue ? palette.dangerText : palette.muted)
+                .foregroundStyle(section.kind == .overdue ? palette.dangerText : palette.sectionHeading)
                 .accessibilityAddTraits(.isHeader)
         }
     }

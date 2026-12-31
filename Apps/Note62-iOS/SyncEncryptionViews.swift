@@ -163,6 +163,7 @@ struct EncryptionDialogs: ViewModifier {
                     model.dismissSetupError()
                     passwordMode = nil
                 }
+                .onDialogPalette()
             }
             .confirmationDialog(
                 "Create a new recovery key?", isPresented: $confirmsRenewal, titleVisibility: .visible
@@ -184,7 +185,7 @@ struct EncryptionDialogs: ViewModifier {
                     "Only the password opens the vault from now on, and a forgotten password cannot be reset. The old words stop working, except on a copy of the server made before (a backup)."
                 )
             }
-            .sheet(isPresented: showsRecoveryKey) { RecoveryKeySheet(model: model) }
+            .sheet(isPresented: showsRecoveryKey) { RecoveryKeySheet(model: model).onDialogPalette() }
             .alert("Do you have the recovery key of this vault?", isPresented: asksAboutKey) {
                 Button("I Have a Saved Key") { Task { await model.keepRecoveryKey() } }
                 Button("Create a New Key") { Task { await model.replaceUnconfirmedRecoveryKey() } }

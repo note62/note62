@@ -31,7 +31,7 @@ public struct SupportBadge: View {
             .buttonStyle(AppButtonStyle(.primary, colors: SupportBadgeColors.button(palette)))
             .fixedSize()
             .popover(isPresented: $isOpen, arrowEdge: .bottom) {
-                SupportPrompt(model: model, palette: panelPalette) { isOpen = false }
+                SupportPrompt(model: model, palette: panelPalette.onDialog()) { isOpen = false }
             }
             .onChange(of: isOpen) { if !isOpen { model.later() } }
         }

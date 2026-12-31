@@ -245,7 +245,7 @@ private struct TaskSectionHeader: View {
                 .chromeFont(11, .semibold)
                 .tracking(0.66)
                 .textCase(.uppercase)
-                .foregroundStyle(section.kind == .overdue ? chrome.dangerText : chrome.muted)
+                .foregroundStyle(section.kind == .overdue ? chrome.dangerText : chrome.sectionHeading)
                 .padding(.top, 12)
                 .padding(.bottom, 2)
                 // A project below its area is indented.

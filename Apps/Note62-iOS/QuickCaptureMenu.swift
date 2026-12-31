@@ -293,12 +293,12 @@ private struct QuickCapturePresentation: ViewModifier {
         @Bindable var model = station.text
         content
             .sheet(item: $model.textKind) { kind in
-                CaptureTextSheet(model: station.text, kind: kind)
+                CaptureTextSheet(model: station.text, kind: kind).onDialogPalette()
             }
             .sheet(
                 isPresented: Binding(get: { voice.state != .idle }, set: { if !$0 { voice.close() } })
             ) {
-                VoiceNoteSheet(model: voice)
+                VoiceNoteSheet(model: voice).onDialogPalette()
             }
             // A recording that the app leaves (a call, the lock of the device, another app) is finished as it is.
             .onChange(of: scenePhase) { _, phase in

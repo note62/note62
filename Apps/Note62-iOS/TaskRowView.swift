@@ -47,7 +47,7 @@ struct TaskRowView: View {
         // From the text: the inset of the row and the marker are before it.
         .rowLine(leading: 50)
         .rowContextMenu(title: task.text, icon: .tasks) { menu }
-        .sheet(isPresented: $dateSheet) { sheet.onPagePalette() }
+        .sheet(isPresented: $dateSheet) { sheet.onDialogPalette() }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if !isClosed {
                 Button {
@@ -154,7 +154,7 @@ struct TaskRowView: View {
             value: DatePickerValue(
                 date: task.due?.date ?? today, time: task.due?.time, recurrence: task.recurrence),
             allowsRecurrence: true, openEditor: fromRepeatMenu,
-            colors: palette.dateSheetColors,
+            colors: palette.onDialog().dateSheetColors,
             set: { value in model.setSchedule(value, of: row, fromRepeatMenu: fromRepeatMenu) },
             remove: task.due == nil ? nil : { model.setDue(nil, of: row) })
     }
