@@ -91,6 +91,7 @@ struct TodayView: View {
             if entry.showsQuickButtons { QuickButtonRow(colors: colors) }
             content
         }
+        .iconLines(of: entry.snapshot)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .containerBackground(for: .widget) { color(\.background, or: Color(.systemBackground)) }
@@ -243,6 +244,23 @@ struct TodayView: View {
 
     private func color(_ part: KeyPath<WidgetSnapshot.Colors, String>, or fallback: Color) -> Color {
         colors.color(part, or: fallback)
+    }
+}
+
+extension View {
+    /// The icons of a widget have the lines of the theme of the app.
+    func iconLines(of snapshot: WidgetSnapshot?) -> some View { modifier(WidgetIconLines(snapshot: snapshot)) }
+}
+
+private struct WidgetIconLines: ViewModifier {
+    let snapshot: WidgetSnapshot?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let name = scheme == .dark ? snapshot?.dark.iconLines : snapshot?.light.iconLines
+        let lines = name.flatMap(IconLines.init(rawValue:)) ?? .standard
+        content.environment(\.iconLines, lines.legible(increasedContrast: contrast == .increased))
     }
 }
 

@@ -414,6 +414,7 @@ extension EnvironmentValues {
         set {
             palette = newValue
             stateColors = newValue.stateColors
+            formFieldLook = newValue.formField
         }
     }
 }

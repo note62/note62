@@ -63,6 +63,7 @@ struct RootView: View {
         content
             // The theme: forced light or dark, and the accent color of the app (docs/14).
             .preferredColorScheme(appearance.preferredColorScheme)
+            .appIconLines(of: appearance.active(colorScheme, contrast), contrast)
             .tint(appearance.active(colorScheme, contrast).tint)
             .modifier(McpAttachment(model: model))
             .modifier(

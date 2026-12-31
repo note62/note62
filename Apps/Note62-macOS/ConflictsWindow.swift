@@ -41,6 +41,7 @@ struct ConflictsWindowView: View {
         .background(chrome.background)
         .environment(\.chrome, chrome)
         .preferredColorScheme(appearance.preferredColorScheme)
+        .appIconLines(of: appearance.active(colorScheme, contrast), contrast)
         .tint(appearance.active(colorScheme, contrast).tint)
     }
 }

@@ -170,6 +170,7 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
         ])
         updateHairlines()
         restyleButtons()
+        followIconLines()
     }
 
     /// Fills the pages: the pages of `AccessoryAction.pages`, each cut into pieces of `perPage` buttons. Pieces
@@ -216,7 +217,6 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
         button.accessibilityLabel = label
         button.showsLargeContentViewer = true
         button.largeContentTitle = label
-        if let symbol = action.symbol { button.largeContentImage = symbol.uiImage }
         button.addAction(
             UIAction { [weak self] _ in self?.perform?(action) }, for: .touchUpInside)
         return button
@@ -235,7 +235,21 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
         restyleButtons()
     }
 
+    /// Draws the buttons again whenever the theme changes the lines of the icons.
+    private func followIconLines() {
+        withObservationTracking {
+            _ = CurrentIconLines.shared.lines
+        } onChange: { [weak self] in
+            // It comes before the change.
+            Task { @MainActor in
+                self?.followIconLines()
+                self?.restyleButtons()
+            }
+        }
+    }
+
     private func restyleButtons() {
+        let lines = CurrentIconLines.shared.lines
         let metrics = UIFontMetrics(forTextStyle: .body)
         let font = metrics.scaledFont(
             for: .monospacedSystemFont(ofSize: 15, weight: .medium), maximumPointSize: 26,
@@ -251,7 +265,9 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
                 configuration.titleLineBreakMode = .byClipping
             } else if let symbol = action.symbol {
                 // The icons are images of the asset catalog, not symbols: they grow with the text size by hand.
-                configuration.image = symbol.uiImage(size: iconSize)
+                configuration.image = symbol.uiImage(size: iconSize, lines: lines)
+                // The viewer enlarges the image: the one of the bundle is a vector, a drawn one has to be large.
+                button.largeContentImage = lines == .standard ? symbol.uiImage : symbol.uiImage(size: 96, lines: lines)
             }
             button.configuration = configuration
         }
@@ -262,7 +278,7 @@ final class AccessoryBar: UIView, UIScrollViewDelegate {
         configuration.attributedTitle = AttributedString(
             NSLocalizedString("accessory.pickDate", bundle: .module, comment: ""),
             attributes: AttributeContainer([.font: titleFont]))
-        configuration.image = AppIcon.calendar.uiImage(size: iconSize)
+        configuration.image = AppIcon.calendar.uiImage(size: iconSize, lines: lines)
         configuration.imagePadding = 8
         suggestion.configuration = configuration
     }

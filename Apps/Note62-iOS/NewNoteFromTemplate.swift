@@ -142,6 +142,6 @@ extension View {
         _ model: Binding<NewItemModel?>, session: VaultSession,
         show: @escaping @MainActor (_ make: @MainActor () async -> String?) async -> Bool
     ) -> some View {
-        sheet(item: model) { TemplateNoteSheet(model: $0, session: session, show: show) }
+        sheet(item: model) { TemplateNoteSheet(model: $0, session: session, show: show).onDialogPalette() }
     }
 }

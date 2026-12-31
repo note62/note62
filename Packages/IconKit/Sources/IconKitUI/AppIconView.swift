@@ -4,7 +4,14 @@ import SwiftUI
 extension AppIcon {
     /// The icon as a template image of its natural size (24 pt): it takes the color of `foregroundStyle`. Use
     /// `AppIconView` where the icon has to be a given size.
-    public var image: Image {
+    @MainActor public var image: Image {
+        let lines = CurrentIconLines.shared.lines
+        guard lines == .standard else { return image(size: IconLines.grid, lines: lines).renderingMode(.template) }
+        return bundledImage
+    }
+
+    /// The image of the file, with the lines Lucide draws.
+    var bundledImage: Image {
         #if canImport(AppKit)
         Image(nsImage: nsImage).renderingMode(.template)
         #else
@@ -14,11 +21,15 @@ extension AppIcon {
 
     /// The icon as an image of the size of a `Label` (15 pt on the Mac, 18 pt on iOS). It is a plain `Image`, so
     /// that menus show it, too (a menu ignores a custom view in the icon of a label).
-    public var labelImage: Image {
+    @MainActor public var labelImage: Image {
+        image(size: Self.labelSize, lines: CurrentIconLines.shared.lines)
+    }
+
+    func image(size: CGFloat, lines: IconLines) -> Image {
         #if canImport(AppKit)
-        Image(nsImage: nsImage(size: Self.labelSize))
+        Image(nsImage: nsImage(size: size, lines: lines))
         #else
-        Image(uiImage: uiImage(size: Self.labelSize))
+        Image(uiImage: uiImage(size: size, lines: lines))
         #endif
     }
 
@@ -45,6 +56,7 @@ extension AppIcon {
 /// `foregroundStyle`. On iOS the size follows the text size of the person.
 public struct AppIconView: View {
     private let icon: AppIcon
+    @Environment(\.iconLines) private var ownLines
     @ScaledMetric private var size: CGFloat
 
     public init(_ icon: AppIcon, size: CGFloat = AppIcon.bodySize) {
@@ -53,7 +65,13 @@ public struct AppIconView: View {
     }
 
     public var body: some View {
-        icon.image.resizable().scaledToFit().frame(width: size, height: size)
+        let lines = ownLines ?? CurrentIconLines.shared.lines
+        if lines == .standard {
+            icon.bundledImage.resizable().scaledToFit().frame(width: size, height: size)
+        } else {
+            // A click between the lines belongs to the icon, as with an image.
+            IconShape(icon: icon, lines: lines).frame(width: size, height: size).contentShape(Rectangle())
+        }
     }
 }
 
@@ -169,6 +187,20 @@ extension AppIcon {
         image.isTemplate = true
         return image
     }
+
+    /// The same with other lines. The image is drawn when it is shown, so it is sharp on every screen.
+    public func nsImage(size: CGFloat, lines: IconLines) -> NSImage {
+        guard lines != .standard else { return nsImage(size: size) }
+        let path = IconOutline.path(of: self, lines: lines, side: size, flipped: true).cgPath
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.addPath(path)
+            context.fillPath()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
 }
 #endif
 
@@ -183,10 +215,17 @@ extension AppIcon {
     }
 
     /// A template image of the icon of a given side in points, drawn at the scale of the screen.
-    public func uiImage(size: CGFloat) -> UIImage {
+    public func uiImage(size: CGFloat, lines: IconLines = .standard) -> UIImage {
         let side = CGSize(width: size, height: size)
         let renderer = UIGraphicsImageRenderer(size: side)
-        let drawn = renderer.image { _ in uiImage.draw(in: CGRect(origin: .zero, size: side)) }
+        let drawn = renderer.image { context in
+            if lines == .standard {
+                uiImage.draw(in: CGRect(origin: .zero, size: side))
+            } else {
+                context.cgContext.addPath(IconOutline.path(of: self, lines: lines, side: size).cgPath)
+                context.cgContext.fillPath()
+            }
+        }
         return drawn.withRenderingMode(.alwaysTemplate)
     }
 }

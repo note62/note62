@@ -36,7 +36,7 @@ private struct NoteHistoryPresentation: ViewModifier {
             .sheet(
                 item: $model,
                 onDismiss: { path = nil },
-                content: { shown in NoteHistorySheet(session: session, model: shown) { model = nil } }
+                content: { shown in NoteHistorySheet(session: session, model: shown) { model = nil }.onDialogPalette() }
             )
             .alert(
                 "The note cannot be shown",

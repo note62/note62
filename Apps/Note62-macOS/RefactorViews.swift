@@ -98,7 +98,7 @@ struct RefactorSheet: View {
         if model.kind == .rename {
             @Bindable var model = model
             TextField("New name", text: $model.name)
-                .textFieldStyle(.roundedBorder)
+                .formField()
                 .focused($nameFocused)
                 .onSubmit(submit)
                 .onAppear { nameFocused = true }

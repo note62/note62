@@ -142,7 +142,7 @@ extension View {
     /// The question of a scan that waits for its destination.
     func scanDestinationSheet(_ model: QuickCaptureModel, session: VaultSession) -> some View {
         sheet(item: Binding(get: { model.pendingScan }, set: { _ in })) { scan in
-            ScanDestinationSheet(model: model, session: session, scan: scan)
+            ScanDestinationSheet(model: model, session: session, scan: scan).onDialogPalette()
         }
     }
 }

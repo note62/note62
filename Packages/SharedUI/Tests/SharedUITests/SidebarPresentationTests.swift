@@ -37,7 +37,7 @@ import ThemeKit
     }
 
     /// The files of the rail and the column of the iPad and of the sidebar of the phone. What one of them presents
-    /// names the palette of the page; a row is never lifted or given a menu by hand.
+    /// names the palette of a dialog, which starts from the page; a row is never lifted or given a menu by hand.
     private static let columnFiles = [
         "TabletColumns", "TabletRail", "NotesTree", "NoteRow", "NoteMoves", "FavoritesSection", "TaskRowView",
         "TasksView", "TagsColumn", "SearchResultsList", "SavedViewsSection",
@@ -59,7 +59,7 @@ import ThemeKit
                 if [".sheet(", ".popover(", ".fullScreenCover("].contains(where: line.contains) {
                     found += 1
                     let content = lines[index..<min(index + 6, lines.count)].joined(separator: "\n")
-                    #expect(content.contains("onPagePalette()"), "\(place) presents with the colors of the column")
+                    #expect(content.contains("onDialogPalette()"), "\(place) presents with the colors of the column")
                 }
                 #expect(!line.contains(".contextMenu"), "\(place) use rowContextMenu")
                 #expect(!line.contains(".draggable("), "\(place) use rowDraggable")

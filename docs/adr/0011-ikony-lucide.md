@@ -16,6 +16,8 @@ Aplikace dnes kreslí ikony SF Symbols (`Image(systemName:)`, `Label(…, system
 5. **Licence:** Lucide je pod ISC, část ikon pochází z Feather (MIT). Obě dovolují komerční použití a vyžadují přibalit copyright a text licence. Texty jsou v souboru licencí třetích stran v repu a aplikace je zobrazuje (Mac v okně O aplikaci, iOS v Nastavení).
 6. **Konkrétní volby vlastníka:** úkoly `list-todo`, agent `bot`, přidání `square-plus` (místo `plus`, bez dalšího rámečku).
 
+7. **Thickness of the lines** (2026-12-31, #1656): a theme may choose between thin, standard and bold lines of all icons at once. The shapes stay those of Lucide and `AppIcon` stays the only way to an icon. The other thicknesses are drawn from the bundled SVG files; further sets of images were refused, because the compiled catalog would grow from 0.45 MB to 1.35 MB in the iOS app and in each of its extensions.
+
 ## Důsledky
 
 - Nová ikona znamená nový případ výčtu a nové SVG z Lucide ve stejné verzi. Přechod na novější verzi Lucide převezme všechny ikony najednou.

@@ -85,7 +85,7 @@ struct AgentSheet: View {
         .presentationDragIndicator(.visible)
         .refactorSheet($rename, in: session)
         .sheet(isPresented: $showsHistory) {
-            AgentHistorySheet(model: model) { showsHistory = false }
+            AgentHistorySheet(model: model) { showsHistory = false }.onDialogPalette()
         }
         .sheet(
             isPresented: $showsSettings, onDismiss: { model.conform(to: .iOS) },
@@ -95,6 +95,7 @@ struct AgentSheet: View {
                     if isInPanel { showsSettings = false }
                     openNote(path)
                 }
+                .onDialogPalette()
             }
         )
         .task {
