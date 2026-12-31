@@ -1,8 +1,8 @@
 import Foundation
 import Testing
 
-/// Guards the one divider of the app (docs/09, #944) in the sources: every line between parts is `ThinDivider`
-/// (one device pixel in the theme's `divider` token). A raw `Divider()` or a line drawn as a 1 pt (or 0.5 pt)
+/// Guards the one divider of the app (docs/09, #944) in the sources: every line is `ThinDivider` (one device pixel in the
+/// theme's `divider` token), between the parts of the window through `WindowLine`. A raw `Divider()` or a line drawn as a 1 pt (or 0.5 pt)
 /// frame fails the test. The places that must stay are listed in `exceptions` (file: count) with the reason.
 @Suite("One thin divider in the sources")
 struct DividerRulesSourceTests {

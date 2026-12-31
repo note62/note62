@@ -499,7 +499,7 @@ private struct SaveStatusFooter: View {
             case .unsaved, .saving:
                 Text("Saving…").foregroundStyle(palette.muted)
             case .failed:
-                Label("Not saved", icon: .alert).foregroundStyle(.red)
+                Label("Not saved", icon: .alert).foregroundStyle(.stateDanger)
             }
         }
         .font(.caption)

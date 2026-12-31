@@ -78,7 +78,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
   | `noteBar` | `bg`, `fg`, `icon` | záhlaví poznámky: cesta (`fg`) a ikony (`icon`) | `background`, `textMuted`, `textMuted` |
   | `inspector` | `bg`, `fg`, `tabIcon`, `tabIconActive` | panel vpravo a jeho lišta; `tabIconActive` je ikona vybrané karty na `tree.selection.bg` | `chrome` na 50 % přes `background`, `text`, `textMuted`, `tree.selection.fg` |
   | `agent` | `userBg`, `userFg`, `composerBg`, `composerBorder` | zpráva uživatele v panelu agenta a pole pro zprávu | `text`, `background`, `background`, `border` |
-  | `statusBar` | `bg`, `fg`, `icon` | stavový řádek, jeden pruh pod všemi částmi okna (čára nad ním je `divider`); its three parts are the same in every theme ([09](09-gui.md#status-bar-mac-1645)) | `chrome`, `textMuted`, `statusBar.fg` |
+  | `statusBar` | `bg`, `fg`, `icon` | stavový řádek, jeden pruh pod všemi částmi okna (čára nad ním je `divider`), not used with `statusBar: panels` of `style`; its three parts are the same in every theme ([09](09-gui.md#status-bar-mac-1645)) | `chrome`, `textMuted`, `statusBar.fg` |
   | `divider` | (barva) | dělicí čáry mezi oblastmi | `border` |
   | `diff` | `addedBg`, `addedFg`, `removedBg`, `removedFg` | návrh změn agenta | pevné barvy světlého a tmavého vzhledu, které okno mělo dřív |
 
@@ -112,7 +112,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 The whole design is in #1641. `style` is an optional object beside `tokens`. It is shared by the light and the dark appearance, so switching between them moves nothing (`ThemeStyle`, `Theme.style`). A key that is missing keeps the look the app has without it. A theme chooses only from this table; it cannot move, reorder or hide a control.
 
-**State:** ThemeKit reads and checks `style`, for the themes of the app only. The apps draw it step by step (#1644 to #1652). Until all of it is drawn, an imported theme stays at schema 1 (`Theme.supportedSchemaVersion`); #1654 opens schema 2 to it.
+**State:** ThemeKit reads and checks `style`, for the themes of the app only. The apps draw it step by step (#1644 to #1652); `ribbon.*` on the Mac, `toolbar.from`, `statusBar`, `button`, `newButton` and `chips` are drawn. Until all of it is drawn, an imported theme stays at schema 1 (`Theme.supportedSchemaVersion`); #1654 opens schema 2 to it.
 
 | Key | Values | Without it | Where |
 | --- | --- | --- | --- |
@@ -121,17 +121,17 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 | `ribbon.iconSize` | 16.5 to 20 pt | 16.5 | Mac |
 | `ribbon.item` | `tile`, `stripe`, `plain` | `tile` | the active item of the ribbon, of the rail of the iPad and of the bottom bar of the iPhone |
 | `toolbar.from` | `rail`, `sidebar` | `rail` | Mac: the band at the top starts over the ribbon, or beside it |
-| `statusBar` | `full`, `besideRibbon`, `panels` | `full` | Mac: one band under everything, one beside the ribbon, or a part under each panel |
-| `selection` | `tile`, `stripe`, `full` | `tile` | the selected row of a list |
+| `statusBar` | `full`, `besideRibbon`, `panels` | `full` | Mac: one band under everything, one beside the ribbon, or a part under each panel ([09](09-gui.md#status-bar-mac-1645)) |
+| `selection` | `tile`, `stripe`, `full` | `tile` | the selected row of a list and of the tree |
 | `tab` | `sheet`, `underline`, `pill` | `sheet` | Mac: the active tab |
 | `corners` | `square`, `small`, `standard`, `round` | `standard` | the radii of the app and of the preview |
-| `lines` | `none`, `hairline`, `strong` | `hairline` | the lines between the parts of the window |
+| `lines` | `none`, `hairline`, `strong` | `hairline` | the lines between the parts of the window; `strong` is 1 pt |
 | `button` | `outline`, `soft` | `outline` | buttons that are not prominent |
 | `newButton` | `plain`, `filled` | `plain` | the button for a new note or a new task |
 | `chips` | `rounded`, `capsule` | `rounded` | dates and tags; `rounded` is the shape each place has today |
 | `callout` | `frame`, `stripe` | `frame` | callouts |
 | `iconLines` | `thin`, `standard`, `bold` | `standard` | the lines of the icons, everywhere in the app and in the widgets; see [below](#lines-of-the-icons-iconlines) |
-| `rowHeight` | 22 to 28 pt | 24 | Mac: rows of the left panel |
+| `rowHeight` | 22 to 28 pt | 24 | Mac: rows of the left panel; a row with two lines (Favorites, Recent) is 12 pt higher |
 
 ```json
 "schemaVersion": 2,
@@ -139,9 +139,15 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 ```
 
 - **A wrong value is an error**, with the path and what is allowed (`style.ribbon.width: expected 64 to 120, found 140`). It is not clamped: the author would not learn about it, and a range that changes later would change the theme silently.
+- **The ribbon of the Mac** (`RibbonMetrics`, [09](09-gui.md#labels-of-the-ribbon-mac-1230)): `width`, `labelSize` and `iconSize` hold with labels. `toolbar.from: sidebar` needs a ribbon of 90 pt for the window buttons, otherwise the band stays over it (not in full screen, which has no buttons). `stripe` has the color of `rail.activeBg` where it stands out on the ribbon, else of `rail.iconActive`; `plain` without labels is drawn as `tile`.
+- **`rail.activeBg` with `rail.iconActive`** is a pair: the text has to read on its tile, not on the ribbon, so dark text on a light tile works on a dark ribbon. What has no tile (Home and Today while their note is open, `plain`) takes `rail.iconActive` when it reads on the ribbon, else `rail.activeBg`, else the accent.
 - **`style` needs `"schemaVersion": 2`.** Without it the theme would work here and fail in an older app for no visible reason.
 - **A newer schema** is refused with one message (“this theme needs a newer Note62”), before any other key is checked.
+- **`selection`** (`RowTile`): `stripe` is the tile with a stripe of 3 pt at the leading edge in `tree.selection.stripe`; where that color does not show on the tile (3 : 1), the stripe has the color of the text of the row. `full` runs from edge to edge of the panel, without corners. The pointer over a row has the shape of the selection. The results in the menu bar window keep their tile.
+- **`tab`:** `sheet` is the surface of the note with `tab.active.bg`. `underline` and `pill` lie on the bar of the tabs, so they do not use `tab.active.bg` and `tab.active.fg`: `underline` has the text of the bar and a line of 3 pt in `tab.active.indicator` (without the token the accent) at the bottom, `pill` the colors of the selected row (`tree.selection.bg`, `tree.selection.fg`) and no indicator.
+- **`lines`** (`WindowLine`) draws the lines beside the ribbon and the panels, under their headers and the tabs, around the active sheet, over the status bar and the footer of the left panel, and between the editor and the preview; on the iPhone and the iPad the lines of the bars, of the rail and of the columns. The lines in lists, tables, grids, fields and dialogs stay. With Increase Contrast `none` is drawn as `hairline`.
 - **The person wins over the theme:** larger text, Increase Contrast and a narrow window limit these values when the window is drawn. No value changes the size of a touch target on the iPhone and the iPad.
+- **The status bar** (#1646): in `besideRibbon` and `panels` the ribbon reaches the bottom edge of the window. In `panels` the tokens `statusBar.*` are not used: the part under the left panel has the colors of `sidebar`, the middle of `noteBar` (with the note surface) and the part under the right panel of `inspector`. The texts have the muted color of the panel where it reads (4.5 : 1), else its text color. The gradient of the left panel ends at the bottom edge like the one of the ribbon, in `panels` the gradient of the right panel too; the parts of the bar show it.
 
 ### Lines of the icons (`iconLines`)
 
@@ -154,7 +160,7 @@ The icons stay the Lucide icons of `AppIcon` ([ADR 0011](adr/0011-ikony-lucide.m
 
 ### New color tokens (schema 2)
 
-Optional like the tokens of the parts of the window, and not in the CSS of the preview either. A token that is missing is the color the app draws in that place today (`ColorToken.fallback(for:)`), so the five built-in themes, which set none of them, look the same (`SchemaTwoTokenTests`).
+Optional like the tokens of the parts of the window, and not in the CSS of the preview either, except the ones named under “States in the preview”. A token that is missing is the color the app draws in that place today (`ColorToken.fallback(for:)`), so the five built-in themes, which set none of them, look the same (`SchemaTwoTokenTests`).
 
 | Tokens | Without them | Where |
 | --- | --- | --- |
@@ -180,7 +186,10 @@ Optional like the tokens of the parts of the window, and not in the CSS of the p
 | `menuWindow.bg`, `menuWindow.box` | `sidebar.bg` (with its gradient), and a color between the sidebar and the page | Mac: the menu bar window and its boxes |
 | `bottomBar.bg`, `bottomBar.icon`, `bottomBar.iconActive`, `bottomBar.activeBg` | `chrome`, `textMuted`, `date.fg`, transparent | iPhone: the bottom bar |
 
-- **State:** ThemeKit reads them, for the themes of the app only, like `style`. The apps draw them step by step (#1644 to #1652). The box of the menu bar window is already drawn from its token. In an imported theme they are unknown tokens until #1654; a theme of the app with schema 1 is told to name `"schemaVersion": 2`.
+- **State:** ThemeKit reads them, for the themes of the app only, like `style`. The apps draw them step by step (#1644 to #1652). The box of the menu bar window, `prominent.*`, `overdue.*` and `state.*` (#1647) are already drawn from their tokens. In an imported theme they are unknown tokens until #1654; a theme of the app with schema 1 is told to name `"schemaVersion": 2`.
+- **Prominent, overdue and state colors (#1647):** a label that does not read on its fill (4.5 : 1) gives way to black or white, and a state color that does not read in a part of the window gives way to the fixed one and then to the text of the part. `prominent.*` colors the button only; check boxes and selected rows stay with `accent`. The fills of a success or warning badge or banner are brighter than the text (`StateMark`): they are fixed until the theme sets `state.success` or `state.warning`, then they are made from it. An overdue date in a list keeps its danger tint until the theme sets `overdue.*`. The widgets of the iPhone and the iPad get the states and the overdue pair with their snapshot ([docs/10](10-integrace.md)); they have no tokens of their own.
+- **Colors of the system:** the texts and marks of an error, a warning and a success in the app and in the editor are red, orange and green of the system until the theme sets `state.*` (`StateColors`). They come with the palette of the part, so a view writes `.foregroundStyle(.stateDanger)`. `scripts/check-state-colors.sh` (CI and `make test`) finds a fixed color of a state outside ThemeKit.
+- **States in the preview:** `--n62-danger` is `state.dangerText`, `--n62-overdue-bg` and `--n62-overdue-fg` are `overdue.*`, and `--n62-chip-radius` is `999px` with `chips: capsule`. Each is there only when the theme sets it; the stylesheet has the values of today.
 - **Contrast:** the pairs are in `ContrastPair.schema2`, apart from `standard`, because the import of a theme warns by `standard` and an imported theme cannot set them yet.
 - **Known weak pair:** the number of today in the calendar is white on `accent`. On the pale accents of the dark appearance of Paper, High contrast, Modern and Ocean that is only about 2 : 1. The fallback keeps the look of today; a theme sets `calendar.todayFg`.
 

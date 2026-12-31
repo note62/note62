@@ -86,12 +86,26 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         /// The fills of the marks of the habits; nil in a file written before there were habits.
         public var success: String?
         public var warning: String?
+        /// The pair of an overdue date; nil when the theme sets none (the date is written in `overdue`).
+        public var overdueChip: Chip?
         /// The lines of the icons (`thin`, `bold`); nil for the standard ones.
         public var iconLines: String?
 
+        /// A fill and the label that reads on it.
+        public struct Chip: Codable, Equatable, Sendable {
+            public var fill: String
+            public var label: String
+
+            public init(fill: String, label: String) {
+                self.fill = fill
+                self.label = label
+            }
+        }
+
         public init(
             background: String, text: String, muted: String, faint: String, accent: String, overdue: String,
-            priority: String, success: String? = nil, warning: String? = nil, iconLines: String? = nil
+            priority: String, success: String? = nil, warning: String? = nil, overdueChip: Chip? = nil,
+            iconLines: String? = nil
         ) {
             self.background = background
             self.text = text
@@ -102,6 +116,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
             self.priority = priority
             self.success = success
             self.warning = warning
+            self.overdueChip = overdueChip
             self.iconLines = iconLines
         }
     }

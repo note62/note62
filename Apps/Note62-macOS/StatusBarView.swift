@@ -7,10 +7,11 @@ import SwiftUI
 import ThemeKit
 import VaultKit
 
-/// The status bar over the whole width of the window (docs/09), 26 pt, in three parts that stand under the parts of
+/// The status bar of the window (docs/09), 26 pt, in three parts that stand under the parts of
 /// the window: the vault (synchronization, the index, Git) under the left panel, what is open under the middle and the
 /// agent under the right panel; nothing under the ribbon. The part of a hidden panel moves into the middle. In a
-/// narrow window whole items leave (`StatusBarItem`).
+/// narrow window whole items leave (`StatusBarItem`). The theme chooses the band behind them (`style.statusBar`,
+/// `StatusBarBand`).
 ///
 /// What the items read (`.task`) and the popovers belong to the bar, not to the items: `StatusBarRow` makes the items
 /// once for every step.
@@ -43,9 +44,12 @@ struct WindowStatusBar: View {
     /// Where the items with a popover are in the bar.
     @State private var anchors: [StatusBarPopover: CGRect] = [:]
 
+    private var look: ThemeStyle.StatusBar { chrome.style.statusBar }
+
     private var panels: StatusBarPanels {
         StatusBarPanels(
-            ribbon: RibbonMetrics(showsLabels: ribbonLabels).width, sidebar: sidebarWidth, inspector: inspectorWidth)
+            look: look, ribbon: RibbonMetrics(showsLabels: ribbonLabels, style: chrome.style).width,
+            sidebar: sidebarWidth, inspector: inspectorWidth)
     }
 
     /// The note whose facts the bar shows: not while a view, an attachment or the tasks cover it.
@@ -89,7 +93,7 @@ struct WindowStatusBar: View {
         .monospacedDigit()
         .lineLimit(1)
         .frame(height: Self.height)
-        .overlay(alignment: .top) { ThinDivider(palette: chrome) }
+        .overlay(alignment: .top) { WindowLine(palette: chrome) }
         .coordinateSpace(.named(Self.space))
         .popover(item: $popover, attachmentAnchor: .rect(.rect(anchor)), arrowEdge: .top) { shown in
             // A window of its own: the palette of the page, not the colors of the status bar it opens from.
@@ -140,10 +144,22 @@ struct WindowStatusBar: View {
     private func parts(at now: Date) -> some View {
         HStack(spacing: 0) {
             Color.clear.frame(width: panels.ribbon)
-            if let width = panels.sidebar { row([.vault], at: now).frame(width: width) }
+            if let width = panels.sidebar {
+                row([.vault], at: now).frame(width: width).statusBarPart(.vault, content: session.columnContent)
+                panelLine
+            }
             row(panels.center, at: now).frame(maxWidth: .infinity)
-            if let width = panels.inspector { row([.agent], at: now).frame(width: width) }
+                .statusBarPart(.content, content: session.columnContent)
+            if let width = panels.inspector {
+                panelLine
+                row([.agent], at: now).frame(width: width).statusBarPart(.agent, content: session.columnContent)
+            }
         }
+    }
+
+    /// The line beside a panel goes on to the bottom edge where the bar has its colors.
+    @ViewBuilder private var panelLine: some View {
+        if look == .panels { WindowLine(.vertical, palette: chrome) }
     }
 
     private func row(_ parts: [StatusBarPart], at now: Date) -> some View {

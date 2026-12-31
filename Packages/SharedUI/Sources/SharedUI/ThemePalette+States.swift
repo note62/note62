@@ -104,11 +104,12 @@ extension ThemePalette {
         palette.members.hoverTile = pointer.tile
         palette.hover = pointer.tile.color
         if let area, area != .page {
+            let onTileOnly = spec(for: area)?.selectedOnTileOnly ?? false
             let selected = Self.resolveState(
                 options: [(tile: members.selectionTile, foreground: members.accentText)]
                     + tiles([0.12, 0.06, 0.03]).map { (tile: $0, foreground: ink) },
                 minimum: selectionMinimum, on: bar, fallback: ink,
-                alsoOnTile: kept(Self.selectionSet))
+                alsoOnTile: onTileOnly ? [] : kept(Self.selectionSet), onTileOnly: onTileOnly)
             palette.members.selectionTile = selected.tile
             palette.members.accentText = selected.foreground
             palette.accentSoft = selected.tile.color
@@ -125,12 +126,12 @@ extension ThemePalette {
     }
 
     /// The members of the palette of a theme (the page, before any part is derived from it).
-    static func members(of tokens: ResolvedTokens, dark: Bool) -> Members {
+    static func members(of tokens: ResolvedTokens) -> Members {
         let status = statusColors(
-            dark: dark, tokens: tokens, over: [tokens[.background].withAlpha(1)], fallback: tokens[.text])
+            tokens: tokens, over: [tokens[.background].withAlpha(1)], fallback: tokens[.text])
         return Members(
             text: tokens[.text], muted: tokens[.textMuted], faint: tokens[.syntaxMarker], accent: tokens[.accent],
-            danger: dangerRGBA(dark: dark, text: false), dangerText: dangerRGBA(dark: dark, text: true),
+            danger: tokens[.stateDanger], dangerText: tokens[.stateDangerText],
             success: status.success, warning: status.warning, tag: tokens[.tagFG], priority: tokens[.syntaxPriority],
             accentText: tokens[.dateFG], treeFolder: tokens[.treeFolder], treeFile: tokens[.treeFile],
             treeIcon: tokens[.treeIcon], noteBarText: tokens[.noteBarFG], inspectorTabIcon: tokens[.inspectorTabIcon],

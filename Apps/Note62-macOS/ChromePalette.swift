@@ -6,7 +6,18 @@ import ThemeKit
 typealias ChromePalette = ThemePalette
 
 extension EnvironmentValues {
-    @Entry var chrome = ChromePalette.fallback
+    @Entry private var chromePalette = ChromePalette.fallback
+
+    /// The palette of this part of the window. The shared views that have no palette of their own (`OverdueBadge`, the
+    /// colors of the states) get theirs with it, wherever it is set.
+    var chrome: ChromePalette {
+        get { chromePalette }
+        set {
+            chromePalette = newValue
+            overdueBadge = newValue.overdueBadge
+            stateColors = newValue.stateColors
+        }
+    }
 }
 
 extension View {
@@ -105,11 +116,17 @@ private struct ChromeArea: ViewModifier {
         let scoped = source.scoped(to: area)
         // A part the theme leaves alone keeps the colors of the system as before; one it colors gets its own.
         // With a gradient in the sidebar the rail and the sidebar paint it, and the top bar shows it through.
-        let fill = scoped.fill(of: area, inside: chrome).style
+        let painted = scoped.fill(of: area, inside: chrome)
+        // The gradient of a panel may go on under the status bar, then it is painted behind the panel and the bar.
+        let runsUnder = source.gradientRunsUnderStatusBar(area, look: source.style.statusBar)
+        let fill = runsUnder ? AnyShapeStyle(.clear) : painted.style
+        let under = Rectangle().fill(painted.style).padding(.bottom, -WindowStatusBar.height).allowsHitTesting(false)
         if source.isColored(area) {
             content.environment(\.chrome, scoped).systemControlColors(of: scoped).background(fill)
+                .background { if runsUnder { under } }
         } else {
             content.environment(\.chrome, scoped).background(fill)
+                .background { if runsUnder { under } }
         }
     }
 }

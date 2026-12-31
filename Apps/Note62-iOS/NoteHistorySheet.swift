@@ -334,8 +334,8 @@ private struct HistoryDiffRowView: View {
 
     private func background(_ kind: DiffKind) -> Color {
         switch kind {
-        case .added: .green.opacity(0.18)
-        case .removed: .red.opacity(0.18)
+        case .added: palette.stateColors.success.opacity(0.18)
+        case .removed: palette.stateColors.danger.opacity(0.18)
         case .same: .clear
         }
     }

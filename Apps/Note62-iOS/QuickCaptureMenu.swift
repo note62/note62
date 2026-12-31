@@ -59,21 +59,34 @@ private struct QuickCaptureMenuModifier: ViewModifier {
                 Button("New Note", icon: .newNote, action: startNote)
                 captureItems
             } label: {
-                Label("Quick Capture", icon: .add)
+                newLabel("Quick Capture", icon: .add)
             }
         case .newNote:
             Menu {
                 captureItems
             } label: {
-                Label("New Note", icon: .newNote)
+                newLabel("New Note", icon: .newNote)
             } primaryAction: {
                 startNote()
             }
             // The long press is not easy to find with VoiceOver: the same as actions of the button.
             .accessibilityActions { accessibilityItems }
         case .newTask:
-            Button("New Task", icon: .add) { host.station(for: session).text.beginText(.task) }
+            Button {
+                host.station(for: session).text.beginText(.task)
+            } label: {
+                newLabel("New Task", icon: .add)
+            }
         }
+    }
+
+    /// The label of the button in the bar. A theme may fill it with its prominent color; the bar gives the button the
+    /// touch target either way.
+    private func newLabel(_ title: LocalizedStringKey, icon: AppIcon) -> some View {
+        NewButtonIcon(palette.scoped(to: .toolbar), size: 32, radius: 8, icon: AppIconView(icon, size: 18)) {
+            Label(title, icon: icon)
+        }
+        .accessibilityLabel(Text(title))
     }
 
     @ViewBuilder private var captureItems: some View {

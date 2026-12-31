@@ -74,6 +74,7 @@ struct TodayView: View {
     let entry: TodayEntry
     @Environment(\.colorScheme) private var scheme
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
 
     private var colors: WidgetSnapshot.Colors? {
         scheme == .dark ? entry.snapshot?.dark : entry.snapshot?.light
@@ -170,15 +171,25 @@ struct TodayView: View {
                 AppIconView(.history, size: 10).foregroundStyle(color(\.muted, or: .secondary))
                     .accessibilityHidden(true)
             }
-            if let time = row.item.time {
-                Text(verbatim: time)
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(row.isOverdue ? color(\.overdue, or: .red) : color(\.muted, or: .secondary))
-            }
+            if let time = row.item.time { timeLabel(time, isOverdue: row.isOverdue) }
         }
         // The colors say it to the eye only.
         .accessibilityElement(children: .combine)
         .accessibilityValue(state(row))
+    }
+
+    /// The time of a task. An overdue one lies on the pair of a theme that sets it, only in full color: a tinted
+    /// widget has one color, which would hide the time on its fill.
+    @ViewBuilder private func timeLabel(_ time: String, isOverdue: Bool) -> some View {
+        let text = Text(verbatim: time).font(.caption2.monospacedDigit())
+        let chip = isOverdue && renderingMode == .fullColor ? colors?.overdueChip : nil
+        if let chip, let fill = Color(hex: chip.fill), let label = Color(hex: chip.label) {
+            text.foregroundStyle(label)
+                .padding(.horizontal, 4)
+                .background(fill, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        } else {
+            text.foregroundStyle(isOverdue ? color(\.overdue, or: .red) : color(\.muted, or: .secondary))
+        }
     }
 
     private func state(_ row: WidgetToday.Row) -> Text {

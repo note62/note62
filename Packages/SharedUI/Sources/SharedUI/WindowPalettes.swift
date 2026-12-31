@@ -31,7 +31,7 @@ public struct WindowPalettes: Equatable, Sendable {
     public enum Part: Equatable, Sendable {
         /// Bars, sidebar, the inactive tabs: the frame.
         case frame
-        /// The active tab: one sheet with the content under it.
+        /// The active tab: one sheet with the content under it, unless the theme draws it on the bar (`style.tab`).
         case activeTab(ColumnContent)
         /// The bar of the note (breadcrumbs, the mode switch).
         case noteBar(ColumnContent)
@@ -39,6 +39,8 @@ public struct WindowPalettes: Equatable, Sendable {
         case taskList
         /// A saved view (table, Kanban, calendar): the background, the texts, the cards and the grid.
         case viewPanel
+        /// A part of the status bar in the look `panels`: the colors of the panel over it.
+        case statusBarPart(StatusBarPart, ColumnContent)
     }
 
     public var frame: ThemePalette
@@ -59,8 +61,16 @@ public struct WindowPalettes: Equatable, Sendable {
         switch part {
         case .frame: frame
         case .taskList, .viewPanel: page
-        case .activeTab(let content): (content.isOnPage ? page : frame).scoped(to: .activeTab, over: frame)
+        case .activeTab(let content):
+            switch frame.style.tab {
+            case .sheet: (content.isOnPage ? page : frame).scoped(to: .activeTab, over: frame)
+            // Not a sheet with the content: the tab lies on the bar.
+            case .underline: frame.scoped(to: .tabBar)
+            case .pill: frame.tabPill()
+            }
         case .noteBar(let content): (content.isOnPage ? page : frame).scoped(to: .noteBar, over: frame)
+        case .statusBarPart(.content, let content): palette(for: .noteBar(content)).forStatusBar(.content)
+        case .statusBarPart(let part, _): frame.scoped(to: part.area).forStatusBar(part)
         }
     }
 }

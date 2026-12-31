@@ -129,7 +129,7 @@ private struct AgentStepLineView: View {
             switch row.state {
             case .running: ProgressView().controlSize(.mini)
             case .done: AppIconView(.check).foregroundStyle(.secondary)
-            case .failed, .interrupted: AppIconView(.alert).foregroundStyle(.orange)
+            case .failed, .interrupted: AppIconView(.alert).foregroundStyle(.stateWarning)
             }
             Text(row.title).lineLimitForTextSize().truncationMode(.middle)
         }
@@ -165,10 +165,10 @@ private struct AgentEntryView: View {
                 .font(.footnote).foregroundStyle(.secondary)
         case .failure(let failure):
             Label(AgentTexts.message(of: failure), icon: .alert)
-                .font(.footnote).foregroundStyle(.red)
+                .font(.footnote).foregroundStyle(.stateDanger)
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                .background(.stateDanger.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
         case .notice(let notice):
             Text(AgentTexts.text(of: notice)).font(.footnote).foregroundStyle(.secondary)
         }

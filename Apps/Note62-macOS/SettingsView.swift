@@ -99,7 +99,7 @@ struct SettingsView: View {
                                 }
                             }
                             .buttonStyle(
-                                SettingsSectionStyle(isSelected: section == item, colors: AppButtonColors(chrome))
+                                SettingsSectionStyle(isSelected: section == item, palette: chrome)
                             )
                             .accessibilityAddTraits(section == item ? .isSelected : [])
                         }
@@ -228,7 +228,7 @@ struct ThemeProblemRow: View {
             Label {
                 Text("The theme “\(problem.folder)” was not loaded.")
             } icon: {
-                AppIconView(.alert).foregroundStyle(.orange)
+                AppIconView(.alert).foregroundStyle(.stateWarning)
             }
             .font(.callout.weight(.medium))
             ForEach(problem.issues, id: \.self) { issue in
@@ -366,27 +366,30 @@ enum EditorSetting {
 /// selected button of the app (`AppButtonStyle`: the same radius and colors).
 private struct SettingsSectionStyle: ButtonStyle {
     let isSelected: Bool
-    let colors: AppButtonColors
+    let palette: ChromePalette
 
     func makeBody(configuration: Configuration) -> some View {
-        Row(configuration: configuration, isSelected: isSelected, colors: colors)
+        Row(configuration: configuration, isSelected: isSelected, palette: palette)
     }
 
     private struct Row: View {
         let configuration: Configuration
         let isSelected: Bool
-        let colors: AppButtonColors
+        let palette: ChromePalette
         @State private var hovering = false
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous)
             configuration.label
-                .font(colors.font(13, .medium))
-                .foregroundStyle(isSelected ? colors.accentText : colors.muted)
+                .font(palette.font(13, .medium))
+                .foregroundStyle(isSelected ? palette.accentText : palette.muted)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(shape.fill(isSelected ? colors.accentSoft : (hovering ? colors.hover : .clear)))
-                .contentShape(shape)
+                .background(
+                    RowTile(
+                        isSelected: isSelected, isHovered: hovering, palette: palette, radius: AppButtonStyle.radius,
+                        inset: 10)
+                )
+                .contentShape(Rectangle())
                 .opacity(configuration.isPressed ? 0.8 : 1)
                 .onHover { hovering = $0 }
         }

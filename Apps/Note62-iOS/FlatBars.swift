@@ -41,7 +41,7 @@ private struct FlatBar: ViewModifier {
                 .toolbarBackground(fill, for: .navigationBar, .bottomBar)
                 .toolbarBackgroundVisibility(.visible, for: .navigationBar, .bottomBar)
                 .toolbarColorScheme(palette.colorScheme, for: .navigationBar, .bottomBar)
-                .overlay(alignment: .top) { ThinDivider(palette: palette) }
+                .overlay(alignment: .top) { WindowLine(palette: palette) }
         }
     }
 }
@@ -86,7 +86,7 @@ extension ThemePalette {
     var dateSheetColors: DateSheetColors {
         DateSheetColors(
             background: background, bar: scoped(to: .toolbar).chrome, accent: accent,
-            scheme: colorScheme)
+            scheme: colorScheme, states: stateColors)
     }
 }
 

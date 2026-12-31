@@ -123,7 +123,7 @@ struct TabletLayout: View {
                         .frame(width: width)
                         .sidebarPartBackground(.sidebar)
                         .overlay(alignment: .trailing) {
-                            ThinDivider(.vertical, palette: palette).ignoresSafeArea()
+                            WindowLine(.vertical, palette: palette).ignoresSafeArea()
                         }
                         .accessibilityElement(children: .contain)
                         .accessibilityAction(.escape) { columnShown = false }
@@ -277,7 +277,7 @@ struct TabletNotesFooter: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ThinDivider(palette: palette)
+            WindowLine(palette: palette)
             Button {
                 trashBrowser = session.makeTrashModel()
             } label: {

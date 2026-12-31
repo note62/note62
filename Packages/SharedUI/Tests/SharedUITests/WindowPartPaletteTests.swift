@@ -63,11 +63,11 @@ import ThemeKit
         let frame = palette(.studio, appearance)
         #expect(frame.scoped(to: .rail).hairline != frame.hairline, "the premise: the hairline of the rail differs")
         let ribbon = try appSource("RibbonView.swift")
-        #expect(ribbon.contains("ThinDivider(.vertical, palette: palettes.frame)"))
+        #expect(ribbon.contains("WindowLine(.vertical, palette: palettes.frame)"))
         #expect(
             !ribbon.contains("chrome.hairline.frame(width: 1)"), "the edge is not drawn with the hairline of the rail")
         // The other dividers: the line to the note (`PanelDivider`) and the one under the top bar are the frame's too.
-        #expect(try appSource("PanelDivider.swift").contains("ThinDivider(.vertical, palette: chrome)"))
+        #expect(try appSource("PanelDivider.swift").contains("WindowLine(.vertical, palette: chrome)"))
         #expect(frame.scoped(to: .rail).divider == frame.divider, "every part has the divider of the window (#944)")
         #expect(frame.scoped(to: .toolbar).hairline == frame.hairline)
     }
@@ -311,7 +311,7 @@ import ThemeKit
         "background", "chrome",
         // Not a color of the window around the editor, or not drawn in any part: the font, the task rows (only on
         // the page), the diff colors (pairs that carry their own background, on the cards of the page).
-        "uiFont", "priority", "tag", "addedBackground", "addedText", "removedBackground", "removedText",
+        "uiFont", "style", "priority", "tag", "addedBackground", "addedText", "removedBackground", "removedText",
         // The tokens the views read directly: `adjustedParts`, checked below.
         "parts",
         // The inner state of the palette.
@@ -543,9 +543,12 @@ import ThemeKit
         #expect(Set(ThemePalette.Area.allCases) == Set(Self.parents.keys))
         for area in ThemePalette.Area.allCases { #expect(area.parent == Self.parents[area] ?? nil, "\(area)") }
         let window = try appSource("MainWindowView.swift")
-        for area in ["rail", "sidebar", "inspector", "statusBar"] {
+        for area in ["rail", "sidebar", "inspector"] {
             #expect(window.contains(".chromeArea(.\(area))"), "\(area) is a part of the window")
         }
+        // The band of the status bar is not in every look of the bar.
+        #expect(window.contains(".modifier(StatusBarBand())"))
+        #expect(try appSource("StatusBarBand.swift").contains(".chromeArea(.statusBar)"))
         #expect(try appSource("NoteDetailView.swift").contains(".chromeArea(.tabBar)"))
         // The top bar is one band over the rail and the header of the sidebar: both draw it.
         #expect(try appSource("RibbonView.swift").contains(".chromeArea(.toolbar)"))

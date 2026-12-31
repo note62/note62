@@ -72,7 +72,7 @@ struct ConflictDetailView: View {
     @ViewBuilder private func notices(_ row: ConflictRow) -> some View {
         VStack(spacing: 8) {
             if let problem = model.problem {
-                SyncNotice(symbol: .alert, tint: .orange, text: problem.message) {
+                SyncNotice(symbol: .alert, tint: palette.stateColors.warning, text: problem.message) {
                     model.dismissProblem()
                 }
             }
@@ -174,7 +174,7 @@ struct ConflictDetailView: View {
         guard kind != .same else { return .clear }
         // An empty side of a one-sided change is grey, the side with the line is tinted.
         guard line != nil else { return palette.text.opacity(0.04) }
-        return side == .mine ? Color.orange.opacity(0.18) : palette.accent.opacity(0.16)
+        return side == .mine ? palette.stateColors.warning.opacity(0.18) : palette.accent.opacity(0.16)
     }
 
     private func footer(_ row: ConflictRow) -> some View {
