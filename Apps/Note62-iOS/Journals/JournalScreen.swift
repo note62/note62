@@ -62,7 +62,7 @@ struct JournalScreen: View {
                 if new != path { moved(new) } else { Task { await readSettings() } }
             }
             .sheet(item: $draft) { draft in
-                NewEntrySheet(session: session, draft: draft).onPagePalette()
+                NewEntrySheet(session: session, draft: draft).onDialogPalette()
             }
     }
 

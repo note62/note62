@@ -47,9 +47,9 @@ struct RootView: View {
         // Every window, also one without a vault: activity in it keeps the notes of the others unlocked.
         .background(ActivityWatcher())
         .quickCapturePresentation(captures)
-        .sheet(isPresented: $isCreatingVault) { NewVaultSheet(appModel: model) }
+        .sheet(isPresented: $isCreatingVault) { NewVaultSheet(appModel: model).onDialogPalette() }
         .sheet(isPresented: $isConnectingServer, onDismiss: createVaultIfAsked) {
-            ConnectServerVaultSheet(appModel: model) { createsVaultNext = true }
+            ConnectServerVaultSheet(appModel: model) { createsVaultNext = true }.onDialogPalette()
         }
         .environment(captures)
         .background(WindowSceneReader(handle: window))
@@ -71,6 +71,7 @@ struct RootView: View {
         )
         // The theme: forced light or dark, and the accent color of the app (docs/14).
         .preferredColorScheme(appearance.preferredColorScheme)
+        .appIconLines(of: theme, contrast)
         .tint(theme.tint)
         .onChange(of: searchesAttachments) { model.setReadsAttachments(searchesAttachments) }
         // The folder comes with security-scoped access; the model turns it into a bookmark.

@@ -67,9 +67,8 @@ struct TabletLayout: View {
         let width = TabletColumnArrangement.columnWidth
         let onScreen = TabletColumnArrangement.isOnScreen(beside: beside, shown: columnShown, hidden: columnHidden)
         HStack(spacing: 0) {
-            TabletRail(session: session, section: section, choose: chooseOnRail)
-                // From outside, so that the rail itself reads the colors of the part.
-                .sidebarPartBackground(.rail)
+            TabletRail(session: session, section: section, columnShown: onScreen, choose: chooseOnRail)
+                .tabletRailBackground(columnShown: onScreen)
                 .zIndex(1)
                 .accessibilitySortPriority(3)
             ZStack(alignment: .leading) {
@@ -297,11 +296,11 @@ struct TabletNotesFooter: View {
         .background(palette.underGradient(palette.chrome))
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }
-                .onPagePalette()
+                .onDialogPalette()
         }
         .sheet(isPresented: $managingVaults, onDismiss: runAfterSheet) {
             ManageVaultsSheet(session: session, model: model) { afterSheet = $0 }
-                .onPagePalette()
+                .onDialogPalette()
         }
     }
 

@@ -811,9 +811,9 @@
   "the vault": "Vault",
   "theme.name.high-contrast": "Hoher Kontrast",
   "theme.name.note62": "Standard",
-  "theme.name.ocean": "Ocean",
-  "theme.name.paper": "Papier",
-  "theme.name.studio": "Modern",
+  "theme.name.ocean": "Lisbon",
+  "theme.name.paper": "Kyoto",
+  "theme.name.studio": "Berlin",
   "“%@” is not in the PATH of your login shell": "„%@“ ist nicht im PATH Ihrer Login-Shell",
   "“%@” waits: the folder “%@” is protected and takes no files. Remove the protection or choose another folder.": "„%1$@“ wartet: Der Ordner „%2$@“ ist geschützt und nimmt keine Dateien auf. Entfernen Sie den Schutz oder wählen Sie einen anderen Ordner.",
   "“%@” was left out: it is locked, excluded or missing.": "„%@“ wurde ausgelassen: gesperrt, ausgeschlossen oder nicht vorhanden."

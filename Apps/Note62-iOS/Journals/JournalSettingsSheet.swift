@@ -155,15 +155,15 @@ private struct JournalSettingsDialogs: ViewModifier {
         content
             .sheet(item: $settings, onDismiss: showNext) { model in
                 JournalSettingsSheet(session: session, model: model) { finish($0, of: model) }
-                    .onPagePalette()
+                    .onDialogPalette()
             }
             .sheet(item: $lockFlow, onDismiss: showNext) { flow in
                 LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
-                    .onPagePalette()
+                    .onDialogPalette()
             }
             .sheet(item: $refactor, onDismiss: showNext) { model in
                 RefactorSheet(session: session, model: model, onUnlock: { next = .unlock }, onClose: { close(model) })
-                    .onPagePalette()
+                    .onDialogPalette()
             }
     }
 

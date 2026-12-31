@@ -52,7 +52,7 @@ struct QuickTaskView: View {
                 text: Binding(get: { text }, set: { text = $0 }),
                 prompt: Text(verbatim: confirmation == nil ? prompt : "")
             ) { Text("Task") }
-            .textFieldStyle(.roundedBorder)
+            .formField()
             .overlay(alignment: .leading) { confirmationLine }
             .focused($focused)
             // The request of the window may come before it is ready to take it (#1392).
@@ -329,7 +329,7 @@ private struct QuickTaskTagsPopover: View {
                 }
             }
             TextField("Add tag", text: $name)
-                .textFieldStyle(.roundedBorder)
+                .formField()
                 .focused($focused)
                 .onSubmit {
                     change(name, true)

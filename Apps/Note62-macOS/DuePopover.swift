@@ -59,8 +59,8 @@ struct DuePopover: View {
     static func palette(_ chrome: ChromePalette) -> DatePanelPalette {
         DatePanelPalette(
             background: chrome.chrome, text: chrome.text, muted: chrome.muted, faint: chrome.faint,
-            accent: chrome.accent, border: chrome.border, field: chrome.control, danger: chrome.dangerText,
-            buttons: AppButtonColors(chrome))
+            accent: chrome.accent, border: chrome.border, field: chrome.field.fill, fieldBorder: chrome.field.border,
+            danger: chrome.dangerText, buttons: AppButtonColors(chrome))
     }
 }
 
@@ -119,9 +119,9 @@ private struct SolidPopover: ViewModifier {
     let pinsScheme: Bool
     @Environment(\.chrome) private var frame
 
-    /// A popover is its own surface: the general palette, not the one of the part of the window it opens from.
+    /// A popover is its own surface: the palette of a dialog, not the one of the part of the window it opens from.
     func body(content: Content) -> some View {
-        let chrome = frame.scoped(to: .page)
+        let chrome = frame.onDialog()
         return
             content
             .environment(\.chrome, chrome)

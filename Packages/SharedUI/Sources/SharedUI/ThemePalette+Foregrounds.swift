@@ -113,7 +113,7 @@ extension ThemePalette {
             return AreaSpec(
                 background: tokens[.railBG], foreground: tokens[.railIcon], text: tokens[.text],
                 muted: tokens[.railIcon],
-                own: [.railBG, .railIcon, .railIconActive, .railActiveBG, .sidebarBGEnd],
+                own: [.railBG, .railBGEnd, .railIcon, .railIconActive, .railActiveBG, .sidebarBGEnd],
                 selectedText: tokens[.railIconActive],
                 selectedTile: tokens[.railActiveBG], selectedMinimum: Contrast.aaLargeText,
                 // What the ribbon draws without the tile has a color of its own (`ribbonLit`).
@@ -145,7 +145,8 @@ extension ThemePalette {
         case .inspector:
             return AreaSpec(
                 background: tokens[.inspectorBG], foreground: tokens[.inspectorFG], text: tokens[.inspectorFG],
-                muted: tokens[.textMuted], own: [.inspectorBG, .inspectorFG], selectedText: tokens[.treeSelectionFG],
+                muted: tokens[.textMuted], own: [.inspectorBG, .inspectorBGEnd, .inspectorFG],
+                selectedText: tokens[.treeSelectionFG],
                 selectedTile: tokens[.treeSelectionBG], selectedMinimum: Contrast.aaNormalText)
         case .statusBar:
             return AreaSpec(
@@ -327,7 +328,7 @@ extension ThemePalette {
         return fallback
     }
 
-    /// A `tree.icon` that is the accent (the Modern theme, #1106) stays readable on the sidebar, also when the theme
+    /// A `tree.icon` that is the accent (Berlin, #1106) stays readable on the sidebar, also when the theme
     /// does not color it: the same hue, darkened or lightened until it holds on the row at rest and under the pointer.
     mutating func keepAccentTreeIconReadable(in area: Area) {
         let token = resolved[.treeIcon]

@@ -2,17 +2,17 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-// The gradient of the sidebar (`sidebar.bgEnd`, docs/14) on the phone and the tablet. A theme without it keeps the
-// colors the screens always had.
+// The gradient of the sidebar (`sidebar.bgEnd`, docs/14) on the phone and the tablet, and the one of the rail of the
+// tablet (`rail.bgEnd`). A theme without them keeps the colors the screens always had.
 
-/// The rail or the column beside it on the iPad. Both fill the height of the screen, so each paints the whole
-/// gradient and there is no seam between them.
+/// The column beside the rail on the iPad. Both fill the height of the screen, so each paints the whole gradient and
+/// there is no seam between them (`TabletRailBackground`).
 private struct SidebarPartBackground: ViewModifier {
     let area: ThemePalette.Area
     @Environment(\.themePalette) private var palette
 
     func body(content: Content) -> some View {
-        let gradient = palette.hasSidebarGradient
+        let gradient = palette.hasSidebarGradient || palette.hasGradient(in: area)
         let part = gradient ? palette.scoped(to: area) : palette
         let fill = gradient ? part.fill(of: area, inside: palette) : .solid(palette.chrome)
         content

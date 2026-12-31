@@ -212,6 +212,11 @@ public struct ActiveTheme: Sendable, Equatable {
     public var css: String? {
         ThemeCSS.render(theme, appearance: appearance, accent: accent, options: options)
     }
+
+    /// The rules for the surfaces of a note the theme colors itself (a card, a lane, the head of a table).
+    public var surfaceCSS: String {
+        ThemeCSS.surfaceRules(theme, appearance: appearance, accent: accent)
+    }
 }
 
 /// A user theme folder that did not load, with the reasons in words.

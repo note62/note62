@@ -119,6 +119,7 @@ struct MenuWindowView: View {
         .environment(\.chrome, chrome)
         .environment(\.menuBox, palettes.box)
         .preferredColorScheme(appearance.preferredColorScheme)
+        .appIconLines(of: active, contrast)
         .tint(chrome.accent)
         .onExitCommand(perform: actions.close)
     }

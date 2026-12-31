@@ -20,9 +20,9 @@ struct ChangeLockPasswordSheet: View {
             Text(verbatim: ChangeLockPasswordModel.olderCopies)
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         } controls: {
-            SecureField("Current password", text: $model.current)
-            SecureField("New password", text: $model.new)
-            SecureField("Repeat the password", text: $model.repeated)
+            SecureField("Current password", text: $model.current).formField()
+            SecureField("New password", text: $model.new).formField()
+            SecureField("Repeat the password", text: $model.repeated).formField()
             if let error = model.error {
                 Text(verbatim: error).font(.callout).foregroundStyle(.stateDanger).fixedSize(
                     horizontal: false, vertical: true)
@@ -39,7 +39,6 @@ struct ChangeLockPasswordSheet: View {
                     .disabled(!model.canSave)
             }
         }
-        .textFieldStyle(.roundedBorder)
         .interactiveDismissDisabled(model.busy)
     }
 }

@@ -171,6 +171,7 @@ struct VaultView: View {
                     case .nothing: break
                     }
                 }
+                .onDialogPalette()
             }
             .onChange(of: HomeScreenInbox.shared.ready(for: windowID), initial: true) { carryOutHomeAction() }
             .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { _ in
@@ -201,7 +202,9 @@ struct VaultView: View {
                 #endif
             }
             .quickLookPreview($attachmentPreview)
-            .sheet(item: $protectedAttachment) { ProtectedAttachmentSheet(session: session, path: $0.path) }
+            .sheet(item: $protectedAttachment) {
+                ProtectedAttachmentSheet(session: session, path: $0.path).onDialogPalette()
+            }
             .attachmentAlerts(session: session)
             .unmarkedJournalsAlert(session)
             .alert(

@@ -49,6 +49,17 @@ public struct ResolvedTokens: Sendable, Equatable {
         colors[token] ?? .black
     }
 
+    /// The same colors for the window of the menu bar when the theme gives it a color of its own (`menuWindow.bg`): that
+    /// window is drawn as a sidebar of that one color.
+    public var withMenuWindowAsSidebar: ResolvedTokens {
+        var colors = colors
+        colors[.sidebarBG] = self[.menuWindowBG]
+        colors[.sidebarBGEnd] = self[.menuWindowBG]
+        return ResolvedTokens(
+            appearance: appearance, colors: colors, highlightBold: highlightBold,
+            gradientAreas: gradientAreas.subtracting([.sidebar]), own: own, style: style)
+    }
+
     /// Every token of the preview and the editor with its color, in the stable order of `ColorToken.allCases`
     /// (the tokens of the parts of the window are not included, see `windowParts`).
     public var all: [(token: ColorToken, color: RGBA)] {
@@ -204,7 +215,7 @@ public struct ContrastPair: Sendable, Hashable {
         // As quiet as the marker of the list beside it.
         ContrastPair(.checkboxBorder, on: .background, minimum: 2.4),
         ContrastPair(.checkboxDone, on: .background, minimum: Contrast.aaLargeText),
-        ContrastPair(.calendarTodayFG, on: .calendarTodayBG, minimum: Contrast.aaLargeText),
+        ContrastPair(.calendarTodayFG, on: .calendarTodayBG),
         ContrastPair(.text, on: .calendarEntryBG), ContrastPair(.text, on: .kanbanLaneBG),
         ContrastPair(.textMuted, on: .kanbanLaneBG), ContrastPair(.text, on: .cardBG),
         ContrastPair(.textMuted, on: .cardBG), ContrastPair(.text, on: .controlBG),

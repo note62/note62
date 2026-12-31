@@ -77,7 +77,7 @@ struct LocalAgentRowView: View {
             Text(title).font(.callout)
             TextField(title, text: text, prompt: prompt)
                 .labelsHidden()
-                .textFieldStyle(.roundedBorder)
+                .formField()
                 .font(.system(.body, design: .monospaced))
                 .autocorrectionDisabled()
                 .onChange(of: text.wrappedValue) { commit() }
@@ -105,10 +105,10 @@ struct LocalAgentRowView: View {
             }
             HStack {
                 TextField("Variable", text: $secretName, prompt: Text("Variable"))
-                    .textFieldStyle(.roundedBorder)
+                    .formField()
                     .autocorrectionDisabled()
                 SecureField("Value", text: $secretValue, prompt: Text("Value"))
-                    .textFieldStyle(.roundedBorder)
+                    .formField()
                 Button("Save", action: saveSecret)
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                     .disabled(
@@ -227,13 +227,13 @@ struct CustomAgentSheet: View {
                 Text("Name").font(.callout)
                 TextField("Name", text: $name, prompt: Text("My Agent"))
                     .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
+                    .formField()
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Program and arguments").font(.callout)
                 TextField("Program and arguments", text: $command, prompt: Text(verbatim: "my-agent --acp"))
                     .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
+                    .formField()
                     .font(.system(.body, design: .monospaced))
                     .autocorrectionDisabled()
                     .onSubmit(add)
