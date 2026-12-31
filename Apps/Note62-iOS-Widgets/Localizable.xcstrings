@@ -1,306 +1,306 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Tasks Today": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dnešní úkoly"
+    "Tasks Today" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dnešní úkoly"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tasks Today"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasks Today"
           }
         }
       }
     },
-    "The number of tasks for today and the next one.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Počet úkolů na dnes a ten další."
+    "The number of tasks for today and the next one." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Počet úkolů na dnes a ten další."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The number of tasks for today and the next one."
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The number of tasks for today and the next one."
           }
         }
       }
     },
-    "Tasks today: %lld": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Úkoly na dnes: %lld"
+    "Tasks today: %lld" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Úkoly na dnes: %lld"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tasks today: %lld"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasks today: %lld"
           }
         }
       }
     },
-    "Habits": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Návyky"
+    "Habits" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Návyky"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Habits"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Habits"
           }
         }
       }
     },
-    "The habits of today; a box checks today.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dnešní návyky; čtvereček odškrtne dnešek."
+    "The habits of today; a box checks today." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dnešní návyky; čtvereček odškrtne dnešek."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The habits of today; a box checks today."
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The habits of today; a box checks today."
           }
         }
       }
     },
-    "Open Note62 to show your habits.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otevřete Note62, aby se návyky zobrazily."
+    "Open Note62 to show your habits." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otevřete Note62, aby se návyky zobrazily."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Note62 to show your habits."
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Note62 to show your habits."
           }
         }
       }
     },
-    "No habits today.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dnes žádné návyky."
+    "No habits today." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dnes žádné návyky."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No habits today."
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No habits today."
           }
         }
       }
     },
-    "Check Habit": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Odškrtnout návyk"
+    "Check Habit" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odškrtnout návyk"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check Habit"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check Habit"
           }
         }
       }
     },
-    "Habit": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Návyk"
+    "Habit" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Návyk"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Habit"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Habit"
           }
         }
       }
     },
-    "Action": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Akce"
+    "Action" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akce"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Action"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Action"
           }
         }
       }
     },
-    "Opens Note62 in a new note.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otevře Note62 v nové poznámce."
+    "Opens Note62 in a new note." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otevře Note62 v nové poznámce."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opens Note62 in a new note."
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens Note62 in a new note."
           }
         }
       }
     },
-    "Opens Note62 to write a new task.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otevře Note62 a nechá vás napsat nový úkol."
+    "Opens Note62 to write a new task." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otevře Note62 a nechá vás napsat nový úkol."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opens Note62 to write a new task."
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens Note62 to write a new task."
           }
         }
       }
     },
-    "Quick Capture": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rychlé zachycení"
+    "Quick Capture" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rychlé zachycení"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quick Capture"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick Capture"
           }
         }
       }
     },
-    "New Note": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nová poznámka"
+    "New Note" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nová poznámka"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New Note"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Note"
           }
         }
       }
     },
-    "New Task": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nový úkol"
+    "New Task" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nový úkol"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New Task"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Task"
           }
         }
       }
     },
-    "New Scan": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nový sken"
+    "New Scan" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nový sken"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New Scan"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Scan"
           }
         }
       }
     },
-    "Open Note62": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otevřít Note62"
+    "Open Note62" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otevřít Note62"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Note62"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Note62"
           }
         }
       }
     },
-    "Quick Buttons": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rychlá tlačítka"
+    "Quick Buttons" : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rychlá tlačítka"
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quick Buttons"
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick Buttons"
           }
         }
       }
     },
-    "New Note, New Task, New Scan and Open Note62.": {
-      "localizations": {
-        "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nová poznámka, nový úkol, nový sken a otevření Note62."
+    "New Note, New Task, New Scan and Open Note62." : {
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nová poznámka, nový úkol, nový sken a otevření Note62."
           }
         },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New Note, New Task, New Scan and Open Note62."
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Note, New Task, New Scan and Open Note62."
           }
         }
       }

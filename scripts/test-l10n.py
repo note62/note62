@@ -227,11 +227,92 @@ class CheckTests(Repository):
         self.assertIn("PLURAL_FORMS", self.check("xx")[0][0])
 
 
+class WriteTests(Repository):
+    def write(self, *codes):
+        return self.run_command(l10n.write, codes=list(codes))
+
+    def test_writes_every_catalog_and_table_and_nothing_else(self):
+        self.translate()
+        before = {path: json.loads(self.get(path)) for path in l10n.CATALOGS.values()}
+        output, ok = self.write("de")
+        self.assertTrue(ok, output)
+        mac = json.loads(self.get("Apps/Mac.xcstrings"))["strings"]
+        self.assertEqual(mac["%lld notes"]["localizations"]["de"],
+                         {"variations": forms(one="%lld Notiz", other="%lld Notizen")})
+        self.assertEqual(mac["%lld notes and %lld files"]["localizations"]["de"]["substitutions"]["files"],
+                         {"argNum": 2, "formatSpecifier": "lld", "variations": forms(one="%arg Datei", other="%arg D")})
+        self.assertEqual(list(mac["Zebra"]["localizations"]), ["cs", "de", "en"])
+        self.assertEqual(mac["%@"], {"shouldTranslate": False})
+        ios = json.loads(self.get("Apps/iOS.xcstrings"))["strings"]
+        self.assertEqual([mac["Open"]["localizations"]["de"], ios["Open"]["localizations"]["de"]],
+                         [unit("Öffnen"), unit("Offen")])
+        self.assertEqual(ios["Use Touch ID"]["localizations"]["de"], unit("Face ID"))
+        self.assertTrue(self.get("Apps/iOS.xcstrings").startswith('{\n  "sourceLanguage" : "en"'))
+        for path, original in before.items():
+            now = json.loads(self.get(path))
+            self.assertEqual(list(now["strings"]), list(original["strings"]))
+            for entry in now["strings"].values():
+                entry.get("localizations", {}).pop("de", None)
+            self.assertEqual(now, original)
+
+    def test_string_tables(self):
+        self.translate()
+        self.write("de")
+        self.assertEqual(self.get("Packages/Kit/de.lproj/Localizable.strings"), '''"date.today" = "Heute";
+/* A comment
+   with "quotes" = "x"; */
+"date.quoted" = "Der „%@“\\n\\"Tag\\"";
+"slash.keywords.h1" = "";
+''')
+        plurals = plistlib.loads(self.get("Packages/Kit/de.lproj/Localizable.stringsdict").encode())
+        self.assertEqual(plurals["n.days"]["n"]["other"], "<%lld Tage")
+        self.assertEqual(plurals["n.days"]["n"]["NSStringFormatValueTypeKey"], "lld")
+        self.assertEqual(l10n.read_table(os.path.join(self.root, "Packages/Kit"), "de"),
+                         {key: GERMAN[key] for key in ("date.today", "date.quoted", "slash.keywords.h1", "n.days")})
+
+    def test_writing_again_changes_nothing_and_a_new_text_replaces_the_old_one(self):
+        self.translate()
+        self.write("de")
+        self.assertIn("0 files changed", self.write("de")[0])
+        self.translate(texts={**GERMAN, "Zebra": "Tier"})
+        self.assertEqual(self.write("de")[0], "Apps/Mac.xcstrings\nl10n: 1 files changed\n")
+
+    def test_half_a_language_is_not_written(self):
+        self.translate(texts={key: text for key, text in GERMAN.items() if key != "Zebra"})
+        before = self.get("Apps/Mac.xcstrings")
+        output, ok = self.write("de")
+        self.assertFalse(ok)
+        self.assertIn("nothing was written", output)
+        self.assertEqual(self.get("Apps/Mac.xcstrings"), before)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "Packages/Kit/de.lproj")))
+
+    def test_switched_on_language_has_to_be_in_the_catalogs(self):
+        self.translate()
+        with mock.patch.object(l10n.strings, "LANGUAGES", ("en", "cs", "de")):
+            output, ok = self.run_command(l10n.check, codes=[], strict=False)
+            self.assertFalse(ok)
+            self.assertIn("Apps/Mac.xcstrings: differs from l10n/de", output)
+            self.write("de")
+            self.assertTrue(self.run_command(l10n.check, codes=[], strict=False)[1])
+
+
 class RealCatalogTests(unittest.TestCase):
     """The catalogs of the repository itself."""
 
     def test_every_catalog_is_known(self):
         self.assertEqual(l10n.unknown_catalogs(), [])
+
+    def test_writing_the_czech_that_is_there_changes_no_catalog(self):
+        """Every form of a text and every style of a file is read and written without a loss."""
+        sources = l10n.read_sources()
+        czech = types.SimpleNamespace(code="cs", text=lambda key, catalog: sources[catalog][key][1])
+        for path, text in l10n.written_files([czech]).items():
+            with self.subTest(path), open(os.path.join(l10n.ROOT, path), encoding="utf-8", newline="") as f:
+                if path.endswith(".xcstrings"):
+                    self.assertTrue(f.read() == text, "the text of the file changed")
+        for name, path in l10n.TABLES.items():
+            texts = l10n.read_table(os.path.join(l10n.ROOT, path), "cs")
+            self.assertEqual(texts, {key: text for key, (_, text) in sources[name].items()})
 
     def test_every_text_is_in_one_area_or_unused(self):
         sources = l10n.read_sources()
