@@ -16,6 +16,12 @@ public struct NaturalDueTable: Sendable {
     let units: [String: Int]
     /// Words in front of a day that belong to it and are replaced with it (`on friday`, `v pátek`).
     let prefixes: Set<String>
+    /// Words for "next" in front of a day of the week (`příští pátek`, `next Friday`): the day in the next week.
+    let nextWords: Set<String>
+    /// Phrases for "next" behind a day of the week (`vendredi prochain`, `el viernes que viene`).
+    var nextPhrases: Set<[String]> = []
+    /// Words in front of a day that belong to it only with "next" (`le lundi prochain`; `le lundi` is a repeat).
+    var nextPrefixes: Set<String> = []
     /// What may join the words of one phrase besides a space (`après-demain`, `aujourd'hui`).
     var joiners: Set<Character> = []
     /// Words that make a repeat of the day behind them, not a date (`jeden Montag`, `cada lunes`).
@@ -71,6 +77,7 @@ public enum NaturalDue {
         inWords: [["za"]],
         units: ["den": 1, "dny": 1, "dni": 1, "tyden": 7, "tydny": 7, "tydnu": 7],
         prefixes: ["v", "ve", "na"],
+        nextWords: ["pristi", "pristiho", "pristimu"],
         months: [
             "ledna", "unora", "brezna", "dubna", "kvetna", "cervna", "cervence", "srpna", "zari", "rijna", "listopadu",
             "prosince",
@@ -88,6 +95,7 @@ public enum NaturalDue {
         inWords: [["in"]],
         units: ["day": 1, "days": 1, "week": 7, "weeks": 7],
         prefixes: ["on"],
+        nextWords: ["next"],
         months: [
             "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
             "november", "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
@@ -111,6 +119,10 @@ public enum NaturalDue {
         inWords: [["in"]],
         units: ["tag": 1, "tage": 1, "tagen": 1, "woche": 7, "wochen": 7],
         prefixes: ["am", "diesen", "dieser"],
+        // Not `kommenden`: that is the nearest day.
+        nextWords: [
+            "nachste", "nachsten", "nachster", "nachstem", "naechste", "naechsten", "naechster", "naechstem",
+        ],
         notAfter: [
             "jeden", "jeder", "jedem", "letzten", "letzter", "vergangenen", "vorigen", "ersten", "zweiten", "dritten",
             "vierten",
@@ -141,6 +153,8 @@ public enum NaturalDue {
         inWords: [["en"], ["dentro", "de"]],
         units: ["dia": 1, "dias": 1, "semana": 7, "semanas": 7],
         prefixes: ["el", "este"],
+        nextWords: ["proximo"],
+        nextPhrases: [["proximo"], ["que", "viene"]],
         notAfter: ["cada", "los", "pasado"],
         rangeWords: ["de", "a"],
         notBefore: [["pasado"], ["santo"]],
@@ -170,6 +184,9 @@ public enum NaturalDue {
         inWords: [["dans"], ["d", "ici"], ["sous"]],
         units: ["jour": 1, "jours": 1, "semaine": 7, "semaines": 7],
         prefixes: ["ce"],
+        nextWords: ["prochain"],
+        nextPhrases: [["prochain"]],
+        nextPrefixes: ["le"],
         joiners: ["-", "'", "\u{2019}"],
         // `le lundi` is every Monday, `du lundi au vendredi` a range.
         notAfter: ["chaque", "le", "un", "du", "au"],
@@ -329,6 +346,12 @@ public enum NaturalDue {
     ) -> NaturalDueMatch? {
         let (text, protected) = text
         guard isPlain(words[start].range.lowerBound, in: text, protected: protected) else { return nil }
+        let inNextWeek = nextWeek(words, at: start, table: table, today: today, in: text)
+        // A word for "next" in a tag or a name (`#next Friday`) does not count.
+        let standsAlone = inNextWeek.map {
+            isPlain($0.found.range.lowerBound, in: text, protected: protected) && hasBoundaries($0.found, in: text)
+        }
+        if let inNextWeek, standsAlone == true { return inNextWeek.isOrdinary ? nil : inNextWeek.found }
         var length = 0
         var date: TaskDate?
         let rest = words[start...].map(\.folded)
@@ -363,9 +386,44 @@ public enum NaturalDue {
             range: words[first].range.lowerBound..<words[start + length - 1].range.upperBound, date: date)
     }
 
+    /// The day of the week at `start` with the word for "next" beside it (`on next Friday`, `le lundi prochain`): that
+    /// day in the week after the one of `today`. `isOrdinary` says that the words around make it no date.
+    private static func nextWeek(
+        _ words: [Word], at start: Int, table: NaturalDueTable, today: TaskDate, in text: String
+    ) -> (found: NaturalDueMatch, isOrdinary: Bool)? {
+        guard let weekday = table.weekdays[words[start].folded], let monday = next(.mon, after: today),
+            let date = weekday == .mon ? monday : next(weekday, after: monday)
+        else { return nil }
+        var (first, end) = (start, start + 1)
+        if start > 0, table.nextWords.contains(words[start - 1].folded), adjacent(words, start - 1, end, in: text) {
+            first = start - 1
+        } else if let phrase = table.nextPhrases.first(where: {
+            words[end...].map(\.folded).starts(with: $0) && adjacent(words, start, end + $0.count, in: text)
+        }) {
+            end += phrase.count
+        } else {
+            return nil
+        }
+        var isOrdinary = false
+        if first > 0, adjacent(words, first - 1, first + 1, in: text) {
+            let before = words[first - 1].folded
+            if table.prefixes.contains(before) || table.nextPrefixes.contains(before) {
+                first -= 1
+            } else {
+                // `de lunes a viernes próximo` is a range.
+                isOrdinary = table.notAfter.contains(before) || (first == start && table.rangeWords.contains(before))
+            }
+        }
+        // `el próximo Viernes Santo`
+        isOrdinary = isOrdinary || Self.isOrdinary(words, start, 1, table, in: text, looksBefore: false)
+        let range = words[first].range.lowerBound..<words[end - 1].range.upperBound
+        return (NaturalDueMatch(range: range, date: date), isOrdinary)
+    }
+
     /// Whether one word that names a day means something else beside its neighbours (`am Morgen`, `cada lunes`).
     private static func isOrdinary(
-        _ words: [Word], _ start: Int, _ length: Int, _ table: NaturalDueTable, in text: String
+        _ words: [Word], _ start: Int, _ length: Int, _ table: NaturalDueTable, in text: String,
+        looksBefore: Bool = true
     ) -> Bool {
         guard length == 1 else { return false }
         func reads(_ phrase: [String], at index: Int) -> Bool {
@@ -375,7 +433,7 @@ public enum NaturalDue {
         if table.notDates.contains(where: { reads($0, at: start) || reads($0, at: start - 1) }) { return true }
         let word = words[start].folded
         if table.notBefore.contains(where: { reads([word] + $0, at: start) }) { return true }
-        guard start > 0, adjacent(words, start - 1, start + 1, in: text) else { return false }
+        guard looksBefore, start > 0, adjacent(words, start - 1, start + 1, in: text) else { return false }
         let before = words[start - 1].folded
         return table.notAfter.contains(before)
             || (table.weekdays[word] != nil && table.rangeWords.contains(before))
