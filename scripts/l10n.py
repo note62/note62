@@ -524,8 +524,10 @@ def written_catalog(original, name, all_languages):
             continue
         texts = entry.get("localizations", {})
         for language in all_languages:
-            texts = insert(texts, language.code, catalog_entry(language.text(key, name), texts.get("en")))
-        entry["localizations"] = texts
+            text = language.text(key, name)
+            if text is not None:  # a text that no code uses has no translation
+                texts = insert(texts, language.code, catalog_entry(text, texts.get("en")))
+                entry["localizations"] = texts
     return dump_catalog(data, original)
 
 
@@ -655,10 +657,10 @@ def accept(arguments, items, sources):
 
 def write(arguments, items, sources):
     all_languages = [Language(code) for code in arguments.codes]
-    errors = unknown_catalogs()
+    errors, unused = unknown_catalogs(), unused_keys(items)
     for language in all_languages:
         found, missing = check_language(language, items, sources)
-        errors += found + [f"{language.code}: no translation of {key!r}" for key in missing]
+        errors += found + [f"{language.code}: no translation of {key!r}" for key in missing if key not in unused]
     if errors:
         print("\n".join(errors), file=sys.stderr)
         raise SystemExit(f"l10n: {len(errors)} problems, nothing was written")

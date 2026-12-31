@@ -324,6 +324,14 @@ class WriteTests(Repository):
         self.assertEqual(self.get("Apps/Mac.xcstrings"), before)
         self.assertFalse(os.path.exists(os.path.join(self.root, "Packages/Kit/de.lproj")))
 
+    def test_unused_text_without_a_translation_stays_as_it_is(self):
+        self.translate(texts={key: text for key, text in GERMAN.items() if key != "Zebra"})
+        self.unused = {"Zebra"}
+        before = json.loads(self.get("Apps/Mac.xcstrings"))["strings"]["Zebra"]
+        output, ok = self.write("de")
+        self.assertTrue(ok, output)
+        self.assertEqual(json.loads(self.get("Apps/Mac.xcstrings"))["strings"]["Zebra"], before)
+
     def test_switched_on_language_has_to_be_in_the_catalogs(self):
         self.translate()
         with mock.patch.object(l10n.strings, "LANGUAGES", ("en", "cs", "de")):
