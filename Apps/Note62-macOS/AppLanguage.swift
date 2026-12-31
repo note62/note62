@@ -27,8 +27,8 @@ enum AppLanguage: Hashable {
 
     /// The choice; "Follow System" until the person chooses.
     static var stored: AppLanguage {
-        UserDefaults.standard.string(forKey: storageKey).flatMap(TextLanguage.init(rawValue:))
-            .map(AppLanguage.fixed) ?? .system
+        let code = UserDefaults.standard.string(forKey: storageKey)
+        return TextLanguage.allCases.first { $0.rawValue == code }.map(AppLanguage.fixed) ?? .system
     }
 
     /// The names of the languages are written in the language itself, so that they can be found from any other.

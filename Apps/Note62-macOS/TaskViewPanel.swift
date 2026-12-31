@@ -193,7 +193,7 @@ private struct TaskFilterBar: View {
                     options: [(7, Text("7 days")), (30, Text("30 days"))], selection: $model.doneDays)
             }
             if model.isFiltered {
-                Button("Clear") { model.clearFilters() }
+                Button("filters.clear") { model.clearFilters() }
                     .buttonStyle(AppButtonStyle(.text, palette: chrome))
             }
         }

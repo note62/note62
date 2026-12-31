@@ -53,7 +53,7 @@ struct TaskRowView: View {
                 Button {
                     model.complete(row)
                 } label: {
-                    Label("Done", icon: .check).foregroundStyle(page.background)
+                    Label("task.state.done", icon: .check).foregroundStyle(page.background)
                 }
                 .tint(page.accent)
             }
