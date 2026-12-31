@@ -33,7 +33,8 @@ extension ThemePalette {
         }
         // Over a part with a color or a gradient of its own the bar is the top of the gradient of the sidebar.
         if area == .toolbar {
-            let continues = parent.paintsGradient && parent.base == ends.top
+            // Both ends: a ribbon may start at the color of the sidebar and end elsewhere.
+            let continues = parent.base == ends.top && parent.paintedGrounds.last == ends.bottom
             return continues ? .clear : .solid(areaBackground)
         }
         return .gradient(top: ends.top.color, bottom: ends.bottom.color)

@@ -316,6 +316,7 @@ import ThemeKit
         "parts",
         // The inner state of the palette.
         "areas", "resolved", "defined", "isDark", "origin", "baseColor", "statusRGBA", "members", "paintsGradient",
+        "paintedGrounds",
         // The divider (`ThinDivider`, #944): the theme's token as it is, the same in every part, not adjusted.
         "divider",
     ]

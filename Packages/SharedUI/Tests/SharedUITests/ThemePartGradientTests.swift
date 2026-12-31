@@ -72,6 +72,29 @@ import Testing
         #expect(bar.fill(of: .toolbar, inside: frame.scoped(to: .sidebar)) == .clear)
     }
 
+    /// Without `rail.bg` the ribbon starts at the color of the sidebar, but it is still another gradient.
+    @Test func aRibbonThatOnlyEndsElsewhereIsNotTheGradientOfTheSidebar() throws {
+        let frame = ThemePalette(
+            try active(
+                ##""sidebar": {"bg": "#D8F1F4", "bgEnd": "#CBDDF7"}, "rail": {"bgEnd": "#5FA8A0"}"##))
+        let bar = frame.scoped(to: .toolbar)
+        let rail = frame.scoped(to: .rail)
+        #expect(rail.base == frame.scoped(to: .sidebar).base)
+        #expect(bar.fill(of: .toolbar, inside: rail) == .solid(try color("#D8F1F4").color))
+        #expect(bar.fill(of: .toolbar, inside: frame.scoped(to: .sidebar)) == .clear)
+    }
+
+    /// The rail of the iPad draws its active item without a tile: the color for the tile would vanish on the gradient.
+    @Test func theActiveItemOfTheRailOfTheIPadReadsOnItsOwnGradient() throws {
+        let frame = ThemePalette(
+            try active(
+                ##""rail": {"bg": "#014E48", "bgEnd": "#01302C", "activeBg": "#FFFFFF", "iconActive": "#000000"}"##))
+        let rail = frame.scoped(to: .rail)
+        #expect(rail.tabletRailLit == rail.ribbonLit)
+        let grounds = frame.resolved.backgrounds(of: .rail)
+        #expect(ThemePalette.worstRatio(rail.ribbonLitRGBA, on: grounds) >= Contrast.aaLargeText)
+    }
+
     @Test func theFiveThemesHaveNoNewGradient() {
         for theme in Theme.builtIn {
             for appearance in Appearance.allCases where theme.supports(appearance) {
