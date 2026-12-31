@@ -22,6 +22,20 @@ import VaultKit
         #expect(TextLanguage.allCases.map(\.nativeName) == ["English", "Čeština"])
     }
 
+    /// A language with texts in the code and no translation in the catalogs: nothing offers or chooses it.
+    @Test(arguments: ["de", "es", "fr"]) func aPreparedLanguageIsNotALanguageOfTheApp(code: String) throws {
+        let language = try #require(TextLanguage(rawValue: code))
+        let isSwitchedOn = TextLanguage.allCases.contains(language)
+        #expect(TextLanguage(code: code) == (isSwitchedOn ? language : .english))
+        #expect((NaturalDue.table(for: Locale(identifier: code)).language == code) == isSwitchedOn)
+    }
+
+    /// Names in a vault are Czech in Czech and English in every other language.
+    @Test(arguments: [TextLanguage.german, .spanish, .french]) func namesInAVaultAreEnglish(language: TextLanguage) {
+        #expect(ParaFolderNames(language: language) == .english)
+        #expect(CaptureDesk.defaultNoteName(in: language) == "Scratchpad.md")
+    }
+
     @Test(arguments: TextLanguage.allCases) func typedDatesHaveATableOfEveryLanguage(language: TextLanguage) {
         #expect(NaturalDue.table(for: Locale(identifier: language.rawValue)).language == language.rawValue)
     }

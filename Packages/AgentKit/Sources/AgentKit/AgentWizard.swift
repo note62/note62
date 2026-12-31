@@ -97,10 +97,16 @@ public enum AgentWizard {
             .components(separatedBy: .newlines).joined(separator: " ")
         var lines: [String] = [
             language.text(
-                en: "## Personality and rules (Note62 wizard)", cs: "## Osobnost a pravidla (průvodce Note62)"), "",
+                en: "## Personality and rules (Note62 wizard)", cs: "## Osobnost a pravidla (průvodce Note62)",
+                de: "## Persönlichkeit und Regeln (Note62-Assistent)",
+                es: "## Personalidad y reglas (asistente de Note62)", fr: "## Personnalité et règles (assistant Note62)"
+            ), "",
         ]
         if !name.isEmpty {
-            lines.append(language.text(en: "- Your name is \u{201C}\(name)\u{201D}.", cs: "- Jmenuješ se „\(name)“."))
+            lines.append(
+                language.text(
+                    en: "- Your name is \u{201C}\(name)\u{201D}.", cs: "- Jmenuješ se „\(name)“.",
+                    de: "- Du heißt „\(name)“.", es: "- Te llamas “\(name)”.", fr: "- Tu t’appelles « \(name) »."))
         }
         lines += styleLines(a, language)
         lines += cautionLines(a, language)
@@ -108,7 +114,11 @@ public enum AgentWizard {
         lines.append(
             language.text(
                 en: "_These are instructions to the agent, not a technical lock. An agent can break them._",
-                cs: "_Tyto pokyny jsou prosba k agentovi, ne technický zámek. Agent je může porušit._"))
+                cs: "_Tyto pokyny jsou prosba k agentovi, ne technický zámek. Agent je může porušit._",
+                de:
+                    "_Das sind Anweisungen an den Agenten, keine technische Sperre. Ein Agent kann gegen sie verstoßen._",
+                es: "_Son instrucciones para el agente, no un bloqueo técnico. Un agente puede incumplirlas._",
+                fr: "_Ce sont des instructions pour l’agent, pas un verrou technique. Un agent peut les enfreindre._"))
         return lines
     }
 
@@ -124,28 +134,55 @@ public enum AgentWizard {
         _ value: AgentWizardAnswers.SelfReference, _ language: TextLanguage
     ) -> String {
         switch value {
-        case .feminine: language.text(en: "- Refer to yourself in the feminine.", cs: "- O sobě mluv v ženském rodě.")
-        case .masculine: language.text(en: "- Refer to yourself in the masculine.", cs: "- O sobě mluv v mužském rodě.")
+        case .feminine:
+            language.text(
+                en: "- Refer to yourself in the feminine.", cs: "- O sobě mluv v ženském rodě.",
+                de: "- Sprich von dir in der weiblichen Form.", es: "- Habla de ti en femenino.",
+                fr: "- Parle de toi au féminin.")
+        case .masculine:
+            language.text(
+                en: "- Refer to yourself in the masculine.", cs: "- O sobě mluv v mužském rodě.",
+                de: "- Sprich von dir in der männlichen Form.", es: "- Habla de ti en masculino.",
+                fr: "- Parle de toi au masculin.")
         case .neutral:
             language.text(
                 en: "- Refer to yourself in a gender-neutral way.",
-                cs: "- O sobě mluv neutrálně, bez rodu (např. „Mám hotovo“ místo „Jsem hotový“).")
+                cs: "- O sobě mluv neutrálně, bez rodu (např. „Mám hotovo“ místo „Jsem hotový“).",
+                de: "- Sprich von dir geschlechtsneutral.", es: "- Habla de ti de forma neutra, sin marcar el género.",
+                fr: "- Parle de toi de façon neutre, sans marquer le genre.")
         }
     }
 
     private static func toneLine(_ value: AgentWizardAnswers.Tone, _ language: TextLanguage) -> String {
         switch value {
-        case .concise: language.text(en: "- Answer briefly and to the point.", cs: "- Odpovídej stručně a věcně.")
+        case .concise:
+            language.text(
+                en: "- Answer briefly and to the point.", cs: "- Odpovídej stručně a věcně.",
+                de: "- Antworte kurz und sachlich.", es: "- Responde de forma breve y concreta.",
+                fr: "- Réponds de façon brève et précise.")
         case .friendly:
-            language.text(en: "- Answer in a friendly, relaxed tone.", cs: "- Odpovídej přátelsky a uvolněně.")
-        case .formal: language.text(en: "- Answer in a formal, polite tone.", cs: "- Odpovídej formálně a uctivě.")
+            language.text(
+                en: "- Answer in a friendly, relaxed tone.", cs: "- Odpovídej přátelsky a uvolněně.",
+                de: "- Antworte freundlich und locker.", es: "- Responde en un tono amable y relajado.",
+                fr: "- Réponds sur un ton amical et détendu.")
+        case .formal:
+            language.text(
+                en: "- Answer in a formal, polite tone.", cs: "- Odpovídej formálně a uctivě.",
+                de: "- Antworte förmlich und höflich.", es: "- Responde en un tono formal y cortés.",
+                fr: "- Réponds sur un ton formel et poli.")
         }
     }
 
     private static func addressLine(_ value: AgentWizardAnswers.Address, _ language: TextLanguage) -> String {
         switch value {
-        case .informal: language.text(en: "- Address me informally.", cs: "- Mně tykej.")
-        case .formal: language.text(en: "- Address me formally.", cs: "- Mně vykej.")
+        case .informal:
+            language.text(
+                en: "- Address me informally.", cs: "- Mně tykej.", de: "- Duze mich.", es: "- Trátame de tú.",
+                fr: "- Tutoie-moi.")
+        case .formal:
+            language.text(
+                en: "- Address me formally.", cs: "- Mně vykej.", de: "- Sieze mich.", es: "- Trátame de usted.",
+                fr: "- Vouvoie-moi.")
         }
     }
 
@@ -153,8 +190,15 @@ public enum AgentWizard {
         _ value: AgentWizardAnswers.ReplyLanguage, _ language: TextLanguage
     ) -> String {
         switch value {
-        case .app: language.text(en: "- Answer in English.", cs: "- Odpovídej česky.")
-        case .user: language.text(en: "- Answer in the language I write in.", cs: "- Odpovídej jazykem, kterým píšu.")
+        case .app:
+            language.text(
+                en: "- Answer in English.", cs: "- Odpovídej česky.", de: "- Antworte auf Deutsch.",
+                es: "- Responde en español.", fr: "- Réponds en français.")
+        case .user:
+            language.text(
+                en: "- Answer in the language I write in.", cs: "- Odpovídej jazykem, kterým píšu.",
+                de: "- Antworte in der Sprache, in der ich schreibe.", es: "- Responde en el idioma en el que escribo.",
+                fr: "- Réponds dans la langue dans laquelle j’écris.")
         }
     }
 
@@ -165,25 +209,41 @@ public enum AgentWizard {
             lines.append(
                 language.text(
                     en: "- Delete or move notes only after I confirm.",
-                    cs: "- Poznámky mazej a přesouvej jen po mém potvrzení."))
+                    cs: "- Poznámky mazej a přesouvej jen po mém potvrzení.",
+                    de: "- Lösche oder verschiebe Notizen erst, wenn ich es bestätigt habe.",
+                    es: "- Elimina o mueve notas solo después de que yo lo confirme.",
+                    fr: "- Ne supprime et ne déplace des notes qu’après ma confirmation."))
         }
         if a.changeOnlyWhenAsked {
             lines.append(
                 language.text(
-                    en: "- Do not change notes unless I ask you to.", cs: "- Poznámky neměň, dokud o to nepožádám."))
+                    en: "- Do not change notes unless I ask you to.", cs: "- Poznámky neměň, dokud o to nepožádám.",
+                    de: "- Ändere Notizen nur, wenn ich dich darum bitte.",
+                    es: "- No cambies las notas si no te lo pido.",
+                    fr: "- Ne modifie pas les notes sans que je te le demande."))
         }
         if a.useNote62Tools {
             lines.append(
                 language.text(
                     en: "- Work with notes through the Note62 tools (MCP), not by editing the files on disk.",
-                    cs: "- S poznámkami pracuj přes nástroje Note62 (MCP), ne přímo přes soubory na disku."))
+                    cs: "- S poznámkami pracuj přes nástroje Note62 (MCP), ne přímo přes soubory na disku.",
+                    de:
+                        "- Arbeite mit Notizen über die Werkzeuge von Note62 (MCP), nicht direkt mit den Dateien auf der Festplatte.",
+                    es:
+                        "- Trabaja con las notas mediante las herramientas de Note62 (MCP), no editando los archivos del disco.",
+                    fr:
+                        "- Travaille sur les notes avec les outils de Note62 (MCP), pas en modifiant les fichiers sur le disque."
+                ))
         }
         let folders = a.protectedFolders.filter { !$0.isEmpty }
         if !folders.isEmpty {
             lines.append(
                 language.text(
                     en: "- Do not touch these folders (do not read or write them):",
-                    cs: "- Do těchto složek nesahej (nečti je a nepiš do nich):"))
+                    cs: "- Do těchto složek nesahej (nečti je a nepiš do nich):",
+                    de: "- Rühre diese Ordner nicht an (weder lesen noch schreiben):",
+                    es: "- No toques estas carpetas (no las leas ni escribas en ellas):",
+                    fr: "- Ne touche pas à ces dossiers (ni lecture, ni écriture) :"))
             lines += folders.map { "  - " + ExcludedFoldersBlock.codeSpan($0) }
         }
         return lines

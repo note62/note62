@@ -10,12 +10,20 @@ public struct NaturalDueTable: Sendable {
     let offsets: [[String]: Int]
     /// Names of the days of the week; the day is the next one after today (never today itself).
     let weekdays: [String: TaskWeekday]
-    /// Words that start "in N days": `in`, `za`.
-    let inWords: Set<String>
+    /// Phrases that start "in N days": `in`, `za`, `dentro de`.
+    let inWords: Set<[String]>
     /// Words for a unit after the number, with the number of days one unit has (`days` 1, `weeks` 7).
     let units: [String: Int]
-    /// Words in front of a day that belong to it and are replaced with it (`on friday`, `v pátek`).
+    /// Words in front of a day that belong to it and are replaced with it (`on friday`, `v pátek`, `el próximo lunes`).
     let prefixes: Set<String>
+    /// Phrases behind a day of the week that belong to it (`vendredi prochain`).
+    var suffixes: Set<[String]> = []
+    /// What may join the words of one phrase besides a space (`après-demain`, `aujourd'hui`).
+    var joiners: Set<Character> = []
+    /// Words that make a repeat of the day behind them, not a date (`jeden Montag`, `cada lunes`).
+    var notAfter: Set<String> = []
+    /// Two words that are no date although one of them alone is (`am Morgen`, `la mañana`: the morning).
+    var notDates: Set<[String]> = []
 
     /// A phrase as a list of its words, so that spaces and punctuation between them do not matter.
     static func words(_ phrase: String) -> [String] { phrase.split(separator: " ").map(String.init) }
@@ -32,7 +40,10 @@ public struct NaturalDueMatch: Sendable, Equatable {
 /// the token `@YYYY-MM-DD` of the grammar. A pure function of the text, the day of "today" and the language, so
 /// that tests do not depend on the clock.
 public enum NaturalDue {
+    /// The tables of the languages of the app (`TextLanguage.allCases` in VaultKit).
     public static let tables: [NaturalDueTable] = [czech, english]
+    /// The tables of languages that are not switched on yet (docs/24); nothing reads them.
+    static let prepared: [NaturalDueTable] = [german, spanish, french]
 
     /// The table of the language of `locale`; a language without a table uses English.
     public static func table(for locale: Locale) -> NaturalDueTable {
@@ -52,7 +63,7 @@ public enum NaturalDue {
             "pondeli": .mon, "utery": .tue, "streda": .wed, "stredu": .wed, "ctvrtek": .thu, "patek": .fri,
             "sobota": .sat, "sobotu": .sat, "nedele": .sun, "nedeli": .sun,
         ],
-        inWords: ["za"],
+        inWords: [["za"]],
         units: ["den": 1, "dny": 1, "dni": 1, "tyden": 7, "tydny": 7, "tydnu": 7],
         prefixes: ["v", "ve", "na"])
 
@@ -65,15 +76,77 @@ public enum NaturalDue {
             "monday": .mon, "tuesday": .tue, "wednesday": .wed, "thursday": .thu, "friday": .fri,
             "saturday": .sat, "sunday": .sun,
         ],
-        inWords: ["in"],
+        inWords: [["in"]],
         units: ["day": 1, "days": 1, "week": 7, "weeks": 7],
         prefixes: ["on"])
+
+    static let german = NaturalDueTable(
+        language: "de",
+        offsets: [
+            ["heute"]: 0, ["morgen"]: 1, ["ubermorgen"]: 2, ["in", "einem", "tag"]: 1,
+            ["nachste", "woche"]: 7, ["kommende", "woche"]: 7, ["in", "einer", "woche"]: 7,
+        ],
+        weekdays: [
+            "montag": .mon, "dienstag": .tue, "mittwoch": .wed, "donnerstag": .thu, "freitag": .fri,
+            "samstag": .sat, "sonnabend": .sat, "sonntag": .sun,
+        ],
+        inWords: [["in"]],
+        units: ["tag": 1, "tage": 1, "tagen": 1, "woche": 7, "wochen": 7],
+        prefixes: ["am", "nachsten", "kommenden", "diesen"],
+        notAfter: ["jeden", "jeder"],
+        notDates: [
+            ["am", "morgen"], ["guten", "morgen"], ["der", "morgen"], ["den", "morgen"], ["diesen", "morgen"],
+            ["einen", "morgen"],
+        ])
+
+    static let spanish = NaturalDueTable(
+        language: "es",
+        offsets: [
+            ["hoy"]: 0, ["manana"]: 1, ["pasado", "manana"]: 2,
+            ["proxima", "semana"]: 7, ["la", "proxima", "semana"]: 7, ["semana", "que", "viene"]: 7,
+            ["la", "semana", "que", "viene"]: 7, ["en", "una", "semana"]: 7, ["dentro", "de", "una", "semana"]: 7,
+            ["en", "un", "dia"]: 1, ["dentro", "de", "un", "dia"]: 1,
+        ],
+        weekdays: [
+            "lunes": .mon, "martes": .tue, "miercoles": .wed, "jueves": .thu, "viernes": .fri, "sabado": .sat,
+            "domingo": .sun,
+        ],
+        inWords: [["en"], ["dentro", "de"]],
+        units: ["dia": 1, "dias": 1, "semana": 7, "semanas": 7],
+        prefixes: ["el", "este", "proximo"],
+        suffixes: [["que", "viene"], ["proximo"]],
+        notAfter: ["cada", "los"],
+        notDates: [["la", "manana"], ["esta", "manana"], ["una", "manana"], ["santo", "domingo"]])
+
+    static let french = NaturalDueTable(
+        language: "fr",
+        offsets: [
+            ["aujourd", "hui"]: 0, ["demain"]: 1, ["apres", "demain"]: 2,
+            ["semaine", "prochaine"]: 7, ["la", "semaine", "prochaine"]: 7, ["dans", "une", "semaine"]: 7,
+            ["dans", "un", "jour"]: 1,
+        ],
+        weekdays: [
+            "lundi": .mon, "mardi": .tue, "mercredi": .wed, "jeudi": .thu, "vendredi": .fri, "samedi": .sat,
+            "dimanche": .sun,
+        ],
+        inWords: [["dans"]],
+        units: ["jour": 1, "jours": 1, "semaine": 7, "semaines": 7],
+        prefixes: ["le", "ce"],
+        suffixes: [["prochain"]],
+        joiners: ["-", "'", "\u{2019}"],
+        notAfter: ["chaque"],
+        notDates: [["mardi", "gras"]])
 
     // MARK: Finding
 
     /// The first relative date in `text`, or `nil`. Code spans, `#tags`, `@tokens` and links are left alone.
     public static func find(in text: String, today: TaskDate, locale: Locale = .current) -> NaturalDueMatch? {
-        let table = table(for: locale)
+        find(in: text, today: today, locale: locale, table: table(for: locale))
+    }
+
+    static func find(
+        in text: String, today: TaskDate, locale: Locale, table: NaturalDueTable
+    ) -> NaturalDueMatch? {
         let words = Self.words(in: text)
         let protected = protectedRanges(in: text)
         var candidates: [NaturalDueMatch] = []
@@ -90,9 +163,12 @@ public enum NaturalDue {
     /// Whether the match stands alone: not glued to an address, a file name or an identifier (`tomorrow@a.cz`,
     /// `tomorrow_notes.md`). Only white space, the ends of the text and ordinary punctuation may touch it.
     private static func hasBoundaries(_ found: NaturalDueMatch, in text: String) -> Bool {
-        if let before = text[..<found.range.lowerBound].last, !(before.isWhitespace || "([{\"'".contains(before)) {
+        if let last = text[..<found.range.lowerBound].last, !(last.isWhitespace || "([{\"'".contains(last)) {
             return false
         }
+        // An apostrophe inside a word is no quotation mark (`l'agenda d'aujourd'hui`).
+        let before = text[..<found.range.lowerBound]
+        if before.last == "'", before.dropLast().last?.isLetter == true { return false }
         let rest = text[found.range.upperBound...]
         guard let next = rest.first else { return true }
         if next.isWhitespace || ",;:!?)]}\"'".contains(next) { return true }
@@ -170,13 +246,15 @@ public enum NaturalDue {
             range: range)
     }
 
-    /// Whether the words `from..<to` follow each other with only spaces between them.
-    private static func adjacent(_ words: [Word], _ from: Int, _ to: Int, in text: String) -> Bool {
+    /// Whether the words `from..<to` follow each other with only one space or one of `joiners` between them.
+    private static func adjacent(
+        _ words: [Word], _ from: Int, _ to: Int, in text: String, joiners: Set<Character> = []
+    ) -> Bool {
         guard from + 1 < to else { return true }
-        for i in from..<(to - 1) where text[words[i].range.upperBound..<words[i + 1].range.lowerBound] != " " {
-            return false
+        return (from..<(to - 1)).allSatisfy { i in
+            let between = text[words[i].range.upperBound..<words[i + 1].range.lowerBound]
+            return between == " " || (between.count == 1 && joiners.contains(between[between.startIndex]))
         }
-        return true
     }
 
     private static func match(
@@ -197,22 +275,39 @@ public enum NaturalDue {
         if date == nil, let weekday = table.weekdays[rest[0]] {
             length = 1
             date = next(weekday, after: today)
+            for suffix in table.suffixes where rest.dropFirst().starts(with: suffix) {
+                if adjacent(words, start, start + 1 + suffix.count, in: text) { length = 1 + suffix.count }
+            }
         }
-        // `in 3 days`, `za 2 tydny`
-        if date == nil, table.inWords.contains(rest[0]), rest.count >= 3 {
-            if let count = Int(rest[1]), (1...999).contains(count), let days = table.units[rest[2]] {
-                length = 3
+        // `in 3 days`, `za 2 tydny`, `dentro de 3 dias`
+        for phrase in table.inWords where date == nil && rest.starts(with: phrase) && rest.count >= phrase.count + 2 {
+            let (number, unit) = (rest[phrase.count], rest[phrase.count + 1])
+            if let count = Int(number), (1...999).contains(count), let days = table.units[unit] {
+                length = phrase.count + 2
                 date = today.adding(days: count * days)
             }
         }
-        guard let date, adjacent(words, start, start + length, in: text) else { return nil }
-        var first = start
-        // The word in front (`v pátek`) is part of the date: the token replaces both.
-        if start > 0, table.prefixes.contains(words[start - 1].folded) {
-            if adjacent(words, start - 1, start + 1, in: text) { first = start - 1 }
+        guard let date, adjacent(words, start, start + length, in: text, joiners: table.joiners),
+            !isOrdinary(words, start, length, table)
+        else { return nil }
+        // The words in front (`v pátek`, `el próximo lunes`) are part of the date: the token replaces them too.
+        func isPrefix(_ index: Int) -> Bool {
+            index >= 0 && table.prefixes.contains(words[index].folded) && adjacent(words, index, index + 2, in: text)
         }
+        var first = start
+        while isPrefix(first - 1) { first -= 1 }
         return NaturalDueMatch(
             range: words[first].range.lowerBound..<words[start + length - 1].range.upperBound, date: date)
+    }
+
+    /// Whether one word that names a day means something else beside its neighbours (`am Morgen`, `cada lunes`).
+    private static func isOrdinary(_ words: [Word], _ start: Int, _ length: Int, _ table: NaturalDueTable) -> Bool {
+        guard length == 1 else { return false }
+        let word = words[start].folded
+        if start + 1 < words.count, table.notDates.contains([word, words[start + 1].folded]) { return true }
+        guard start > 0 else { return false }
+        let before = words[start - 1].folded
+        return table.notAfter.contains(before) || table.notDates.contains([before, word])
     }
 
     /// Whether a word at `index` is plain text: not behind `#` or `@`, not in a code span or a link target.

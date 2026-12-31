@@ -14,7 +14,7 @@ public enum CaptureDesk {
     /// The name a new quick note gets, by the language of the app at the moment it is made (never changed later:
     /// a vault is synchronized between devices in different languages, and there must not be two notes).
     public static func defaultNoteName(in language: TextLanguage = .ofApp) -> String {
-        language.text(en: "Scratchpad.md", cs: "Zápisník.md")
+        language.vaultName(en: "Scratchpad.md", cs: "Zápisník.md")
     }
 
     /// A press of the mouse outside of the desk that closed it.

@@ -22,14 +22,16 @@ public struct ParaFolderNames: Sendable, Equatable {
         self.journal = journal
     }
 
-    /// The names in a language of the app. They are used once, when the folders are made: `vault.json` then holds the
+    /// The names for a language of the app (Czech, otherwise English). They are used once, when the folders are made: `vault.json` then holds the
     /// paths of the roles, so another language never renames a folder.
     public init(language: TextLanguage) {
         self.init(
-            inbox: language.text(en: "Inbox", cs: "Inbox"), projects: language.text(en: "Projects", cs: "Projekty"),
-            areas: language.text(en: "Areas", cs: "Oblasti"), resources: language.text(en: "Resources", cs: "Zdroje"),
-            archive: language.text(en: "Archive", cs: "Archiv"),
-            journal: language.text(en: "Daily Notes", cs: "Denní poznámky"))
+            inbox: language.vaultName(en: "Inbox", cs: "Inbox"),
+            projects: language.vaultName(en: "Projects", cs: "Projekty"),
+            areas: language.vaultName(en: "Areas", cs: "Oblasti"),
+            resources: language.vaultName(en: "Resources", cs: "Zdroje"),
+            archive: language.vaultName(en: "Archive", cs: "Archiv"),
+            journal: language.vaultName(en: "Daily Notes", cs: "Denní poznámky"))
     }
 
     public static let english = ParaFolderNames(language: .english)

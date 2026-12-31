@@ -106,10 +106,14 @@ class ProblemsTests(unittest.TestCase):
 
 
 class LanguagesTests(unittest.TestCase):
-    def test_languages_are_the_cases_of_the_swift_file(self):
-        source = 'enum TextLanguage {\n    case english = "en"\n    case czech = "cs"\n    case german = "de"\n}\n'
-        self.assertEqual(check.languages_of(source), ("en", "cs", "de"))
-        for unreadable in ["", source.replace('"en"', '"x"'), source.replace(' = "de"', "")]:
+    def test_languages_are_those_the_app_has_not_the_prepared_ones(self):
+        source = ('enum TextLanguage {\n    case english = "en"\n    case czech = "cs"\n    case german = "de"\n'
+                  '    public static let allCases: [TextLanguage] = [.english, .czech]\n}\n')
+        self.assertEqual(check.languages_of(source), ("en", "cs"))
+        switched_on = source.replace(".czech]", ".czech, .german]")
+        self.assertEqual(check.languages_of(switched_on), ("en", "cs", "de"))
+        for unreadable in ["", source.replace('"en"', '"x"'), switched_on.replace(' = "de"', ""),
+                           source.replace("allCases", "all")]:
             with self.assertRaises(SystemExit):
                 check.languages_of(unreadable)
 
