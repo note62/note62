@@ -20,3 +20,4 @@ Config/Local.xcconfig
 
 # libgit2 built by scripts/build-libgit2.sh
 Packages/GitKit/Vendor/
+__pycache__/
