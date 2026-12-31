@@ -3,7 +3,8 @@ import ThemeKit
 
 /// The gradient of the sidebar (`sidebar.bgEnd`, docs/14): the rail, the sidebar with its header and footer and the
 /// top bar over them are painted with one vertical gradient. Parts of the same height that start at the same top
-/// draw the same colors on every line, so there is no seam between them.
+/// draw the same colors on every line, so there is no seam between them. The rail and the right panel may have a
+/// gradient of their own (`rail.bgEnd`, `inspector.bgEnd`).
 extension ThemePalette {
     /// What the background of a part is painted with.
     public enum AreaFill: Equatable, Sendable {
@@ -30,20 +31,26 @@ extension ThemePalette {
         guard let windowArea = area.windowArea, let ends = resolved.gradientColors(of: windowArea) else {
             return .solid(areaBackground)
         }
-        // Over a part with a color of its own the bar is the top of the gradient.
-        if area == .toolbar { return parent.paintsGradient ? .clear : .solid(areaBackground) }
+        // Over a part with a color or a gradient of its own the bar is the top of the gradient of the sidebar.
+        if area == .toolbar {
+            let continues = parent.paintsGradient && parent.base == ends.top
+            return continues ? .clear : .solid(areaBackground)
+        }
         return .gradient(top: ends.top.color, bottom: ends.bottom.color)
     }
 
     /// Whether the theme paints the sidebar with a gradient at all.
     public var hasSidebarGradient: Bool { resolved.gradientAreas.contains(.sidebar) }
 
+    /// Whether the theme paints `area` with a gradient, the one of the sidebar or its own.
+    public func hasGradient(in area: Area) -> Bool { paintsGradient(in: area) }
+
     /// The color a view inside a part paints: nothing where the part paints the gradient behind it.
     public func underGradient(_ color: Color) -> Color { paintsGradient ? .clear : color }
 
     /// Whether the part of this palette fills its whole height with the gradient.
     func paintsGradient(in area: Area) -> Bool {
-        guard area == .rail || area == .sidebar, let windowArea = area.windowArea else { return false }
+        guard area != .toolbar, let windowArea = area.windowArea else { return false }
         return resolved.gradientAreas.contains(windowArea)
     }
 

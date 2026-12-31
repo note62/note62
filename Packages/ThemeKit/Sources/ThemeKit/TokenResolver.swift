@@ -108,15 +108,18 @@ struct TokenResolver {
         }
     }
 
-    /// The sidebar (the middle of its gradient) brought three quarters of the way to the page, so that the colors
-    /// the editor made for the page read in the box. A sidebar that is the page is told apart by a little of the text.
+    /// The window (`menuWindow.bg`, else the sidebar with the middle of its gradient) brought three quarters of the way
+    /// to the page, so that the colors the editor made for the page read in the box. A window that is the page is told
+    /// apart by a little of the text.
     private mutating func menuWindowBox() -> RGBA? {
         guard let page = resolve(.background)?.withAlpha(1), let text = resolve(.text)?.withAlpha(1),
-            let top = resolve(.sidebarBG)?.composited(over: page),
+            let top = resolve(.menuWindowBG)?.composited(over: page),
             let bottom = resolve(.sidebarBGEnd)?.composited(over: page)
         else { return nil }
         var grounds = [top]
-        if expressions[.sidebarBGEnd] != nil { grounds += [ResolvedTokens.middle(top, bottom), bottom] }
+        if expressions[.sidebarBGEnd] != nil, expressions[.menuWindowBG] == nil {
+            grounds += [ResolvedTokens.middle(top, bottom), bottom]
+        }
         let middle = grounds.dropFirst().reduce(grounds[0]) { $0.mixed(with: $1, amount: 0.5) }
         var color = middle.mixed(with: page, amount: 0.75)
         for step in 1...10 where grounds.contains(where: { Contrast.ratio(color, $0) < Self.menuWindowBoxMinimum }) {

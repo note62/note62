@@ -136,7 +136,7 @@ public struct ThemePalette: Equatable, Sendable {
     /// foregrounds read wherever the view ends up (a floating panel, an overlay, a popover).
     public var areaBackground: Color { base.color }
 
-    /// Whether the part of this palette is filled with the gradient of the sidebar (see ``fill(of:inside:)``).
+    /// Whether the part of this palette is filled with a gradient (see ``fill(of:inside:)``).
     public private(set) var paintsGradient = false
 
     indirect enum Origin: Equatable, Sendable {

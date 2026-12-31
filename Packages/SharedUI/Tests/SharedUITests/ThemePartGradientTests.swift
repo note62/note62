@@ -1,0 +1,126 @@
+import Foundation
+import SwiftUI
+import Testing
+
+@testable import SharedUI
+@testable import ThemeKit
+
+/// The gradients of the ribbon and of the right panel (`rail.bgEnd`, `inspector.bgEnd`) and the color of the window of
+/// the menu bar (`menuWindow.bg`), #1652.
+@Suite struct ThemePartGradientTests {
+    /// A theme of the app (schema 2) with these tokens.
+    private func active(_ tokens: String) throws -> ActiveTheme {
+        let json =
+            ##"{"id": "test", "name": "Test", "version": "1.0.0", "schemaVersion": 2, "appearances": ["light"], "##
+            + "\"tokens\": {\"light\": {\(tokens)}}}"
+        let theme = try ThemeParser.parse(Data(json.utf8), base: .note62, latest: Theme.builtInSchemaVersion)
+        return ActiveTheme(theme: theme, appearance: .light, accent: nil, options: [:])
+    }
+
+    private func color(_ hex: String) throws -> RGBA { try #require(RGBA(hex: hex)) }
+
+    // MARK: The ribbon and the right panel
+
+    @Test func eachPartPaintsItsOwnGradient() throws {
+        let frame = ThemePalette(
+            try active(
+                ##""rail": {"bg": "#014E48", "bgEnd": "#01302C"}, "inspector": {"bg": "#FFFFFF", "bgEnd": "#E0E8F0"}"##)
+        )
+        for (area, top, bottom) in [
+            (ThemePalette.Area.rail, "#014E48", "#01302C"), (.inspector, "#FFFFFF", "#E0E8F0"),
+        ] {
+            let part = frame.scoped(to: area)
+            #expect(part.paintsGradient && frame.hasGradient(in: area))
+            #expect(
+                part.fill(of: area, inside: frame)
+                    == .gradient(top: try color(top).color, bottom: try color(bottom).color))
+        }
+        #expect(!frame.hasSidebarGradient && !frame.hasGradient(in: .sidebar))
+        #expect(!frame.scoped(to: .sidebar).paintsGradient)
+    }
+
+    @Test(arguments: [
+        ("#FFFFFF", "#777777"), ("#777777", "#FFFFFF"), ("#014E48", "#2A6F68"), ("#101010", "#606060"),
+        ("", "#E0E8F0"), ("", "#999999"),
+    ])
+    func everyColorReadsAlongTheWholeGradient(top: String, bottom: String) throws {
+        // Without a top only the end is set: that alone makes the part a colored one.
+        let start = top.isEmpty ? "" : "\"bg\": \"\(top)\", "
+        let tokens = start + "\"bgEnd\": \"\(bottom)\""
+        let frame = ThemePalette(try active("\"rail\": {\(tokens)}, \"inspector\": {\(tokens)}"))
+        for area: ThemePalette.Area in [.rail, .inspector] {
+            let part = frame.scoped(to: area)
+            #expect(frame.isColored(area))
+            let grounds = frame.resolved.backgrounds(of: try #require(area.windowArea))
+            #expect(grounds.count == 3)
+            for entry in ThemePalette.tileSet(for: area) {
+                let ratio = ThemePalette.worstRatio(part.members[keyPath: entry.path], on: grounds)
+                #expect(ratio >= entry.minimum, "\(area) \(entry.path) on \(tokens): \(ratio)")
+            }
+            #expect(ThemePalette.worstRatio(part.members.text, on: grounds) >= Contrast.aaNormalText)
+            #expect(ThemePalette.worstRatio(part.members.dangerText, on: grounds) >= Contrast.aaNormalText)
+        }
+    }
+
+    /// The bar at the top goes on in the gradient of the sidebar, never in another one of the ribbon.
+    @Test func theTopBarOverARibbonWithItsOwnGradientIsTheTopOfTheSidebar() throws {
+        let frame = ThemePalette(
+            try active(
+                ##""sidebar": {"bg": "#D8F1F4", "bgEnd": "#CBDDF7"}, "rail": {"bg": "#014E48", "bgEnd": "#01302C"}"##))
+        let bar = frame.scoped(to: .toolbar)
+        #expect(bar.fill(of: .toolbar, inside: frame.scoped(to: .rail)) == .solid(try color("#D8F1F4").color))
+        #expect(bar.fill(of: .toolbar, inside: frame.scoped(to: .sidebar)) == .clear)
+    }
+
+    @Test func theFiveThemesHaveNoNewGradient() {
+        for theme in Theme.builtIn {
+            for appearance in Appearance.allCases where theme.supports(appearance) {
+                let frame = ThemePalette(ActiveTheme(theme: theme, appearance: appearance, accent: nil, options: [:]))
+                #expect(!frame.hasGradient(in: .inspector), "\(theme.id)")
+                #expect(frame.hasGradient(in: .rail) == frame.hasSidebarGradient, "\(theme.id)")
+            }
+        }
+    }
+
+    // MARK: The window of the menu bar
+
+    @Test func theWindowOfTheMenuBarHasTheColorOfTheTheme() throws {
+        let palettes = MenuWindowPalettes(
+            try active(
+                ##""sidebar": {"bg": "#D8F1F4", "bgEnd": "#CBDDF7", "fg": "#101010"}, "menuWindow": {"bg": "#014E48"}"##
+            ))
+        let ground = try color("#014E48")
+        #expect(palettes.fill == .solid(ground.color))
+        #expect(!palettes.window.paintsGradient)
+        #expect(palettes.window.base == ground)
+        let window = palettes.window
+        #expect(Contrast.ratio(window.members.text, ground) >= Contrast.aaNormalText)
+        #expect(Contrast.ratio(window.members.muted, ground) >= Contrast.aaLargeText)
+        #expect(Contrast.ratio(window.members.faint, ground) >= 1.5)
+        #expect(Contrast.ratio(window.members.dangerText, ground) >= Contrast.aaNormalText)
+        #expect(Contrast.ratio(window.menuWindowHeadingRGBA, ground) >= Contrast.aaNormalText)
+        // The box follows the window, not the sidebar.
+        #expect(Contrast.ratio(palettes.boxRGBA, ground) >= MenuWindowPalettes.boxMinimum)
+        #expect(Contrast.ratio(palettes.box.members.text, palettes.boxRGBA) >= Contrast.aaNormalText)
+    }
+
+    @Test func theLeftPanelDoesNotTakeTheColorOfTheWindowOfTheMenuBar() throws {
+        let plain = ThemePalette(try active(##""sidebar": {"bg": "#D8F1F4"}"##)).scoped(to: .sidebar)
+        let other = ThemePalette(try active(##""sidebar": {"bg": "#D8F1F4"}, "menuWindow": {"bg": "#014E48"}"##))
+        #expect(other.scoped(to: .sidebar).base == plain.base)
+        #expect(other.scoped(to: .sidebar).members.text == plain.members.text)
+    }
+
+    @Test func theBoxOfTheThemeIsKept() throws {
+        let palettes = MenuWindowPalettes(
+            try active(##""menuWindow": {"bg": "#014E48", "box": "#FFF4E0"}"##))
+        #expect(palettes.boxRGBA == (try color("#FFF4E0")))
+    }
+
+    /// A window of the color of the page: the box still stands out.
+    @Test func theBoxOfAWindowInTheColorOfThePageStandsOut() throws {
+        let palettes = MenuWindowPalettes(
+            try active(##""background": "#FFFFFF", "sidebar": {"bg": "#014E48"}, "menuWindow": {"bg": "#FFFFFF"}"##))
+        #expect(Contrast.ratio(palettes.boxRGBA, try color("#FFFFFF")) >= MenuWindowPalettes.boxMinimum)
+    }
+}
