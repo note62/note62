@@ -69,8 +69,10 @@ public struct RibbonMetrics: Equatable, Sendable {
     private let style: ThemeStyle
     private let isFullScreen: Bool
 
+    /// - Parameter style: the one of the theme of the window. It has no default, so that no part of the window lays
+    ///   itself out for another width than the ribbon has.
     /// - Parameter isFullScreen: the window has no traffic lights then.
-    public init(showsLabels: Bool, style: ThemeStyle = .standard, isFullScreen: Bool = false) {
+    public init(showsLabels: Bool, style: ThemeStyle, isFullScreen: Bool = false) {
         self.showsLabels = showsLabels
         self.style = style
         self.isFullScreen = isFullScreen

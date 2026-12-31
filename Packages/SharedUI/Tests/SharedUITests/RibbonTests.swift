@@ -19,13 +19,13 @@ import VaultKit
     }
 
     @Test func theMeasuresFollowTheWidth() {
-        let icons = RibbonMetrics(showsLabels: false)
+        let icons = RibbonMetrics(showsLabels: false, style: .standard)
         #expect(icons.width == 40)
         #expect(icons.sidebarHeaderLeading == 30)
         #expect(icons.tabBarLeading == 44)
         #expect(icons.windowMinWidth == 760)
 
-        let labeled = RibbonMetrics(showsLabels: true)
+        let labeled = RibbonMetrics(showsLabels: true, style: .standard)
         #expect(labeled.width == 64)
         #expect(labeled.sidebarHeaderLeading == 6)
         #expect(labeled.tabBarLeading == 20)
@@ -49,7 +49,7 @@ import VaultKit
             let unit = try #require(localization["stringUnit"] as? [String: Any])
             let text = try #require(unit["value"] as? String)
             // The selected label is the widest one.
-            let ribbon = RibbonMetrics(showsLabels: true)
+            let ribbon = RibbonMetrics(showsLabels: true, style: .standard)
             let font = NSFont.systemFont(ofSize: ribbon.labelSize, weight: .semibold)
             let width = (text as NSString).size(withAttributes: [.font: font]).width
             let scale = ["en", "cs"].contains(language) ? 1 : 0.85
