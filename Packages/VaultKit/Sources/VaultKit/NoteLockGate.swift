@@ -76,6 +76,20 @@ public final class NoteLockGate: @unchecked Sendable {
     /// Runs a write to the file at `path`, unless it is being locked (``VaultError/noteBeingLocked(_:)``): for every
     /// writer that does not go through the note API of ``Vault`` (the synchronization writes files by itself).
     public func write<T>(to path: String, _ body: () throws -> T) throws -> T {
+        try startWriting(path)
+        defer { endWriting(path) }
+        return try body()
+    }
+
+    /// Like ``write(to:_:)`` for what waits while it runs: a version of the note that goes to its history. A locking
+    /// that begins meanwhile waits for it, so what it cleans afterwards is all there is.
+    public func writing<T: Sendable>(to path: String, _ body: @Sendable () async throws -> T) async throws -> T {
+        try startWriting(path)
+        defer { endWriting(path) }
+        return try await body()
+    }
+
+    private func startWriting(_ path: String) throws {
         let key = VaultPath.normalized(path)
         condition.lock()
         if locking[key] != nil {
@@ -84,13 +98,14 @@ public final class NoteLockGate: @unchecked Sendable {
         }
         running[key, default: 0] += 1
         condition.unlock()
-        defer {
-            condition.lock()
-            let left = (running[key] ?? 1) - 1
-            running[key] = left > 0 ? left : nil
-            condition.broadcast()
-            condition.unlock()
-        }
-        return try body()
+    }
+
+    private func endWriting(_ path: String) {
+        let key = VaultPath.normalized(path)
+        condition.lock()
+        let left = (running[key] ?? 1) - 1
+        running[key] = left > 0 ? left : nil
+        condition.broadcast()
+        condition.unlock()
     }
 }

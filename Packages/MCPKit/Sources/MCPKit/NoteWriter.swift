@@ -221,16 +221,9 @@ struct NoteWriter: Sendable {
             if actor.proposalsOnly {
                 return try await propose(tool: tool, path: path, old: current, new: made.text, summary: made.summary)
             }
-            let version: String?
-            do {
-                version = try await configuration.history.preserve(
-                    path: path, data: Data((prefix + current).utf8), tool: tool, client: actor.client,
-                    protecting: protecting)
-            } catch {
-                configuration.log("history failed for \(tool): \(error)")
-                throw ToolError("The version history is not available, so the note was not changed.")
-            }
-            try await recheck(path, saved: version)
+            let version = try await keep(
+                Data((prefix + current).utf8), of: path, tool: tool, protecting: protecting,
+                otherwise: "the note was not changed")
             try Task.checkCancellation()
             let vault = vault
             let text = prefix + made.text
@@ -255,10 +248,35 @@ struct NoteWriter: Sendable {
                 + "read the note again and repeat the change.")
     }
 
+    /// Keeps the text a write is about to replace as a version of the note, before anything changes. Every tool keeps
+    /// versions only here: nothing of a note goes to the history once its locking has begun, and a locking that begins
+    /// meanwhile waits for the version and forgets it (``NoteLockGate/writing(to:_:)``).
+    func keep(
+        _ data: Data, of path: String, tool: String, protecting: [String], otherwise: String
+    ) async throws -> String? {
+        let version: String?
+        do {
+            version = try await vault.lockGate.writing(to: path) {
+                try policy.allowed(path)  // it may have been locked since it was read
+                do {
+                    return try await configuration.history.preserve(
+                        path: path, data: data, tool: tool, client: actor.client, protecting: protecting)
+                } catch {
+                    configuration.log("history failed for \(tool): \(error)")
+                    throw ToolError("The version history is not available, so \(otherwise).")
+                }
+            }
+        } catch let error as VaultError {
+            throw Self.describe(error)
+        }
+        try await recheck(path, saved: version)
+        return version
+    }
+
     /// The owner may have locked the note while its text was being kept: then the plain copy must not stay. Only a
     /// clear "locked" or "protected" forgets all the versions of the note; when the check itself fails (a folder that
     /// cannot be read) only the version just saved goes, and the write does not happen either way.
-    func recheck(_ path: String, saved version: String?) async throws {
+    private func recheck(_ path: String, saved version: String?) async throws {
         do {
             try policy.allowed(path)
         } catch let error as ToolError {

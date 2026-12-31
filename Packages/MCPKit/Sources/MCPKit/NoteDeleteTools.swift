@@ -95,16 +95,9 @@ extension NoteWriter {
                 tool: "delete_note", path: path, old: "", new: "", summary: summary, showsDiff: false)
         }
         // The text goes to the history first: when it cannot be kept, nothing is deleted.
-        let version: String?
-        do {
-            version = try await configuration.history.preserve(
-                path: path, data: Data((prefix + current).utf8), tool: "delete_note", client: actor.client,
-                protecting: [])
-        } catch {
-            configuration.log("history failed for delete_note: \(error)")
-            throw ToolError("The version history is not available, so the note was not deleted.")
-        }
-        try await recheck(path, saved: version)
+        let version = try await keep(
+            Data((prefix + current).utf8), of: path, tool: "delete_note", protecting: [],
+            otherwise: "the note was not deleted")
         try Task.checkCancellation()
         let vault = vault
         let policy = policy

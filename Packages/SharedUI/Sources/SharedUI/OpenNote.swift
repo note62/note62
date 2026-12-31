@@ -139,9 +139,9 @@ public final class OpenNote {
                     return try Self.writeKeepingFrontmatter(
                         text, expected: expected, vault: vault, path: path, last: lastFrontmatter)
                 }
-                let written = try vault.writeNote(text, to: path, ifUnchangedFrom: expected)
-                versions?.record(path: path, text: written)
-                return written
+                return try vault.writeNote(text, to: path, ifUnchangedFrom: expected) {
+                    versions?.record(path: path, text: $0)
+                }
             }
             diskReader = { DiskRead(try vault.readNote(at: path)) }
             copyWriter = { text, copyPath in try vault.createFile(Data(text.utf8), at: copyPath) }

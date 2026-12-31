@@ -108,10 +108,7 @@ extension VaultSession {
     }
 
     private func refuseRestore(of path: String) throws {
-        let files = FileManager.default
-        guard !isLockedPath(path), busyError(for: path) == nil, let url = try? vault.url(for: path),
-            files.fileExists(atPath: url.path), !files.fileExists(atPath: url.path + Vault.lockedSuffix)
-        else { throw NoteRestoreFailure.unavailable }
+        guard mayKeepReadableVersion(of: path) else { throw NoteRestoreFailure.unavailable }
     }
 
     private func restore(
