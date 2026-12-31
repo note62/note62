@@ -45,7 +45,8 @@ func copenhagenIsReadableWithoutACorrection(appearance: Appearance) throws {
         ContrastPair(.text, on: .tableHeadBG), ContrastPair(.text, on: .controlSelectedBG),
         ContrastPair(.textMuted, on: .controlBG), ContrastPair(.dateFG, on: .dateBG), ContrastPair(.tagFG, on: .tagBG),
         ContrastPair(.prominentFG, on: .prominentBG), ContrastPair(.overdueFG, on: .overdueBG),
-        ContrastPair(.calendarTodayFG, on: .calendarTodayBG),
+        ContrastPair(.calendarTodayFG, on: .calendarTodayBG), ContrastPair(.textMuted, on: .calendarEntryBG),
+        ContrastPair(.accent, on: .calendarEntryBG), ContrastPair(.accent, on: .tableHeadBG),
         ContrastPair(.inspectorFG, on: .inspectorBG, in: .inspector),
         ContrastPair(.accent, on: .inspectorBG, in: .inspector),
         ContrastPair(.inspectorTabIcon, on: .inspectorBG, in: .inspector),
@@ -67,8 +68,9 @@ func copenhagenIsReadableWithoutACorrection(appearance: Appearance) throws {
     }
 }
 
-/// The head of a table and an entry of the calendar in the preview keep the colors of the theme; nothing gives way to
-/// black or white. Lanes and cards have the colors of the frame and of the page.
+/// The head of a table and an entry of the calendar in the preview keep the colors of the theme; lanes and cards have the
+/// colors of the frame and of the page. The muted text and the accent of the light look are a shade darker there, because
+/// they have to read on the chips inside as well.
 @Test(arguments: Appearance.allCases)
 func theSurfacesOfThePreviewKeepTheColorsOfCopenhagen(appearance: Appearance) throws {
     let colors = try colors(appearance)
@@ -76,8 +78,8 @@ func theSurfacesOfThePreviewKeepTheColorsOfCopenhagen(appearance: Appearance) th
     #expect(rules.map { $0.prefix { $0 != " " } } == ["th", ".view-entry"])
     for rule in rules {
         for (name, token) in [
-            ("text", ColorToken.text), ("text-muted", .textMuted), ("accent", .accent), ("danger", .stateDangerText),
-            ("chip-priority", .syntaxPriority), ("checkbox-border", .checkboxBorder),
+            ("text", ColorToken.text), ("danger", .stateDangerText), ("chip-priority", .syntaxPriority),
+            ("checkbox-border", .checkboxBorder),
         ] {
             #expect(rule.contains("--n62-\(name): \(colors[token].css);"), "\(name) in \(rule)")
         }

@@ -35,7 +35,7 @@ extension BuiltInThemeSources {
               "state": { "dangerText": "#A82C1B" },
               "table": { "headBg": "#EAF6F4" },
               "checkbox": { "border": "#5F7C78" },
-              "calendar": { "todayFg": "background", "entryBg": "#DDF3EF" },
+              "calendar": { "todayFg": "background", "entryBg": "#E3F5F2" },
               "control": { "bg": "#E3EFED" },
               "field": { "bg": "agent.composerBg" },
               "bottomBar": { "bg": "rail.bg", "icon": "rail.icon", "iconActive": "prominent.fg", "activeBg": "prominent.bg" }

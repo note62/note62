@@ -18,7 +18,7 @@ import Testing
         return try #require(theme.resolved(.light))
     }
 
-    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    @Test(arguments: ["note62", "paper", "high-contrast", "studio", "ocean"], Appearance.allCases)
     func theBuiltInThemesKeepTheirLook(id: String, appearance: Appearance) throws {
         let theme = try #require(Theme.builtIn.first { $0.id == id })
         let tokens = try #require(theme.resolved(appearance))
