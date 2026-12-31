@@ -27,7 +27,7 @@ private func style(of piece: String, in text: String) -> TextStyle? {
         let heading = style(of: "Title", in: "# Title")
         #expect(heading?.bold == true)
         #expect(heading?.sizeScale == 1.3)
-        #expect(heading?.foreground == .text)
+        #expect(heading?.foreground == .editorHeading)
         #expect(style(of: "#", in: "# Title")?.foreground == .syntaxMarker)
         #expect(style(of: "Two", in: "## Two")?.sizeScale == 1.11)
         #expect(style(of: "Three", in: "### Three")?.sizeScale == 1.05)
@@ -68,7 +68,7 @@ private func style(of piece: String, in text: String) -> TextStyle? {
 
     @Test func tasks() {
         let open = styled("- [ ] open")
-        #expect(open.first { $0.text == "[ ]" }?.style.foreground == .syntaxMarker)
+        #expect(open.first { $0.text == "[ ]" }?.style.foreground == .checkboxBorder)
         #expect(style(of: "open", in: "- [ ] open")?.foreground == nil)
         #expect(style(of: "[@]", in: "- [@] doing")?.foreground == .accent)
         #expect(style(of: "[@]", in: "- [@] doing")?.bold == true)
