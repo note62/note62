@@ -98,6 +98,14 @@ import Testing
         #expect(gradient.scoped(to: .sidebar).barColorScheme == .dark)
     }
 
+    /// A part with the gradient paints no bar over it, so a `toolbar.bg` of its own is not what lies behind the clock.
+    @Test func overTheGradientTheSchemeIsTheOneOfItsTop() throws {
+        let palette = try palette(
+            ##""sidebar": {"bg": "#10302C", "bgEnd": "#081816"}, "toolbar": {"bg": "#F2F2F2"}"##, .dark)
+        #expect(palette.barColorScheme == .light)
+        #expect(palette.scoped(to: .sidebar).barColorScheme == .dark)
+    }
+
     /// No view sets the scheme of a bar by the appearance of the theme, and the bottom bar keeps its height.
     @Test func theAppUsesThem() throws {
         var root = URL(fileURLWithPath: #filePath)
