@@ -53,7 +53,10 @@ struct PlaceStatusLine: View {
     let network: PhoneNetwork
     @State private var notes: Int?
     @State private var words = PhoneWordCount()
-    @Environment(\.themePalette) private var palette
+    @Environment(\.themePalette) private var theme
+
+    /// The line lies on the bottom bar.
+    private var palette: ThemePalette { theme.bottomBar.palette }
 
     private struct NoteText: Equatable {
         var path: String
@@ -139,7 +142,7 @@ struct PlaceStatusLine: View {
                 AppIconView(.alert, size: 11)
                 Text(verbatim: part.text)
             }
-            .foregroundStyle(.stateDanger)
+            .foregroundStyle(theme.bottomBar.failure)
         }
     }
 }
