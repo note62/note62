@@ -13,8 +13,7 @@ APP=${1:?usage: check-ios-archive.sh <Note62.app> [version build]}
 }
 
 # The languages of the app, the source language first.
-LANGUAGES=$(sed -n 's/^    case [A-Za-z]* = "\([A-Za-z-]*\)"$/\1/p' \
-  "$(dirname "$0")/../Packages/VaultKit/Sources/VaultKit/TextLanguage.swift")
+LANGUAGES=$(python3 -I "$(dirname "$0")/check-package-strings.py" --languages)
 
 # The asset catalog of the built app, as JSON for the icon check.
 ASSETS=$(xcrun assetutil --info "$APP/Assets.car")

@@ -103,6 +103,8 @@ import VaultKit
         switch language {
         case .english: ["one", "other"]
         case .czech: ["one", "few", "many", "other"]
+        case .german: ["one", "other"]
+        case .spanish, .french: ["one", "many", "other"]
         }
     }
 
