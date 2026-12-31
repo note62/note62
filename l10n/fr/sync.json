@@ -267,7 +267,7 @@
   "Overwrite the server with the notes of this Mac. Notes only on the server are deleted for every device.": "Remplacer le contenu du serveur par les notes de ce Mac. Les notes présentes uniquement sur le serveur sont supprimées pour tous les appareils.",
   "Overwrite the server with the notes of this iPad. Notes only on the server are deleted for every device.": "Remplacer le contenu du serveur par les notes de cet iPad. Les notes présentes uniquement sur le serveur sont supprimées pour tous les appareils.",
   "Overwrite the server with the notes of this iPhone. Notes only on the server are deleted for every device.": "Remplacer le contenu du serveur par les notes de cet iPhone. Les notes présentes uniquement sur le serveur sont supprimées pour tous les appareils.",
-  "PARA hint": "Crée les dossiers Boîte de réception, Projets, Domaines, Ressources, Archives et Notes quotidiennes (nommés dans la langue de l’app) et leur attribue leurs rôles. Les dossiers existants sont conservés.",
+  "PARA hint": "Crée les dossiers Inbox, Projects, Areas, Resources, Archive et Daily Notes et leur attribue leurs rôles. Les dossiers existants sont conservés.",
   "Part of the vault cannot be read, so it is not certain which notes use the attachments. Nothing was changed. Make the folders readable and try again.": "Une partie du coffre ne peut pas être lue ; on ne sait donc pas avec certitude quelles notes utilisent les pièces jointes. Rien n’a été modifié. Rendez les dossiers lisibles et réessayez.",
   "Password": "Mot de passe",
   "Password Protection": "Protection par mot de passe",
