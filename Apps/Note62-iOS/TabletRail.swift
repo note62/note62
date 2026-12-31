@@ -102,7 +102,7 @@ struct TabletRail: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(lit ? palette.accentText : palette.muted)
+        .foregroundStyle(lit ? palette.tabletRailLit : palette.muted)
         .accessibilityLabel(Text(verbatim: item.label))
         .accessibilityValue(needsAttention ? Text("Synchronization needs attention") : Text(""))
         .accessibilityAddTraits(lit ? .isSelected : [])

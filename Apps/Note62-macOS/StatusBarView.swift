@@ -48,8 +48,8 @@ struct WindowStatusBar: View {
 
     private var panels: StatusBarPanels {
         StatusBarPanels(
-            look: look, ribbon: RibbonMetrics(showsLabels: ribbonLabels).width, sidebar: sidebarWidth,
-            inspector: inspectorWidth)
+            look: look, ribbon: RibbonMetrics(showsLabels: ribbonLabels, style: chrome.style).width,
+            sidebar: sidebarWidth, inspector: inspectorWidth)
     }
 
     /// The note whose facts the bar shows: not while a view, an attachment or the tasks cover it.

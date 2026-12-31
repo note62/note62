@@ -50,6 +50,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 /// the height of the window scroll.
 struct RibbonView: View {
     let session: VaultSession
+    let isFullScreen: Bool
     /// The section the panel shows now, docked or in the layer; `nil` while only the ribbon is visible.
     let shownSection: SidebarSection?
     /// A click on the icon of a section (`SidebarLayout.tapSection`).
@@ -63,15 +64,13 @@ struct RibbonView: View {
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(RibbonLabels.storageKey) private var showsLabels = RibbonLabels.shownByDefault
 
-    private var metrics: RibbonMetrics { RibbonMetrics(showsLabels: showsLabels) }
+    private var metrics: RibbonMetrics {
+        RibbonMetrics(showsLabels: showsLabels, style: chrome.style, isFullScreen: isFullScreen)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            // The line under the top bar runs on to the edge of the window, as the status bar does at the bottom.
-            // The bar over the ribbon has the color of the top bar of the sidebar (one band across both).
-            WindowDragArea().frame(height: WindowChrome.barHeight)
-                .overlay(alignment: .bottom) { WindowLine(palette: chrome) }
-                .chromeArea(.toolbar)
+            topBar
             GeometryReader { space in
                 ScrollView(.vertical, showsIndicators: false) {
                     // At least as high as the room, so that the last items sit at the bottom.
@@ -84,14 +83,28 @@ struct RibbonView: View {
         .frame(maxHeight: .infinity)
         .contentShape(Rectangle())
         .contextMenu { Toggle(RibbonLabels.title, isOn: $showsLabels) }
-        // The line to the sidebar starts under the traffic lights, which hang over it. It is a divider of the window
-        // (the one of the line under the top bar and of the line to the note), not a line of the rail: the rail
-        // would darken it to keep it visible on its own color.
+        // The line to the sidebar starts under the traffic lights, which hang over it, unless the ribbon runs under
+        // them. It is a divider of the window (the one of the line under the top bar and of the line to the note), not
+        // a line of the rail: the rail would darken it to keep it visible on its own color.
         .overlay(alignment: .trailing) {
-            WindowLine(.vertical, palette: palettes.frame).padding(.top, WindowChrome.barHeight)
+            WindowLine(.vertical, palette: palettes.frame)
+                .padding(.top, metrics.runsToTop ? 0 : WindowChrome.barHeight)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Ribbon"))
+    }
+
+    /// The top, where the traffic lights are. A theme may let the ribbon run up to it (`toolbar.from: sidebar`).
+    @ViewBuilder private var topBar: some View {
+        if metrics.runsToTop {
+            WindowDragArea().frame(height: WindowChrome.barHeight)
+        } else {
+            // The line under the top bar runs on to the edge of the window, as the status bar does at the bottom.
+            // The bar over the ribbon has the color of the top bar of the sidebar (one band across both).
+            WindowDragArea().frame(height: WindowChrome.barHeight)
+                .overlay(alignment: .bottom) { WindowLine(palette: chrome) }
+                .chromeArea(.toolbar)
+        }
     }
 
     private var items: some View {
@@ -175,8 +188,9 @@ struct RibbonView: View {
 }
 
 /// An item of the ribbon: the icon, with its short name under it unless the labels are off. Muted, with a hover tile;
-/// the selected one has the soft accent tile. A lit one (its note is on screen) has the accent color only: the tile
-/// stays the sign of the section shown in the panel.
+/// the selected one has the soft accent tile, or what the theme chose instead (`ribbon.item`: a stripe at the edge, or
+/// the accent color only). A lit one (its note is on screen) has the accent color only: the mark stays the sign of the
+/// section shown in the panel.
 private struct RibbonButton: View {
     let symbol: AppIcon
     /// The short name under the icon.
@@ -191,21 +205,35 @@ private struct RibbonButton: View {
     @AppStorage(RibbonLabels.storageKey) private var showsLabels = RibbonLabels.shownByDefault
     @State private var hovering = false
 
-    private var metrics: RibbonMetrics { RibbonMetrics(showsLabels: showsLabels) }
+    private var metrics: RibbonMetrics { RibbonMetrics(showsLabels: showsLabels, style: chrome.style) }
 
     private var color: Color {
-        isSelected || isLit ? chrome.accentText : (hovering ? chrome.text : chrome.muted)
+        if isSelected {
+            switch metrics.item {
+            case .tile: return chrome.accentText
+            case .stripe: return chrome.muted
+            case .plain: return chrome.ribbonLit
+            }
+        }
+        return isLit ? chrome.ribbonLit : (hovering ? chrome.text : chrome.muted)
+    }
+
+    private var tile: Color {
+        if isSelected { return metrics.item == .tile ? chrome.accentSoft : .clear }
+        return hovering ? chrome.hover : .clear
     }
 
     var body: some View {
         Button(action: action) {
             content
                 .foregroundStyle(color)
-                .background(
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
-                )
+                .background(RoundedRectangle(cornerRadius: 7).fill(tile))
                 .frame(width: metrics.width)
+                .overlay(alignment: .leading) {
+                    if isSelected, metrics.item == .stripe {
+                        Rectangle().fill(chrome.ribbonStripe).frame(width: RibbonMetrics.stripeWidth)
+                    }
+                }
                 .padding(.vertical, 1)
                 .contentShape(Rectangle())
         }
@@ -219,17 +247,17 @@ private struct RibbonButton: View {
     @ViewBuilder private var content: some View {
         if showsLabels {
             VStack(spacing: 2) {
-                AppIconView(symbol, size: 16.5)
+                AppIconView(symbol, size: metrics.iconSize)
                 Text(verbatim: item.label)
-                    .font(chrome.font(RibbonMetrics.labelSize, isSelected ? .semibold : .regular))
+                    .font(chrome.font(metrics.labelSize, isSelected ? .semibold : .regular))
                     .lineLimit(1)
                     // A font of a theme may be wider than the system one.
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(metrics.labelMinimumScale)
             }
-            .frame(width: metrics.width - 2 * RibbonMetrics.labelInset, height: 40)
+            .frame(width: metrics.itemSize.width, height: metrics.itemSize.height)
         } else {
-            AppIconView(symbol, size: 16.5)
-                .frame(width: 30, height: 30)
+            AppIconView(symbol, size: metrics.iconSize)
+                .frame(width: metrics.itemSize.width, height: metrics.itemSize.height)
         }
     }
 }

@@ -77,7 +77,7 @@ struct MainWindowView: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 RibbonView(
-                    session: session, shownSection: sidebarLayout.shownSection,
+                    session: session, isFullScreen: isFullScreen, shownSection: sidebarLayout.shownSection,
                     tapSection: tapRibbon, overlay: $overlay,
                     lockFlow: $lockFlow
                 ).chromeArea(.rail).reachesBottom(under: chrome.style.statusBar)
