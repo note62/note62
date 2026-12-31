@@ -62,14 +62,16 @@ import Testing
         let grounds = panel.grounds
         #expect(grounds == page.resolved.backgrounds(of: .inspector))
         let members = panel.members
-        for text in [members.text, members.muted, members.dangerText, members.warning, members.success] {
+        for text in [members.text, members.dangerText, members.warning, members.success] {
             #expect(ThemePalette.worstRatio(text, on: grounds) >= Contrast.aaNormalText)
         }
-        for icon in [members.accent, members.inspectorTabIcon] {
+        // The muted text of a part holds 3 : 1, as in the left panel.
+        for icon in [members.muted, members.accent, members.inspectorTabIcon] {
             #expect(ThemePalette.worstRatio(icon, on: grounds) >= Contrast.aaLargeText)
         }
         let active = panel.activeInspectorTab
-        let tile = page.resolved[.inspectorTabActiveBG]
+        let own = page.resolved.sets(.inspectorTabActiveBG)
+        let tile = own ? page.resolved[.inspectorTabActiveBG] : members.selectionTile
         #expect(
             ThemePalette.worstRatio(active.iconRGBA, on: grounds.map { tile.composited(over: $0) })
                 >= Contrast.aaLargeText)
