@@ -28,8 +28,8 @@ struct CaptureTextSheet: View {
                 // What is being written is what was sent: no edits meanwhile.
                 .disabled(model.isSaving)
                 .padding(10)
-                .background(palette.chrome, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.border))
+                .background(palette.chrome, in: palette.rect(8))
+                .overlay(palette.rect(8).stroke(palette.border))
             if let failure = model.failure {
                 Text(QuickCaptureText.message(for: failure))
                     .font(.callout)

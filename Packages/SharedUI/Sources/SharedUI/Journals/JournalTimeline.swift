@@ -122,7 +122,7 @@ private struct JournalCardView: View {
                         .overlay {
                             Image(decorative: image, scale: 1).resizable().scaledToFill()
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous))
+                        .clipShape(palette.rect(AppButtonStyle.radius))
                 }
             }
             .padding(.top, 2)

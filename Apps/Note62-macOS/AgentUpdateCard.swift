@@ -39,7 +39,7 @@ struct AgentUpdateCard: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
-                    .background(chrome.hairline.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+                    .background(chrome.hairline.opacity(0.4), in: chrome.rect(6))
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)

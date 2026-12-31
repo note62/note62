@@ -17,12 +17,15 @@ public struct AppButtonColors: Sendable {
     public var hover: Color
     /// The fill of a button that is not prominent, in place of its outline (`button: soft` of the theme).
     public var soft: Color?
+    /// The radii of the theme.
+    public var corners: ThemeStyle.Corners
     /// The font of the button at a size (the app gives the font of the theme).
     public var font: @Sendable (CGFloat, Font.Weight) -> Font
 
     public init(
         text: Color, muted: Color, accent: Color, accentText: Color, accentSoft: Color, border: Color, hover: Color,
         accentFill: Color? = nil, onAccentFill: Color = .white, soft: Color? = nil,
+        corners: ThemeStyle.Corners = .standard,
         font: @escaping @Sendable (CGFloat, Font.Weight) -> Font = { .system(size: $0, weight: $1) }
     ) {
         self.text = text
@@ -31,6 +34,7 @@ public struct AppButtonColors: Sendable {
         self.accentFill = accentFill ?? accent
         self.onAccentFill = onAccentFill
         self.soft = soft
+        self.corners = corners
         self.accentText = accentText
         self.accentSoft = accentSoft
         self.border = border
@@ -45,7 +49,7 @@ public struct AppButtonColors: Sendable {
             accentText: tokens[.dateFG].color, accentSoft: tokens[.dateBG].color, border: tokens[.border].color,
             hover: text.opacity(0.06), accentFill: tokens[.prominentBG].color,
             onAccentFill: Self.prominentLabel(tokens).color,
-            soft: tokens.style.button == .soft ? Self.softFill(tokens).color : nil)
+            soft: tokens.style.button == .soft ? Self.softFill(tokens).color : nil, corners: tokens.style.corners)
     }
 
     /// The label of the primary button: the one of the theme when it reads on the fill as it is drawn on the page, else
@@ -86,6 +90,7 @@ public struct AppButtonStyle: ButtonStyle {
     public static let height: CGFloat = 24
     /// The one button a screen is about (Unlock with Face ID) has more space inside.
     public static let roomyHeight: CGFloat = 36
+    /// In the look `standard` of the theme (`ThemeStyle.Corners`).
     public static let radius: CGFloat = 6
 
     let kind: Kind
@@ -127,7 +132,7 @@ public struct AppButtonStyle: ButtonStyle {
         }
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous)
+            let shape = colors.corners.rect(AppButtonStyle.radius)
             configuration.label
                 .font(colors.font(textSize, .medium))
                 .foregroundStyle(foreground)

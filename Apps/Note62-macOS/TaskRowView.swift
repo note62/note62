@@ -36,7 +36,7 @@ struct TaskRowView: View {
             Text(verbatim: row.noteLink.name).chromeFont(11.5).fixedSize().hidden().accessibilityHidden(true)
         }
         .padding(.horizontal, 8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? chrome.hover : .clear))
+        .background(chrome.rect(6).fill(hovering ? chrome.hover : .clear))
         .padding(.horizontal, -8)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -77,7 +77,7 @@ struct TaskRowView: View {
                 .onChange(of: edit.isActive) { _, active in if !active { editing = false } }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(RoundedRectangle(cornerRadius: 5).strokeBorder(chrome.accent, lineWidth: 1.5))
+                .background(chrome.rect(5).strokeBorder(chrome.accent, lineWidth: 1.5))
         } else {
             Text(linkedText)
                 .environment(\.openURL, OpenURLAction(handler: openTextLink))
@@ -325,7 +325,7 @@ struct TaskDueChip: View {
     /// Overdue is the pair of the theme, or the "danger" tint, composed over the background it lies on; otherwise the
     /// soft accent pair.
     @ViewBuilder private var chip: some View {
-        let shape = RoundedRectangle(cornerRadius: chrome.chipRadius(4))
+        let shape = chrome.chipRect(4)
         if isOverdue, let overdue = chrome.overdueChip {
             shape.fill(overdue.fill)
         } else if isOverdue {
@@ -347,7 +347,7 @@ struct TaskCircle: View {
     private static let corner: CGFloat = 4
 
     var body: some View {
-        let square = RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
+        let square = RoundedRectangle.checkBox(Self.corner)
         Button(action: action) {
             ZStack {
                 switch state {

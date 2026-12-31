@@ -72,7 +72,7 @@ struct MenuWindowSearchArea<Content: View>: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 32)
-        .background(RoundedRectangle(cornerRadius: 8).fill(box.areaBackground))
+        .background(chrome.rect(8).fill(box.areaBackground))
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
     }
@@ -182,7 +182,7 @@ private struct MenuWindowSelection: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, 8)
-            .background(RoundedRectangle(cornerRadius: 6).fill(isSelected ? chrome.hover : .clear))
+            .background(chrome.rect(6).fill(isSelected ? chrome.hover : .clear))
             .padding(.horizontal, -8)
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(isSelected ? .isSelected : [])

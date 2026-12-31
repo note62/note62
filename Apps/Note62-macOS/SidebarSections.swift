@@ -315,7 +315,7 @@ struct SidebarFooterRow<Title: View, Trailing: View>: View {
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? chrome.hover : .clear))
+        .background(chrome.rect(6).fill(hovering ? chrome.hover : .clear))
         .contentShape(Rectangle())
     }
 }

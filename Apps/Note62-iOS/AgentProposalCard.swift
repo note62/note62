@@ -9,6 +9,7 @@ struct AgentProposalCard: View {
     let problem: ProposalProblem?
     let isBusy: Bool
     let model: AgentPanelModel
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,8 +20,8 @@ struct AgentProposalCard: View {
             footer
         }
         .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(.separator)))
+        .clipShape(palette.rect(12))
+        .overlay(palette.rect(12).strokeBorder(Color(.separator)))
         .accessibilityElement(children: .contain)
     }
 
