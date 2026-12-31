@@ -76,6 +76,7 @@ struct AgentTranscriptView: View {
 
 private struct AgentUserMessage: View {
     let entry: AgentChatEntry
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         if case .user(let text, let note, let selection) = entry.kind {
@@ -84,7 +85,7 @@ private struct AgentUserMessage: View {
                     .padding(.horizontal, 13)
                     .padding(.vertical, 9)
                     .foregroundStyle(.white)
-                    .background(.tint, in: RoundedRectangle(cornerRadius: 16))
+                    .background(.tint, in: palette.rect(16))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.leading, 40)
@@ -142,6 +143,7 @@ private struct AgentStepLineView: View {
 private struct AgentEntryView: View {
     let entry: AgentChatEntry
     let model: AgentPanelModel
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         switch entry.kind {
@@ -168,7 +170,7 @@ private struct AgentEntryView: View {
                 .font(.footnote).foregroundStyle(.stateDanger)
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.stateDanger.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                .background(.stateDanger.opacity(0.1), in: palette.rect(10))
         case .notice(let notice):
             Text(AgentTexts.text(of: notice)).font(.footnote).foregroundStyle(.secondary)
         }

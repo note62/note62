@@ -237,7 +237,7 @@ private struct TabItemView: View {
                     }
                     // The line on the top edge (`tab.active.indicator`): transparent unless the theme sets it. It fades
                     // out in the round top corners.
-                    .overlay { TabTopLine(color: chrome.parts.tabActiveIndicator) }
+                    .overlay { TabTopLine(color: chrome.parts.tabActiveIndicator, radius: chrome.radius(8)) }
                     .padding(.bottom, -1)
             } else if hovering {
                 UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(chrome.hover)

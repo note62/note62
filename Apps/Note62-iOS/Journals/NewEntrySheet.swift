@@ -158,6 +158,7 @@ struct NewEntrySheet: View {
 /// A picked photo in small, or a picked text.
 private struct PickContent: View {
     let content: JournalEntryDraft.Pick.Content
+    @Environment(\.themePalette) private var palette
     @State private var thumbnail: UIImage?
 
     var body: some View {

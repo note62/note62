@@ -66,7 +66,12 @@ extension ThemePalette {
 
     /// The corner of a chip that has `radius` by itself: a theme may make all of them capsules (a radius larger than
     /// half of the height is one).
-    public func chipRadius(_ radius: CGFloat) -> CGFloat { style.chips == .capsule ? 100 : radius }
+    public func chipRadius(_ radius: CGFloat) -> CGFloat { style.chips == .capsule ? 100 : self.radius(radius) }
+
+    /// The shape of a chip that is `radius` points without a value in the theme.
+    public func chipRect(_ radius: CGFloat) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: chipRadius(radius), style: .continuous)
+    }
 }
 
 /// A button for a new note or a new task as the theme wants it: its icon on the prominent color, or as its neighbors
@@ -74,7 +79,7 @@ extension ThemePalette {
 public struct NewButtonIcon<Plain: View>: View {
     private let pair: ThemePalette.Pair?
     private let size: CGFloat
-    private let radius: CGFloat
+    private let shape: RoundedRectangle
     private let icon: AnyView
     private let plain: Plain
     @Environment(\.isEnabled) private var isEnabled
@@ -84,7 +89,7 @@ public struct NewButtonIcon<Plain: View>: View {
     ) {
         pair = palette.newButton
         self.size = size
-        self.radius = radius
+        shape = palette.rect(radius)
         self.icon = AnyView(icon)
         self.plain = plain()
     }
@@ -94,7 +99,7 @@ public struct NewButtonIcon<Plain: View>: View {
             icon
                 .foregroundStyle(pair.label)
                 .frame(width: size, height: size)
-                .background(pair.fill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .background(pair.fill, in: shape)
                 .opacity(isEnabled ? 1 : 0.4)
                 .contentShape(Rectangle())
         } else {

@@ -42,8 +42,8 @@ public enum ThemeCSS {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// What the theme sets of the states and the chips. A theme that sets none has no such variable, and the
-    /// stylesheet keeps its own values.
+    /// What the theme sets of the states, the chips and the corners. A theme that sets none has no such variable, and
+    /// the stylesheet keeps its own values.
     private static func stateVariables(_ tokens: ResolvedTokens) -> [String] {
         var lines: [String] = []
         if tokens.sets(.stateDangerText) { lines.append("--n62-danger: \(tokens[.stateDangerText].css);") }
@@ -52,6 +52,9 @@ public enum ThemeCSS {
             lines.append("--n62-overdue-fg: \(tokens[.overdueFG].css);")
         }
         if tokens.style.chips == .capsule { lines.append("--n62-chip-radius: 999px;") }
+        if tokens.style.corners != .standard {
+            lines.append("--n62-corners: \(formatNumber(tokens.style.corners.scale));")
+        }
         return lines
     }
 

@@ -352,6 +352,7 @@ jobs:
           scripts/check-document-types.sh
           scripts/check-test-defaults.sh
           scripts/check-state-colors.sh
+          scripts/check-corners.sh
 
       - name: Save cache
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
