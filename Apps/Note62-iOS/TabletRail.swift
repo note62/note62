@@ -110,7 +110,7 @@ struct TabletRail: View {
             .frame(width: width - 4)
             .frame(minHeight: TabletRailMetrics.minItemHeight + (showsLabels ? 8 : 0))
             .background {
-                if active, let tile = colors.tile { RoundedRectangle(cornerRadius: 8).fill(tile) }
+                if active, let tile = colors.tile { palette.rect(8).fill(tile) }
             }
             .overlay(alignment: .leading) {
                 // At the edge of the rail, which the item does not reach.
