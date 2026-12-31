@@ -106,6 +106,23 @@ func whatTheReaderDoesNotKnowIsNotAllowed(css: String) {
     }
 }
 
+/// The reader looks at all brackets around a token, so their number is limited: the time grows with the size only.
+@Test func deepNestingIsRefusedAtOnce() {
+    func nested(_ depth: Int, _ opener: String, _ closer: String) -> String {
+        String(repeating: opener, count: depth) + String(repeating: closer, count: depth)
+    }
+    for (opener, closer) in [("calc(", ")"), ("(", ")"), ("[", "]"), ("{", "}")] {
+        let limit = PreviewCSSReader.maxDepth
+        #expect(PreviewCSSReader.problem(in: nested(limit, opener, closer)) == nil, "\(opener)")
+        for depth in [limit + 1, 100_000] {
+            let problem = PreviewCSSReader.problem(in: nested(depth, opener, closer))
+            #expect(problem == PreviewCSSProblem(line: 1, reason: .notUnderstood(opener)), "\(opener) \(depth)")
+        }
+    }
+    // Many brackets beside each other are no nesting.
+    #expect(PreviewCSSReader.problem(in: String(repeating: "p{width:calc((1px))}", count: 20_000)) == nil)
+}
+
 @Test func randomCSSNeverCrashesTheReader() {
     let parts = [
         "url(", "\"", "'", ")", "(", "{", "}", "[", "]", "\\", "\n", "/*", "*/", "@", "import", "#", "u+", "a", "1",

@@ -51,6 +51,10 @@ struct PreviewCSSReader {
         }
     }
 
+    /// The most brackets inside each other. Every token looks at the ones around it, so without a limit a small file
+    /// could keep the app busy for minutes.
+    static let maxDepth = 100
+
     private let text: [Unicode.Scalar]
     private var position = 0
     /// The brackets around the current token.
@@ -112,9 +116,9 @@ struct PreviewCSSReader {
 
     private mutating func readBracket(_ bracket: Unicode.Scalar) throws(Reason) {
         switch bracket {
-        case "(": push(.parenthesis)
-        case "[": push(.square)
-        case "{": push(.curly)
+        case "(": try push(.parenthesis)
+        case "[": try push(.square)
+        case "{": try push(.curly)
         case ")": try close(.parenthesis)
         case "]": try close(.square)
         default: try close(.curly)
@@ -134,7 +138,10 @@ struct PreviewCSSReader {
         }
     }
 
-    private mutating func push(_ opener: Opener) {
+    private mutating func push(_ opener: Opener) throws(Reason) {
+        guard open.count < Self.maxDepth else {
+            throw .notUnderstood(opener == .square ? "[" : opener == .curly ? "{" : opener.name + "(")
+        }
         open.append(opener)
         position += 1
     }
@@ -168,7 +175,7 @@ struct PreviewCSSReader {
             position += 1
             try readAddress(allowsUnquoted: name == "url")
         } else {
-            push(.function(name))
+            try push(.function(name))
         }
     }
 
