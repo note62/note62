@@ -86,6 +86,8 @@ extension ThemePalette {
         var selectedText: RGBA
         var selectedTile: RGBA
         var selectedMinimum: Double
+        /// The text of the selected state is drawn on its tile only and need not hold on the part itself.
+        var selectedOnTileOnly = false
         /// A part whose own background is no longer the frame always gets its own hover tile.
         var alwaysOwnHover = false
         /// What the part is drawn over (see ``ThemePalette/parentBackground(of:)``); the page when not given.
@@ -113,7 +115,9 @@ extension ThemePalette {
                 muted: tokens[.railIcon],
                 own: [.railBG, .railBGEnd, .railIcon, .railIconActive, .railActiveBG, .sidebarBGEnd],
                 selectedText: tokens[.railIconActive],
-                selectedTile: tokens[.railActiveBG], selectedMinimum: Contrast.aaLargeText)
+                selectedTile: tokens[.railActiveBG], selectedMinimum: Contrast.aaLargeText,
+                // What the ribbon draws without the tile has a color of its own (`ribbonLit`).
+                selectedOnTileOnly: defined.contains(.railActiveBG))
         case .sidebar:
             return AreaSpec(
                 background: tokens[.sidebarBG], foreground: tokens[.sidebarFG], text: tokens[.sidebarFG],
@@ -211,13 +215,13 @@ extension ThemePalette {
 
     static func resolveState(
         options: [(tile: RGBA, foreground: RGBA)], minimum: Double, on grounds: [RGBA], fallback: RGBA,
-        alsoOnTile: [(color: RGBA, minimum: Double)] = []
+        alsoOnTile: [(color: RGBA, minimum: Double)] = [], onTileOnly: Bool = false
     ) -> (tile: RGBA, foreground: RGBA) {
         for option in options {
             let tiles = grounds.map { option.tile.composited(over: $0) }
             let extras = alsoOnTile.allSatisfy { worstRatio($0.color, on: tiles) >= $0.minimum }
             let reads =
-                worstRatio(option.foreground, on: grounds) >= minimum
+                (onTileOnly || worstRatio(option.foreground, on: grounds) >= minimum)
                 && worstRatio(option.foreground, on: tiles) >= minimum
             if reads && extras { return option }
         }
@@ -260,7 +264,7 @@ extension ThemePalette {
         let themeSelection = part.alwaysOwnHover ? [] : [(tile: part.selectedTile, foreground: part.selectedText)]
         let selectionState = Self.resolveState(
             options: themeSelection + ownTiles([0.12, 0.06, 0.03]).map { (tile: $0, foreground: foreground) },
-            minimum: part.selectedMinimum, on: grounds, fallback: foreground)
+            minimum: part.selectedMinimum, on: grounds, fallback: foreground, onTileOnly: part.selectedOnTileOnly)
         let fill = [accent, foreground].first { ratio($0) >= Contrast.aaLargeText } ?? foreground
         let fillBase = fill.composited(over: background)
         let labels = [RGBA.white, RGBA.black]
