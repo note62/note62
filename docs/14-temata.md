@@ -122,15 +122,15 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 | `ribbon.item` | `tile`, `stripe`, `plain` | `tile` | the active item of the ribbon, of the rail of the iPad and of the bottom bar of the iPhone |
 | `toolbar.from` | `rail`, `sidebar` | `rail` | Mac: the band at the top starts over the ribbon, or beside it |
 | `statusBar` | `full`, `besideRibbon`, `panels` | `full` | Mac: one band under everything, one beside the ribbon, or a part under each panel ([09](09-gui.md#status-bar-mac-1645)) |
-| `selection` | `tile`, `stripe`, `full` | `tile` | the selected row of a list |
+| `selection` | `tile`, `stripe`, `full` | `tile` | the selected row of a list and of the tree |
 | `tab` | `sheet`, `underline`, `pill` | `sheet` | Mac: the active tab |
 | `corners` | `square`, `small`, `standard`, `round` | `standard` | the radii of the app and of the preview |
-| `lines` | `none`, `hairline`, `strong` | `hairline` | the lines between the parts of the window |
+| `lines` | `none`, `hairline`, `strong` | `hairline` | the lines between the parts of the window; `strong` is 1 pt |
 | `button` | `outline`, `soft` | `outline` | buttons that are not prominent |
 | `newButton` | `plain`, `filled` | `plain` | the button for a new note or a new task |
 | `chips` | `rounded`, `capsule` | `rounded` | dates and tags; `rounded` is the shape each place has today |
 | `callout` | `frame`, `stripe` | `frame` | callouts |
-| `rowHeight` | 22 to 28 pt | 24 | Mac: rows of the left panel |
+| `rowHeight` | 22 to 28 pt | 24 | Mac: rows of the left panel; a row with two lines (Favorites, Recent) is 12 pt higher |
 
 ```json
 "schemaVersion": 2,
@@ -142,6 +142,9 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 - **`rail.activeBg` with `rail.iconActive`** is a pair: the text has to read on its tile, not on the ribbon, so dark text on a light tile works on a dark ribbon. What has no tile (Home and Today while their note is open, `plain`) takes `rail.iconActive` when it reads on the ribbon, else `rail.activeBg`, else the accent.
 - **`style` needs `"schemaVersion": 2`.** Without it the theme would work here and fail in an older app for no visible reason.
 - **A newer schema** is refused with one message (“this theme needs a newer Note62”), before any other key is checked.
+- **`selection`** (`RowTile`): `stripe` is the tile with a stripe of 3 pt at the leading edge in `tree.selection.stripe`; where that color does not show on the tile (3 : 1), the stripe has the color of the text of the row. `full` runs from edge to edge of the panel, without corners. The pointer over a row has the shape of the selection. The results in the menu bar window keep their tile.
+- **`tab`:** `sheet` is the surface of the note with `tab.active.bg`. `underline` and `pill` lie on the bar of the tabs, so they do not use `tab.active.bg` and `tab.active.fg`: `underline` has the text of the bar and a line of 3 pt in `tab.active.indicator` (without the token the accent) at the bottom, `pill` the colors of the selected row (`tree.selection.bg`, `tree.selection.fg`) and no indicator.
+- **`lines`** (`WindowLine`) draws the lines beside the ribbon and the panels, under their headers and the tabs, around the active sheet, over the status bar and the footer of the left panel, and between the editor and the preview; on the iPhone and the iPad the lines of the bars, of the rail and of the columns. The lines in lists, tables, grids, fields and dialogs stay. With Increase Contrast `none` is drawn as `hairline`.
 - **The person wins over the theme:** larger text, Increase Contrast and a narrow window limit these values when the window is drawn. No value changes the size of a touch target on the iPhone and the iPad.
 - **The status bar** (#1646): in `besideRibbon` and `panels` the ribbon reaches the bottom edge of the window. In `panels` the tokens `statusBar.*` are not used: the part under the left panel has the colors of `sidebar`, the middle of `noteBar` (with the note surface) and the part under the right panel of `inspector`. The texts have the muted color of the panel where it reads (4.5 : 1), else its text color. The gradient of the left panel ends at the bottom edge like the one of the ribbon, in `panels` the gradient of the right panel too; the parts of the bar show it.
 

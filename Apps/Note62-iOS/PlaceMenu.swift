@@ -79,7 +79,7 @@ struct PlaceMenuPanel: View {
                 panel
                     .frame(width: min(320, proxy.size.width * 0.85))
                     .background(palette.chrome.ignoresSafeArea())
-                    .overlay(alignment: .trailing) { ThinDivider(.vertical, palette: palette).ignoresSafeArea() }
+                    .overlay(alignment: .trailing) { WindowLine(.vertical, palette: palette).ignoresSafeArea() }
                     .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)
                     .accessibilityAction(.escape, close)
