@@ -188,13 +188,14 @@ public struct NoteAccess: Sendable {
     }
 
     /// Normalizes a folder argument: no leading or trailing slashes, no `.` or `..`. The empty string is the root.
+    /// What is in the vault in the other Unicode form is returned as the disk spells it.
     func folder(_ argument: String?) throws -> String {
         guard let argument else { return "" }
         let parts = VaultPath.components(argument)
         if parts.contains(".") || parts.contains("..") {
             throw ToolError("Invalid folder: '..' and '.' are not allowed.")
         }
-        return parts.joined(separator: "/")
+        return vault.existingSpelling(of: parts.joined(separator: "/"))
     }
 
     /// Normalizes the path of a note argument.

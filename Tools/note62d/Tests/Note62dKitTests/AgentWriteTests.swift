@@ -216,6 +216,12 @@ struct AgentWriteHistoryTests {
         #expect(after.contains { $0.reason == .beforeRestore })
         _ = try await history.restore("Plán.md", versionID: after.first { $0.reason == .beforeRestore }?.id)
         #expect(try env.text("Plán.md").contains("- další"))
+
+        // A path typed in the other Unicode form is the same note, no second one is made beside it.
+        try await history.restore("Plán.md".decomposedStringWithCanonicalMapping, versionID: versionID)
+        #expect(try env.text("Plán.md") == original)
+        let names = try FileManager.default.contentsOfDirectory(atPath: env.root.path)
+        #expect(names.filter { $0 == "Plán.md" }.count == 1)
     }
 
     @Test func theHistoryIsOutsideTheVaultAndSurvivesARebuiltIndex() async throws {

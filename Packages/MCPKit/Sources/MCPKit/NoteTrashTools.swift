@@ -47,7 +47,7 @@ extension NoteWriter {
         }
         let path = try resolveExisting(requested, notFound: "Note not found: \(requested)")
         if VaultPath.isDescendant(path, of: folder) { throw ToolError("The note is in the archive already.") }
-        let target = VaultPath.join(folder, VaultPath.name(of: path))
+        let target = VaultPath.join(vault.existingSpelling(of: folder), VaultPath.name(of: path))
         return try await move(from: path, to: target, updateLinks: true, tool: "archive_note")
     }
 }
@@ -124,7 +124,9 @@ extension NoteWriter {
         do {
             restored = try await configuration.serializer.exclusively {
                 try Task.checkCancellation()
-                return try vault.restoreFromTrash(item.trashPath, near: item.originalPath) { path in
+                // The folder may have been made again in the other Unicode form.
+                let place = vault.existingSpelling(of: item.originalPath)
+                return try vault.restoreFromTrash(item.trashPath, near: place) { path in
                     try policy.allowed(path)
                     // A name that is the same with another letter case or Unicode spelling is taken as well.
                     return try policy.entries(like: path).isEmpty

@@ -343,7 +343,7 @@ struct NoteWriter: Sendable {
         tool: String, path: String, destination: String? = nil, old: String, new: String, summary: String,
         showsDiff: Bool = true
     ) async throws -> WriteDone {
-        let inbox = vault.folder(for: .inbox) ?? configuration.inboxFolder
+        let inbox = vault.existingSpelling(of: vault.folder(for: .inbox) ?? configuration.inboxFolder)
         try policy.allowed(inbox + "/x.md")
         let now = configuration.notes.clock()
         var calendar = Calendar(identifier: .gregorian)

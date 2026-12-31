@@ -237,7 +237,7 @@ public struct VaultHistory: Sendable {
     /// log like a write of a tool, with the token name `cli`.
     @discardableResult
     public func restore(_ path: String, versionID: String? = nil) async throws -> HistoryVersion {
-        let clean = VaultPath.components(path).joined(separator: "/")
+        let clean = vault.existingSpelling(of: VaultPath.components(path).joined(separator: "/"))
         do {
             try WriteGuard(vault: vault, excludedFolders: excluded).check(clean)
         } catch let error as ToolError {
