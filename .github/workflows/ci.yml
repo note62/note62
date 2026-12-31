@@ -109,6 +109,8 @@ jobs:
         run: |
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-check-package-strings.py
           python3 -B scripts/check-package-strings.py
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-l10n.py
+          python3 -B scripts/l10n.py check
 
   macos:
     name: macOS (build, test, lint)

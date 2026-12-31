@@ -36,6 +36,7 @@ Tento adresář je podrobný návrh aplikace. Číslované dokumenty níže jsou
 | [21 – Ověření před zkušebním provozem](21-overeni-pred-zkusebnim-provozem.md) | Scénáře bezpečnosti dat, zamčené poznámky, měření výkonu na vaultu 5 000 a 20 000 poznámek, jak měření opakovat |
 | [22 – Tabulky](22-tabulky.md) | Skryté pokyny tabulek v HTML komentáři (typy, formáty, řazení, souhrny), tabulky ze souborů CSV, rozdělení na issues |
 | [23 – Dobrovolná podpora](23-podpora.md) | Výzva v aplikaci, preference a synchronizace, web jako místo plateb, akceptační testy, otevřené otázky, rozdělení na issues |
+| [24 – Translations](24-preklady.md) | Files of a language in `l10n/`, `scripts/l10n.py`, adding a language, new and changed texts |
 
 ## Rozhodnuto
 
