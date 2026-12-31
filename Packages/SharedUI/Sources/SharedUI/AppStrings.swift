@@ -1,13 +1,15 @@
 import Foundation
+import VaultKit
 
 // Texts that both apps show. They are looked up in the string catalog of the app (`String(localized:)` uses the
 // main bundle), so each app translates them.
 
 extension WelcomeNote {
-    /// The sample note of a new vault in the language of the app.
-    public static func localized() -> WelcomeNote {
+    /// The sample note of a new vault: the text in the language of the app, the file name by the rule of names in a
+    /// vault (``TextLanguage/vaultName(en:cs:)``).
+    public static func localized(in language: TextLanguage = .ofApp) -> WelcomeNote {
         WelcomeNote(
-            fileName: String(localized: "welcome.note.fileName"),
+            fileName: language.vaultName(en: "Welcome to Note62.md", cs: "Vítej v Note62.md"),
             text: String(localized: "welcome.note.body"))
     }
 }

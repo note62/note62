@@ -41,7 +41,7 @@ struct HomePageSection: View {
             LabeledContent("Home Page") {
                 AppPopup(
                     options: [
-                        (HomePageKind.none, Text("None").italic()),
+                        (HomePageKind.none, Text("homePage.none").italic()),
                         (HomePageKind.dailyNote, Text("Today’s Daily Note")),
                         (HomePageKind.note, Text("Note…")),
                     ], selection: kind)

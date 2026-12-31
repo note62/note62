@@ -30,7 +30,9 @@ struct ViewStatusItems: View {
     }
 
     @ViewBuilder private func calendarItems(_ calendar: CalendarSummary) -> some View {
-        Text(verbatim: Self.monthName(calendar.month) + ":")
+        Text(
+            verbatim: String(
+                localized: "calendar.monthTotals", defaultValue: "\(Self.monthName(calendar.month)):"))
         Text("\(calendar.tasks) tasks")
         if calendar.overdue > 0 {
             StatusItemButton(

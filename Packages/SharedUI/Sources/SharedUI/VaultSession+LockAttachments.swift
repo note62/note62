@@ -534,15 +534,18 @@ extension VaultSession {
                 name: VaultPath.name(of: uncovered),
                 message: String(
                     localized:
-                        "An interrupted lock did not finish: an attachment was added or shared meanwhile, so the note stays as it is."
+                        "Protecting a note was interrupted and did not finish: an attachment was added or is now used in another note too, so the note stays as it is."
                 ))
         }
         if let readable = result.readable.first {
             attachmentFailure = AttachmentFailure(
                 name: VaultPath.name(of: readable),
                 message: String(
-                    localized:
-                        "An interrupted lock could not protect this attachment, so it stays readable. Lock the note again to retry."
+                    localized: """
+                        Protecting a note was interrupted and this attachment could not be encrypted, so it stays \
+                        readable. To try again, protect the note with a password. If it is protected already, remove \
+                        its protection first.
+                        """
                 ))
         }
         if let kept = result.kept.first {

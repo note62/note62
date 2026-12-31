@@ -55,6 +55,8 @@
   "Unchecked %@ for %@": "Unchecked %1$@ for %2$@",
   "Unchecking %@ for %@": "Unchecking %1$@ for %2$@",
   "When Note62 Starts hint": "Reopening brings back the vault you used last with its tabs as you left them; the home page does not open by itself. With the home page, that vault shows only that page, not the last tabs; if the page cannot be opened, the tabs are reopened. An empty window shows your vaults.",
+  "agent.limitDetails": "%1$@: %2$@",
+  "homePage.none": "None",
   "package.error.archiveTooLarge": "The archive is too large (at most 1 MiB).",
   "package.error.corrupted": "The content of \"%@\" does not match its checksum; the archive is corrupted.",
   "package.error.duplicateEntry": "The archive contains the entry %@ more than once.",
