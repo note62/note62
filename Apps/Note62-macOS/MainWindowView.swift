@@ -80,7 +80,7 @@ struct MainWindowView: View {
                     session: session, shownSection: sidebarLayout.shownSection,
                     tapSection: tapRibbon, overlay: $overlay,
                     lockFlow: $lockFlow
-                ).chromeArea(.rail)
+                ).chromeArea(.rail).reachesBottom(under: chrome.style.statusBar)
                 if sidebarVisible {
                     SidebarView(
                         session: session, model: model, section: sidebarSection, width: clampedSidebarWidth,
@@ -120,7 +120,7 @@ struct MainWindowView: View {
                 inspectorTab = card
                 agentPanelVisible = true
             }
-            .chromeArea(.statusBar)
+            .modifier(StatusBarBand())
         }
         .background { WindowChrome(isFullScreen: $isFullScreen).allowsHitTesting(false) }
         .background(chrome.background)

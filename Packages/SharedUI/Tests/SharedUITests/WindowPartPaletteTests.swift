@@ -311,7 +311,7 @@ import ThemeKit
         "background", "chrome",
         // Not a color of the window around the editor, or not drawn in any part: the font, the task rows (only on
         // the page), the diff colors (pairs that carry their own background, on the cards of the page).
-        "uiFont", "priority", "tag", "addedBackground", "addedText", "removedBackground", "removedText",
+        "uiFont", "style", "priority", "tag", "addedBackground", "addedText", "removedBackground", "removedText",
         // The tokens the views read directly: `adjustedParts`, checked below.
         "parts",
         // The inner state of the palette.
