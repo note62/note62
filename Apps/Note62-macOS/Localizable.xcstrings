@@ -1840,7 +1840,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fotos hinzufügen …"
+            "value": "Fotos hinzufügen …"
           }
         },
         "en": {
@@ -2252,7 +2252,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tag ändern …"
+            "value": "Tag ändern …"
           }
         },
         "en": {
@@ -3248,7 +3248,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tagebucheinstellungen …"
+            "value": "Tagebucheinstellungen …"
           }
         },
         "es": {
@@ -3782,7 +3782,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neue Gewohnheit …"
+            "value": "Neue Gewohnheit …"
           }
         },
         "en": {
@@ -6572,7 +6572,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notizen und Aufgaben suchen …"
+            "value": "Notizen und Aufgaben suchen …"
           }
         },
         "en": {
@@ -9154,7 +9154,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neue Vorlage …"
+            "value": "Neue Vorlage …"
           }
         },
         "en": {
@@ -9222,7 +9222,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als Vorlage sichern …"
+            "value": "Als Vorlage sichern …"
           }
         },
         "en": {
@@ -9970,7 +9970,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erledigte und abgebrochene Aufgaben löschen …"
+            "value": "Erledigte und abgebrochene Aufgaben löschen …"
           }
         },
         "en": {
@@ -11905,7 +11905,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Git-Zugriff erlauben …"
+            "value": "Git-Zugriff erlauben …"
           }
         },
         "en": {
@@ -12109,7 +12109,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchronisierung wird auf den neuesten Stand gebracht und der neue Speicherort geprüft …"
+            "value": "Synchronisierung wird auf den neuesten Stand gebracht und der neue Speicherort geprüft …"
           }
         },
         "en": {
@@ -12177,7 +12177,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neuer Speicherort wird mit diesem Mac verglichen …"
+            "value": "Neuer Speicherort wird mit diesem Mac verglichen …"
           }
         },
         "en": {
@@ -12993,7 +12993,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vorhandenen Vault verschlüsseln …"
+            "value": "Vorhandenen Vault verschlüsseln …"
           }
         },
         "en": {
@@ -14265,7 +14265,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Namen und Inhalte werden auf diesem Mac verschlüsselt, bevor sie gesendet werden. Der Server kann sie also nicht lesen. Ein neuer Vault wird auf einem leeren Server eingerichtet. Ein Vault, der bereits auf einem Server liegt, wird auf einen neuen, leeren Speicherort umgestellt („Vorhandenen Vault verschlüsseln …“); die alten Daten bleiben unverändert, wo sie sind. Aktualisieren Sie zuerst Note62 auf allen Ihren Geräten und nehmen Sie die Einrichtung nur auf einem Gerät vor. Verwenden Sie mindestens 12 Zeichen, zum Beispiel einen Satz aus mehreren Wörtern."
+            "value": "Namen und Inhalte werden auf diesem Mac verschlüsselt, bevor sie gesendet werden. Der Server kann sie also nicht lesen. Ein neuer Vault wird auf einem leeren Server eingerichtet. Ein Vault, der bereits auf einem Server liegt, wird auf einen neuen, leeren Speicherort umgestellt („Vorhandenen Vault verschlüsseln …“); die alten Daten bleiben unverändert, wo sie sind. Aktualisieren Sie zuerst Note62 auf allen Ihren Geräten und nehmen Sie die Einrichtung nur auf einem Gerät vor. Verwenden Sie mindestens 12 Zeichen, zum Beispiel einen Satz aus mehreren Wörtern."
           }
         },
         "en": {
@@ -15047,7 +15047,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wiederherstellungsschlüssel entfernen …"
+            "value": "Wiederherstellungsschlüssel entfernen …"
           }
         },
         "en": {
@@ -15115,7 +15115,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopie auf dem Server ersetzen …"
+            "value": "Kopie auf dem Server ersetzen …"
           }
         },
         "en": {
@@ -15795,7 +15795,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wechsel zum neuen Speicherort …"
+            "value": "Wechsel zum neuen Speicherort …"
           }
         },
         "en": {
@@ -18939,7 +18939,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auswählen …"
+            "value": "Auswählen …"
           }
         },
         "en": {
@@ -19075,7 +19075,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fortfahren mit …"
+            "value": "Fortfahren mit …"
           }
         },
         "en": {
@@ -25691,7 +25691,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Ansicht wurde seit dem Öffnen an anderer Stelle geändert. Mit „Sichern unter …“ behalten Sie diese Version."
+            "value": "Die Ansicht wurde seit dem Öffnen an anderer Stelle geändert. Mit „Sichern unter …“ behalten Sie diese Version."
           }
         },
         "en": {
@@ -25725,7 +25725,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Ansicht wurde an anderer Stelle gelöscht oder umbenannt. Mit „Sichern unter …“ sichern Sie sie erneut."
+            "value": "Die Ansicht wurde an anderer Stelle gelöscht oder umbenannt. Mit „Sichern unter …“ sichern Sie sie erneut."
           }
         },
         "en": {
@@ -25895,7 +25895,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Datei der Ansicht kann nicht gelesen werden. Mit „Sichern unter …“ ersetzen Sie sie."
+            "value": "Die Datei der Ansicht kann nicht gelesen werden. Mit „Sichern unter …“ ersetzen Sie sie."
           }
         },
         "en": {
@@ -27017,7 +27017,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Den Agenten fragen …"
+            "value": "Den Agenten fragen …"
           }
         },
         "en": {
@@ -28033,7 +28033,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fälligkeit ändern …"
+            "value": "Fälligkeit ändern …"
           }
         },
         "en": {
@@ -28271,7 +28271,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Links werden geändert …"
+            "value": "Links werden geändert …"
           }
         },
         "en": {
@@ -28407,7 +28407,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird geprüft …"
+            "value": "Wird geprüft …"
           }
         },
         "en": {
@@ -29087,7 +29087,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Befehlspalette …"
+            "value": "Befehlspalette …"
           }
         },
         "en": {
@@ -29629,7 +29629,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neuen Vault erstellen …"
+            "value": "Neuen Vault erstellen …"
           }
         },
         "en": {
@@ -29731,7 +29731,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wiederherstellungsschlüssel erstellen …"
+            "value": "Wiederherstellungsschlüssel erstellen …"
           }
         },
         "en": {
@@ -31465,7 +31465,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als HTML exportieren …"
+            "value": "Als HTML exportieren …"
           }
         },
         "en": {
@@ -31533,7 +31533,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als PDF exportieren …"
+            "value": "Als PDF exportieren …"
           }
         },
         "en": {
@@ -31601,7 +31601,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als Word exportieren …"
+            "value": "Als Word exportieren …"
           }
         },
         "en": {
@@ -33029,7 +33029,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bedeutung und Anhänge werden indiziert …"
+            "value": "Bedeutung und Anhänge werden indiziert …"
           }
         },
         "en": {
@@ -33063,7 +33063,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vault wird indiziert …"
+            "value": "Vault wird indiziert …"
           }
         },
         "en": {
@@ -33097,7 +33097,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird indiziert …"
+            "value": "Wird indiziert …"
           }
         },
         "en": {
@@ -34355,7 +34355,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Konflikte werden geladen … Vielleicht läuft gerade eine Synchronisierung."
+            "value": "Konflikte werden geladen … Vielleicht läuft gerade eine Synchronisierung."
           }
         },
         "en": {
@@ -34831,7 +34831,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Links werden gesucht …"
+            "value": "Links werden gesucht …"
           }
         },
         "en": {
@@ -34899,7 +34899,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird gesucht …"
+            "value": "Wird gesucht …"
           }
         },
         "en": {
@@ -35409,7 +35409,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bewegen …"
+            "value": "Bewegen …"
           }
         },
         "en": {
@@ -35953,7 +35953,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neue Notiz …"
+            "value": "Neue Notiz …"
           }
         },
         "en": {
@@ -36225,7 +36225,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neuer Token …"
+            "value": "Neuer Token …"
           }
         },
         "en": {
@@ -36259,7 +36259,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neuer Vault …"
+            "value": "Neuer Vault …"
           }
         },
         "en": {
@@ -38197,7 +38197,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Aufgabe mit Uhrzeit erinnert zu dieser Zeit. Die Tasten „Erledigt“, „In … erinnern“ und „Morgen“ ändern die Aufgabe in ihrer Notiz. Aufgaben in gesperrten Notizen lösen nie eine Mitteilung aus."
+            "value": "Eine Aufgabe mit Uhrzeit erinnert zu dieser Zeit. Die Tasten „Erledigt“, „In … erinnern“ und „Morgen“ ändern die Aufgabe in ihrer Notiz. Aufgaben in gesperrten Notizen lösen nie eine Mitteilung aus."
           }
         },
         "en": {
@@ -39505,7 +39505,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vorhandenen Ordner öffnen …"
+            "value": "Vorhandenen Ordner öffnen …"
           }
         },
         "en": {
@@ -39539,7 +39539,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vault öffnen …"
+            "value": "Vault öffnen …"
           }
         },
         "en": {
@@ -39607,7 +39607,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einstellungen öffnen …"
+            "value": "Einstellungen öffnen …"
           }
         },
         "en": {
@@ -39811,7 +39811,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notiz nach Namen öffnen …"
+            "value": "Notiz nach Namen öffnen …"
           }
         },
         "en": {
@@ -39981,7 +39981,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vault wird geöffnet …"
+            "value": "Vault wird geöffnet …"
           }
         },
         "en": {
@@ -40865,7 +40865,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drucken …"
+            "value": "Drucken …"
           }
         },
         "en": {
@@ -41273,7 +41273,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ordner mit Passwort schützen …"
+            "value": "Ordner mit Passwort schützen …"
           }
         },
         "en": {
@@ -41341,7 +41341,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mit Passwort schützen …"
+            "value": "Mit Passwort schützen …"
           }
         },
         "en": {
@@ -41647,7 +41647,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schnell öffnen …"
+            "value": "Schnell öffnen …"
           }
         },
         "en": {
@@ -42559,7 +42559,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vault wird gelesen …"
+            "value": "Vault wird gelesen …"
           }
         },
         "en": {
@@ -43375,7 +43375,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zugangsdaten entfernen …"
+            "value": "Zugangsdaten entfernen …"
           }
         },
         "en": {
@@ -43409,7 +43409,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passwortschutz des Ordners entfernen …"
+            "value": "Passwortschutz des Ordners entfernen …"
           }
         },
         "en": {
@@ -43477,7 +43477,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passwortschutz entfernen …"
+            "value": "Passwortschutz entfernen …"
           }
         },
         "en": {
@@ -43885,7 +43885,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Umbenennen …"
+            "value": "Umbenennen …"
           }
         },
         "en": {
@@ -44089,7 +44089,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passwort mit Wiederherstellungsschlüssel zurücksetzen …"
+            "value": "Passwort mit Wiederherstellungsschlüssel zurücksetzen …"
           }
         },
         "en": {
@@ -44225,7 +44225,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Konflikte lösen …"
+            "value": "Konflikte lösen …"
           }
         },
         "en": {
@@ -44733,7 +44733,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sichern unter …"
+            "value": "Sichern unter …"
           }
         },
         "en": {
@@ -44835,7 +44835,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ansicht sichern …"
+            "value": "Ansicht sichern …"
           }
         },
         "en": {
@@ -44903,7 +44903,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird gesichert …"
+            "value": "Wird gesichert …"
           }
         },
         "en": {
@@ -45039,7 +45039,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Vault suchen …"
+            "value": "Im Vault suchen …"
           }
         },
         "en": {
@@ -45073,7 +45073,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Vault suchen … (⌘K)"
+            "value": "Im Vault suchen … (⌘K)"
           }
         },
         "en": {
@@ -45107,7 +45107,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Vault suchen …"
+            "value": "Im Vault suchen …"
           }
         },
         "en": {
@@ -45701,7 +45701,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einstellungen …"
+            "value": "Einstellungen …"
           }
         },
         "en": {
@@ -45735,7 +45735,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einstellungen … (⌘,)"
+            "value": "Einstellungen … (⌘,)"
           }
         },
         "en": {
@@ -47231,7 +47231,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchronisierungskonflikte …"
+            "value": "Synchronisierungskonflikte …"
           }
         },
         "en": {
@@ -47605,7 +47605,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird synchronisiert …"
+            "value": "Wird synchronisiert …"
           }
         },
         "en": {
@@ -47639,7 +47639,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird synchronisiert …"
+            "value": "Wird synchronisiert …"
           }
         },
         "en": {
@@ -54201,7 +54201,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Papierkorb …"
+            "value": "Papierkorb …"
           }
         },
         "en": {
@@ -54337,7 +54337,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verschlüsselung ausschalten …"
+            "value": "Verschlüsselung ausschalten …"
           }
         },
         "en": {
@@ -54405,7 +54405,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Befehl eingeben …"
+            "value": "Befehl eingeben …"
           }
         },
         "en": {
@@ -54847,7 +54847,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entsperren …"
+            "value": "Entsperren …"
           }
         },
         "en": {
@@ -54881,7 +54881,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle entsperren …"
+            "value": "Alle entsperren …"
           }
         },
         "en": {
@@ -55323,7 +55323,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Dateien werden hochgeladen …"
+            "value": "%lld von %lld Dateien werden hochgeladen …"
           }
         },
         "en": {
@@ -55357,7 +55357,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird hochgeladen …"
+            "value": "Wird hochgeladen …"
           }
         },
         "en": {
@@ -56275,7 +56275,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arbeitet …"
+            "value": "Arbeitet …"
           }
         },
         "en": {
@@ -58077,7 +58077,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nach Updates suchen …"
+            "value": "Nach Updates suchen …"
           }
         },
         "en": {
@@ -59719,7 +59719,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suche wird vorbereitet …"
+            "value": "Suche wird vorbereitet …"
           }
         },
         "en": {
@@ -62131,7 +62131,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verbindung zum Agenten wird hergestellt (Versuch %lld) …"
+            "value": "Verbindung zum Agenten wird hergestellt (Versuch %lld) …"
           }
         },
         "en": {
@@ -62165,7 +62165,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verbindung zum Agenten wird hergestellt …"
+            "value": "Verbindung zum Agenten wird hergestellt …"
           }
         },
         "en": {
@@ -62301,7 +62301,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird getestet …"
+            "value": "Wird getestet …"
           }
         },
         "en": {
@@ -62573,7 +62573,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passwort ändern …"
+            "value": "Passwort ändern …"
           }
         },
         "en": {
@@ -62607,7 +62607,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neuer Wiederherstellungsschlüssel …"
+            "value": "Neuer Wiederherstellungsschlüssel …"
           }
         },
         "en": {
@@ -63763,7 +63763,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Über Wiederherstellungsschlüssel entscheiden …"
+            "value": "Über Wiederherstellungsschlüssel entscheiden …"
           }
         },
         "en": {
@@ -64205,7 +64205,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suchen …"
+            "value": "Suchen …"
           }
         },
         "en": {
@@ -64239,7 +64239,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suchen und ersetzen …"
+            "value": "Suchen und ersetzen …"
           }
         },
         "en": {
@@ -66347,7 +66347,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notiz …"
+            "value": "Notiz …"
           }
         },
         "en": {
@@ -66619,7 +66619,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vault wird durchsucht …"
+            "value": "Vault wird durchsucht …"
           }
         },
         "en": {
@@ -66823,7 +66823,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird indiziert … (%@ von %@)"
+            "value": "Wird indiziert … (%@ von %@)"
           }
         },
         "en": {
@@ -66857,7 +66857,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird indiziert … Ergebnisse erscheinen nach und nach."
+            "value": "Wird indiziert … Ergebnisse erscheinen nach und nach."
           }
         },
         "en": {
@@ -66891,7 +66891,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird indiziert … (%@ von %@) Ergebnisse erscheinen nach und nach."
+            "value": "Wird indiziert … (%@ von %@) Ergebnisse erscheinen nach und nach."
           }
         },
         "en": {
@@ -67451,7 +67451,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Index wird mit der Festplatte verglichen …"
+            "value": "Index wird mit der Festplatte verglichen …"
           }
         },
         "en": {
@@ -69185,7 +69185,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Datei anhängen …"
+            "value": "Datei anhängen …"
           }
         },
         "en": {
@@ -69831,7 +69831,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tasten drücken …"
+            "value": "Tasten drücken …"
           }
         },
         "en": {
@@ -70647,7 +70647,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopieren nach …"
+            "value": "Kopieren nach …"
           }
         },
         "en": {
@@ -70715,7 +70715,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anhang …"
+            "value": "Anhang …"
           }
         },
         "en": {
@@ -70749,7 +70749,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anhang einfügen …"
+            "value": "Anhang einfügen …"
           }
         },
         "en": {
@@ -71837,7 +71837,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anweisungen für Agenten einrichten …"
+            "value": "Anweisungen für Agenten einrichten …"
           }
         },
         "en": {
@@ -72381,7 +72381,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Andere Notiz wählen …"
+            "value": "Andere Notiz wählen …"
           }
         },
         "en": {
@@ -72789,7 +72789,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agenten starten …"
+            "value": "Agenten starten …"
           }
         },
         "en": {
@@ -73535,7 +73535,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modell wird vorbereitet …"
+            "value": "Modell wird vorbereitet …"
           }
         },
         "en": {
@@ -73773,7 +73773,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Theme importieren …"
+            "value": "Theme importieren …"
           }
         },
         "en": {
@@ -73807,7 +73807,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entfernen …"
+            "value": "Entfernen …"
           }
         },
         "en": {
@@ -75809,7 +75809,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eigene Farbe …"
+            "value": "Eigene Farbe …"
           }
         },
         "en": {
@@ -76625,7 +76625,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gilt für den Befehl „Anhang …“. Andere Dateien als PDFs und Bilder werden immer als Links eingefügt."
+            "value": "Gilt für den Befehl „Anhang …“. Andere Dateien als PDFs und Bilder werden immer als Links eingefügt."
           }
         },
         "en": {
@@ -77033,7 +77033,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bilder werden geladen …"
+            "value": "Bilder werden geladen …"
           }
         },
         "en": {
@@ -77407,7 +77407,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diesen Mac verwenden …"
+            "value": "Diesen Mac verwenden …"
           }
         },
         "en": {
@@ -77883,7 +77883,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eigenen Agenten hinzufügen …"
+            "value": "Eigenen Agenten hinzufügen …"
           }
         },
         "en": {
@@ -78597,7 +78597,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erstellen …"
+            "value": "Erstellen …"
           }
         },
         "en": {

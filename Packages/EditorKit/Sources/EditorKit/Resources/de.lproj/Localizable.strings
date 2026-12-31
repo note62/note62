@@ -63,7 +63,7 @@
 "slash.callout-quote" = "Callout: Zitat";
 "slash.callout-you" = "Callout: Sie";
 "slash.callout-agent" = "Callout: Agent";
-"slash.callout-custom" = "Callout: eigener Name …";
+"slash.callout-custom" = "Callout: eigener Name …";
 "slash.callout-danger" = "Callout: Gefahr";
 "slash.table" = "Tabelle";
 "slash.code" = "Codeblock";
@@ -75,7 +75,7 @@
 "slash.date" = "Heutiges Datum";
 "slash.badge" = "Badge";
 "slash.link" = "Link zu einer Notiz";
-"slash.attachment" = "Anhang …";
+"slash.attachment" = "Anhang …";
 "slash.template" = "Vorlage: %@";
 /* More words that find a command, separated by blanks; may be empty. */
 "slash.keywords.h1" = "uberschrift titel";
@@ -179,7 +179,7 @@
 "recurrence.quick.weekly" = "Wöchentlich";
 "recurrence.quick.monthly" = "Monatlich";
 "recurrence.quick.yearly" = "Jährlich";
-"recurrence.quick.custom" = "Eigene …";
+"recurrence.quick.custom" = "Eigene …";
 "recurrence.custom.from" = "Ab";
 "recurrence.custom.from.due" = "Fälligkeit";
 "recurrence.custom.from.done" = "Erledigung";

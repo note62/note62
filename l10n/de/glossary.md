@@ -16,7 +16,7 @@ The terms and the tone of the German texts of the apps. The names of features ma
 ## Typography
 
 - Quotation marks „…“, inner ones ‚…‘. Text in code stays in backticks.
-- A space before the ellipsis when it stands for left-out words: "Öffnen …", "Wird geladen …".
+- A space before the ellipsis when it stands for left-out words: "Öffnen …", "Wird geladen …". It is a no-break space (U+00A0), so that the ellipsis never stands alone on a line.
 - En dash with spaces ( – ). Menu paths with ›: "Einstellungen › Ordner und Rollen".
 - German capitalization: nouns only, no title case ("Neue Notiz", "Alle sperren").
 - Compounds are joined or hyphenated, never split: "Notizverlauf", "MCP-Server", "iPhone-App".

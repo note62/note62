@@ -63,7 +63,7 @@
 "menu.task.recurrence.weekly" = "Wöchentlich";
 "menu.task.recurrence.monthly" = "Monatlich";
 "menu.task.recurrence.yearly" = "Jährlich";
-"menu.task.recurrence.custom" = "Eigene …";
+"menu.task.recurrence.custom" = "Eigene …";
 "menu.task.due" = "Fälligkeit";
 "menu.task.due.today" = "Heute";
 "menu.task.due.tomorrow" = "Morgen";
