@@ -7,19 +7,28 @@ import SwiftUI
 /// the view that lists them. Nothing until the index is ready.
 struct TaskStatisticsItems: View {
     let session: VaultSession
+    let fit: StatusBarFit
 
     var body: some View {
         if session.index != nil {
             let counts = session.taskCounts
-            item("Show the open tasks", .byArea) { Text("\(counts.byArea) open") }
-            item("Show the tasks due today", .today) { Text("\(counts.today) today") }
+            if fit.shows(.openTasks) {
+                item("Show the open tasks", .byArea) { Text("\(counts.byArea) open") }
+            }
+            if fit.shows(.todayTasks) {
+                item("Show the tasks due today", .today) { Text("\(counts.today) today") }
+            }
             if counts.overdue > 0 {
                 item("Show the overdue tasks", .overdue) {
                     OverdueBadge { Text("\(counts.overdue) overdue") }
                 }
             }
-            item("Show the tasks by priority", .byPriority) { Text("\(counts.highPriority) high priority") }
-            item("Show the done tasks", .done) { Text("\(counts.done) done") }
+            if fit.shows(.notableTasks) {
+                item("Show the tasks by priority", .byPriority) { Text("\(counts.highPriority) high priority") }
+            }
+            if fit.shows(.doneTasks) {
+                item("Show the done tasks", .done) { Text("\(counts.done) done") }
+            }
         }
     }
 
@@ -35,9 +44,27 @@ struct TaskStatisticsItems: View {
 /// rows of the list of tags (`TagStatistics`), counted off the main thread and read again with every change of the
 /// index. Nothing until the index is ready, and nothing in a vault without tags.
 struct TagStatisticsItems: View {
-    let session: VaultSession
+    let statistics: TagStatistics
+    let fit: StatusBarFit
     let openTag: (String) -> Void
-    @State private var statistics: TagStatistics?
+
+    var body: some View {
+        if fit.shows(.tags) { Text("\(statistics.tagCount) tags") }
+        if fit.shows(.taggedNotes) { Text("\(statistics.taggedNoteCount) notes with tags") }
+        if let top = statistics.mostUsed, fit.shows(.mostUsedTag) {
+            StatusItemButton(
+                help: "Show the notes with the most used tag", action: { openTag(top.name) },
+                label: { WidthLimit(220) { Text("most used #\(top.name) (\(top.noteCount))").truncationMode(.middle) } }
+            )
+        }
+        if fit.shows(.tagsWithTasks) { Text("\(statistics.tagsWithOpenTasks) tags with tasks") }
+    }
+}
+
+/// Reads those numbers while the bar shows them.
+struct TagStatisticsLoader: View {
+    let session: VaultSession
+    @Binding var statistics: TagStatistics?
 
     /// What a new reading depends on: the index and the tags of open tasks (which the session reads while this is
     /// on screen).
@@ -48,8 +75,7 @@ struct TagStatisticsItems: View {
     }
 
     var body: some View {
-        // The modifiers sit on a container that stays; the items come and go inside it.
-        HStack(spacing: 12) { items }
+        Color.clear
             // The index counts the tags of tasks only while a panel that lists them is on screen.
             .onAppear { session.taskTagsDidAppear() }
             .onDisappear { session.taskTagsDidDisappear() }
@@ -58,18 +84,5 @@ struct TagStatisticsItems: View {
                 guard !Task.isCancelled else { return }
                 statistics = found
             }
-    }
-
-    @ViewBuilder private var items: some View {
-        if session.index != nil, let statistics, !statistics.isEmpty {
-            Text("\(statistics.tagCount) tags")
-            Text("\(statistics.taggedNoteCount) notes with tags")
-            if let top = statistics.mostUsed {
-                StatusItemButton(
-                    help: "Show the notes with the most used tag", action: { openTag(top.name) },
-                    label: { Text("most used #\(top.name) (\(top.noteCount))") })
-            }
-            Text("\(statistics.tagsWithOpenTasks) tags with tasks")
-        }
     }
 }

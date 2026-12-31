@@ -47,7 +47,7 @@ Zleva doprava:
 2. **Postranní panel** – obsah podle ikony: strom složek, seznam pohledů úkolů, uložené pohledy, [deníky](#deníky) nebo tagy (všechny tagy vaultu s počtem poznámek; číslo s ikonou úkolu u tagu s otevřenými úkoly otevře jejich výpis). Skryjete ho ⌃⌘S.
 3. **Poznámka** – nahoře karty (nová karta vznikne otevřením poznámky, třeba ⌘klikem), pod nimi lišta poznámky s cestou, zámkem a přepínačem zobrazení Editor / Vedle sebe / Náhled.
 4. **Pravý panel** (⇧⌘A) se záložkami „Agent“, „Zpětné odkazy“, „Osnova“, „Vlastnosti“ a „Informace“.
-5. **Stavový pruh** dole: vaulty, stav synchronizace, stav uložení („Uloženo“ / „Ukládání…“ / „Neuloženo“), indexace, počet zpětných odkazů, slova a znaky, pozice kurzoru, stav agenta a přepínač světlého a tmavého vzhledu.
+5. **Stavový pruh** dole má tři části. Pod levým panelem je vault: stav synchronizace, indexace a Git. Uprostřed je to, co je otevřené: počet slov, zpětné odkazy a pozice kurzoru, nebo počty úkolů; kliknutí na počet slov ukáže řádky, znaky a jestli je poznámka uložená. Pod pravým panelem je stav agenta a jeho limity. Část schovaného panelu se přesune doprostřed a v úzkém okně se méně důležité údaje vynechají. „Ukládání…“ se objeví, jen když zápis trvá déle, „Neuloženo“ a jiné problémy mají výrazný štítek.
 
 **Paleta příkazů** (⇧⌘P, „Zadejte příkaz…“) nabízí všechny příkazy z nabídek a další (přepnutí zobrazení, vzhled, téma, čísla řádků, rychlé akce AI). **Rychlé otevření** (⌘O, „Otevřít poznámku podle názvu…“) hledá poznámky podle názvu a aliasu; ⌘↩ otevře v nové kartě. Když nic nevyhovuje, Enter poznámku s tím názvem vytvoří.
 
@@ -321,7 +321,7 @@ Nastavení › Synchronizace:
 
 Několik sekund po každé změně, při přepnutí do aplikace, každých 5 minut a ručně („Synchronizovat teď“). Se serverem `note62d` přijde změna z jiného zařízení hned (server ji oznámí). Soubory větší než 100 MiB se přeskočí. Nesynchronizuje se koš (`.trash`) a složka `.note62`, kromě klíčů a stavu zamčených poznámek a nastavení deníků.
 
-Stav ukazuje štítek ve stavovém pruhu: „Synchronizace vypnuta“, „Synchronizováno“, „Synchronizuje se…“, „Chyba synchronizace“, „Konflikty synchronizace“, „Není zcela synchronizováno“. Kliknutím otevřete podrobnosti (poslední synchronizace, kolik se nahrálo, stáhlo, smazalo, sloučilo).
+Stav ukazuje stavový pruh pod levým panelem (problém jako výrazný štítek): „Synchronizace vypnuta“, „Synchronizováno“, „Synchronizuje se…“, „Chyba synchronizace“, „Konflikty synchronizace“, „Není zcela synchronizováno“. Kliknutím otevřete podrobnosti (poslední synchronizace, kolik se nahrálo, stáhlo, smazalo, sloučilo).
 
 **Pojistka proti hromadnému mazání:** když na jedné straně najednou chybí mnoho souborů, synchronizace nic nesmaže a ohlásí to („Na jedné straně chybí mnoho souborů…“). Pokud jste je smazali úmyslně, zvolte „Přesto synchronizovat“.
 

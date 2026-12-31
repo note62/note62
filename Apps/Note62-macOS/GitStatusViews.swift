@@ -82,12 +82,13 @@ struct GitMarkView: View {
 /// the folder above the vault that holds `.git`. Shown only for a vault in a repository.
 struct GitStatusItem: View {
     let model: GitStateModel
+    let fit: StatusBarFit
 
     var body: some View {
         switch model.availability {
         case .available:
-            if let snapshot = model.snapshot { summary(snapshot) }
-        case .needsAccess(let folder):
+            if let snapshot = model.snapshot, hasRoom(for: snapshot) { summary(snapshot) }
+        case .needsAccess(let folder) where fit.shows(.gitBranch):
             StatusItemButton(
                 help: "Note62 needs your permission to read the Git repository above this vault.",
                 action: { Self.askForAccess(folder: folder, model: model) },
@@ -97,21 +98,35 @@ struct GitStatusItem: View {
                         Text("Allow Git Access…")
                     }
                 })
-        case .unknown, .noRepository:
+        case .needsAccess, .unknown, .noRepository:
             EmptyView()
         }
+    }
+
+    private func hasRoom(for snapshot: GitStatusSnapshot) -> Bool {
+        fit.shows(.gitBranch) || snapshot.counts.conflicted > 0 && fit.shows(.gitConflicts)
     }
 
     private func summary(_ snapshot: GitStatusSnapshot) -> some View {
         let counts = snapshot.counts
         return HStack(spacing: 4) {
             AppIconView(.gitBranch, size: 11.5)
-            Text(verbatim: snapshot.head.displayName).lineLimit(1)
+            if fit.shows(.gitBranch) {
+                WidthLimit(160) { Text(verbatim: snapshot.head.displayName).truncationMode(.middle) }
+            }
             if counts.conflicted > 0 {
-                Text("\(counts.conflicted) conflicts").foregroundStyle(.stateDanger)
+                Group {
+                    if fit.shows(.gitConflictsText) {
+                        Text("\(counts.conflicted) conflicts")
+                    } else {
+                        AppIconView(.alert, size: 11)
+                        Text(verbatim: counts.conflicted.formatted())
+                    }
+                }
+                .foregroundStyle(.stateDanger)
             }
             let changed = counts.total - counts.conflicted
-            if changed > 0 { Text("\(changed) changes") }
+            if changed > 0, fit.shows(.gitChanges) { Text("\(changed) changes") }
         }
         .help(Self.help(for: snapshot))
         .accessibilityElement(children: .combine)
