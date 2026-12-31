@@ -26,8 +26,9 @@ final class QuietStart {
                     if self?.rules.windowsRestored() == true { self?.closeWindows() }
                 }
             },
-            center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) {
-                [weak self] notification in
+            center.addObserver(
+                forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
+            ) { [weak self] notification in
                 let window = notification.object as? NSWindow
                 MainActor.assumeIsolated {
                     if window?.identifier?.rawValue.hasPrefix(WindowID.main) == true { self?.rules.mainWindowShown() }

@@ -2,8 +2,8 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// Settings › Menu Bar: the start at login and everything about the icon in the menu bar (docs/09). With the icon off the parts that need it
-/// are disabled, not hidden.
+/// Settings › Menu Bar: the start at login and everything about the icon in the menu bar (docs/09). With the icon off
+/// the parts that need it are disabled, not hidden.
 struct MenuBarSettingsView: View {
     @Environment(\.chrome) private var chrome
     @Environment(AppearanceModel.self) private var appearance
