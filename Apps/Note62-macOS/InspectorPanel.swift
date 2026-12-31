@@ -85,7 +85,7 @@ struct InspectorPanel: View {
         .frame(maxWidth: .infinity)
         .frame(height: WindowChrome.barHeight)
         .background { WindowDragArea() }
-        .overlay(alignment: .bottom) { ThinDivider(palette: chrome) }
+        .overlay(alignment: .bottom) { WindowLine(palette: chrome) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Panel"))
     }
@@ -304,10 +304,7 @@ struct PanelRowStyle: ViewModifier {
         content
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
-            )
+            .background(RowTile(isSelected: isSelected, isHovered: hovering, palette: chrome))
             .padding(.horizontal, 6)
             .contentShape(Rectangle())
             .onHover { hovering = $0 }

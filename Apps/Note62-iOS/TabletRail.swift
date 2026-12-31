@@ -55,7 +55,7 @@ struct TabletRail: View {
         // Items that scroll must not go under the clock where the rail ends below it.
         .clipShape(RailClip(top: colors.startsBelowClock ? 0 : 200))
         .overlay(alignment: .trailing) {
-            ThinDivider(.vertical, palette: palette)
+            WindowLine(.vertical, palette: palette)
                 .ignoresSafeArea(edges: colors.startsBelowClock ? [.horizontal, .bottom] : .all)
         }
         .contentShape(Rectangle())

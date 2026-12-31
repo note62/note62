@@ -42,7 +42,7 @@ private struct FlatBar: ViewModifier {
                 .toolbarBackground(fill, for: .navigationBar, .bottomBar)
                 .toolbarBackgroundVisibility(.visible, for: .navigationBar, .bottomBar)
                 .toolbarColorScheme(palette.barColorScheme, for: .navigationBar, .bottomBar)
-                .overlay(alignment: .top) { ThinDivider(palette: palette) }
+                .overlay(alignment: .top) { WindowLine(palette: palette) }
         }
     }
 }
