@@ -12,10 +12,11 @@ import VaultKit
         AppModel(
             store: store, bookmarks: bookmarks.service,
             welcomeNote: { WelcomeNote(fileName: "Welcome.md", text: "# Welcome\n") },
-            watcherBackend: .polling(interval: 0.1), indexLocation: .directory(indexFolder.url))
+            watcherBackend: .polling(interval: 0.1), indexLocation: .directories(indexFolder.url))
     }
 
-    /// The index of every vault the tests open.
+    /// The indexes of the vaults the tests open, each in a folder of its own as in the apps: two vaults that share one
+    /// database get an index or none by chance, when the one closed last still holds it.
     private let indexFolder: TempFolder
 
     init() throws {
@@ -133,6 +134,29 @@ import VaultKit
 
         #expect(await opener.open(url: url(firstID, "a")) == nil)
         #expect(model.session?.vault.id == firstID)
+    }
+
+    /// The index of the vault that was open before may still live (its last run ends in the background): the vault of
+    /// the link gets its index all the same.
+    @Test func theVaultOfTheLinkGetsItsIndexWhileTheOneBeforeStillLives() async throws {
+        let first = try TempFolder()
+        let second = try TempFolder()
+        try first.write("a.md", note("a") + "# First\n")
+        try second.write("a.md", note("a") + "# Second\n")
+        let model = makeModel()
+        await model.open(folder: first.url)
+        let firstID = try #require(model.session?.vault.id)
+        await model.session?.waitForIndex()
+        let firstIndex = try #require(model.session?.index)
+        await model.open(folder: second.url)
+        await model.session?.waitForIndex()
+        let secondIndex = try #require(model.session?.index)
+        let opener = NoteLinkOpener()
+        opener.register(model)
+
+        #expect(await opener.open(url: url(firstID, "a")) == nil)
+        #expect(model.session?.index === firstIndex)
+        withExtendedLifetime(secondIndex) {}
     }
 
     /// The vault ID is the only way a link finds its vault (#1026): an ID no vault here has opens nothing, even when
@@ -298,7 +322,7 @@ import VaultKit
         let model = AppModel(
             store: InMemoryVaultStore(), bookmarks: FakeBookmarks().service,
             welcomeNote: { WelcomeNote(fileName: "Welcome.md", text: "# Welcome\n") },
-            watcherBackend: .polling(interval: 0.1), indexLocation: .directory(indexFolder.url),
+            watcherBackend: .polling(interval: 0.1), indexLocation: .directories(indexFolder.url),
             lockServices: lockServices())
         await model.open(folder: folder.url)
         let session = try #require(model.session)

@@ -46,7 +46,10 @@ public enum IndexLocation: Sendable, Equatable {
     case none
     /// The application support folder of the app (`VaultIndex.defaultDirectory(for:)`).
     case standard
+    /// This folder: for one vault only, two open vaults cannot share the database of an index.
     case directory(URL)
+    /// A folder for each vault in this one, as `standard` has it.
+    case directories(URL)
 }
 
 /// State of one open vault window: the folder tree, expansion, selection and the open note. Disk access
