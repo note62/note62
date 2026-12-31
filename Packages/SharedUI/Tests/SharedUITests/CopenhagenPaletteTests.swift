@@ -88,8 +88,9 @@ extension Theme {
     }
 
     /// A card of the board: the overdue date in the orange pair and the priority in its own color, both as they are.
-    @Test(arguments: Appearance.allCases) func theCardsOfTheBoard(appearance: Appearance) throws {
-        let page = palettes(appearance).page.scoped(to: .page)
+    @Test(arguments: themes.map(\.id), Appearance.allCases)
+    func theCardsOfTheBoard(id: String, appearance: Appearance) throws {
+        let page = try palettes(id, appearance).page.scoped(to: .page)
         let card = page.ownSurface(.cardBG) ?? page
         let chip = try #require(card.overdueChip)
         #expect(chip.fillRGBA == card.resolved[.overdueBG] && chip.labelRGBA == card.resolved[.overdueFG])
