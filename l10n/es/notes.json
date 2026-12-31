@@ -866,7 +866,7 @@
   "“%@” moved to the trash": "“%@” se ha movido a la papelera",
   "“%@” no longer exists.": "“%@” ya no existe.",
   "“%@”: %@": "“%@”: %@",
-  "… and %lld more": "… y %lld más",
+  "… and %lld more": {"one": "… y %lld más", "many": "… y %lld más", "other": "… y %lld más"},
   "↩ Open   ⌘↩ Open in New Tab   ↑↓ Choose   esc Close": "↩ Abrir   ⌘↩ Abrir en una pestaña nueva   ↑↓ Elegir   esc Cerrar",
   "↩ Open at the match   ↑↓ Choose   esc Close": "↩ Abrir en la coincidencia   ↑↓ Elegir   esc Cerrar",
   "↩ Run   ↑↓ Choose   esc Close": "↩ Ejecutar   ↑↓ Elegir   esc Cerrar"

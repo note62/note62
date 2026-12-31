@@ -243,5 +243,6 @@
   "transclusion.limit": "Embedded note not rendered (cycle or too deep)",
   "used in %lld notes": {"one": "used in %lld note", "other": "used in %lld notes"},
   "welcome.note.body": "# Welcome to Note62\n\nYour notes are ordinary Markdown files in this folder. Any other app can open them too.\n\n## Tasks\n\n- [ ] Write my first note\n- [x] Create the vault\n\nA task is a list item: `- [ ] Something to do`. The task views gather the tasks of all notes in one place.\n\n## Links and tags\n\nLink notes with `[[Note name]]`. A tag starts with a hash, like #sample.\n\n## Table\n\n| You type | You get |\n| --- | --- |\n| `**bold**` | **bold** |\n| `*italic*` | *italic* |\n| `~~struck~~` | ~~struck~~ |\n\n## Diagram\n\n```mermaid\ngraph LR\n  A[Idea] --> B[Note] --> C[Task]\n```\n\n## Code\n\n```swift\nlet greeting = \"Hello, Note62\"\nprint(greeting)\n```\n\n> This note is just a sample. Delete it whenever you like.\n",
-  "welcome.note.fileName": "Welcome to Note62.md"
+  "welcome.note.fileName": "Welcome to Note62.md",
+  "… and %lld more": {"one": "… and %lld more", "other": "… and %lld more"}
 }
