@@ -57,7 +57,7 @@ public struct ResolvedTokens: Sendable, Equatable {
         colors[.sidebarBGEnd] = self[.menuWindowBG]
         return ResolvedTokens(
             appearance: appearance, colors: colors, highlightBold: highlightBold,
-            gradientAreas: gradientAreas.subtracting([.sidebar]))
+            gradientAreas: gradientAreas.subtracting([.sidebar]), own: own, style: style)
     }
 
     /// Every token of the preview and the editor with its color, in the stable order of `ColorToken.allCases`

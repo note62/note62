@@ -9,10 +9,10 @@ import Testing
 /// the menu bar (`menuWindow.bg`), #1652.
 @Suite struct ThemePartGradientTests {
     /// A theme of the app (schema 2) with these tokens.
-    private func active(_ tokens: String) throws -> ActiveTheme {
+    private func active(_ tokens: String, style: String = "") throws -> ActiveTheme {
         let json =
             ##"{"id": "test", "name": "Test", "version": "1.0.0", "schemaVersion": 2, "appearances": ["light"], "##
-            + "\"tokens\": {\"light\": {\(tokens)}}}"
+            + "\"tokens\": {\"light\": {\(tokens)}}, \"style\": {\(style)}}"
         let theme = try ThemeParser.parse(Data(json.utf8), base: .note62, latest: Theme.builtInSchemaVersion)
         return ActiveTheme(theme: theme, appearance: .light, accent: nil, options: [:])
     }
@@ -70,6 +70,23 @@ import Testing
         let bar = frame.scoped(to: .toolbar)
         #expect(bar.fill(of: .toolbar, inside: frame.scoped(to: .rail)) == .solid(try color("#D8F1F4").color))
         #expect(bar.fill(of: .toolbar, inside: frame.scoped(to: .sidebar)) == .clear)
+    }
+
+    /// The color of the window replaces the one of the sidebar and nothing else of the theme.
+    @Test func theMenuBarWindowKeepsTheOtherTokensAndTheStyle() throws {
+        let tokens =
+            ##""background": "#FFFFFF", "control": {"bg": "#E3F1EF"}, "state": {"success": "#0B5A3C"}, "##
+            + ##""overdue": {"bg": "#FFC98F", "fg": "#12302D"}"##
+        let style = #""chips": "capsule", "newButton": "filled""#
+        let (control, success) = (try color("#E3F1EF").color, try color("#0B5A3C").color)
+        let plain = MenuWindowPalettes(try active(tokens, style: style))
+        let colored = MenuWindowPalettes(try active(tokens + ##", "menuWindow": {"bg": "#F2FAF9"}"##, style: style))
+        for (before, after) in [(plain.window, colored.window), (plain.box, colored.box)] {
+            #expect(after.style == before.style && after.resolved.style == before.resolved.style)
+            #expect(after.softButton == before.softButton && after.softButton == control)
+            #expect(after.stateColors.success == success)
+            #expect(after.overdueChip == before.overdueChip && after.overdueChip != nil)
+        }
     }
 
     /// Without `rail.bg` the ribbon starts at the color of the sidebar, but it is still another gradient.
