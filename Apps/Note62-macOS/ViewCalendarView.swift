@@ -112,9 +112,9 @@ private struct DayCell: View {
             HStack(spacing: 4) {
                 Text("\(day.date.day)")
                     .chromeFont(11, day.isToday ? .bold : .medium)
-                    .foregroundStyle(day.isToday ? Color.white : (inMonth ? .primary : .secondary))
+                    .foregroundStyle(day.isToday ? chrome.calendarToday.label : (inMonth ? .primary : .secondary))
                     .frame(minWidth: 20, minHeight: 20)
-                    .background(day.isToday ? chrome.accent : .clear, in: Circle())
+                    .background(day.isToday ? chrome.calendarToday.fill : .clear, in: Circle())
                 if let note = day.dailyNote {
                     Button {
                         session.open(note)
@@ -180,9 +180,11 @@ private struct EntryChip: View {
     var body: some View {
         let look = TaskEntryAppearance(state: entry.state, isPreview: entry.isPreview)
         let shape = RoundedRectangle(cornerRadius: 5)
+        let own = chrome.ownSurface(.calendarEntryBG)
+        let colors = own ?? chrome
         let chip = HStack(spacing: 4) {
             if look.showsRepeatIcon {
-                AppIconView(.recurrence, size: 10).foregroundStyle(chrome.muted)
+                AppIconView(.recurrence, size: 10).foregroundStyle(colors.muted)
             }
             if let time = entry.due?.time {
                 Text(time.formatted(locale: model.locale)).chromeFont(10).monospacedDigit()
@@ -190,19 +192,19 @@ private struct EntryChip: View {
             TaskLineText(text: entry.text, look: look).lineLimit(1)
         }
         .chromeFont(11)
-        .foregroundStyle(look.isMuted ? chrome.muted : Color.primary)
+        .foregroundStyle(look.isMuted ? colors.muted : own?.text ?? Color.primary)
         .padding(.leading, look.showsStripe ? 8 : 6)
         .padding(.trailing, 6)
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.06), in: shape)
+        .background(own?.background ?? Color.primary.opacity(0.06), in: shape)
         .overlay(alignment: .leading) {
-            if look.showsStripe { Rectangle().fill(chrome.accent).frame(width: 3) }
+            if look.showsStripe { Rectangle().fill(colors.accent).frame(width: 3) }
         }
         .clipShape(shape)
         .overlay {
             if look.hasDashedBorder {
-                shape.strokeBorder(chrome.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                shape.strokeBorder(colors.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
             }
         }
         let button = Button {

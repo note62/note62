@@ -204,7 +204,7 @@ public struct ContrastPair: Sendable, Hashable {
         // As quiet as the marker of the list beside it.
         ContrastPair(.checkboxBorder, on: .background, minimum: 2.4),
         ContrastPair(.checkboxDone, on: .background, minimum: Contrast.aaLargeText),
-        ContrastPair(.calendarTodayFG, on: .calendarTodayBG, minimum: Contrast.aaLargeText),
+        ContrastPair(.calendarTodayFG, on: .calendarTodayBG),
         ContrastPair(.text, on: .calendarEntryBG), ContrastPair(.text, on: .kanbanLaneBG),
         ContrastPair(.textMuted, on: .kanbanLaneBG), ContrastPair(.text, on: .cardBG),
         ContrastPair(.textMuted, on: .cardBG), ContrastPair(.text, on: .controlBG),

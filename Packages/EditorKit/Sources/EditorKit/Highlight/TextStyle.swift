@@ -9,6 +9,8 @@ public enum ColorRole: String, Sendable, Hashable, CaseIterable {
     case textMuted
     case accent
     case heading
+    case editorHeading = "editor.heading"
+    case checkboxBorder = "checkbox.border"
     case tagFG = "tag.fg"
     case tagBG = "tag.bg"
     case dateFG = "date.fg"
@@ -80,7 +82,9 @@ public struct TextStyle: Sendable, Hashable {
         result.followsHighlightBold = followsHighlightBold || inner.followsHighlightBold
         result.inCallout = inCallout || inner.inCallout
         result.inWikilink = inWikilink || inner.inWikilink
-        if inCallout, inner.foreground == .syntaxMarker { result.foreground = .syntaxCallout }
+        if inCallout, inner.foreground == .syntaxMarker || inner.foreground == .checkboxBorder {
+            result.foreground = .syntaxCallout
+        }
         if inWikilink, inner.foreground == .syntaxMarker || inner.foreground == .syntaxLinkTarget {
             result.foreground = .syntaxLink
         }
@@ -110,7 +114,7 @@ public struct TextStyle: Sendable, Hashable {
         case .frontmatter: TextStyle(foreground: .syntaxFrontmatter)
         case .frontmatterDelimiter: TextStyle(foreground: .syntaxFrontmatter)
         case .frontmatterKey: TextStyle(foreground: .syntaxFrontmatterKey)
-        case .heading(let level): TextStyle(foreground: .text, bold: true, sizeScale: headingScale(level))
+        case .heading(let level): TextStyle(foreground: .editorHeading, bold: true, sizeScale: headingScale(level))
         case .headingMarker: TextStyle(foreground: .syntaxMarker)
         case .codeBlock, .indentedCode: TextStyle(foreground: .syntaxCode)
         case .codeFence: TextStyle(foreground: .syntaxMarker)
@@ -124,7 +128,7 @@ public struct TextStyle: Sendable, Hashable {
         // `[-]` grey and struck through. Clickable circles are only in the preview.
         case .taskCheckbox(let state):
             switch state {
-            case .open, .postponed: TextStyle(foreground: .syntaxMarker)
+            case .open, .postponed: TextStyle(foreground: .checkboxBorder)
             case .inProgress: TextStyle(foreground: .accent, bold: true)
             case .done, .cancelled: TextStyle(foreground: .syntaxStrikethrough, strikethrough: true)
             }

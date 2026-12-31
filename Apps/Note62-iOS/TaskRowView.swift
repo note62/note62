@@ -242,21 +242,23 @@ struct TaskMarker: View {
             ZStack {
                 switch state {
                 case .open:
-                    square.strokeBorder(palette.faint, lineWidth: 1.5)
+                    square.strokeBorder(palette.checkboxBorder, lineWidth: 1.5)
                 case .inProgress:
-                    square.strokeBorder(palette.accent, lineWidth: 1.5)
+                    square.strokeBorder(palette.checkboxDone?.fill ?? palette.accent, lineWidth: 1.5)
                     square
-                        .fill(palette.accent)
+                        .fill(palette.checkboxDone?.fill ?? palette.accent)
                         .mask(alignment: .leading) { Rectangle().frame(width: side / 2) }
                 case .done:
-                    square.fill(palette.accent)
-                    AppIconView(.check, size: 14.5).foregroundStyle(palette.background)
+                    square.fill(palette.checkboxDone?.fill ?? palette.accent)
+                    AppIconView(.check, size: 14.5)
+                        .foregroundStyle(palette.checkboxDone?.label ?? palette.background)
                 case .cancelled:
-                    square.strokeBorder(palette.faint, lineWidth: 1.5)
-                    Rectangle().fill(palette.faint).frame(width: side / 2, height: 1.5)
+                    square.strokeBorder(palette.checkboxBorder, lineWidth: 1.5)
+                    Rectangle().fill(palette.checkboxBorder).frame(width: side / 2, height: 1.5)
                 case .postponed:
-                    square.strokeBorder(palette.faint, lineWidth: 1.5)
-                    Text(verbatim: "~").font(.footnote.weight(.bold)).foregroundStyle(palette.faint)
+                    square.strokeBorder(palette.checkboxBorder, lineWidth: 1.5)
+                    Text(verbatim: "~").font(.footnote.weight(.bold))
+                        .foregroundStyle(palette.checkboxBorder)
                 }
             }
             .frame(width: side, height: side)

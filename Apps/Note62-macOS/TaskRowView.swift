@@ -352,21 +352,23 @@ struct TaskCircle: View {
             ZStack {
                 switch state {
                 case .open:
-                    square.strokeBorder(chrome.faint, lineWidth: 1.5)
+                    square.strokeBorder(chrome.checkboxBorder, lineWidth: 1.5)
                 case .inProgress:
-                    square.strokeBorder(chrome.accent, lineWidth: 1.5)
+                    square.strokeBorder(chrome.checkboxDone?.fill ?? chrome.accent, lineWidth: 1.5)
                     square
-                        .fill(chrome.accent)
+                        .fill(chrome.checkboxDone?.fill ?? chrome.accent)
                         .mask(alignment: .leading) { Rectangle().frame(width: 8) }
                 case .done:
-                    square.fill(chrome.accentFill)
-                    AppIconView(.check, size: 10).foregroundStyle(chrome.onAccentFill)
+                    square.fill(chrome.checkboxDone?.fill ?? chrome.accentFill)
+                    AppIconView(.check, size: 10)
+                        .foregroundStyle(chrome.checkboxDone?.label ?? chrome.onAccentFill)
                 case .cancelled:
-                    square.strokeBorder(chrome.faint, lineWidth: 1.5)
-                    Rectangle().fill(chrome.faint).frame(width: 8, height: 1.5)
+                    square.strokeBorder(chrome.checkboxBorder, lineWidth: 1.5)
+                    Rectangle().fill(chrome.checkboxBorder).frame(width: 8, height: 1.5)
                 case .postponed:
-                    square.strokeBorder(chrome.faint, lineWidth: 1.5)
-                    Text(verbatim: "~").font(.system(size: 11, weight: .bold)).foregroundStyle(chrome.faint)
+                    square.strokeBorder(chrome.checkboxBorder, lineWidth: 1.5)
+                    Text(verbatim: "~").font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(chrome.checkboxBorder)
                 }
             }
             .frame(width: 16, height: 16)

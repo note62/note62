@@ -50,16 +50,19 @@ private struct BoardLane: View {
     @State private var isTargeted = false
     @Environment(\.themePalette) private var palette
 
+    /// The colors on the lane: the ones of the page until the theme colors the lane.
+    private var colors: ThemePalette { palette.ownSurface(.kanbanLaneBG) ?? palette }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Text(ViewMessages.lane(lane.id, by: board.layout.by))
                     .font(.caption.weight(.semibold))
                     .textCase(.uppercase)
-                    .foregroundStyle(palette.muted)
+                    .foregroundStyle(colors.muted)
                 Text(verbatim: CountText.limited(lane.cards.count, limit: lane.limit))
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(lane.isOverLimit ? palette.dangerText : palette.muted)
+                    .foregroundStyle(lane.isOverLimit ? colors.dangerText : colors.muted)
                     .accessibilityHint(lane.isOverLimit ? Text("More cards than the limit of the lane.") : Text(""))
                 Spacer(minLength: 0)
             }
@@ -76,7 +79,11 @@ private struct BoardLane: View {
         }
         .padding(10)
         .background(
-            RoundedRectangle(cornerRadius: 10).fill(isTargeted ? palette.accent.opacity(0.12) : palette.chrome)
+            RoundedRectangle(cornerRadius: 10)
+                .fill(
+                    isTargeted
+                        ? palette.accent.opacity(0.12)
+                        : palette.ownSurface(.kanbanLaneBG)?.background ?? palette.chrome)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10)
@@ -105,6 +112,9 @@ private struct BoardCard: View {
     private var targets: [KanbanLane] { board.lanes.filter { $0.id != laneID } }
 
     private var look: TaskEntryAppearance { TaskEntryAppearance(state: card.taskState) }
+
+    /// The colors on the card: the ones of the page until the theme colors the card.
+    private var colors: ThemePalette { palette.ownSurface(.cardBG) ?? palette }
 
     private var showsStripe: Bool { card.line != nil && look.showsStripe }
 
@@ -146,22 +156,22 @@ private struct BoardCard: View {
                 }
             }
             .font(.body.weight(.medium))
-            .foregroundStyle(look.isMuted ? palette.muted : palette.text)
+            .foregroundStyle(look.isMuted ? colors.muted : colors.text)
             .frame(maxWidth: .infinity, alignment: .leading)
             details
             if card.line != nil {
-                Text(verbatim: TaskNoteLink(notePath: card.notePath).text).font(.caption).foregroundStyle(palette.muted)
+                Text(verbatim: TaskNoteLink(notePath: card.notePath).text).font(.caption).foregroundStyle(colors.muted)
                     .lineLimit(1)
             }
         }
         .padding(10)
         .padding(.leading, showsStripe ? 3 : 0)
-        .background(palette.background, in: RoundedRectangle(cornerRadius: 8))
+        .background(colors.background, in: RoundedRectangle(cornerRadius: 8))
         .overlay(alignment: .leading) {
-            if showsStripe { Rectangle().fill(palette.accent).frame(width: 3) }
+            if showsStripe { Rectangle().fill(colors.accent).frame(width: 3) }
         }
         .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.border))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.cardBorder))
         .contentShape(RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .combine)
     }
@@ -181,13 +191,13 @@ private struct BoardCard: View {
         if let due = card.taskDue {
             Text(verbatim: TaskDueText.text(due))
                 .fontWeight(.medium)
-                .foregroundStyle(card.isOverdue() ? palette.dangerText : palette.accent)
+                .foregroundStyle(card.isOverdue() ? colors.dangerText : colors.accent)
         }
         if let priority = card.priority {
-            Text(priority.token).bold().foregroundStyle(palette.dangerText)
+            Text(priority.token).bold().foregroundStyle(colors.dangerText)
         }
         ForEach(card.tags, id: \.self) { tag in
-            Text("#" + tag).foregroundStyle(palette.muted)
+            Text("#" + tag).foregroundStyle(colors.muted)
         }
     }
 }

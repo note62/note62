@@ -48,7 +48,8 @@ private func today(_ colors: ResolvedTokens, dark: Bool) -> [ColorToken: RGBA?] 
         .inspectorBGEnd: colors[.inspectorBG], .inspectorTabActiveBG: colors[.treeSelectionBG],
         .editorHeading: colors[.text], .tableHeadBG: colors[.chrome],
         .checkboxBorder: colors[.syntaxMarker], .checkboxDone: accent,
-        .calendarTodayBG: accent, .calendarTodayFG: .white, .calendarEntryBG: colors[.text].withAlpha(0.06),
+        .calendarTodayBG: accent, .calendarTodayFG: readsWhite ? .white : .black,
+        .calendarEntryBG: colors[.text].withAlpha(0.06),
         .kanbanLaneBG: colors[.chrome], .cardBG: colors[.background], .cardBorder: colors[.border],
         .controlBG: colors[.text].withAlpha(0.08), .controlSelectedBG: colors[.background],
         .fieldBG: colors[.text].withAlpha(0.08), .fieldBorder: colors[.border], .dialogBG: colors[.background],
@@ -91,10 +92,7 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
     let colors = try #require(theme.resolved(appearance))
     for result in colors.contrastReport(ContrastPair.schema2) {
         let pair = "\(result.pair.foreground.rawValue) on \(result.pair.background.rawValue)"
-        // The number of today in the calendar is white on the accent, also on the pale accents of the dark themes: the
-        // fallback keeps the look of today, so the weak contrast stays until the calendar changes.
-        let isKnown = result.pair.foreground == .calendarTodayFG && appearance == .dark && id != "note62"
-        #expect(result.passes != isKnown, "\(pair): \(result.ratio)")
+        #expect(result.passes, "\(pair): \(result.ratio)")
     }
 }
 
@@ -240,4 +238,33 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
     #expect(AppButtonColors.softFill(dark) == dark[.text].withAlpha(0.08))
     let light = try tokens(##""text": "#111111", "control": {"bg": "#EEEEEE"}"##)
     #expect(AppButtonColors.softFill(light).hex == "#EEEEEE")
+}
+
+/// The tables, the check boxes, the boards and the calendars of a note get only what the theme sets.
+@Test func theCSSHasTheSurfacesOfTheTheme() throws {
+    let none = try #require(ThemeCSS.render(.note62, appearance: .light))
+    for name in ["table-head", "checkbox", "kanban", "card-", "calendar"] { #expect(!none.contains("--n62-\(name)")) }
+    let set = try theme(
+        light: ##""table": {"headBg": "#EEF5F4"}, "checkbox": {"done": "#075E57"}, "calendar": {"todayBg": "#FFC98F"}"##
+    )
+    let css = try #require(ThemeCSS.render(set, appearance: .light))
+    #expect(css.contains("  --n62-table-head-bg: #EEF5F4;\n") && css.contains("  --n62-checkbox-done: #075E57;\n"))
+    #expect(!css.contains("--n62-checkbox-border") && !css.contains("--n62-kanban"))
+    // The number of today comes with its fill.
+    #expect(css.contains("  --n62-calendar-today-bg: #FFC98F;\n  --n62-calendar-today-fg: #000000;\n"))
+}
+
+/// The look of callouts: `style.callout`, unless the theme has the option for it.
+@Test func theCalloutOfTheStyleGivesWayToTheOption() throws {
+    let stripe = #""schemaVersion": 2, "style": {"callout": "stripe"}"#
+    func css(_ extra: String) throws -> String {
+        let theme = try ThemeParser.parse(
+            themeJSON(extra: extra), base: Theme.note62, latest: Theme.builtInSchemaVersion)
+        return try #require(ThemeCSS.render(theme, appearance: .light))
+    }
+    #expect(try css(stripe).contains("  --n62-opt-callout-stripe: 1;\n"))
+    let option = #", "options": [{"id": "calloutStripe", "type": "toggle", "label": "Stripe", "default": false}]"#
+    let chosen = try css(stripe + option)
+    #expect(chosen.contains("  --n62-opt-callout-stripe: 0;\n") && !chosen.contains("callout-stripe: 1"))
+    #expect(try !css(#""schemaVersion": 2"#).contains("callout-stripe"))
 }

@@ -36,7 +36,11 @@ public enum ThemeCSS {
             guard let value = values[option.id], let css = optionCSS(value, option: option) else { continue }
             lines.append("  --n62-opt-\(ColorToken.kebab(option.id)): \(css);")
         }
-        lines += stateVariables(tokens).map { "  \($0)" }
+        lines += (stateVariables(tokens) + noteVariables(tokens)).map { "  \($0)" }
+        // The option of a theme wins: the person chose it.
+        if tokens.style.callout == .stripe, !theme.options.contains(where: { $0.id == "calloutStripe" }) {
+            lines.append("  --n62-opt-callout-stripe: 1;")
+        }
         for variable in theme.fixedVariables { lines.append("  \(variable)") }
         lines.append("}")
         return lines.joined(separator: "\n") + "\n"
@@ -53,6 +57,18 @@ public enum ThemeCSS {
         }
         if tokens.style.chips == .capsule { lines.append("--n62-chip-radius: 999px;") }
         return lines
+    }
+
+    /// The table heads, the check boxes, the boards and the calendars of a note, only what the theme sets.
+    private static func noteVariables(_ tokens: ResolvedTokens) -> [String] {
+        var shown: [ColorToken] = [
+            .tableHeadBG, .checkboxBorder, .checkboxDone, .kanbanLaneBG, .cardBG, .cardBorder, .calendarEntryBG,
+        ].filter { tokens.sets($0) }
+        // The number of today is a pair.
+        if tokens.sets(.calendarTodayBG) || tokens.sets(.calendarTodayFG) {
+            shown += [.calendarTodayBG, .calendarTodayFG]
+        }
+        return shown.map { "\($0.cssName): \(tokens[$0].css);" }
     }
 
     private static func safeSelector(_ selector: String) -> String {
