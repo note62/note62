@@ -5,12 +5,25 @@ import VaultKit
 // Excluded folders renamed or moved outside the app (#1268, docs/08): the memory of the vault says which folder each
 // path meant, and the lists follow it before the index and the agent see the new state.
 
+extension IndexLocation {
+    /// The folder given for the index of a vault; `nil` for the one of the app and for no index.
+    func folder(for vaultID: UUID) -> URL? {
+        switch self {
+        case .none, .standard: nil
+        case .directory(let url): url
+        case .directories(let url): url.appendingPathComponent(vaultID.uuidString.lowercased(), isDirectory: true)
+        }
+    }
+}
+
 extension VaultSession {
     static func excludedFolderMemory(for vault: Vault, index: IndexLocation) -> ExcludedFolderMemory? {
         let folder: URL
         switch index {
         case .none: return nil
-        case .directory(let url): folder = url
+        case .directory, .directories:
+            guard let own = index.folder(for: vault.id) else { return nil }
+            folder = own
         case .standard:
             guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             else { return nil }

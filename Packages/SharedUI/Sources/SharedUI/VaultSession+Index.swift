@@ -20,10 +20,7 @@ extension VaultSession {
         indexTask = Task { [weak self] in
             let opened = await OffMain.job { () -> Result<VaultIndex, IndexOpenFailure> in
                 do {
-                    if case .directory(let directory) = location {
-                        return .success(try VaultIndex.open(vault: vault, directory: directory))
-                    }
-                    return .success(try VaultIndex.open(vault: vault))
+                    return .success(try VaultIndex.open(vault: vault, directory: location.folder(for: vault.id)))
                 } catch {
                     return .failure(IndexOpenFailure(message: Self.indexFailureText(error)))
                 }
