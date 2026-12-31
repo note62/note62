@@ -31,7 +31,7 @@ struct ViewCalendarContent: View {
         }
         .task(id: regionCalendar) { await model.use(calendar: regionCalendar) }
         .sheet(item: $move) { move in
-            DateSheet(value: move.value, allowsRecurrence: false, colors: palette.dateSheetColors) { value in
+            DateSheet(value: move.value, allowsRecurrence: false, colors: palette.onDialog().dateSheetColors) { value in
                 let due = TaskDue(date: value.date, time: value.time)
                 Task { await model.moveEntry(move.entryID, snapshot: move.snapshot, to: due) }
             }

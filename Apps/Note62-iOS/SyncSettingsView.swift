@@ -53,6 +53,7 @@ struct SyncSettingsView: View {
                     self.conversion = nil
                     Task { await model.load() }
                 }
+                .onDialogPalette()
             }
         }
         .navigationTitle("Server")

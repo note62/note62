@@ -20,10 +20,13 @@ extension View {
     /// Presents what `sheets` asks for.
     func windowSheets(_ sheets: WindowSheets, session: VaultSession) -> some View {
         sheet(item: Bindable(sheets).shown) { sheet in
-            switch sheet {
-            case .sync: SyncSheet(session: session)
-            case .settings(let start): SettingsSheet(session: session, start: start)
+            Group {
+                switch sheet {
+                case .sync: SyncSheet(session: session)
+                case .settings(let start): SettingsSheet(session: session, start: start)
+                }
             }
+            .onDialogPalette()
         }
         .environment(sheets)
     }

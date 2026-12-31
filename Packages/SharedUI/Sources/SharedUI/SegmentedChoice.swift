@@ -17,6 +17,7 @@ public struct SegmentedChoice<Value: Hashable>: View {
     }
 
     public var body: some View {
+        let colors = palette.segments
         HStack(spacing: 1) {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]
@@ -26,14 +27,14 @@ public struct SegmentedChoice<Value: Hashable>: View {
                 } label: {
                     option.title
                         .font(palette.font(12, isSelected ? .semibold : .medium))
-                        .foregroundStyle(isSelected ? palette.text : palette.muted)
+                        .foregroundStyle(isSelected ? colors.selectedLabel : colors.label)
                         .lineLimit(1)
                         .padding(.horizontal, 12)
                         .frame(minWidth: 56, minHeight: 22)
                         .background {
                             if isSelected {
                                 palette.rect(6)
-                                    .fill(palette.background)
+                                    .fill(colors.selected)
                                     .shadow(color: .black.opacity(0.12), radius: 1, y: 0.5)
                             }
                         }
@@ -44,7 +45,7 @@ public struct SegmentedChoice<Value: Hashable>: View {
             }
         }
         .padding(2)
-        .background(palette.rect(8).fill(palette.control))
+        .background(palette.rect(8).fill(colors.track))
         .opacity(isEnabled ? 1 : 0.5)
         .fixedSize()
         .accessibilityElement(children: .contain)

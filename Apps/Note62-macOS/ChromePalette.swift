@@ -16,6 +16,7 @@ extension EnvironmentValues {
             chromePalette = newValue
             overdueBadge = newValue.overdueBadge
             stateColors = newValue.stateColors
+            formFieldLook = newValue.formField
         }
     }
 }

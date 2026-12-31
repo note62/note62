@@ -203,7 +203,7 @@ struct RecurrenceEditorView: View {
             )
             .frame(width: 44, height: AppButtonStyle.height)
             .background(palette.rect(AppButtonStyle.radius).fill(palette.field))
-            .overlay(palette.rect(AppButtonStyle.radius).strokeBorder(palette.border))
+            .overlay(palette.rect(AppButtonStyle.radius).strokeBorder(palette.fieldBorder))
             .onSubmit { model.accept() }
     }
 
@@ -251,7 +251,7 @@ struct RecurrenceEditorView: View {
                     .foregroundStyle(model.isRecurrenceValid ? palette.text : palette.danger)
                     .frame(width: 110, height: AppButtonStyle.height)
                     .background(palette.rect(AppButtonStyle.radius).fill(palette.field))
-                    .overlay(palette.rect(AppButtonStyle.radius).strokeBorder(palette.border))
+                    .overlay(palette.rect(AppButtonStyle.radius).strokeBorder(palette.fieldBorder))
                     .onSubmit { model.accept() }
             }
         case .afterCount:

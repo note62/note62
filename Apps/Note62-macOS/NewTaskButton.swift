@@ -42,7 +42,7 @@ private struct NewTaskForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Task", text: $text)
-                .textFieldStyle(.roundedBorder)
+                .formField()
                 .focused($focused)
                 .onSubmit { Task { await save() } }
                 .accessibilityLabel(Text("Task"))

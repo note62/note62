@@ -111,7 +111,7 @@ struct AgentWizardHost: View {
 
     var body: some View {
         let active = appearance.active(colorScheme, contrast)
-        let chrome = ChromePalette(active)
+        let chrome = ChromePalette(active).onDialog(cards: true)
         AgentWizardView(answers: answers, folders: folders, updatesExisting: updatesExisting, finish: finish)
             .environment(\.chrome, chrome)
             .background(chrome.background)

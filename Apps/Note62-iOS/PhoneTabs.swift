@@ -124,12 +124,12 @@ struct PhoneTabs: View {
         .onChange(of: noteScreens.showsNote(in: tab), initial: true) { _, shown in session.noteIsOnScreen = shown }
         .onDisappear { session.noteIsOnScreen = true }
         .modifier(KeyboardPresence(isShown: $keyboardShown))
-        .sheet(item: $menuSheet, onDismiss: runAfterSheet, content: menuContent)
+        .sheet(item: $menuSheet, onDismiss: runAfterSheet, content: { menuContent($0).onDialogPalette() })
         .sheet(item: $trashBrowser) { model in
-            TrashSheet(model: model) { trashBrowser = nil }
+            TrashSheet(model: model) { trashBrowser = nil }.onDialogPalette()
         }
         .sheet(item: $lockFlow) { flow in
-            LockFlowSheet(session: session, flow: flow) { lockFlow = nil }
+            LockFlowSheet(session: session, flow: flow) { lockFlow = nil }.onDialogPalette()
         }
         // A home page or the daily notes turned off take their place with them.
         .onChange(of: [session.homeButtonPath != nil, session.dailyNotesEnabled]) {

@@ -160,8 +160,8 @@ private struct FlatSearchField: View {
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .onTapGesture { focus.wrappedValue = true }
-        .background(palette.control, in: palette.rect(8))
-        .overlay(palette.rect(8).strokeBorder(palette.border))
+        .background(palette.field.fill, in: palette.rect(8))
+        .overlay(palette.rect(8).strokeBorder(palette.field.border))
     }
 
     private func button(_ icon: AppIcon, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
