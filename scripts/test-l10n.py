@@ -83,6 +83,10 @@ class Repository(unittest.TestCase):
             patch = mock.patch.object(l10n, name, value)
             patch.start()
             self.addCleanup(patch.stop)
+        self.unused = set()  # the small repository has no code to search
+        patch = mock.patch.object(l10n, "unused_keys", lambda items: self.unused)
+        patch.start()
+        self.addCleanup(patch.stop)
         # Two styles of a catalog that are in the repository.
         self.put("Apps/Mac.xcstrings", json.dumps(MAC, ensure_ascii=False, indent=2) + "\n")
         self.put("Apps/iOS.xcstrings", json.dumps(IOS, ensure_ascii=False, indent=2, separators=(",", " : ")))
@@ -160,6 +164,16 @@ class CheckTests(Repository):
         with mock.patch.object(l10n.strings, "LANGUAGES", ("en", "cs", "de")):
             self.assertFalse(self.run_command(l10n.check, codes=[], strict=False)[1])
 
+    def test_unused_text_is_not_missing(self):
+        """The work lists leave it out, so a finished translation has no text for it."""
+        self.translate(texts={key: text for key, text in GERMAN.items() if key != "Zebra"})
+        self.unused = {"Zebra"}
+        output, ok = self.run_command(l10n.check, codes=[], strict=True)
+        self.assertTrue(ok, output)
+        self.assertIn("10 of 10 texts translated", output)
+        self.translate()
+        self.assertIn("11 of 11 texts translated", self.run_command(l10n.check, codes=[], strict=True)[0])
+
     def test_unknown_key_and_unknown_exception(self):
         self.assert_problem({"Nowhere": "Nirgends"}, "no catalog has this key")
         self.assert_problem({"Zebra@@iOS": "Zebra"}, "no catalog has this key")
@@ -213,6 +227,11 @@ class CheckTests(Repository):
         self.assertIn("not sorted", self.check()[0][0])
         self.run_command(l10n.format_files, code="de")
         self.assertEqual(self.get("l10n/de/app.json"), '{\n  "Open": "Öffnen",\n  "Zebra": "Zebra"\n}\n')
+        self.put("l10n/de/tasks.json", "{ }")
+        self.assertIn("tasks.json: not sorted", self.check()[0][0])
+        self.run_command(l10n.format_files, code="de")
+        self.assertEqual(self.check()[0], [])
+        self.assertFalse(os.path.exists(os.path.join(self.root, "l10n/de/notes.json")))
         self.put("l10n/de/sync.json", l10n.render({"Open": "Öffnen"}))
         self.assertIn("is in sync.json too", self.check()[0][0])
         self.put("l10n/fr/tasks.json", l10n.render({"Zebra": "Zèbre"}))

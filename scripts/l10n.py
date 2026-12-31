@@ -430,6 +430,11 @@ def area_of(key, catalogs, places):
     return max(AREAS, key=lambda area: votes[area])
 
 
+def unused_keys(items):
+    places = places_of_keys(items)
+    return {key for key, item in items.items() if is_unused(item, places[key])}
+
+
 def work_lists(items, sources, all_languages):
     """{area: [text]} of all texts; every text is in the area where a language already has it."""
     places = places_of_keys(items)
@@ -474,15 +479,18 @@ def check(arguments, items, sources):
         raise SystemExit(f"l10n: no folder l10n/{missing[0]}")
     all_languages = [Language(code) for code in known]
     errors = unknown_catalogs() + area_conflicts(all_languages)
+    unused = unused_keys(items) if all_languages else set()  # not in the work lists, so nobody has to translate them
     for language in all_languages:
         if arguments.codes and language.code not in arguments.codes:
             continue
         found, missing = check_language(language, items, sources)
+        needed = len(items) - len(unused.difference(language.texts))
+        missing = [key for key in missing if key not in unused]
         switched_on = language.code in strings.LANGUAGES
         if arguments.strict or switched_on:
             found += [f"{language.code}: no translation of {key!r}" for key in missing]
         errors += found
-        print(f"l10n: {language.code}: {len(items) - len(missing)} of {len(items)} texts translated")
+        print(f"l10n: {language.code}: {needed - len(missing)} of {needed} texts translated")
     if errors:
         print("\n".join(errors), file=sys.stderr)
         raise SystemExit(f"l10n: {len(errors)} problems")
@@ -491,11 +499,9 @@ def check(arguments, items, sources):
 
 def format_files(arguments, _items, _sources):
     language = Language(arguments.code)
-    for area, entries in language.areas.items():
-        if entries:
-            language.write(area, entries)
-    if language.source:
-        language.write("source", language.source)
+    for name, entries in {**language.areas, "source": language.source}.items():
+        if os.path.exists(language.path(name)):
+            language.write(name, entries)
 
 
 def accept(arguments, items, sources):
