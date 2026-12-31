@@ -20,6 +20,8 @@ private let words = [
     "accent", "background", "tag", "fg", "bg", "mix", "alpha", "syntax", "highlight", "bold", "tokens", "light", "dark",
     "options", "id", "label", "type", "default", "min", "max", "choices", "fonts", "ui", "appearances", "#FFF", "#12",
     "toggle", "slider", "select", "color", "folders", "x", "", "text", "heading", "chrome", "\u{0}", "é", "🙂",
+    "schemaVersion", "style", "ribbon", "width", "item", "stripe", "corners", "round", "rail", "bgEnd", "prominent",
+    "card", "calendar", "todayBg", "menuWindow", "box",
 ]
 
 private func randomValue(_ generator: inout SeededGenerator, depth: Int) -> String {
@@ -57,8 +59,12 @@ private func randomValue(_ generator: inout SeededGenerator, depth: Int) -> Stri
         let tokens = randomValue(&generator, depth: 2)
         let options = randomValue(&generator, depth: 2)
         let fonts = randomValue(&generator, depth: 2)
+        // Only half of the themes have a `style`: with a wrong one none would load.
+        let style = Bool.random(using: &generator) ? "" : "\"style\": \(randomValue(&generator, depth: 2)),"
+        let schema = Int.random(in: 1...2, using: &generator)
         let json = """
-            {"id": "fuzz", "name": "Fuzz", "version": "1", "appearances": ["light", "dark"],
+            {"schemaVersion": \(schema), \(style)
+             "id": "fuzz", "name": "Fuzz", "version": "1", "appearances": ["light", "dark"],
              "tokens": {"light": \(tokens), "dark": \(tokens)}, "options": \(options), "fonts": \(fonts)}
             """
         if let theme = try? Theme(json: Data(json.utf8)) {

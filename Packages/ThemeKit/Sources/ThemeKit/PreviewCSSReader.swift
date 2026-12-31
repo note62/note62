@@ -16,13 +16,21 @@ public struct PreviewCSSProblem: Error, Sendable, Equatable {
 
     /// The message in the first of `languages` the package is translated into, otherwise English.
     public func localizedDescription(languages: [String] = Locale.preferredLanguages) -> String {
-        func text(_ key: String, _ arguments: String...) -> String {
-            String(format: ThemeText.lookup("css.problem." + key, languages: languages), arguments: arguments)
-        }
+        ThemeText.formatted(key, arguments, languages: languages)
+    }
+
+    var key: String {
         switch reason {
-        case .importRule: return text("import", "\(line)")
-        case .address(let address): return text("address", "\(line)", quoted(address))
-        case .notUnderstood(let what): return text("notUnderstood", "\(line)", quoted(what))
+        case .importRule: "css.problem.import"
+        case .address: "css.problem.address"
+        case .notUnderstood: "css.problem.notUnderstood"
+        }
+    }
+
+    var arguments: [String] {
+        switch reason {
+        case .importRule: ["\(line)"]
+        case .address(let text), .notUnderstood(let text): ["\(line)", quoted(text)]
         }
     }
 }

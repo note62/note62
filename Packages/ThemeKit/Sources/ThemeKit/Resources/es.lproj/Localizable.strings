@@ -14,7 +14,7 @@
 "package.error.suspiciousCompression" = "El archivo %@ tiene una compresión sospechosamente alta.";
 "package.error.corrupted" = "El contenido de “%@” no coincide con su suma de comprobación; el archivo comprimido está dañado.";
 "package.error.missingThemeFile" = "El archivo comprimido no contiene theme.json.";
-"package.error.invalidTheme" = "El tema del archivo comprimido no es válido:";
+"package.error.invalidTheme" = "El tema del archivo comprimido no se puede usar.";
 "package.error.idCollision" = "Ya hay instalado un tema con el ID %@.";
 "package.error.reservedID" = "El ID %@ pertenece a un tema integrado.";
 "package.error.fileSystem" = "Ha fallado una operación con archivos:";
@@ -24,3 +24,7 @@
 "css.problem.import" = "preview.css, línea %@: @import no está permitido. El CSS de un tema solo usa lo que hay en su paquete.";
 "css.problem.address" = "preview.css, línea %1$@: la dirección %2$@ no está permitida. Un tema puede usar imágenes y tipos de letra escritos en el archivo (data:) y #fragmentos.";
 "css.problem.notUnderstood" = "preview.css, línea %1$@: Note62 no reconoce %2$@, por lo que no usa el archivo.";
+"theme.issue.newerApp" = "Este tema necesita una versión más reciente de Note62.";
+"theme.issue.needsSchema" = "%@ necesita \"schemaVersion\": 2";
+"theme.issue.unreadable" = "%1$@ no se puede leer sobre %2$@ (contraste %3$@ : 1, se necesita al menos %4$@ : 1)";
+"theme.issues.forAuthor" = "Las siguientes líneas son para el autor del tema:";

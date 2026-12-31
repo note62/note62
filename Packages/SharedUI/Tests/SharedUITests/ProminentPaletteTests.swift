@@ -21,7 +21,7 @@ struct ProminentPaletteTests {
             {"schemaVersion": 2, "id": "test", "name": "Test", "version": "1.0.0", "appearances": ["\(name)"],
              "tokens": {"\(name)": {\(tokens)}}, "style": {\(style)}}
             """
-        return try ThemeParser.parse(Data(json.utf8), base: .note62, latest: Theme.builtInSchemaVersion)
+        return try ThemeParser.parse(Data(json.utf8), base: .note62)
     }
 
     private func hex(_ text: String) -> RGBA {

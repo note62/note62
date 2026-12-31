@@ -44,6 +44,8 @@ public enum ThemeLoader {
         }
         let css = try loadPreviewCSS(directory)
         let problem = css.flatMap { PreviewCSSReader.problem(in: $0) }
+        // A theme of schema 1 was there before this rule and goes on without the file.
+        if let problem, theme.schemaVersion >= 2 { throw ThemeValidationError(issues: [.previewCSS(problem)]) }
         return LoadedTheme(theme: theme, previewCSS: problem == nil ? css : nil, previewCSSProblem: problem)
     }
 

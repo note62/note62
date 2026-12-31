@@ -14,7 +14,7 @@
 "package.error.suspiciousCompression" = "Soubor %@ je podezřele silně komprimovaný.";
 "package.error.corrupted" = "Obsah \"%@\" neodpovídá kontrolnímu součtu, archiv je poškozený.";
 "package.error.missingThemeFile" = "Archiv neobsahuje soubor theme.json.";
-"package.error.invalidTheme" = "Téma v archivu není platné:";
+"package.error.invalidTheme" = "Téma v archivu nejde použít.";
 "package.error.idCollision" = "Téma s identifikátorem %@ už je nainstalované.";
 "package.error.reservedID" = "Identifikátor %@ patří vestavěnému tématu.";
 "package.error.fileSystem" = "Práce se soubory selhala:";
@@ -24,3 +24,7 @@
 "css.problem.import" = "preview.css, řádek %@: @import není povolený. CSS tématu používá jen to, co je v jeho balíčku.";
 "css.problem.address" = "preview.css, řádek %1$@: adresa %2$@ není povolená. Téma může použít obrázky a písma zapsané v souboru (data:) a #fragmenty.";
 "css.problem.notUnderstood" = "preview.css, řádek %1$@: Note62 nezná %2$@, proto soubor nepoužije.";
+"theme.issue.newerApp" = "Toto téma potřebuje novější verzi Note62.";
+"theme.issue.needsSchema" = "%@ potřebuje \"schemaVersion\": 2";
+"theme.issue.unreadable" = "%1$@ se na %2$@ nedá číst (kontrast %3$@ : 1, je potřeba aspoň %4$@ : 1)";
+"theme.issues.forAuthor" = "Následující řádky jsou pro autora tématu:";

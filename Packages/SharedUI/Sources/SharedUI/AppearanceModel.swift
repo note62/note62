@@ -292,7 +292,7 @@ public final class AppearanceModel {
         let result = ThemeLoader.loadAll(in: themesFolder)
         userThemes = result.themes
         problems =
-            result.failures.map { ThemeProblem(folder: $0.folder, issues: $0.error.issues.map(\.description)) }
+            result.failures.map { ThemeProblem(folder: $0.folder, issues: $0.error.localizedLines()) }
             + result.themes.compactMap { loaded in
                 guard let problem = loaded.previewCSSProblem else { return nil }
                 return ThemeProblem(

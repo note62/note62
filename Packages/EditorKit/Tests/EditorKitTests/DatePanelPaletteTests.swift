@@ -14,7 +14,7 @@ import Testing
             {"schemaVersion": 2, "id": "test", "name": "Test", "version": "1.0.0", "appearances": ["light"],
              "tokens": {"light": {"background": "#FFFFFF", "text": "#1F2329", "textMuted": "#5B6270"\(extra)}}}
             """
-        let theme = try ThemeParser.parse(Data(json.utf8), base: .note62, latest: Theme.builtInSchemaVersion)
+        let theme = try ThemeParser.parse(Data(json.utf8), base: .note62)
         return try #require(theme.resolved(.light))
     }
 

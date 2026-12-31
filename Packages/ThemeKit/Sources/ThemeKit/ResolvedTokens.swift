@@ -85,6 +85,25 @@ public enum WindowArea: Sendable, CaseIterable {
         }
     }
 
+    /// The tokens that make the part "colored by the theme": the app then chooses only foregrounds that read on it. Any
+    /// other part has the general colors as they are.
+    public var ownTokens: Set<ColorToken> {
+        switch self {
+        // Without its own colors the bar is the header of the sidebar, so it is colored when the sidebar is.
+        case .toolbar: [.toolbarBG, .toolbarFG, .sidebarBG, .sidebarBGEnd, .sidebarFG, .sidebarMuted]
+        case .rail: [.railBG, .railBGEnd, .railIcon, .railIconActive, .railActiveBG, .sidebarBGEnd]
+        case .sidebar: [.sidebarBG, .sidebarBGEnd, .sidebarFG, .sidebarMuted]
+        case .tabBar: [.tabBarBG, .tabBarFG]
+        case .activeTab: [.tabActiveBG, .tabActiveFG]
+        case .noteBar: [.noteBarBG, .noteBarFG, .noteBarIcon]
+        case .inspector: [.inspectorBG, .inspectorBGEnd, .inspectorFG]
+        case .statusBar: [.statusBarBG, .statusBarFG]
+        }
+    }
+
+    /// Whether the part is `chrome` when the theme does not color it; the others are the page.
+    var showsChrome: Bool { self != .activeTab && self != .noteBar }
+
     /// The token of the background of the part.
     public var backgroundToken: ColorToken {
         switch self {
@@ -200,8 +219,8 @@ public struct ContrastPair: Sendable, Hashable {
         ContrastPair(.diffAddedFG, on: .diffAddedBG), ContrastPair(.diffRemovedFG, on: .diffRemovedBG),
     ]
 
-    /// The pairs of the tokens of schema 2. Not in `standard` yet: the import of a theme warns by that report, and an
-    /// imported theme cannot set these tokens before #1654.
+    /// The pairs of the tokens of schema 2. Apart from `standard`: a theme that sets none of them has nothing to check
+    /// here (``ResolvedTokens/importReport()``).
     public static let schema2: [ContrastPair] = [
         ContrastPair(.prominentFG, on: .prominentBG), ContrastPair(.overdueFG, on: .overdueBG),
         ContrastPair(.stateDanger, on: .background, minimum: Contrast.aaLargeText),
@@ -287,6 +306,22 @@ extension ResolvedTokens {
     /// The contrast of a pair on its effective background (see ``effectiveBackground(of:)``).
     public func contrast(of pair: ContrastPair) -> ContrastResult {
         ContrastResult(pair: pair, ratio: ratio(of: pair, on: effectiveBackground(of: pair)))
+    }
+
+    /// The report the import of a theme warns by: the standard pairs, and the ones of schema 2 with a token the theme
+    /// sets.
+    public func importReport() -> [ContrastResult] {
+        contrastReport(
+            ContrastPair.standard
+                + ContrastPair.schema2.filter { pair in
+                    [pair.foreground, pair.background, pair.under].contains { $0.map(sets) ?? false }
+                })
+    }
+
+    /// The color of the bars and the sidebar: `chrome`, with the accent mixed in when the option of the theme is on.
+    public func chrome(tinted: OptionValue?, amount: OptionValue?) -> RGBA {
+        guard case .bool(true)? = tinted, case .number(let amount)? = amount else { return self[.chrome] }
+        return self[.accent].withAlpha(min(max(amount, 0), 1)).composited(over: self[.chrome])
     }
 
     /// The contrast of every pair of `pairs` (default `ContrastPair.standard`), in the order of `pairs`.

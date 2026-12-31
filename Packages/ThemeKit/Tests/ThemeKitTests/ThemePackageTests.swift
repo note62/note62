@@ -4,14 +4,14 @@ import ZIPFoundation
 
 @testable import ThemeKit
 
-private struct ZipEntry {
+struct ZipEntry {
     var path: String
     var type: Entry.EntryType = .file
     var data = Data()
     var compress = false
 }
 
-private func makeZip(_ entries: [ZipEntry]) throws -> Data {
+func makeZip(_ entries: [ZipEntry]) throws -> Data {
     let archive = try Archive(data: Data(), accessMode: .create)
     for entry in entries {
         try archive.addEntry(
