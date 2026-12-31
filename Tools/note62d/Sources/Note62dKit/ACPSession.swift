@@ -269,6 +269,7 @@ struct ACPSession: Sendable {
                 guard let resources, !resources.discardChanges else { return false }
                 return session.tokenIsValid()
             }
+            writeBack.language = configure.language
             resources.writeBack = writeBack
         }
         host.log(

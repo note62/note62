@@ -400,7 +400,8 @@ extension SyncEngine {
         return merged
     }
 
-    /// Writes `data` to a new file next to `path` named `name (konflikt Device 2026-12-10 1530).ext`.
+    /// Writes `data` to a new file next to `path` named `name (conflict Device 2026-12-10 1530).ext`; the
+    /// word follows the language of the app.
     private func saveConflictCopy(of path: String, data: Data) async throws -> String {
         for counter in 1...1000 {
             let candidate = conflictCopyName(for: path, counter: counter)
@@ -424,7 +425,7 @@ extension SyncEngine {
         device = device.trimmingCharacters(in: .whitespaces)
         if device.isEmpty { device = "device" }
         let suffix = counter > 1 ? " \(counter)" : ""
-        let label = " (konflikt \(device) \(stamp)\(suffix))"
+        let label = " (\(options.language.conflictWord) \(device) \(stamp)\(suffix))"
         let parent = VaultPath.parent(of: path)
         var name = VaultPath.name(of: path)
         // An encrypted file keeps what it is: `Note.md.n62lock` stays a locked note with `.md.n62lock` at its end.

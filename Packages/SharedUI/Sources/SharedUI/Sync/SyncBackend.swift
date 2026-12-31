@@ -215,12 +215,18 @@ extension SyncBackend {
 public struct LiveSyncBackend: SyncBackend {
     private let credentials: any SyncCredentialStore
     private let applicationSupport: URL
-    private let deviceName: String
+    /// What every engine of this device has in common: the name and the language in the names of conflict copies.
+    let options: SyncOptions
 
-    public init(credentials: any SyncCredentialStore, applicationSupport: URL, deviceName: String) {
+    public init(
+        credentials: any SyncCredentialStore, applicationSupport: URL, deviceName: String,
+        language: TextLanguage = .ofApp
+    ) {
         self.credentials = credentials
         self.applicationSupport = applicationSupport
-        self.deviceName = deviceName
+        var options = SyncOptions(deviceName: deviceName)
+        options.language = language
+        self.options = options
     }
 
     public func probe(_ account: SyncAccount, secret: SyncSecret) async throws -> SyncAccount {
@@ -364,7 +370,7 @@ public struct LiveSyncBackend: SyncBackend {
         do {
             let outcome = try await VaultConversion.transfer(
                 local: VaultLocalStore(vault: vault, syncsLockJournal: true), destination: destination,
-                options: SyncOptions(deviceName: deviceName), lock: Self.lockSupport(for: vault),
+                options: options, lock: Self.lockSupport(for: vault),
                 storage: FileSyncStateStorage(directory: staging, vault: vault), progress: progress)
             return ConvertedVault(
                 outcome: outcome,
@@ -411,7 +417,7 @@ public struct LiveSyncBackend: SyncBackend {
         preparation: AdapterPreparation
     ) async throws -> SyncEngine {
         let adapter = try await preparation.prepare(try await makeAdapter(account: account, vault: vault))
-        var options = SyncOptions(deviceName: deviceName)
+        var options = self.options
         options.allowMassRemoteDeletion = allowMassDeletion
         options.allowMassLocalDeletion = allowMassDeletion
         // The shared ID of the vault (#1008): written to a server that has none; another ID on the server is
@@ -420,7 +426,7 @@ public struct LiveSyncBackend: SyncBackend {
         // The same instance as the write tools of the MCP server use (`SharedVersionHistories`).
         let history = SharedVersionHistories.history(
             directory: VaultSupportFolders.history(applicationSupport: applicationSupport, vaultID: vault.id),
-            deviceName: deviceName)
+            deviceName: options.deviceName)
         return SyncEngine(
             local: VaultLocalStore(vault: vault, syncsLockJournal: true),
             adapter: adapter,

@@ -79,7 +79,7 @@ extension LockJournalSyncTests {
         try await mac.sync()
         let open = try await mac.engine.conflicts()
         #expect(open.count == 1)
-        let copies = await mac.local.paths().filter { $0.contains("konflikt") }
+        let copies = await mac.local.paths().filter { $0.contains("conflict") }
         #expect(copies.count == 1)
         #expect(await mac.local.data("Secret.md") == nil)
     }

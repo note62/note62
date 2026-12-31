@@ -1,4 +1,5 @@
 import Foundation
+import VaultKit
 
 /// Why the server did not let the client in. Never retried: the token has to change first.
 public enum ACPRemoteAuthFailure: Sendable, Equatable, CustomStringConvertible {
@@ -186,6 +187,8 @@ public struct ACPRemoteOptions: Sendable {
     public var stableAfter: TimeInterval = 30
     /// More frames than this that carry nothing usable (binary, empty) end the connection.
     public var maxIgnoredFrames = 100
+    /// The language of the app, told to the server for the names of the files it makes; `nil` tells nothing.
+    public var language: TextLanguage?
 
     public init() {}
 }

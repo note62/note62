@@ -35,7 +35,7 @@ import VaultKit
         let fixture = try await conflict()
         let (phone, found) = (fixture.phone, fixture.conflict)
         #expect(found.path == "Notes/a.md" && found.isOpen)
-        #expect(found.copyPath.hasPrefix("Notes/a (konflikt Phone "))
+        #expect(found.copyPath.hasPrefix("Notes/a (conflict Phone "))
         #expect(found.device == "Phone")
         let detail = try await phone.engine.detail(of: found.id)
         #expect(detail.local == Data("a\nPHONE\nc\n".utf8))
@@ -46,6 +46,48 @@ import VaultKit
         // The three versions are in the history of the device, too.
         let reasons = try await phone.versions.versions(of: "Notes/a.md").map(\.reason)
         #expect(reasons.contains(.conflictLocal) && reasons.contains(.conflictRemote))
+    }
+
+    /// Devices in different languages share a vault: each names its own copies, a copy of the other word is an ordinary
+    /// note for both, keeps its name and can be the subject of a conflict and of its resolution.
+    @Test(arguments: [(TextLanguage.czech, TextLanguage.english), (.english, .czech)])
+    func devicesInDifferentLanguagesShareTheCopiesOfBoth(first: TextLanguage, second: TextLanguage) async throws {
+        let mac = TestDevice("Mac", server: server, clock: clock, options: { $0.language = first })
+        let phone = TestDevice("Phone", server: server, clock: clock, options: { $0.language = second })
+        func collide(on path: String, winner: TestDevice, finder: TestDevice) async throws -> SyncConflict {
+            await winner.edit(path, "a\nWINNER \(path)\nc\n")
+            await finder.edit(path, "a\nFINDER \(path)\nc\n")
+            try await winner.sync()
+            #expect(try await finder.sync().conflicts.count == 1)
+            let open = try await finder.engine.conflicts().filter { $0.path == path && $0.isOpen }
+            try await winner.sync()
+            return try #require(open.first)
+        }
+        await mac.edit("a.md", "a\nb\nc\n")
+        await mac.edit("b.md", "a\nb\nc\n")
+        try await mac.sync()
+        try await phone.sync()
+        let onPhone = try await collide(on: "a.md", winner: mac, finder: phone)
+        let onMac = try await collide(on: "b.md", winner: phone, finder: mac)
+        #expect(onPhone.copyPath.hasPrefix("a (\(second.conflictWord) Phone "))
+        #expect(onMac.copyPath.hasPrefix("b (\(first.conflictWord) Mac "))
+        let all = ["a.md", "b.md", onPhone.copyPath, onMac.copyPath].sorted()
+        #expect(await server.paths().sorted() == all)
+        #expect(await mac.local.paths().sorted() == all)
+        #expect(await phone.local.paths().sorted() == all)
+
+        // A conflict on the copy the other device made, then every conflict is resolved where it was found.
+        let nested = try await collide(on: onPhone.copyPath, winner: phone, finder: mac)
+        #expect(nested.copyPath.contains(" (\(second.conflictWord) Phone "))
+        #expect(nested.copyPath.contains(" (\(first.conflictWord) Mac "))
+        try await mac.engine.resolve(nested.id, with: .keepMine)
+        try await mac.engine.resolve(onMac.id, with: .keepRemote)
+        try await mac.sync()
+        try await phone.sync()
+        let left = ["a.md", "b.md", onPhone.copyPath].sorted()
+        #expect(await server.paths().sorted() == left)
+        #expect(await phone.local.paths().sorted() == left)
+        #expect(await phone.local.text("b.md") == "a\nWINNER b.md\nc\n")
     }
 
     /// A locked note stays a locked note, and an entry of a journal an entry: `.md` stays before `.n62lock`.
@@ -59,9 +101,9 @@ import VaultKit
         try await mac.sync()
         let copies = try await phone.sync().conflicts.map(\.copyPath).sorted()
         try #require(copies.count == 2)
-        #expect(copies[0].hasPrefix("Trip/2026-12-29 (konflikt Phone ") && copies[0].hasSuffix(").md.n62lock"))
+        #expect(copies[0].hasPrefix("Trip/2026-12-29 (conflict Phone ") && copies[0].hasSuffix(").md.n62lock"))
         #expect(JournalEntryName.entry(at: String(copies[0].dropFirst(5))) != nil, "\(copies[0])")
-        #expect(copies[1].hasPrefix("Trip/attachments/pic (konflikt Phone ") && copies[1].hasSuffix(").png.n62lock"))
+        #expect(copies[1].hasPrefix("Trip/attachments/pic (conflict Phone ") && copies[1].hasSuffix(").png.n62lock"))
     }
 
     @Test func theSizesOfTheVersionsAreKnownWithoutLoadingThem() async throws {
