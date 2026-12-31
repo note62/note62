@@ -27,11 +27,14 @@ extension Theme {
     /// A dark green ribbon beside mint panels, with orange for the prominent things. The first theme with a `style`.
     public static let copenhagen: Theme = builtIn(BuiltInThemeSources.copenhagen)
 
+    /// The colors of a carnival (violet, pink, yellow and turquoise) in the shapes of Copenhagen.
+    public static let rio: Theme = builtIn(BuiltInThemeSources.rio)
+
     /// The built-in themes: Default, Kyoto (id `paper`), High contrast, Berlin (id `studio`), Lisbon (id `ocean`),
-    /// Copenhagen.
+    /// Copenhagen, Rio.
     /// All but Default and High contrast have the name of a city, the same in every language (#1676). The ids stay,
     /// so the chosen theme stays chosen.
-    public static let builtIn: [Theme] = [note62, paper, highContrast, studio, ocean, copenhagen]
+    public static let builtIn: [Theme] = [note62, paper, highContrast, studio, ocean, copenhagen, rio]
 
     static func builtIn(_ source: String) -> Theme {
         do {

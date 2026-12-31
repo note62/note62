@@ -314,8 +314,8 @@ func theModernThemeHasAccentTreeIconsTabLineAndStatusBar(appearance: Appearance)
         // A darker shade of the same blue, so the bar does not glare at night.
         #expect(Contrast.ratio(colors[.statusBarBG], .black) < Contrast.ratio(colors[.accent], .black))
     }
-    // The other built-in themes keep the transparent default; Lisbon and Copenhagen draw the stripe as well.
-    for theme in Theme.builtIn where !["studio", "ocean", "copenhagen"].contains(theme.id) {
+    // The other built-in themes keep the transparent default; Lisbon, Copenhagen and Rio draw the stripe too.
+    for theme in Theme.builtIn where !["studio", "ocean", "copenhagen", "rio"].contains(theme.id) {
         #expect(try #require(theme.resolved(appearance))[.tabActiveIndicator].alpha == 0, "\(theme.id)")
     }
 }

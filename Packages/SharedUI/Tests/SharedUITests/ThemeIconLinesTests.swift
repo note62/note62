@@ -23,11 +23,12 @@ import VaultKit
         return ActiveTheme(theme: theme, appearance: .light, accent: nil, options: [:])
     }
 
-    @Test func theThemesOfTheAppKeepTheStandardLines() {
+    @Test func onlyRioHasThickerLines() {
         for theme in Theme.builtIn {
             let active = ActiveTheme(theme: theme, appearance: .dark, accent: nil, options: [:])
-            #expect(active.iconLines(increaseContrast: false) == .standard, "\(theme.id)")
-            #expect(WidgetSnapshot.Colors(active).iconLines == nil, "\(theme.id)")
+            let isRio = theme.id == "rio"
+            #expect(active.iconLines(increaseContrast: false) == (isRio ? .bold : .standard), "\(theme.id)")
+            #expect((WidgetSnapshot.Colors(active).iconLines != nil) == isRio, "\(theme.id)")
         }
     }
 
