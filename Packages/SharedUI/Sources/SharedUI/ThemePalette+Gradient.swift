@@ -55,6 +55,9 @@ extension ThemePalette {
         return resolved.gradientAreas.contains(windowArea)
     }
 
+    /// The colors that lie under the content of this palette: its own gradient, or its one background.
+    var grounds: [RGBA] { paintedGrounds.isEmpty ? [base] : paintedGrounds }
+
     /// The colors `area` is painted with when it fills its height with the gradient, else `nil`.
     func gradientGrounds(of area: Area) -> [RGBA]? {
         guard paintsGradient(in: area), let windowArea = area.windowArea else { return nil }

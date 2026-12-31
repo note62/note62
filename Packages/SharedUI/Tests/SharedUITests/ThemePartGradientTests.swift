@@ -89,6 +89,23 @@ import Testing
         }
     }
 
+    /// The stripe of the selected heading of the outline lies on the gradient of the right panel, not of the left one.
+    @Test(arguments: ["", ##", "bgEnd": "#E8F4F2""##])
+    func theStripeOfASelectedRowShowsOnTheGradientOfItsOwnPart(sidebarEnd: String) throws {
+        let frame = ThemePalette(
+            try active(
+                ##""sidebar": {"bg": "#FFFFFF"\##(sidebarEnd)}, "inspector": {"bg": "#101010", "bgEnd": "#303030"}, "##
+                    + ##""tree": {"selection": {"bg": "#00000000", "fg": "#FFFFFF", "stripe": "#000000"}}"##,
+                style: #""selection": "stripe""#))
+        let outline = frame.scoped(to: .inspector)
+        #expect(outline.grounds == frame.resolved.backgrounds(of: .inspector))
+        #expect(
+            ThemePalette.worstRatio(outline.selectionStripeRGBA, on: outline.grounds) >= Contrast.aaLargeText)
+        // The left panel keeps the stripe of the theme, which shows there.
+        #expect(frame.scoped(to: .sidebar).selectionStripeRGBA == (try color("#000000")))
+        #expect(outline.scoped(to: .page).grounds == [frame.scoped(to: .page).base])
+    }
+
     /// Without `rail.bg` the ribbon starts at the color of the sidebar, but it is still another gradient.
     @Test func aRibbonThatOnlyEndsElsewhereIsNotTheGradientOfTheSidebar() throws {
         let frame = ThemePalette(
