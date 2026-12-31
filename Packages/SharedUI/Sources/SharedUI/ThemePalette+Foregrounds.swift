@@ -343,12 +343,13 @@ extension ThemePalette {
     }
 
     /// The foregrounds that hold on an opaque color: the text of the theme when it holds, otherwise the best of the
-    /// text, black and white.
-    func foregrounds(onOpaque color: RGBA, ownHover: Bool) -> Foregrounds {
+    /// text, black and white. `muted` is the quiet color of the theme there, when it is not the one of the page.
+    func foregrounds(onOpaque color: RGBA, ownHover: Bool, muted: RGBA? = nil) -> Foregrounds {
         let foreground = Self.resolveForeground(on: color, candidates: [resolved[.text]])
         return derive(
             AreaSpec(
-                background: color, foreground: foreground, text: resolved[.text], muted: resolved[.textMuted],
+                background: color, foreground: foreground, text: resolved[.text],
+                muted: muted ?? resolved[.textMuted],
                 own: [], selectedText: resolved[.dateFG], selectedTile: resolved[.dateBG],
                 selectedMinimum: Contrast.aaNormalText, alwaysOwnHover: ownHover, mutedMinimum: Contrast.aaNormalText))
     }
