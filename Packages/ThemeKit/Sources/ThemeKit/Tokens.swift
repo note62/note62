@@ -323,6 +323,7 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
         switch self {
         case .prominentBG, .checkboxDone, .treeSelectionStripe, .calendarTodayBG: return .reference(.accent)
         case .prominentFG: return .label(on: .prominentBG)
+        case .calendarTodayFG: return .label(on: .calendarTodayBG)
         case .overdueBG: return literal(0xFFB4A8, 0xFFB4A8)
         case .overdueFG: return literal(0x8A1F14, 0x8A1F14)
         case .stateDanger: return literal(0xD94A38, 0xF06A5C)
@@ -339,7 +340,6 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
         case .editorHeading: return .reference(.text)
         case .tableHeadBG, .kanbanLaneBG, .bottomBarBG: return .reference(.chrome)
         case .checkboxBorder: return .reference(.syntaxMarker)
-        case .calendarTodayFG: return .color(.white)
         case .calendarEntryBG: return .alpha(.reference(.text), alpha: 0.06)
         case .cardBG, .controlSelectedBG, .dialogBG: return .reference(.background)
         case .cardBorder, .fieldBorder: return .reference(.border)

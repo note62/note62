@@ -28,7 +28,7 @@ import ThemeKit
         }
     }
 
-    /// The Modern theme colors its status bar: the line over it is still the divider of the window (#944).
+    /// Berlin colors its status bar: the line over it is still the divider of the window (#944).
     @Test(arguments: Appearance.allCases)
     func theStatusBarOfTheModernThemeHasTheWindowDivider(appearance: Appearance) {
         let frame = ThemePalette(ActiveTheme(theme: .studio, appearance: appearance, accent: nil, options: [:]))

@@ -7,7 +7,6 @@ extension ThemePalette {
     /// The colors of the mark on the background of the tree: the accent, made readable there like the accent of a part,
     /// and a tint of it that keeps the names of the rows readable (none when no tint does).
     var dropMarkColors: (border: RGBA, fill: RGBA) {
-        let grounds = (paintsGradient ? gradientGrounds(of: .sidebar) : nil) ?? [base]
         let border = Self.readableAccent(members.accent, over: grounds, else: members.text)
         let names = [members.text, members.treeFolder, members.treeFile]
         let fill = [0.14, 0.08, 0.04].map { border.withAlpha($0) }.first { tint in

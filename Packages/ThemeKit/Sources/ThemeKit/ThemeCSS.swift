@@ -6,7 +6,8 @@ import Foundation
 /// option variables in the order of the theme), numbers are formatted without any locale, names and strings are
 /// escaped.
 public enum ThemeCSS {
-    /// A block of custom properties for one appearance of a theme.
+    /// A block of custom properties for one appearance of a theme. Only variables: the preview sets them one by one on
+    /// the root. The rules for the surfaces of a note are apart (`surfaceRules`).
     ///
     /// - Parameters:
     ///   - accent: the user's accent color, if it overrides the theme's.
@@ -36,7 +37,11 @@ public enum ThemeCSS {
             guard let value = values[option.id], let css = optionCSS(value, option: option) else { continue }
             lines.append("  --n62-opt-\(ColorToken.kebab(option.id)): \(css);")
         }
-        lines += stateVariables(tokens).map { "  \($0)" }
+        lines += (stateVariables(tokens) + noteVariables(tokens) + labelVariables(tokens)).map { "  \($0)" }
+        // The option of a theme wins: the person chose it.
+        if tokens.style.callout == .stripe, !theme.options.contains(where: { $0.id == "calloutStripe" }) {
+            lines.append("  --n62-opt-callout-stripe: 1;")
+        }
         for variable in theme.fixedVariables { lines.append("  \(variable)") }
         lines.append("}")
         return lines.joined(separator: "\n") + "\n"
@@ -60,6 +65,14 @@ public enum ThemeCSS {
             lines.append("--n62-corners: \(formatNumber(tokens.style.corners.scale));")
         }
         return lines
+    }
+
+    /// The table heads, the check boxes, the boards and the calendars of a note, only what the theme sets.
+    private static func noteVariables(_ tokens: ResolvedTokens) -> [String] {
+        let shown: [ColorToken] = [
+            .tableHeadBG, .checkboxBorder, .checkboxDone, .kanbanLaneBG, .cardBG, .cardBorder, .calendarEntryBG,
+        ].filter { tokens.sets($0) }
+        return shown.map { "\($0.cssName): \(tokens[$0].css);" }
     }
 
     private static func safeSelector(_ selector: String) -> String {

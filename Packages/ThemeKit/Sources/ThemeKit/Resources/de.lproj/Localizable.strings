@@ -1,7 +1,7 @@
 "theme.name.note62" = "Standard";
-"theme.name.paper" = "Papier";
+"theme.name.paper" = "Kyoto";
 "theme.name.high-contrast" = "Hoher Kontrast";
-"theme.name.studio" = "Modern";
+"theme.name.studio" = "Berlin";
 "package.error.unreadable" = "Die Datei ist kein lesbares .note62theme-Archiv (zip).";
 "package.error.archiveTooLarge" = "Das Archiv ist zu groß (höchstens 1 MiB).";
 "package.error.tooManyEntries" = "Das Archiv enthält zu viele Einträge.";
@@ -18,5 +18,5 @@
 "package.error.idCollision" = "Ein Theme mit der ID %@ ist bereits installiert.";
 "package.error.reservedID" = "Die ID %@ gehört zu einem integrierten Theme.";
 "package.error.fileSystem" = "Ein Dateivorgang ist fehlgeschlagen:";
-"theme.name.ocean" = "Ocean";
-"theme.name.copenhagen" = "Kopenhagen";
+"theme.name.ocean" = "Lisbon";
+"theme.name.copenhagen" = "Copenhagen";

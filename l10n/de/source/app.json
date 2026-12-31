@@ -90,10 +90,11 @@
   "ribbon.label.tasks": "Tasks",
   "ribbon.label.unlockAll": "Unlock",
   "ribbon.label.views": "Views",
+  "theme.name.copenhagen": "Copenhagen",
   "theme.name.high-contrast": "High contrast",
   "theme.name.note62": "Default",
-  "theme.name.ocean": "Ocean",
-  "theme.name.paper": "Paper",
-  "theme.name.studio": "Modern",
+  "theme.name.ocean": "Lisbon",
+  "theme.name.paper": "Kyoto",
+  "theme.name.studio": "Berlin",
   "“%@” waits: the folder “%@” is protected and takes no files. Remove the protection or choose another folder.": "“%1$@” waits: the folder “%2$@” is protected and takes no files. Remove the protection or choose another folder."
 }

@@ -8,8 +8,7 @@ extension ThemePalette {
 
     /// `tree.selection.stripe` where it shows on the tile of the selected row (3 : 1), else the text of that row.
     var selectionStripeRGBA: RGBA {
-        let grounds = paintsGradient ? resolved.backgrounds(of: .sidebar) : [base]
-        return selectionStripeRGBA(
+        selectionStripeRGBA(
             on: grounds.map { members.selectionTile.composited(over: $0) }, else: members.accentText)
     }
 

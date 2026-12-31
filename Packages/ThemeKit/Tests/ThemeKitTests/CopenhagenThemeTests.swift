@@ -21,15 +21,6 @@ private func colors(_ appearance: Appearance) throws -> ResolvedTokens {
     #expect(Theme.copenhagen.style == expected)
 }
 
-@Test func copenhagenIsNamedInEveryLanguage() {
-    #expect(Theme.copenhagen.name == "Copenhagen")
-    for (language, name) in [
-        "en": "Copenhagen", "cs": "Kodaň", "de": "Kopenhagen", "es": "Copenhague", "fr": "Copenhague",
-    ] {
-        #expect(Theme.copenhagen.localizedName(languages: [language]) == name)
-    }
-}
-
 /// Text at 4.5 : 1 and shapes at 3 : 1, by the colors of the theme alone. The window corrects an unreadable color when
 /// it draws; a theme of the app must not need that.
 @Test(arguments: Appearance.allCases)

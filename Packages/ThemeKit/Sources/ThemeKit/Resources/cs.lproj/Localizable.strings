@@ -1,7 +1,7 @@
 "theme.name.note62" = "Výchozí";
-"theme.name.paper" = "Papír";
+"theme.name.paper" = "Kyoto";
 "theme.name.high-contrast" = "Vysoký kontrast";
-"theme.name.studio" = "Moderní";
+"theme.name.studio" = "Berlin";
 "package.error.unreadable" = "Soubor není čitelný archiv .note62theme (zip).";
 "package.error.archiveTooLarge" = "Archiv je příliš velký (nejvýše 1 MiB).";
 "package.error.tooManyEntries" = "Archiv obsahuje příliš mnoho položek.";
@@ -18,5 +18,5 @@
 "package.error.idCollision" = "Téma s identifikátorem %@ už je nainstalované.";
 "package.error.reservedID" = "Identifikátor %@ patří vestavěnému tématu.";
 "package.error.fileSystem" = "Práce se soubory selhala:";
-"theme.name.ocean" = "Ocean";
-"theme.name.copenhagen" = "Kodaň";
+"theme.name.ocean" = "Lisbon";
+"theme.name.copenhagen" = "Copenhagen";

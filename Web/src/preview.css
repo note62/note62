@@ -68,7 +68,7 @@ table { border-collapse: collapse; margin: 1em 0; display: block; width: max-con
 /* `anywhere` (body) lets a column shrink to one character; `break-word` keeps whole words as the narrowest column. */
 th, td { border: 1px solid var(--n62-border); padding: 5px 10px; vertical-align: top; overflow-wrap: break-word; }
 /* the header cell is aligned like the cells of its column: `start`, not the browser default `center` (the separator row style and `.n62-num` below win) */
-th { background: var(--n62-chrome); text-align: start; }
+th { background: var(--n62-table-head-bg, var(--n62-chrome)); text-align: start; }
 /* column widths from the separator row (<col> percentages) are shares of the line, the cells wrap */
 table.n62-col-widths { display: table; width: 100%; }
 table.n62-col-widths td, table.n62-col-widths th { overflow-wrap: anywhere; }
@@ -114,7 +114,7 @@ li.task > ul, li.task > ol { margin-inline-start: 0; }
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   box-sizing: border-box; width: 1.05em; height: 1lh; margin: 0; margin-inline-end: 0.5em; padding: 0; border: 0; background: none;
   font: inherit; line-height: inherit; vertical-align: top; position: relative; cursor: pointer;
-  --marker: var(--n62-text-muted);
+  --marker: var(--n62-checkbox-border, var(--n62-text-muted)); --done: var(--n62-checkbox-done, var(--n62-accent));
 }
 .task-circle::before {
   content: ""; box-sizing: border-box; flex: none; width: 1.05em; height: 1.05em;
@@ -122,11 +122,11 @@ li.task > ul, li.task > ol { margin-inline-start: 0; }
 }
 .task-circle::after { content: ""; position: absolute; left: 50%; top: 50%; }
 .transclusion .task-circle { cursor: default; }
-.task-circle[data-state="progress"] { --marker: var(--n62-accent); }
-.task-circle[data-state="progress"]::before { background: linear-gradient(90deg, var(--n62-accent) 50%, transparent 50%); }
-.task-circle[data-state="done"] { --marker: var(--n62-accent); }
-.task-circle[data-state="done"]::before { background: var(--n62-accent); }
-.task-circle[data-state="done"]::after { width: 0.26em; height: 0.5em; margin: -0.3em 0 0 -0.13em; border: solid var(--n62-background); border-width: 0 max(1.5px, 0.1em) max(1.5px, 0.1em) 0; transform: rotate(45deg); }
+.task-circle[data-state="progress"] { --marker: var(--done); }
+.task-circle[data-state="progress"]::before { background: linear-gradient(90deg, var(--done) 50%, transparent 50%); }
+.task-circle[data-state="done"] { --marker: var(--done); }
+.task-circle[data-state="done"]::before { background: var(--done); }
+.task-circle[data-state="done"]::after { width: 0.26em; height: 0.5em; margin: -0.3em 0 0 -0.13em; border: solid var(--n62-checkbox-mark, var(--n62-background)); border-width: 0 max(1.5px, 0.1em) max(1.5px, 0.1em) 0; transform: rotate(45deg); }
 .task-circle[data-state="cancelled"]::after { width: 0.5em; margin: calc(max(1.5px, 0.1em) / -2) 0 0 -0.25em; border-top: max(1.5px, 0.1em) solid var(--marker); }
 .task-circle[data-state="postponed"]::after { content: "~"; transform: translate(-50%, -54%); line-height: 1; font-weight: 700; color: var(--marker); }
 li.task-done, li.task-cancelled, li.task-postponed { color: var(--n62-text-muted); }
@@ -162,10 +162,10 @@ a.view-note:hover { color: var(--n62-accent); text-decoration: underline; }
 .view-grid .view-group th { padding-top: 0.7em; border-bottom: none; }
 .view-grid .view-totals td { font-weight: 600; color: var(--n62-text-muted); }
 .view-lanes { display: flex; gap: 0.7em; align-items: flex-start; }
-.view-lane { flex: 1 1 0; min-width: 11em; background: var(--n62-chrome); border-radius: calc(8px * var(--n62-corners, 1)); padding: 0.4em 0.5em 0.5em; }
+.view-lane { flex: 1 1 0; min-width: 11em; background: var(--n62-kanban-lane-bg, var(--n62-chrome)); border-radius: calc(8px * var(--n62-corners, 1)); padding: 0.4em 0.5em 0.5em; }
 .view-lane h4 { margin: 0 0 0.4em; font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.05em; }
 .view-lane.over h4 { color: var(--n62-danger); }
-.view-card { background: var(--n62-background); border: 1px solid var(--n62-border); border-radius: calc(6px * var(--n62-corners, 1)); padding: 0.3em 0.5em; margin-bottom: 0.35em; }
+.view-card { background: var(--n62-card-bg, var(--n62-background)); border: 1px solid var(--n62-card-border, var(--n62-border)); border-radius: calc(6px * var(--n62-corners, 1)); padding: 0.3em 0.5em; margin-bottom: 0.35em; }
 .view-card .task-circle, .view-entry .task-circle { cursor: default; }
 .view-card.task-done, .view-card.task-cancelled, .view-card.task-postponed { color: var(--n62-text-muted); }
 .view-chips { margin-top: 0.2em; }
@@ -174,11 +174,12 @@ a.view-note:hover { color: var(--n62-accent); text-decoration: underline; }
 .view-weekday { background: var(--n62-chrome); text-align: center; font-size: 0.78em; padding: 0.2em 0; text-transform: uppercase; color: var(--n62-text-muted); }
 .view-day { background: var(--n62-background); min-height: 4.5em; padding: 0.15em 0.3em; font-size: 0.85em; }
 .view-day.outside { background: var(--n62-chrome); color: var(--n62-text-muted); }
-.view-day.today .view-daynum { color: var(--n62-accent); font-weight: 700; }
+/* Today: a number in the accent, or the pair of the theme. The box shadow widens the fill without moving the number. */
+.view-day.today .view-daynum { color: var(--n62-calendar-today-fg, var(--n62-accent)); font-weight: 700; background: var(--n62-calendar-today-bg, transparent); box-shadow: 0 0 0 0.2em var(--n62-calendar-today-bg, transparent); border-radius: calc(4px * var(--n62-corners, 1)); }
 .view-daynum { font-size: 0.85em; color: var(--n62-text-muted); }
 a.view-daily::after { content: "\00a0\2022"; color: var(--n62-accent); }
 .view-day ul, .view-undated ul { list-style: none; margin: 0; padding: 0; }
-.view-entry { line-height: 1.35; margin: 0.1em 0; }
+.view-entry { line-height: 1.35; margin: 0.1em 0; background: var(--n62-calendar-entry-bg, transparent); border-radius: calc(4px * var(--n62-corners, 1)); }
 .view-entry.preview { opacity: 0.5; }
 .view-entry.task-done, .view-entry.task-cancelled, .view-entry.task-postponed { color: var(--n62-text-muted); }
 .view-time { color: var(--n62-text-muted); font-variant-numeric: tabular-nums; }
@@ -214,7 +215,7 @@ details.callout[open] > summary::before { transform: rotate(90deg); }
 .callout:dir(rtl) { box-shadow: inset calc(-4px * var(--stripe)) 0 0 var(--cf); }
 details.callout:dir(rtl) > summary::before { content: "\25C2"; }
 details.callout[open]:dir(rtl) > summary::before { transform: rotate(-90deg); }
-.task-circle[data-state="progress"]:dir(rtl)::before { background: linear-gradient(270deg, var(--n62-accent) 50%, transparent 50%); }
+.task-circle[data-state="progress"]:dir(rtl)::before { background: linear-gradient(270deg, var(--done) 50%, transparent 50%); }
 .callout-content { padding: 0 0.9em 0.5em; }
 .callout-content > :first-child { margin-top: 0.2em; } .callout-content > :last-child { margin-bottom: 0.2em; }
 .callout .callout { margin: 0.6em 0; }

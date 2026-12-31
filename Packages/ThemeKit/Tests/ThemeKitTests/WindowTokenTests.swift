@@ -314,7 +314,7 @@ func theModernThemeHasAccentTreeIconsTabLineAndStatusBar(appearance: Appearance)
         // A darker shade of the same blue, so the bar does not glare at night.
         #expect(Contrast.ratio(colors[.statusBarBG], .black) < Contrast.ratio(colors[.accent], .black))
     }
-    // The other built-in themes keep the transparent default; Ocean and Copenhagen draw the stripe as well.
+    // The other built-in themes keep the transparent default; Lisbon and Copenhagen draw the stripe as well.
     for theme in Theme.builtIn where !["studio", "ocean", "copenhagen"].contains(theme.id) {
         #expect(try #require(theme.resolved(appearance))[.tabActiveIndicator].alpha == 0, "\(theme.id)")
     }
@@ -356,11 +356,11 @@ func theBadgesOnTheModernStatusBarAreReadable(appearance: Appearance) throws {
     #expect(!ColorToken.allCases.contains { $0.rawValue == "statusBar.border" })
 }
 
-// MARK: - Modern dark status bar follows the accent (#1071)
+// MARK: - Berlin: the dark status bar follows the accent (#1071)
 
 private let modernDarkAccents = ["#81A9E2", "#2E9E5B", "#E07A1F", "#FFD60A", "#F4A6C8"]
 
-/// The dark status bar of Modern is the user's accent mixed 45 % with black, not a fixed blue.
+/// The dark status bar of Berlin is the user's accent mixed 45 % with black, not a fixed blue.
 @Test(arguments: modernDarkAccents)
 func modernDarkStatusBarFollowsTheUserAccent(accentHex: String) throws {
     let accent = try #require(RGBA(hex: accentHex))

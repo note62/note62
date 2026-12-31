@@ -11,13 +11,24 @@ import Testing
             #expect(!name.hasPrefix("theme."), "\(theme.id) \(language)")
         }
     }
-    #expect(Theme.paper.localizedName(languages: ["cs"]) == "Papír")
-    #expect(Theme.paper.localizedName(languages: ["en"]) == "Paper")
     #expect(Theme.highContrast.localizedName(languages: ["cs"]) == "Vysoký kontrast")
     #expect(Theme.note62.localizedName(languages: ["cs"]) == "Výchozí")
     #expect(Theme.note62.localizedName(languages: ["en"]) == "Default")
-    #expect(Theme.studio.localizedName(languages: ["cs"]) == "Moderní")
-    #expect(Theme.studio.localizedName(languages: ["en"]) == "Modern")
+}
+
+/// Default and High contrast say what they are, so they are translated; the others are cities, whose name is the same
+/// in every language (#1676). The ids are from before the names: they hold the choice of the person.
+@Test func theThemesAreNamedAfterCities() {
+    let cities = ["paper": "Kyoto", "studio": "Berlin", "ocean": "Lisbon", "copenhagen": "Copenhagen"]
+    #expect(Theme.builtIn.map(\.id) == ["note62", "paper", "high-contrast", "studio", "ocean", "copenhagen"])
+    for theme in Theme.builtIn {
+        let names = Set(ThemeText.languages.map { theme.localizedName(languages: [$0]) })
+        if let city = cities[theme.id] {
+            #expect(names == [city] && theme.name == city, "\(theme.id) \(names)")
+        } else {
+            #expect(names.count == ThemeText.languages.count, "\(theme.id) \(names)")
+        }
+    }
 }
 
 @Test func userThemeTextsStayLiteral() throws {

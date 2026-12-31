@@ -3,7 +3,7 @@ import ThemeKit
 
 @testable import SharedUI
 
-/// The icons of the tree of the Modern theme are in the accent color, and the rows stay readable (#1106).
+/// The icons of the tree of Berlin are in the accent color, and the rows stay readable (#1106).
 @Suite struct ModernTreeIconTests {
     private static let themeAccent = "theme"
     /// The accent of the theme, two light ones, a saturated one and a very dark one.
