@@ -40,6 +40,7 @@ struct ConversationsSection: View {
                         commit()
                     }
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
+                    .fixedSize()
                     .disabled(stored == nil && field.isEmpty)
                 }
             }

@@ -31,6 +31,8 @@ struct SettingsView: View {
             visibleScreenHeight: NSScreen.main?.visibleFrame.height)
     }
     static let sidebarWidth: CGFloat = 225
+    /// The list grows up to this width when a name of a section is longer (#1624).
+    static let sidebarMaxWidth: CGFloat = 290
 
     /// The list is a column of the buttons of the app on a solid background (no system sidebar, which is translucent).
     var body: some View {
@@ -67,7 +69,8 @@ struct SettingsView: View {
     private var sidebar: some View {
         sectionList
             .padding(.top, SettingsWindowLayout.paneTopInset)
-            .frame(width: Self.sidebarWidth)
+            .frame(minWidth: Self.sidebarWidth, maxWidth: Self.sidebarMaxWidth)
+            .fixedSize(horizontal: true, vertical: false)
             .frame(maxHeight: .infinity)
             // No vertical hairline: the colour of the background divides.
             .background(chrome.chrome)
