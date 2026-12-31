@@ -5,6 +5,8 @@ public struct LoadedTheme: Sendable, Equatable {
     public var theme: Theme
     /// The custom CSS of the theme (`preview.css`), for the preview and the export only.
     public var previewCSS: String?
+    /// Why the `preview.css` in the folder is not used; `previewCSS` is `nil` then.
+    public var previewCSSProblem: PreviewCSSProblem?
 }
 
 /// A theme folder that could not be loaded.
@@ -40,7 +42,9 @@ public enum ThemeLoader {
             throw ThemeValidationError(
                 path: "id", message: "\(quoted(theme.id)) must equal the name of the folder")
         }
-        return LoadedTheme(theme: theme, previewCSS: try loadPreviewCSS(directory))
+        let css = try loadPreviewCSS(directory)
+        let problem = css.flatMap { PreviewCSSReader.problem(in: $0) }
+        return LoadedTheme(theme: theme, previewCSS: problem == nil ? css : nil, previewCSSProblem: problem)
     }
 
     /// Loads every theme folder inside `directory`, in alphabetical order of the folder names. Hidden entries and

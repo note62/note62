@@ -81,6 +81,9 @@ private struct ThemeImportDialogs: ViewModifier {
                     ? String(localized: "Light: \(count) color pairs are below the contrast AA (4.5 : 1).")
                     : String(localized: "Dark: \(count) color pairs are below the contrast AA (4.5 : 1)."))
         }
+        if let notice = preview.theme.previewCSSNotice(), let problem = preview.theme.previewCSSProblem {
+            lines += [notice, problem.localizedDescription()]
+        }
         return lines.joined(separator: "\n")
     }
 

@@ -219,10 +219,12 @@ public struct ActiveTheme: Sendable, Equatable {
     }
 }
 
-/// A user theme folder that did not load, with the reasons in words.
+/// A user theme folder that did not load, or whose `preview.css` is not used, with the reasons in words.
 public struct ThemeProblem: Sendable, Equatable, Identifiable {
     public var id: String { folder }
     public var folder: String
+    /// What is wrong with a theme that works; `nil` for one that did not load.
+    public var notice: String?
     public var issues: [String]
 }
 
@@ -274,7 +276,7 @@ public final class AppearanceModel {
     }
 
     /// Loads the user themes of the device (`Application Support/Note62/Themes`), the only place themes are
-    /// installed into. Folders that cannot be loaded are listed in `problems`.
+    /// installed into. Folders that cannot be loaded, or only without their `preview.css`, are listed in `problems`.
     public func reloadUserThemes(applicationSupport: URL?) {
         themesFolder = applicationSupport
         reloadUserThemes()
@@ -289,7 +291,14 @@ public final class AppearanceModel {
         }
         let result = ThemeLoader.loadAll(in: themesFolder)
         userThemes = result.themes
-        problems = result.failures.map { ThemeProblem(folder: $0.folder, issues: $0.error.issues.map(\.description)) }
+        problems =
+            result.failures.map { ThemeProblem(folder: $0.folder, issues: $0.error.issues.map(\.description)) }
+            + result.themes.compactMap { loaded in
+                guard let problem = loaded.previewCSSProblem else { return nil }
+                return ThemeProblem(
+                    folder: loaded.theme.id, notice: loaded.previewCSSNotice(), issues: [problem.localizedDescription()]
+                )
+            }
     }
 
     // MARK: Choices

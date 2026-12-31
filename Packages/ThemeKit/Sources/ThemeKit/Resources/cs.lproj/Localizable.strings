@@ -19,3 +19,7 @@
 "package.error.reservedID" = "Identifikátor %@ patří vestavěnému tématu.";
 "package.error.fileSystem" = "Práce se soubory selhala:";
 "theme.name.ocean" = "Ocean";
+"css.ignored" = "Téma %@ se používá bez svého souboru preview.css.";
+"css.problem.import" = "preview.css, řádek %@: @import není povolený. CSS tématu používá jen to, co je v jeho balíčku.";
+"css.problem.address" = "preview.css, řádek %1$@: adresa %2$@ není povolená. Téma může použít obrázky a písma zapsané v souboru (data:) a #fragmenty.";
+"css.problem.notUnderstood" = "preview.css, řádek %1$@: Note62 nezná %2$@, proto soubor nepoužije.";

@@ -19,3 +19,7 @@
 "package.error.reservedID" = "El ID %@ pertenece a un tema integrado.";
 "package.error.fileSystem" = "Ha fallado una operación con archivos:";
 "theme.name.ocean" = "Océano";
+"css.ignored" = "El tema %@ se usa sin su archivo preview.css.";
+"css.problem.import" = "preview.css, línea %@: @import no está permitido. El CSS de un tema solo usa lo que hay en su paquete.";
+"css.problem.address" = "preview.css, línea %1$@: la dirección %2$@ no está permitida. Un tema puede usar imágenes y tipos de letra escritos en el archivo (data:) y #fragmentos.";
+"css.problem.notUnderstood" = "preview.css, línea %1$@: Note62 no reconoce %2$@, por lo que no usa el archivo.";
