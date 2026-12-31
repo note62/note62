@@ -24,8 +24,11 @@ extension Theme {
     /// A calm neutral window with a sidebar that goes from turquoise at the top to blue at the bottom.
     public static let ocean: Theme = builtIn(BuiltInThemeSources.ocean)
 
-    /// The built-in themes: Výchozí (Default), Papír, Vysoký kontrast, Moderní (Modern), Ocean.
-    public static let builtIn: [Theme] = [note62, paper, highContrast, studio, ocean]
+    /// A dark green ribbon beside mint panels, with orange for the prominent things. The first theme with a `style`.
+    public static let copenhagen: Theme = builtIn(BuiltInThemeSources.copenhagen)
+
+    /// The built-in themes: Výchozí (Default), Papír, Vysoký kontrast, Moderní (Modern), Ocean, Kodaň (Copenhagen).
+    public static let builtIn: [Theme] = [note62, paper, highContrast, studio, ocean, copenhagen]
 
     static func builtIn(_ source: String) -> Theme {
         do {

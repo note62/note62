@@ -42,7 +42,7 @@ public struct WindowPreview: View {
                 HStack(spacing: 0) {
                     VStack(spacing: 4) {
                         ForEach(0..<3, id: \.self) { index in
-                            Circle().fill(index == 0 ? colors.accent.color : colors.muted.color.opacity(0.6))
+                            Circle().fill((index == 0 ? colors.railActive : colors.railIcon).color)
                                 .frame(width: 4, height: 4)
                         }
                         Spacer(minLength: 0)

@@ -232,14 +232,16 @@ import ThemeKit
     }
 
     /// A lit note icon of the ribbon (#1208) is the accent text of the ribbon without its tile, on the ribbon itself
-    /// and on the tile under the pointer.
+    /// and on the tile under the pointer. Copenhagen, whose tile is light on a dark
+    /// ribbon, has a color of its own for it (`ribbonLit`).
     @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
     func aLitIconOfTheRibbonIsReadableWithoutItsTile(id: String, appearance: Appearance) throws {
         let theme = try #require(Theme.builtIn.first { $0.id == id })
         let base = palette(theme, appearance)
         let tokens = try #require(theme.resolved(appearance) ?? theme.resolved(.light))
         let found = base.foregrounds(for: .rail)
-        let icon = found?.accentText ?? tokens[.railIconActive]
+        let lit = theme.id == "copenhagen" ? base.scoped(to: .rail).ribbonLitRGBA : found?.accentText
+        let icon = lit ?? tokens[.railIconActive]
         let ribbon = found?.background ?? tokens[.railBG].composited(over: tokens[.background].withAlpha(1))
         let pointer = (found?.hover ?? tokens[.hoverBG]).composited(over: ribbon)
         #expect(Self.drawnRatio(icon, ribbon) >= 3, "\(id) \(appearance)")
@@ -1044,7 +1046,7 @@ import ThemeKit
 
     /// Over the page background itself (the default of `agent.composerBg`) and in a theme with no colors of its own
     /// nothing changes.
-    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    @Test(arguments: Theme.ofSchemaOne.map(\.id), Appearance.allCases)
     func aSurfaceOnThePageBackgroundKeepsThePagePalette(id: String, appearance: Appearance) throws {
         let theme = try #require(Theme.builtIn.first { $0.id == id })
         let base = palette(theme, appearance)

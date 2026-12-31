@@ -19,3 +19,4 @@
 "package.error.reservedID" = "Identifikátor %@ patří vestavěnému tématu.";
 "package.error.fileSystem" = "Práce se soubory selhala:";
 "theme.name.ocean" = "Ocean";
+"theme.name.copenhagen" = "Kodaň";

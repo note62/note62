@@ -50,6 +50,10 @@ public enum ThemeCSS {
         if tokens.sets(.overdueBG) || tokens.sets(.overdueFG) {
             lines.append("--n62-overdue-bg: \(tokens[.overdueBG].css);")
             lines.append("--n62-overdue-fg: \(tokens[.overdueFG].css);")
+            // The chips beside it belong to the same set, so they take the colors of the theme too.
+            lines.append("--n62-chip-date-fg: \(tokens[.dateFG].css);")
+            lines.append("--n62-chip-date-bg: \(tokens[.dateBG].css);")
+            lines.append("--n62-chip-priority: \(tokens[.syntaxPriority].css);")
         }
         if tokens.style.chips == .capsule { lines.append("--n62-chip-radius: 999px;") }
         return lines

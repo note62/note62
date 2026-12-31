@@ -30,7 +30,7 @@ struct ProminentPaletteTests {
 
     // MARK: - The five themes look as before
 
-    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    @Test(arguments: Theme.ofSchemaOne.map(\.id), Appearance.allCases)
     func theBuiltInThemesKeepTheirLook(id: String, appearance: Appearance) throws {
         let theme = try #require(Theme.builtIn.first { $0.id == id })
         let dark = appearance == .dark

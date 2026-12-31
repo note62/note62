@@ -19,3 +19,4 @@
 "package.error.reservedID" = "Die ID %@ gehört zu einem integrierten Theme.";
 "package.error.fileSystem" = "Ein Dateivorgang ist fehlgeschlagen:";
 "theme.name.ocean" = "Ocean";
+"theme.name.copenhagen" = "Kopenhagen";

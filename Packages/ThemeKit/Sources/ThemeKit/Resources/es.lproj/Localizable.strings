@@ -19,3 +19,4 @@
 "package.error.reservedID" = "El ID %@ pertenece a un tema integrado.";
 "package.error.fileSystem" = "Ha fallado una operación con archivos:";
 "theme.name.ocean" = "Océano";
+"theme.name.copenhagen" = "Copenhague";

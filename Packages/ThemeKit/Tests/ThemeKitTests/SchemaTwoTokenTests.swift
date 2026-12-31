@@ -70,7 +70,7 @@ private func menuBox(_ colors: ResolvedTokens) -> RGBA {
     return color
 }
 
-@Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+@Test(arguments: Theme.ofSchemaOne.map(\.id), Appearance.allCases)
 func theNewTokensAreTheColorsOfToday(id: String, appearance: Appearance) throws {
     let theme = try #require(Theme.builtIn.first { $0.id == id })
     // With the accent of the user as well: the tokens follow it.
@@ -93,7 +93,8 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
         let pair = "\(result.pair.foreground.rawValue) on \(result.pair.background.rawValue)"
         // The number of today in the calendar is white on the accent, also on the pale accents of the dark themes: the
         // fallback keeps the look of today, so the weak contrast stays until the calendar changes.
-        let isKnown = result.pair.foreground == .calendarTodayFG && appearance == .dark && id != "note62"
+        let isKnown =
+            result.pair.foreground == .calendarTodayFG && appearance == .dark && !["note62", "copenhagen"].contains(id)
         #expect(result.passes != isKnown, "\(pair): \(result.ratio)")
     }
 }
@@ -231,7 +232,7 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
     // A translucent fill is measured as it is drawn on the page.
     let translucent = try tokens(##""background": "#FFFFFF", "prominent": {"bg": "#00000020", "fg": "#FFFFFF"}"##)
     #expect(AppButtonColors.prominentLabel(translucent) == .black)
-    for theme in Theme.builtIn {
+    for theme in Theme.ofSchemaOne {
         for appearance in Appearance.allCases {
             #expect(AppButtonColors.prominentLabel(try #require(theme.resolved(appearance))) == .white)
         }

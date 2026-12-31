@@ -20,7 +20,7 @@ import ThemeKit
 
     // MARK: The five themes look as before
 
-    @Test(arguments: Theme.builtIn.map(\.id), [false, true])
+    @Test(arguments: Theme.ofSchemaOne.map(\.id), [false, true])
     func theBuiltInThemesKeepTheRibbonTheyHad(id: String, isFullScreen: Bool) throws {
         let theme = try #require(Theme.builtIn.first { $0.id == id })
         let labeled = RibbonMetrics(showsLabels: true, style: theme.style, isFullScreen: isFullScreen)
@@ -40,7 +40,7 @@ import ThemeKit
     /// The active item holds on the ribbon as well as on its tile, so a lit item has the color it always had. The tile
     /// also keeps the muted text and the marks readable, as every tile had to before the pair of the ribbon was let
     /// off it: the pair of these themes is chosen by either rule.
-    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    @Test(arguments: Theme.ofSchemaOne.map(\.id), Appearance.allCases)
     func aLitItemOfABuiltInThemeHasTheColorOfTheActiveOne(id: String, appearance: Appearance) throws {
         let theme = try #require(Theme.builtIn.first { $0.id == id })
         for accent in [nil, RGBA(hex: "#C2185B")] {
