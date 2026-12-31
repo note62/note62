@@ -5,15 +5,27 @@ import SwiftUI
 /// outer edge is the edge of the tab, only the inner edge moves. Fill the whole tab with it.
 public struct TabTopLine: View {
     private let color: Color
+    private let radius: CGFloat
 
-    public init(color: Color) {
+    /// `radius` is the one of the top corners of the tab (`ThemePalette.radius`).
+    public init(color: Color, radius: CGFloat) {
         self.color = color
+        self.radius = radius
     }
 
     public var body: some View {
+        if radius < TabTopLineShape.thickness {
+            // No arc to get thinner along (`corners: square`): the line runs from side to side.
+            Rectangle().fill(color).frame(height: TabTopLineShape.thickness)
+                .frame(maxHeight: .infinity, alignment: .top)
+        } else {
+            line
+        }
+    }
+
+    private var line: some View {
         // The corners fade by the angle around their centers. All of the line is within the corner radius of the top.
-        let radius = TabTopLineShape.radius
-        TabTopLineShape()
+        TabTopLineShape(radius: radius)
             .fill(color)
             .mask(alignment: .top) {
                 HStack(spacing: 0) {
@@ -44,7 +56,8 @@ public struct TabTopLine: View {
 /// tab to 1 where it meets the top.
 struct TabTopLineShape: Shape {
     static let thickness: CGFloat = 4
-    static let radius: CGFloat = 8
+    /// The radius of the corners of the tab, at least the thickness.
+    let radius: CGFloat
     /// The part of the arc next to the side where the color fades. With a longer one the surface of the tab shines
     /// through the line as a light spot in the corner (#1236).
     static let fadeEnd = 0.45
@@ -59,7 +72,6 @@ struct TabTopLineShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        let radius = Self.radius
         let left = CGPoint(x: rect.minX + radius, y: rect.minY + radius)
         let right = CGPoint(x: rect.maxX - radius, y: rect.minY + radius)
         var path = Path()
@@ -85,7 +97,7 @@ struct TabTopLineShape: Shape {
     }
 
     private func inner(center: CGPoint, angle: Double, position: Double) -> CGPoint {
-        let distance = Self.radius - Self.thickness(at: position)
+        let distance = radius - Self.thickness(at: position)
         return CGPoint(x: center.x + distance * CGFloat(cos(angle)), y: center.y + distance * CGFloat(sin(angle)))
     }
 }

@@ -113,7 +113,7 @@ extension ThemePalette {
             return AreaSpec(
                 background: tokens[.railBG], foreground: tokens[.railIcon], text: tokens[.text],
                 muted: tokens[.railIcon],
-                own: [.railBG, .railIcon, .railIconActive, .railActiveBG, .sidebarBGEnd],
+                own: [.railBG, .railBGEnd, .railIcon, .railIconActive, .railActiveBG, .sidebarBGEnd],
                 selectedText: tokens[.railIconActive],
                 selectedTile: tokens[.railActiveBG], selectedMinimum: Contrast.aaLargeText,
                 // What the ribbon draws without the tile has a color of its own (`ribbonLit`).
@@ -145,7 +145,8 @@ extension ThemePalette {
         case .inspector:
             return AreaSpec(
                 background: tokens[.inspectorBG], foreground: tokens[.inspectorFG], text: tokens[.inspectorFG],
-                muted: tokens[.textMuted], own: [.inspectorBG, .inspectorFG], selectedText: tokens[.treeSelectionFG],
+                muted: tokens[.textMuted], own: [.inspectorBG, .inspectorBGEnd, .inspectorFG],
+                selectedText: tokens[.treeSelectionFG],
                 selectedTile: tokens[.treeSelectionBG], selectedMinimum: Contrast.aaNormalText)
         case .statusBar:
             return AreaSpec(
@@ -348,13 +349,15 @@ extension ThemePalette {
 
     /// The foregrounds that hold on an opaque color: the text of the theme when it holds, otherwise the best of the
     /// text, black and white.
-    /// `text` stands for the text of the theme on a surface that has its own.
-    func foregrounds(onOpaque color: RGBA, ownHover: Bool, text: RGBA? = nil) -> Foregrounds {
+    /// `text` and `muted` stand for the ones of the theme on a surface that has its own.
+    func foregrounds(
+        onOpaque color: RGBA, ownHover: Bool, text: RGBA? = nil, muted: RGBA? = nil
+    ) -> Foregrounds {
         let text = text ?? resolved[.text]
         let foreground = Self.resolveForeground(on: color, candidates: [text])
         return derive(
             AreaSpec(
-                background: color, foreground: foreground, text: text, muted: resolved[.textMuted],
+                background: color, foreground: foreground, text: text, muted: muted ?? resolved[.textMuted],
                 own: [], selectedText: resolved[.dateFG], selectedTile: resolved[.dateBG],
                 selectedMinimum: Contrast.aaNormalText, alwaysOwnHover: ownHover, mutedMinimum: Contrast.aaNormalText))
     }

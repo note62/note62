@@ -33,7 +33,7 @@ public struct SegmentedChoice<Value: Hashable>: View {
                         .frame(minWidth: 56, minHeight: 22)
                         .background {
                             if isSelected {
-                                RoundedRectangle(cornerRadius: 6)
+                                palette.rect(6)
                                     .fill(colors.selected)
                                     .shadow(color: .black.opacity(0.12), radius: 1, y: 0.5)
                             }
@@ -45,7 +45,7 @@ public struct SegmentedChoice<Value: Hashable>: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 8).fill(colors.track))
+        .background(palette.rect(8).fill(colors.track))
         .opacity(isEnabled ? 1 : 0.5)
         .fixedSize()
         .accessibilityElement(children: .contain)

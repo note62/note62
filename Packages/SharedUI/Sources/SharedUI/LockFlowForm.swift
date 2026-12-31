@@ -164,7 +164,7 @@ private struct RecoveryKeyForm: View {
                 }
             }
             .padding(10)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+            .background(.quaternary, in: palette.rect(8))
         } controls: {
             if let summary = model.summary {
                 Text(summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

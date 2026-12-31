@@ -359,6 +359,6 @@ struct RecoveryKeyGrid: View {
             }
         }
         .padding(10)
-        .background(palette.control, in: RoundedRectangle(cornerRadius: 8))
+        .background(palette.control, in: palette.rect(8))
     }
 }

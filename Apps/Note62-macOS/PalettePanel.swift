@@ -74,8 +74,8 @@ struct PalettePanel<Content: View, Footer: View>: View {
         }
         .environment(\.chrome, chrome)
         .frame(width: 620)
-        .background(chrome.chrome, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))
+        .background(chrome.chrome, in: chrome.rect(12))
+        .overlay(chrome.rect(12).strokeBorder(chrome.border))
         .shadow(color: .black.opacity(0.25), radius: 24, y: 8)
         .onAppear { focused = true }
         .onExitCommand(perform: onClose)

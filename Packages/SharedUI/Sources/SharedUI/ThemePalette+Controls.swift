@@ -38,6 +38,8 @@ extension ThemePalette {
         public let fill: Color
         public let border: Color
         public let text: Color
+        /// The scale of its radius, for ``SwiftUICore/View/formField()``, which has no palette.
+        let corners: ThemeStyle.Corners
     }
 
     /// The text field on this background: the fill of the theme when the text of the part reads on it, else a tint of
@@ -47,7 +49,8 @@ extension ThemePalette {
         let reads = Contrast.ratio(foreground: members.text, background: fill, over: fill) >= Contrast.aaNormalText
         return Field(
             fill: resolved.sets(.fieldBG) && reads ? fill.color : control,
-            border: resolved.sets(.fieldBorder) ? resolved[.fieldBorder].color : border, text: text)
+            border: resolved.sets(.fieldBorder) ? resolved[.fieldBorder].color : border, text: text,
+            corners: style.corners)
     }
 
     /// The look of the fields that are the bordered ones of the system until the theme sets `field.*` (`formField()`).
@@ -107,7 +110,7 @@ private struct FormField: ViewModifier {
 
     func body(content: Content) -> some View {
         if let look {
-            let shape = RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous)
+            let shape = look.corners.rect(AppButtonStyle.radius)
             content
                 .textFieldStyle(.plain)
                 .foregroundStyle(look.text)

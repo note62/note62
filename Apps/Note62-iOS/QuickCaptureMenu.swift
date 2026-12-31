@@ -205,8 +205,8 @@ private struct QuickCaptureMenuModifier: ViewModifier {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 4)
-        .background(page.chrome, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(page.border))
+        .background(page.chrome, in: page.rect(10))
+        .overlay(page.rect(10).strokeBorder(page.border))
         .padding(.horizontal, 10)
         .padding(.bottom, 12)
         .task(id: stored.path) {

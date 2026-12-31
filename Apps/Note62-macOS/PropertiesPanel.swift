@@ -274,7 +274,7 @@ private struct CommitField: View {
         .focused($focused)
         .padding(.horizontal, 5)
         .padding(.vertical, 2)
-        .background(RoundedRectangle(cornerRadius: 5).fill(focused ? chrome.field.fill : chrome.hover.opacity(0.5)))
+        .background(chrome.rect(5).fill(focused ? chrome.field.fill : chrome.hover.opacity(0.5)))
         .onSubmit(save)
         .onChange(of: focused) { if !focused { save() } }
     }
@@ -409,7 +409,7 @@ private struct NewPropertyRow: View {
                     .focused($focused)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(chrome.field.fill))
+                    .background(chrome.rect(5).fill(chrome.field.fill))
                     .onSubmit { if !trimmed.isEmpty, problem == nil { add(trimmed) } }
                     .onExitCommand(perform: cancel)
                 Button(action: cancel) {

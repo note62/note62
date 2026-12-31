@@ -13,8 +13,8 @@ struct QueryFieldStyle: ViewModifier {
             .font(chrome.font(12))
             .padding(.horizontal, 7)
             .frame(width: width, height: AppButtonStyle.height)
-            .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(chrome.field.fill))
-            .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(chrome.field.border))
+            .background(chrome.rect(AppButtonStyle.radius).fill(chrome.field.fill))
+            .overlay(chrome.rect(AppButtonStyle.radius).strokeBorder(chrome.field.border))
     }
 }
 

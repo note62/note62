@@ -98,7 +98,7 @@ public struct FindBar: View {
     }
 
     private func input(_ prompt: LocalizedStringKey, _ text: Binding<String>, _ id: Field, bad: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous)
+        let shape = palette.rect(AppButtonStyle.radius)
         return TextField(text: text, prompt: Text(prompt, bundle: .module)) { EmptyView() }
             .textFieldStyle(.plain)
             .font(.system(size: 12.5))

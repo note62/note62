@@ -238,8 +238,8 @@ struct TrashUndoBar: View {
             }
             .padding(.leading, 14)
             .padding(.trailing, 4)
-            .background(palette.chrome, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.border))
+            .background(palette.chrome, in: palette.rect(10))
+            .overlay(palette.rect(10).strokeBorder(palette.border))
             .padding(.horizontal, 10)
             .padding(.bottom, 8)
             .holdsUndoBarUnderPointer(session)

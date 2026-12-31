@@ -37,7 +37,7 @@ struct MenuWindowTasks: View {
                 onAdded: { added = AddedTask(path: $0, line: $1) }
             )
             .environment(\.chrome, box)
-            .background(box.areaBackground, in: RoundedRectangle(cornerRadius: 8))
+            .background(box.areaBackground, in: chrome.rect(8))
             if let failure = tasks.failure { failureLine(failure) }
             if showsList { list }
         }
@@ -137,7 +137,7 @@ private struct MenuWindowTaskRow: View {
                     .foregroundStyle(row.isOverdue ? chrome.dangerText : chrome.muted)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 6).fill(isHighlighted ? chrome.accentSoft : .clear))
+        .background(chrome.rect(6).fill(isHighlighted ? chrome.accentSoft : .clear))
     }
 
     private var stateLabel: LocalizedStringKey {

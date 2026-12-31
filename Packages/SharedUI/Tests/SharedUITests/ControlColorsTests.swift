@@ -49,6 +49,7 @@ struct ControlColorsTests {
         #expect(page.segments.selectedLabel == RGBA.white.color && page.segments.hoveredLabel == page.text)
         #expect(try page.field == .init(fill: color("#F4F8F7"), border: color("#5F7C78"), text: page.text))
         #expect(page.formField == page.field)
+        #expect(page.field.corners == page.style.corners)
         // A fill the text does not read on gives way; the border of the theme stays.
         let weak = try own(##""field": {"bg": "#202020", "border": "#5F7C78"}"##)
         #expect(try weak.field.fill == weak.control && weak.field.border == color("#5F7C78"))

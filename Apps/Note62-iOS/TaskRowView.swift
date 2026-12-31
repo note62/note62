@@ -174,7 +174,7 @@ struct TaskRowView: View {
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
                     .background(
-                        RoundedRectangle(cornerRadius: palette.chipRadius(4), style: .continuous)
+                        palette.chipRect(4)
                             .fill(
                                 row.isOverdue
                                     ? palette.overdueChip?.fill ?? palette.danger.opacity(0.14) : palette.accentSoft))
@@ -237,7 +237,7 @@ struct TaskMarker: View {
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 20
 
     var body: some View {
-        let square = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        let square = RoundedRectangle.checkBox(5)
         Button(action: action) {
             ZStack {
                 switch state {

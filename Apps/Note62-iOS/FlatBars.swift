@@ -34,13 +34,14 @@ private struct FlatBar: ViewModifier {
     func body(content: Content) -> some View {
         // Over a gradient the bar paints nothing: the gradient of the screen or of the column goes under it.
         if palette.paintsGradient {
-            content
+            content.toolbarColorScheme(
+                palette.barColorScheme == palette.colorScheme ? nil : palette.barColorScheme, for: .navigationBar)
         } else {
             let fill = palette.scoped(to: .toolbar).chrome
             content
                 .toolbarBackground(fill, for: .navigationBar, .bottomBar)
                 .toolbarBackgroundVisibility(.visible, for: .navigationBar, .bottomBar)
-                .toolbarColorScheme(palette.colorScheme, for: .navigationBar, .bottomBar)
+                .toolbarColorScheme(palette.barColorScheme, for: .navigationBar, .bottomBar)
                 .overlay(alignment: .top) { WindowLine(palette: palette) }
         }
     }
@@ -86,7 +87,7 @@ extension ThemePalette {
     var dateSheetColors: DateSheetColors {
         DateSheetColors(
             background: background, bar: scoped(to: .toolbar).chrome, accent: accent,
-            scheme: colorScheme, states: stateColors)
+            scheme: paintedBarColorScheme, states: stateColors)
     }
 }
 
@@ -159,8 +160,8 @@ private struct FlatSearchField: View {
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .onTapGesture { focus.wrappedValue = true }
-        .background(palette.field.fill, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.field.border))
+        .background(palette.field.fill, in: palette.rect(8))
+        .overlay(palette.rect(8).strokeBorder(palette.field.border))
     }
 
     private func button(_ icon: AppIcon, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {

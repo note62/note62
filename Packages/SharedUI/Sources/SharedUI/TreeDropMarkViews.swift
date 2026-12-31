@@ -7,7 +7,6 @@ extension ThemePalette {
     /// The colors of the mark on the background of the tree: the accent, made readable there like the accent of a part,
     /// and a tint of it that keeps the names of the rows readable (none when no tint does).
     var dropMarkColors: (border: RGBA, fill: RGBA) {
-        let grounds = (paintsGradient ? gradientGrounds(of: .sidebar) : nil) ?? [base]
         let border = Self.readableAccent(members.accent, over: grounds, else: members.text)
         let names = [members.text, members.treeFolder, members.treeFile]
         let fill = [0.14, 0.08, 0.04].map { border.withAlpha($0) }.first { tint in
@@ -23,7 +22,8 @@ extension ThemePalette {
 struct TreeDropRowShape: InsettableShape {
     var part: TreeDropModel.RowPart
     var isOutline: Bool
-    var radius: CGFloat = 6
+    /// 6 pt on the scale of the theme.
+    var radius: CGFloat
     var inset: CGFloat = 0
 
     func inset(by amount: CGFloat) -> TreeDropRowShape {
@@ -79,9 +79,10 @@ struct TreeDropRowMark: View {
             let colors = palette.dropMarkColors
             ZStack {
                 if isTint {
-                    TreeDropRowShape(part: part, isOutline: false).fill(colors.fill.color)
+                    TreeDropRowShape(part: part, isOutline: false, radius: palette.radius(6)).fill(colors.fill.color)
                 } else {
-                    TreeDropRowShape(part: part, isOutline: true).inset(by: 1).stroke(colors.border.color, lineWidth: 2)
+                    TreeDropRowShape(part: part, isOutline: true, radius: palette.radius(6)).inset(by: 1)
+                        .stroke(colors.border.color, lineWidth: 2)
                 }
             }
             .allowsHitTesting(false)
@@ -100,7 +101,7 @@ struct TreeDropFrame: View {
         ZStack {
             if model.mark == .tree {
                 let colors = palette.dropMarkColors
-                let shape = RoundedRectangle(cornerRadius: 8)
+                let shape = palette.rect(8)
                 if isTint {
                     shape.fill(colors.fill.color).padding(3)
                 } else {

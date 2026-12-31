@@ -91,7 +91,7 @@ struct JournalEntryForm: View {
             .foregroundStyle(palette.text)
             .padding(.horizontal, 7)
             .frame(maxWidth: 320, minHeight: AppButtonStyle.height)
-            .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(palette.border))
+            .overlay(palette.rect(AppButtonStyle.radius).strokeBorder(palette.border))
     }
 
     private var field: some View {
@@ -113,7 +113,7 @@ struct JournalEntryForm: View {
             }
             .padding(8)
             .frame(maxWidth: .infinity, minHeight: 120, maxHeight: 320)
-            .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(palette.border))
+            .overlay(palette.rect(AppButtonStyle.radius).strokeBorder(palette.border))
     }
 }
 
@@ -136,7 +136,7 @@ private struct PhotoTile: View {
                         AppIconView(.photo).foregroundStyle(palette.muted)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous))
+                .clipShape(palette.rect(AppButtonStyle.radius))
             HStack(spacing: 4) {
                 Text(verbatim: name)
                     .font(palette.font(11))
