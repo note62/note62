@@ -100,7 +100,7 @@ import Testing
         ("Anna heute anrufen", "Anna @2026-12-18 anrufen"), ("Morgen Milch kaufen", "@2026-12-19 Milch kaufen"),
         ("Putzen übermorgen", "Putzen @2026-12-20"), ("Bericht nächste Woche", "Bericht @2026-12-25"),
         ("Bericht in einer Woche", "Bericht @2026-12-25"), ("Treffen am Montag", "Treffen @2026-12-21"),
-        ("Treffen am kommenden Dienstag", "Treffen @2026-12-22"), ("Antworten in 3 Tagen", "Antworten @2026-12-21"),
+        ("Treffen am Dienstag", "Treffen @2026-12-22"), ("Antworten in 3 Tagen", "Antworten @2026-12-21"),
         ("Prüfung in 2 Wochen", "Prüfung @2027-01-01"), ("Geschenk 24.12.", "Geschenk @2026-12-24"),
         ("Montag Morgen anrufen", "@2026-12-21 Morgen anrufen"), ("Kaffee am Morgen", nil), ("Müll jeden Montag", nil),
         ("Guten Morgen sagen", nil), ("Bericht in 3 Teilen", nil),
@@ -113,7 +113,7 @@ import Testing
         ("Llamar a Ana hoy", "Llamar a Ana @2026-12-18"), ("Comprar leche mañana", "Comprar leche @2026-12-19"),
         ("Limpiar pasado mañana", "Limpiar @2026-12-20"), ("Informe la próxima semana", "Informe @2026-12-25"),
         ("Informe la semana que viene", "Informe @2026-12-25"), ("Reunión el lunes", "Reunión @2026-12-21"),
-        ("Reunión el próximo miércoles", "Reunión @2026-12-23"), ("Reunión el sábado que viene", "Reunión @2026-12-19"),
+        ("Reunión el miércoles", "Reunión @2026-12-23"), ("Reunión este sábado", "Reunión @2026-12-19"),
         ("Responder dentro de 3 días", "Responder @2026-12-21"), ("Revisar en 2 semanas", "Revisar @2027-01-01"),
         ("Mañana por la mañana correr", "@2026-12-19 por la mañana correr"), ("Regalo 24/12", "Regalo @2026-12-24"),
         ("Correr por la mañana", nil), ("Basura cada lunes", nil), ("Clase los martes", nil),
@@ -128,13 +128,24 @@ import Testing
         ("Acheter du lait demain", "Acheter du lait @2026-12-19"), ("Ménage après-demain", "Ménage @2026-12-20"),
         ("Ménage après demain", "Ménage @2026-12-20"), ("Rapport la semaine prochaine", "Rapport @2026-12-25"),
         ("Rapport dans une semaine", "Rapport @2026-12-25"), ("Réunion lundi", "Réunion @2026-12-21"),
-        ("Réunion ce mardi", "Réunion @2026-12-22"), ("Réunion jeudi prochain", "Réunion @2026-12-24"),
+        ("Réunion ce mardi", "Réunion @2026-12-22"), ("Réunion jeudi", "Réunion @2026-12-24"),
         ("Répondre dans 3 jours", "Répondre @2026-12-21"), ("Bilan dans 2 semaines", "Bilan @2027-01-01"),
         ("Cadeau 24/12", "Cadeau @2026-12-24"), ("Poubelles chaque lundi", nil), ("Lire la note d'aujourd'hui", nil),
         ("Le lendemain", nil),
     ])
     func french(text: String, expected: String?) {
         #expect(replaced(text, NaturalDue.french) == expected)
+    }
+
+    /// "Next" before or behind a day changes nothing in any language: the day is the nearest one, the word stays.
+    @Test func nextFridayIsTheNearestOne() {
+        #expect(replaced("Meeting next Friday", Self.en) == "Meeting next @2026-12-25")
+        #expect(replaced("Schůzka příští pátek", Self.cs) == "Schůzka příští @2026-12-25")
+        #expect(replaced("Treffen nächsten Freitag", NaturalDue.german) == "Treffen nächsten @2026-12-25")
+        #expect(replaced("Reunión próximo viernes", NaturalDue.spanish) == "Reunión próximo @2026-12-25")
+        #expect(replaced("Réunion vendredi prochain", NaturalDue.french) == "Réunion @2026-12-25 prochain")
+        #expect(replaced("Meeting next Monday", Self.en) == "Meeting next @2026-12-21")
+        #expect(replaced("Treffen nächsten Montag", NaturalDue.german) == "Treffen nächsten @2026-12-21")
     }
 
     @Test func aPreparedLanguageIsNotRead() {

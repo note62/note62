@@ -14,10 +14,8 @@ public struct NaturalDueTable: Sendable {
     let inWords: Set<[String]>
     /// Words for a unit after the number, with the number of days one unit has (`days` 1, `weeks` 7).
     let units: [String: Int]
-    /// Words in front of a day that belong to it and are replaced with it (`on friday`, `v pátek`, `el próximo lunes`).
+    /// Words in front of a day that belong to it and are replaced with it (`on friday`, `v pátek`).
     let prefixes: Set<String>
-    /// Phrases behind a day of the week that belong to it (`vendredi prochain`).
-    var suffixes: Set<[String]> = []
     /// What may join the words of one phrase besides a space (`après-demain`, `aujourd'hui`).
     var joiners: Set<Character> = []
     /// Words that make a repeat of the day behind them, not a date (`jeden Montag`, `cada lunes`).
@@ -92,7 +90,7 @@ public enum NaturalDue {
         ],
         inWords: [["in"]],
         units: ["tag": 1, "tage": 1, "tagen": 1, "woche": 7, "wochen": 7],
-        prefixes: ["am", "nachsten", "kommenden", "diesen"],
+        prefixes: ["am", "diesen"],
         notAfter: ["jeden", "jeder"],
         notDates: [
             ["am", "morgen"], ["guten", "morgen"], ["der", "morgen"], ["den", "morgen"], ["diesen", "morgen"],
@@ -113,8 +111,7 @@ public enum NaturalDue {
         ],
         inWords: [["en"], ["dentro", "de"]],
         units: ["dia": 1, "dias": 1, "semana": 7, "semanas": 7],
-        prefixes: ["el", "este", "proximo"],
-        suffixes: [["que", "viene"], ["proximo"]],
+        prefixes: ["el", "este"],
         notAfter: ["cada", "los"],
         notDates: [["la", "manana"], ["esta", "manana"], ["una", "manana"], ["santo", "domingo"]])
 
@@ -132,7 +129,6 @@ public enum NaturalDue {
         inWords: [["dans"]],
         units: ["jour": 1, "jours": 1, "semaine": 7, "semaines": 7],
         prefixes: ["le", "ce"],
-        suffixes: [["prochain"]],
         joiners: ["-", "'", "\u{2019}"],
         notAfter: ["chaque"],
         notDates: [["mardi", "gras"]])
@@ -275,9 +271,6 @@ public enum NaturalDue {
         if date == nil, let weekday = table.weekdays[rest[0]] {
             length = 1
             date = next(weekday, after: today)
-            for suffix in table.suffixes where rest.dropFirst().starts(with: suffix) {
-                if adjacent(words, start, start + 1 + suffix.count, in: text) { length = 1 + suffix.count }
-            }
         }
         // `in 3 days`, `za 2 tydny`, `dentro de 3 dias`
         for phrase in table.inWords where date == nil && rest.starts(with: phrase) && rest.count >= phrase.count + 2 {
@@ -290,12 +283,11 @@ public enum NaturalDue {
         guard let date, adjacent(words, start, start + length, in: text, joiners: table.joiners),
             !isOrdinary(words, start, length, table)
         else { return nil }
-        // The words in front (`v pátek`, `el próximo lunes`) are part of the date: the token replaces them too.
-        func isPrefix(_ index: Int) -> Bool {
-            index >= 0 && table.prefixes.contains(words[index].folded) && adjacent(words, index, index + 2, in: text)
-        }
         var first = start
-        while isPrefix(first - 1) { first -= 1 }
+        // The word in front (`v pátek`) is part of the date: the token replaces both.
+        if start > 0, table.prefixes.contains(words[start - 1].folded) {
+            if adjacent(words, start - 1, start + 1, in: text) { first = start - 1 }
+        }
         return NaturalDueMatch(
             range: words[first].range.lowerBound..<words[start + length - 1].range.upperBound, date: date)
     }

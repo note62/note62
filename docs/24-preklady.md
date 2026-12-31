@@ -51,6 +51,8 @@ In the apps the English text is the key itself: a changed text is a new key, so 
 
 A PR with a new text adds English and Czech to the catalog as before. For every language that is switched on it adds the translation to `l10n/<code>/` in the words of the glossary and to the catalogs; `scripts/l10n.py export <folder> --language <code>` lists what is missing. A language that is not switched on yet waits for its translator.
 
+This is strict: once a language is switched on, a missing translation is an error in the CI of every PR, not a warning that waits for a release. So a mix with English never gets into `main`.
+
 Before a release `scripts/l10n.py check --strict` has to pass for every language of the release.
 
 `export` also names the texts of the apps that no code uses. They are not worth translating; before deleting one from the catalogs, make sure that its key is not put together at run time.
