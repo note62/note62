@@ -19,7 +19,7 @@
   "%lld years ago": {"one": "Vor einem Jahr", "other": "Vor %lld Jahren"},
   "%lld× a month": "%lld× pro Monat",
   "%lld× a week": "%lld× pro Woche",
-  "+%lld more": "+%lld weitere",
+  "+%lld more": {"one": "+%lld weitere", "other": "+%lld weitere"},
   "A column has a type (for example price:number), which the editor cannot set.": "Eine Spalte hat einen Typ (zum Beispiel price:number), den der Editor nicht festlegen kann.",
   "A column name cannot contain a colon (it would be read as a type).": "Ein Spaltenname darf keinen Doppelpunkt enthalten (er würde als Typ gelesen).",
   "A folder of the same name is created in “%@”.": "In „%@“ wird ein Ordner mit demselben Namen erstellt.",

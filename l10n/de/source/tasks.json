@@ -10,6 +10,7 @@
   "%lld tasks": {"one": "%lld task", "other": "%lld tasks"},
   "%lld weeks": {"one": "%lld week", "other": "%lld weeks"},
   "%lld years ago": {"one": "A year ago", "other": "%lld years ago"},
+  "+%lld more": {"one": "+%lld more", "other": "+%lld more"},
   "Added to %@, due %@": "Added to %1$@, due %2$@",
   "Badge hint": "The number of unfinished tasks due today or earlier. It changes at midnight also while the app is closed. Changes made on another device appear after the next synchronization, and the system decides when that is.",
   "Locks %lld minutes after you leave it": {"one": "Locks 1 minute after you leave it", "other": "Locks %lld minutes after you leave it"},
