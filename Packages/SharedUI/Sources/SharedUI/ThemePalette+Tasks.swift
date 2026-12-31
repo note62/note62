@@ -22,6 +22,15 @@ extension ThemePalette {
     /// The outline of a card of the board.
     public var cardBorder: Color { resolved.sets(.cardBorder) ? resolved[.cardBorder].color : border }
 
+    /// The priority on a card of the board: the danger color until the theme sets `overdue.*`, then `syntax.priority`
+    /// like in a list of tasks, when it reads on the card.
+    public var cardPriority: Color { cardPriorityRGBA.color }
+
+    var cardPriorityRGBA: RGBA {
+        guard overdueChip != nil else { return members.dangerText }
+        return Self.resolveForeground(on: base, candidates: [members.priority, members.dangerText])
+    }
+
     /// The outline of an open check box: the color of the theme when it can be seen here, else the quiet color of the
     /// markers.
     public var checkboxBorder: Color {

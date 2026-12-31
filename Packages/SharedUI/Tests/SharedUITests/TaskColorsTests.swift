@@ -36,6 +36,7 @@ struct TaskColorsTests {
                 #expect(page.ownSurface(token) == nil)
             }
             #expect(page.cardBorder == page.border && page.checkboxDone == nil)
+            #expect(page.overdueChip == nil && page.cardPriorityRGBA == page.members.dangerText)
             for part in [page] + ThemePalette.Area.allCases.map({ page.scoped(to: $0) }) {
                 #expect(part.checkboxBorder == part.faint)
             }
@@ -68,6 +69,23 @@ struct TaskColorsTests {
             }
         }
         #expect(page.cardBorder == hex("#FF00FF").color)
+    }
+
+    @Test func aCardTakesThePriorityOfTheThemeWithTheOverduePair() throws {
+        func card(_ priority: String, _ more: String) throws -> ThemePalette {
+            let tokens = ##""syntax": {"priority": "\##(priority)"}, "card": {"bg": "#202020"}\##(more)"##
+            return try #require(palette(try theme(tokens)).ownSurface(.cardBG))
+        }
+        let overdue = ##", "overdue": {"bg": "#FFBE82", "fg": "#12302D"}"##
+        // Without the pair the priority stays in the danger color, as before.
+        let before = try card("#FFBE82", "")
+        #expect(before.overdueChip == nil && before.cardPriorityRGBA == before.members.dangerText)
+        let own = try card("#FFBE82", overdue)
+        #expect(own.cardPriorityRGBA.hex == "#FFBE82")
+        #expect(own.overdueChip?.fillRGBA.hex == "#FFBE82" && own.overdueChip?.labelRGBA.hex == "#12302D")
+        // A priority that does not read on the card gives way to the danger color.
+        let weak = try card("#303030", overdue)
+        #expect(weak.cardPriorityRGBA == weak.members.dangerText)
     }
 
     @Test func theCheckBoxesTakeTheColorsOfTheTheme() throws {
