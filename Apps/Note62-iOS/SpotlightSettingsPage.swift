@@ -14,7 +14,7 @@ struct SpotlightSettingsPage: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        Form {
+        CardForm {
             Section {
                 Toggle("Search Notes in Spotlight", isOn: enabled)
             } footer: {
@@ -125,7 +125,7 @@ private struct ExcludableFolders: View {
     @Environment(\.themePalette) private var palette
 
     var body: some View {
-        List {
+        CardList {
             if folders.isEmpty {
                 Text("No other folders in this vault.").foregroundStyle(palette.muted)
             }
@@ -138,8 +138,6 @@ private struct ExcludableFolders: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(palette.background)
         .navigationTitle("Exclude Folder")
         .flatBar()
         .navigationBarTitleDisplayMode(.inline)

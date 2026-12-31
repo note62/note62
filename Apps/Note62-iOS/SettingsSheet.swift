@@ -19,7 +19,7 @@ struct SettingsSheet: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            Form {
+            CardForm {
                 Section("Application") {
                     link(.general, "General", .settings)
                     link(.appearance, "Appearance", .palette)
@@ -96,7 +96,6 @@ private struct SettingsPage: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .scrollContentBackground(.hidden)
             .background(palette.background)
             .flatBar(title: Text(title))
             .toolbar {

@@ -15,7 +15,7 @@ struct GeneralSettingsPage: View {
     }
 
     var body: some View {
-        Form {
+        CardForm {
             Section {
                 Picker("Open Notes In", selection: $defaultMode) {
                     ForEach(choices) { Text($0.title).tag($0) }
@@ -44,7 +44,7 @@ struct EditorSettingsPage: View {
     @AppStorage(EditorPreferences.strictLineBreaksKey) private var strictLineBreaks = false
 
     var body: some View {
-        Form {
+        CardForm {
             Section {
                 Toggle("Strict Line Breaks", isOn: $strictLineBreaks)
             } footer: {
@@ -60,7 +60,7 @@ struct AboutSettingsPage: View {
     private let info = AboutInfo(infoDictionary: Bundle.main.infoDictionary)
 
     var body: some View {
-        Form {
+        CardForm {
             Section {
                 LabeledContent("Name") { Text(verbatim: "Note62") }
                 if let version = info.version {
@@ -91,7 +91,7 @@ struct FolderRolesSettingsPage: View {
     }
 
     var body: some View {
-        Form {
+        CardForm {
             Section {
                 ForEach(FolderRole.allCases, id: \.self) { role in picker(role) }
             } header: {

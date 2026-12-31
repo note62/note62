@@ -13,7 +13,6 @@ struct SyncSettingsView: View {
     @State private var confirmsRecoveryRemoval = false
     /// Kept here, not made in the sheet: the form is drawn again whenever the service changes.
     @State private var conversion: SyncConversionModel?
-    @Environment(\.themePalette) private var palette
 
     init(service: SyncService) {
         self.service = service
@@ -22,7 +21,7 @@ struct SyncSettingsView: View {
 
     var body: some View {
         @Bindable var model = model
-        Form {
+        CardForm {
             SyncServerSection(model: model, vaultName: service.vault.name)
             if model.kind == .webDAV { SyncHeadersSection(model: model) }
             Section {
@@ -41,8 +40,6 @@ struct SyncSettingsView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(palette.background)
         .encryptionDialogs(
             model: model, passwordMode: $passwordMode, confirmsRenewal: $confirmsRenewal,
             confirmsRemoval: $confirmsRecoveryRemoval

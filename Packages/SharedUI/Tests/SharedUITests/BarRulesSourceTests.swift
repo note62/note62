@@ -99,13 +99,15 @@ import Testing
         #expect(tree[..<capture.lowerBound].contains("if offersRoot { FlatToolbarItem"))
     }
 
-    /// A form without a background of its own stands on the grouped one of the system, not on that of the theme.
-    @Test func everyFormIsOnTheThemeBackground() throws {
+    /// The form of the system has gray cards on a gray page in every theme (#1689).
+    @Test func everyFormHasTheCardsOfTheTheme() throws {
         // The sheets of EditorKit have no theme of the app.
-        for (name, text) in try Self.sources() where name != "FlatBars.swift" && !name.hasSuffix("+iOS.swift") {
-            guard Self.count(#"\bForm \{"#, in: text) > 0 else { continue }
-            let themed = Self.count(#"\.flatForm\(\)|\.settingsPage\(|\.scrollContentBackground\(\.hidden\)"#, in: text)
-            #expect(themed > 0, "\(name): a form takes .flatForm() (docs/09)")
+        for (name, text) in try Self.sources() where name != "CardForm.swift" && !name.hasSuffix("+iOS.swift") {
+            #expect(Self.count(#"\bForm \{"#, in: text) == 0, "\(name): use CardForm (docs/09)")
+            // A list that is not plain has cards.
+            let lists = Self.count(#"\bList(\([^\n]*\))? \{"#, in: text)
+            let plain = Self.count(#"\.listStyle\(\.plain\)"#, in: text)
+            #expect(plain >= lists, "\(name): use CardList, or .listStyle(.plain) (docs/09)")
         }
     }
 }

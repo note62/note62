@@ -13,7 +13,7 @@ struct TaskNotificationSettingsPage: View {
 
     var body: some View {
         @Bindable var service = service
-        Form {
+        CardForm {
             Section {
                 Toggle("Badge on the app icon", isOn: $showsBadge)
                 if showsBadge && badge.authorization == .denied {

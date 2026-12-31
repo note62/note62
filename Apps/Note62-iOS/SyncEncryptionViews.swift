@@ -242,7 +242,7 @@ struct PasswordSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            CardForm {
                 Section {
                     switch mode {
                     case .change:
@@ -257,8 +257,6 @@ struct PasswordSheet: View {
                 }
                 if let error = model.setupError { Section { SetupErrorText(error: error) } }
             }
-            .scrollContentBackground(.hidden)
-            .background(palette.background)
             .flatBar(
                 title: mode == .change ? Text("Change the password") : Text("Reset the password with the recovery key")
             )

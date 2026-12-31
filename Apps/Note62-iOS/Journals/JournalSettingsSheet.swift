@@ -35,7 +35,7 @@ private struct JournalSettingsSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            CardForm {
                 name
                 privacy
                 Section("New Entry") {
@@ -48,7 +48,6 @@ private struct JournalSettingsSheet: View {
                 if !isProtected { agents }
             }
             .disabled(model.isWorking)
-            .flatForm()
             .flatBar(title: model.path == nil ? Text("New Journal") : Text("Journal Settings"))
             .toolbar {
                 FlatToolbarItem(placement: .cancellationAction) {

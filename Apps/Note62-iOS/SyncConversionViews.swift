@@ -10,7 +10,6 @@ import UIKit
 struct SyncConversionSheet: View {
     let model: SyncConversionModel
     let close: () -> Void
-    @Environment(\.themePalette) private var palette
     @Environment(\.scenePhase) private var scenePhase
 
     static func makeModel(service: SyncService, direction: EncryptionConversion) -> SyncConversionModel {
@@ -22,7 +21,7 @@ struct SyncConversionSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            CardForm {
                 switch model.step {
                 case .form: form
                 case .recoveryKey(let key): SyncConversionRecoveryKey(model: model, key: key)
@@ -30,8 +29,6 @@ struct SyncConversionSheet: View {
                 case .done(let result): SyncConversionDone(result: result)
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(palette.background)
             .flatBar(title: Text(SyncConversionTexts.title(model.direction)))
             .toolbar { toolbar }
         }

@@ -21,14 +21,13 @@ struct NewVaultSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            CardForm {
                 if let existing = form.existing {
                     existingFolder(existing)
                 } else {
                     fields
                 }
             }
-            .flatForm()
             .flatBar(title: form.existing == nil ? Text("New Vault") : Text("The Folder Already Exists"))
             .toolbar {
                 if form.existing == nil {

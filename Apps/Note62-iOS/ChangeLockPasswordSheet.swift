@@ -6,7 +6,6 @@ import SwiftUI
 struct ChangeLockPasswordSheet: View {
     let onClose: () -> Void
     @State private var model: ChangeLockPasswordModel
-    @Environment(\.themePalette) private var palette
 
     init(locks: VaultLockModel, onClose: @escaping () -> Void) {
         self.onClose = onClose
@@ -15,7 +14,7 @@ struct ChangeLockPasswordSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            CardForm {
                 Section {
                     SecureField("Current password", text: $model.current)
                     SecureField("New password", text: $model.new)
@@ -29,8 +28,6 @@ struct ChangeLockPasswordSheet: View {
                 }
                 .disabled(model.busy)
             }
-            .scrollContentBackground(.hidden)
-            .background(palette.background)
             .flatBar(title: Text("Change the password"))
             .toolbar {
                 FlatToolbarItem(placement: .cancellationAction) {

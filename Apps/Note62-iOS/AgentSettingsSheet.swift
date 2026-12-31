@@ -22,7 +22,7 @@ struct AgentSettingsSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            CardForm {
                 Section {
                     ForEach(providers, id: \.self) { kind in
                         AgentKeyRow(settings: settings, kind: kind, vaultID: vaultID)
@@ -42,7 +42,6 @@ struct AgentSettingsSheet: View {
                 AgentPrivacySection(settings: settings, session: session)
                 AgentConversationsSection(settings: settings, vaultID: vaultID)
             }
-            .flatForm()
             .navigationDestination(isPresented: $showsWizard) {
                 AgentWizardForm(session: session, openNote: openNote)
                     .flatBar()

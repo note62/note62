@@ -107,22 +107,6 @@ private struct ClearPageOnColoredPanel: ViewModifier {
     }
 }
 
-private struct ClearRowOnColoredPanel: ViewModifier {
-    @Environment(\.isOnColoredPanel) private var isOnColoredPanel
-
-    func body(content: Content) -> some View {
-        content.listRowBackground(isOnColoredPanel ? Color.clear : nil)
-    }
-}
-
-private struct ClearFormOnColoredPanel: ViewModifier {
-    @Environment(\.isOnColoredPanel) private var isOnColoredPanel
-
-    func body(content: Content) -> some View {
-        if isOnColoredPanel { content.scrollContentBackground(.hidden) } else { content }
-    }
-}
-
 extension View {
     func coloredPanel(_ palette: ThemePalette, page: ThemePalette) -> some View {
         modifier(ColoredPanel(palette: palette, page: page))
@@ -133,10 +117,4 @@ extension View {
 
     /// On the first page of a navigation stack in the panel.
     func clearPageOnColoredPanel() -> some View { modifier(ClearPageOnColoredPanel()) }
-
-    /// On the rows of a form in the panel.
-    func clearRowOnColoredPanel() -> some View { modifier(ClearRowOnColoredPanel()) }
-
-    /// On a form in the panel.
-    func clearFormOnColoredPanel() -> some View { modifier(ClearFormOnColoredPanel()) }
 }

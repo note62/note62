@@ -13,7 +13,7 @@ struct BottomBarSettingsPage: View {
     private var choice: PhoneBarChoice { PhoneBarChoice(stored: stored) }
 
     var body: some View {
-        Form {
+        CardForm {
             Section {
                 ForEach(choice.rows, id: \.self) { row in
                     switch row {
