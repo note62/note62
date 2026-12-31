@@ -32,6 +32,33 @@ import Testing
         #expect(RecurrenceLabel.text(for: .weekdays([.mon, .thu]), bundle: cs) == "Každý týden: po, čt")
     }
 
+    /// "Every" [1] "day" of the editor: the words around the number field follow the number (#1617).
+    @Test(arguments: [
+        ("en", 1, "Every 1 day"), ("en", 2, "Every 2 days"), ("cs", 1, "Každý 1 den"), ("cs", 3, "Každé 3 dny"),
+        ("cs", 5, "Každých 5 dní"),
+    ])
+    func theWordsAroundTheNumberFollowIt(language: String, count: Int, text: String) throws {
+        let bundle = try bundle(language)
+        let (every, unit) = (
+            RecurrenceLabel.word("recurrence.custom.every", for: count, bundle: bundle, language: language),
+            RecurrenceLabel.word("recurrence.custom.unit.day", for: count, bundle: bundle, language: language)
+        )
+        #expect("\(every) \(count) \(unit)" == text)
+    }
+
+    @Test func theRestOfTheWordsFollowTheNumberToo() throws {
+        let words = ["unit.week", "unit.month", "unit.year", "times"].map { "recurrence.custom." + $0 }
+        func all(_ language: String, _ count: Int) throws -> [String] {
+            let bundle = try bundle(language)
+            return words.map { RecurrenceLabel.word($0, for: count, bundle: bundle, language: language) }
+        }
+        #expect(try all("en", 1) == ["week", "month", "year", "time"])
+        #expect(try all("en", 2) == ["weeks", "months", "years", "times"])
+        #expect(try all("cs", 1) == ["týden", "měsíc", "rok", "krát"])
+        #expect(try all("cs", 2) == ["týdny", "měsíce", "roky", "krát"])
+        #expect(try all("cs", 5) == ["týdnů", "měsíců", "let", "krát"])
+    }
+
     private func label(_ token: String, _ language: String) throws -> String {
         let recurrence = try #require(TaskItem.parse(line: "- [ ] a " + token)?.recurrence)
         return RecurrenceLabel.text(for: recurrence, bundle: try bundle(language), language: language)

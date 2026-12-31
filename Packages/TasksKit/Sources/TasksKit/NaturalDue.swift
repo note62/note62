@@ -26,9 +26,9 @@ public struct NaturalDueTable: Sendable {
     var notBefore: Set<[String]> = []
     /// Phrases that are no date although their first or second word alone is (`am Morgen`, `la mañana`: the morning).
     var notDates: Set<[String]> = []
-    /// The months. With them, the date behind a day of the week counts and not the day (`vendredi 15/01`), and the
-    /// day is left alone when that date is written in words, which are not read (`Freitag, 15. Januar`).
-    var months: Set<String> = []
+    /// The months as they stand in a date. A day of the week with a date in words behind it is left alone, because
+    /// such a date is not read (`Freitag, 15. Januar`, `Friday, January 15`).
+    let months: Set<String>
 
     /// A phrase as a list of its words, so that spaces and punctuation between them do not matter.
     static func words(_ phrase: String) -> [String] { phrase.split(separator: " ").map(String.init) }
@@ -70,7 +70,11 @@ public enum NaturalDue {
         ],
         inWords: [["za"]],
         units: ["den": 1, "dny": 1, "dni": 1, "tyden": 7, "tydny": 7, "tydnu": 7],
-        prefixes: ["v", "ve", "na"])
+        prefixes: ["v", "ve", "na"],
+        months: [
+            "ledna", "unora", "brezna", "dubna", "kvetna", "cervna", "cervence", "srpna", "zari", "rijna", "listopadu",
+            "prosince",
+        ])
 
     static let english = NaturalDueTable(
         language: "en",
@@ -83,7 +87,11 @@ public enum NaturalDue {
         ],
         inWords: [["in"]],
         units: ["day": 1, "days": 1, "week": 7, "weeks": 7],
-        prefixes: ["on"])
+        prefixes: ["on"],
+        months: [
+            "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+            "november", "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+        ])
 
     static let german = NaturalDueTable(
         language: "de",
@@ -186,7 +194,9 @@ public enum NaturalDue {
     ) -> NaturalDueMatch? {
         let words = Self.words(in: text)
         let protected = protectedRanges(in: text)
+        // Only a date that can be the result counts, not the number in the name of a file (`Friday 1/15-report.pdf`).
         let numeric = numericMatches(in: text, today: today, locale: locale, protected: protected)
+            .filter { hasBoundaries($0, in: text) && isSafe($0, in: text) }
         var candidates = numeric
         for index in words.indices {
             guard let found = match(words, at: index, table: table, today: today, text: (text, protected)) else {
@@ -204,7 +214,7 @@ public enum NaturalDue {
     private static func isDayOfDate(
         _ found: NaturalDueMatch, word: String, numeric: [NaturalDueMatch], table: NaturalDueTable, in text: String
     ) -> Bool {
-        guard !table.months.isEmpty, table.weekdays[word] != nil else { return false }
+        guard table.weekdays[word] != nil else { return false }
         let rest = text[found.range.upperBound...]
         guard let start = rest.firstIndex(where: { !$0.isWhitespace && $0 != "," }), start > rest.startIndex else {
             return false
@@ -213,7 +223,8 @@ public enum NaturalDue {
         let date = rest[start...].prefix(40).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
         let months = table.months.sorted().joined(separator: "|")
         return date.range(
-            of: #"^(den |dem )?\d{1,2}(\.|er)? ?(de )?("# + months + #")\b"#, options: .regularExpression) != nil
+            of: #"^((den |dem |the )?\d{1,2}(\.|er|st|nd|rd|th)? ?(de |of )?("# + months + #")\b|("# + months
+                + #")\.? \d)"#, options: .regularExpression) != nil
     }
 
     /// Whether the match stands alone: not glued to an address, a file name or an identifier (`tomorrow@a.cz`,

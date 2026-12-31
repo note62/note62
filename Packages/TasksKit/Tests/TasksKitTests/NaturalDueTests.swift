@@ -77,6 +77,37 @@ import Testing
         #expect(replaced("Gift 1/5/2028", Self.en) == "Gift @2028-01-05")
     }
 
+    /// Today is Friday 2026-12-18, the next one is the 25th: the date behind the day counts, not the day.
+    @Test func aDateBehindTheDayOfTheWeekCounts() {
+        #expect(replaced("Schůzka v pátek 15. 1.", Self.cs) == "Schůzka v pátek @2027-01-15")
+        #expect(replaced("Schůzka pátek, 15.1.2027", Self.cs) == "Schůzka pátek, @2027-01-15")
+        #expect(replaced("Meeting on Friday 1/15", Self.en) == "Meeting on Friday @2027-01-15")
+        #expect(replaced("Meeting Friday, 1/15/2027", Self.en) == "Meeting Friday, @2027-01-15")
+    }
+
+    /// A month in words is not read; the nearest Friday would be a wrong date.
+    @Test(arguments: [
+        ("Schůzka v pátek 15. ledna", cs), ("Schůzka v pátek, 1. září", cs), ("Meeting on Friday, January 15", en),
+        ("Meeting Friday 15 January", en), ("Meeting Friday Jan 15th", en), ("Meeting Friday the 15th of January", en),
+    ])
+    func aDateInWordsBehindTheDayOfTheWeekIsLeftAlone(text: String, locale: Locale) {
+        #expect(replaced(text, locale) == nil)
+    }
+
+    @Test func aNumberBehindTheDayOfTheWeekThatIsNoDateChangesNothing() {
+        #expect(replaced("Schůzka v pátek 14.30", Self.cs) == "Schůzka @2026-12-25 14.30")
+        #expect(replaced("Schůzka v pátek 15 lidí", Self.cs) == "Schůzka @2026-12-25 15 lidí")
+        #expect(replaced("Meeting on Friday 2 pm", Self.en) == "Meeting @2026-12-25 2 pm")
+        #expect(replaced("Meeting on Friday, may be late", Self.en) == "Meeting @2026-12-25 , may be late")
+        #expect(replaced("Friday 10 decent chairs", Self.en) == "@2026-12-25 10 decent chairs")
+    }
+
+    /// A number that belongs to the name of a file is no date, so the day of the week still counts.
+    @Test func aFileNameBehindTheDayOfTheWeekChangesNothing() {
+        #expect(replaced("Review on Friday 1/15-report.pdf", Self.en) == "Review @2026-12-25 1/15-report.pdf")
+        #expect(replaced("Projít v pátek 15.1.2027_zápis.pdf", Self.cs) == "Projít @2026-12-25 15.1.2027_zápis.pdf")
+    }
+
     @Test func eachLanguageReadsOnlyItsOwnWords() {
         #expect(replaced("Call Anna zítra", Self.en) == nil)
         #expect(replaced("Call Anna tomorrow", Self.cs) == nil)

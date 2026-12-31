@@ -64,6 +64,14 @@ public enum RecurrenceLabel {
         #endif
     }
 
+    #if canImport(Darwin)
+    /// A word beside a number field of the editor in the form for the number (`day`, `days`), without the number.
+    static func word(_ key: String, for count: Int, bundle: Bundle = .module, language: String? = nil) -> String {
+        let locale = Locale(identifier: language ?? bundle.preferredLocalizations.first ?? "en")
+        return String(format: bundle.localizedString(forKey: key, value: nil, table: nil), locale: locale, count)
+    }
+    #endif
+
     /// The last day of an `until` (`30 Jun 2027`, `30. 6. 2027`), in the language of the texts.
     private static func dateText(_ date: TaskDate, locale: Locale) -> String {
         var calendar = Calendar(identifier: .gregorian)

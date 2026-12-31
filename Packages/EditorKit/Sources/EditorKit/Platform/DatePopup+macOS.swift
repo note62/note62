@@ -268,12 +268,19 @@ private struct MonthGridView: View {
 /// The column of the labels of the date picker and of the editor of the recurrence under it: one width for both.
 enum DateLabelColumn {
     private static let keys = [
-        "date.time", "date.repeat", "recurrence.custom.every", "recurrence.custom.from", "recurrence.custom.ends",
+        "date.time", "date.repeat", "recurrence.custom.from", "recurrence.custom.ends",
         "recurrence.custom.ends.until", "recurrence.custom.ends.count",
     ]
 
-    static var width: CGFloat {
-        width(of: keys.map { Bundle.module.localizedString(forKey: $0, value: nil, table: nil) })
+    static var width: CGFloat { width(of: labels()) }
+
+    /// Every label the column shows; the one before the number of the repeat in all its forms, so that the column does
+    /// not change its width with the number.
+    static func labels(bundle: Bundle = .module, language: String? = nil) -> [String] {
+        keys.map { bundle.localizedString(forKey: $0, value: nil, table: nil) }
+            + [1, 2, 5].map {
+                RecurrenceLabel.word("recurrence.custom.every", for: $0, bundle: bundle, language: language)
+            }
     }
 
     static func width(of labels: [String]) -> CGFloat {

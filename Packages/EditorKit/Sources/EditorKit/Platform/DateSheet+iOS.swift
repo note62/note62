@@ -54,6 +54,9 @@ public struct DateSheet: View {
 
     private func string(_ key: String) -> String { Bundle.module.localizedString(forKey: key, value: nil, table: nil) }
 
+    /// A word beside a number field in the form for the number.
+    private func word(_ key: String, _ count: Int) -> String { RecurrenceLabel.word(key, for: count) }
+
     public var body: some View {
         NavigationStack {
             Form {
@@ -159,7 +162,7 @@ public struct DateSheet: View {
     @ViewBuilder private func editor(_ draft: RecurrenceDraft) -> some View {
         Section {
             HStack {
-                Text(verbatim: string("recurrence.custom.every"))
+                Text(verbatim: word("recurrence.custom.every", draft.interval))
                 TextField(
                     text: Binding(
                         get: { intervalText },
@@ -167,7 +170,7 @@ public struct DateSheet: View {
                             intervalText = text
                             state.editDraft { $0.interval = Self.number(text) }
                         })
-                ) { Text(verbatim: string("recurrence.custom.every")) }
+                ) { Text(verbatim: word("recurrence.custom.every", draft.interval)) }
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.trailing)
                 .foregroundStyle(Self.numberColor(intervalText))
@@ -175,10 +178,10 @@ public struct DateSheet: View {
                     selection: Binding(get: { draft.unit }, set: { unit in state.editDraft { $0.unit = unit } })
                 ) {
                     ForEach(TaskRecurrence.Unit.allCases, id: \.self) { unit in
-                        Text(verbatim: string("recurrence.custom.unit.\(unit.rawValue)")).tag(unit)
+                        Text(verbatim: word("recurrence.custom.unit.\(unit.rawValue)", draft.interval)).tag(unit)
                     }
                 } label: {
-                    Text(verbatim: string("recurrence.custom.every"))
+                    Text(verbatim: word("recurrence.custom.every", draft.interval))
                 }
                 .labelsHidden()
                 .fixedSize()
@@ -231,7 +234,7 @@ public struct DateSheet: View {
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
                     .foregroundStyle(Self.numberColor(countText))
-                    Text(verbatim: string("recurrence.custom.times")).foregroundStyle(.secondary)
+                    Text(verbatim: word("recurrence.custom.times", draft.endCount)).foregroundStyle(.secondary)
                 }
             }
         }
