@@ -48,6 +48,15 @@ extension MainWindowView {
             externalFile: session.externalFile?.id)
     }
 
+    /// `-N62Query <text>` fills the field of the panel that `-N62Overlay` opens (Debug builds, screenshots).
+    static var debugQuery: String {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "N62Query") ?? ""
+        #else
+        ""
+        #endif
+    }
+
     static func modeTitle(_ mode: AppearanceMode) -> String {
         switch mode {
         case .system: String(localized: "Appearance: Follow System")
