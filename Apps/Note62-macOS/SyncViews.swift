@@ -20,64 +20,38 @@ final class ActiveSync {
 
 // MARK: - Sync status
 
-/// The state of synchronization (docs/09): the last item at the right end of the status bar, an icon followed by the
-/// state in words. It opens the popover with the last run, the error and the button.
-struct SyncPill: View {
-    let session: VaultSession
-    @State private var showsPopover = false
-    @Environment(\.openWindow) private var openWindow
-    @Environment(ActiveSync.self) private var active
-    @Environment(\.chrome) private var chrome
-
-    private var service: SyncService? { session.sync }
-    private var indicator: SyncIndicator { service?.indicator ?? .off }
+/// The state of synchronization (docs/09): the first item of the vault in the status bar, an icon followed by the
+/// state in words. A problem is a badge. A click opens the popover with the last run, the error and the button.
+struct SyncStatusItem: View {
+    let indicator: SyncIndicator
+    let showsText: Bool
+    let action: () -> Void
 
     var body: some View {
-        Button {
-            showsPopover.toggle()
-        } label: {
-            HStack(spacing: 4) {
-                Group {
-                    if indicator == .syncing {
-                        ProgressView().controlSize(.mini).scaleEffect(0.7)
-                    } else {
-                        AppIconView(symbol, size: 13)
+        Group {
+            if indicator.isProblem {
+                Button(action: action) {
+                    StatusProblemBadge(title: title, icon: symbol, showsText: showsText).contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(title)
+            } else {
+                StatusItemButton(help: title, action: action) {
+                    HStack(spacing: 4) {
+                        Group {
+                            if indicator == .syncing {
+                                ProgressView().controlSize(.mini).scaleEffect(0.7)
+                            } else {
+                                AppIconView(symbol, size: 13)
+                            }
+                        }
+                        .frame(width: 16)
+                        if showsText { Text(title) }
                     }
                 }
-                .frame(width: 16)
-                Text(title).lineLimit(1)
             }
         }
-        .buttonStyle(AppButtonStyle(.text, palette: chrome))
-        .help(title)
         .accessibilityLabel(Text(title))
-        .accessibilityAddTraits(.isButton)
-        .popover(isPresented: $showsPopover, arrowEdge: .top) {
-            if let service {
-                SyncPopover(
-                    service: service,
-                    showConflicts: {
-                        active.conflictsSession = session
-                        openWindow(id: WindowID.conflicts)
-                    },
-                    dismiss: { showsPopover = false }
-                ).solidPopover()
-            }
-        }
-        .task {
-            #if DEBUG
-            if DebugSync.popover {
-                try? await Task.sleep(for: .seconds(1.5))
-                showsPopover = true
-            }
-            if DebugSync.conflicts {
-                // The conflicts appear after the second run (see `DebugSync`); then the window opens.
-                try? await Task.sleep(for: .seconds(18))
-                active.conflictsSession = session
-                openWindow(id: WindowID.conflicts)
-            }
-            #endif
-        }
     }
 
     private var symbol: AppIcon {
@@ -101,7 +75,59 @@ struct SyncPill: View {
     }
 }
 
-/// The popover under the pill: the state, the last run, what went wrong and "Synchronize now".
+extension VaultSession {
+    var syncIndicator: SyncIndicator { sync?.indicator ?? .off }
+}
+
+/// The popover of the item in the status bar.
+struct SyncStatusPopover: View {
+    let session: VaultSession
+    let dismiss: () -> Void
+    @Environment(\.openWindow) private var openWindow
+    @Environment(ActiveSync.self) private var active
+
+    var body: some View {
+        if let service = session.sync {
+            SyncPopover(
+                service: service,
+                showConflicts: {
+                    active.conflictsSession = session
+                    openWindow(id: WindowID.conflicts)
+                }, dismiss: dismiss)
+        }
+    }
+}
+
+/// Opens the popover or the conflict window for `DebugSync` (Debug builds).
+struct DebugSyncOpening: ViewModifier {
+    let session: VaultSession
+    let showPopover: () -> Void
+    #if DEBUG
+    @Environment(\.openWindow) private var openWindow
+    @Environment(ActiveSync.self) private var active
+    #endif
+
+    func body(content: Content) -> some View {
+        #if DEBUG
+        content.task {
+            if DebugSync.popover {
+                try? await Task.sleep(for: .seconds(1.5))
+                showPopover()
+            }
+            if DebugSync.conflicts {
+                // The conflicts appear after the second run (see `DebugSync`); then the window opens.
+                try? await Task.sleep(for: .seconds(18))
+                active.conflictsSession = session
+                openWindow(id: WindowID.conflicts)
+            }
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+/// The popover under the item: the state, the last run, what went wrong and "Synchronize now".
 struct SyncPopover: View {
     let service: SyncService
     let showConflicts: () -> Void
