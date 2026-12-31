@@ -533,8 +533,10 @@ extension VaultSession {
             attachmentFailure = AttachmentFailure(
                 name: VaultPath.name(of: uncovered),
                 message: String(
-                    localized:
-                        "Protecting a note was interrupted and did not finish: an attachment was added or is now used in another note too, so the note stays as it is."
+                    localized: """
+                        Protecting a note was interrupted and did not finish: an attachment was added or is now used in \
+                        another note too, so the note stays as it is.
+                        """
                 ))
         }
         if let readable = result.readable.first {
