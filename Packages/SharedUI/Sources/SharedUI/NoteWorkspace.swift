@@ -176,7 +176,9 @@ public struct NoteWorkspace: View {
 
     #if canImport(AppKit)
     private var findPalette: DatePanelPalette? {
-        theme.theme.resolved(theme.appearance, accent: theme.accent).map { DatePanelPalette(tokens: $0) }
+        theme.theme.resolved(theme.appearance, accent: theme.accent).map {
+            DatePanelPalette(tokens: $0, isDialog: false)
+        }
     }
     #endif
 

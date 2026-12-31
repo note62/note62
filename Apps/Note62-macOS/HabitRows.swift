@@ -58,7 +58,7 @@ struct SidebarHeading: View {
             .chromeFont(11, .semibold)
             .tracking(0.66)
             .textCase(.uppercase)
-            .foregroundStyle(chrome.muted)
+            .foregroundStyle(chrome.sectionHeading)
             .padding(.top, 12)
             .padding(.bottom, 2)
             .accessibilityAddTraits(.isHeader)

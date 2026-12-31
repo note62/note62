@@ -226,6 +226,7 @@ private struct NotesDialogs: ViewModifier {
                     dialogs.moving = nil
                     if let outcome { dialogs.done(outcome, failures: BulkText.notMoved) }
                 }
+                .onDialogPalette()
             }
             .alert(
                 "The change could not be made",

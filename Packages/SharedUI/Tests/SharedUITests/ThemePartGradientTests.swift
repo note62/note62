@@ -124,7 +124,7 @@ import Testing
             try active(
                 ##""rail": {"bg": "#014E48", "bgEnd": "#01302C", "activeBg": "#FFFFFF", "iconActive": "#000000"}"##))
         let rail = frame.scoped(to: .rail)
-        #expect(rail.tabletRailLit == rail.ribbonLit)
+        #expect(rail.tabletRail(columnShown: true).lit == rail.ribbonLit)
         let grounds = frame.resolved.backgrounds(of: .rail)
         #expect(ThemePalette.worstRatio(rail.ribbonLitRGBA, on: grounds) >= Contrast.aaLargeText)
     }

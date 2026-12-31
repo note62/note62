@@ -124,7 +124,7 @@ struct SectionTitle: View {
             .font(.caption.weight(.semibold))
             .textCase(.uppercase)
             .tracking(0.6)
-            .foregroundStyle(palette.muted)
+            .foregroundStyle(palette.sectionHeading)
     }
 }
 

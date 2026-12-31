@@ -93,7 +93,7 @@ struct UnlockPanel: View {
     @ViewBuilder private var passwordSection: some View {
         @Bindable var model = model
         SecureField("Password", text: $model.password)
-            .textFieldStyle(.roundedBorder)
+            .formField()
             .focused($passwordFocused)
             .onAppear { passwordFocused = model.typesPassword }
             .onSubmit { Task { await model.unlockWithPassword() } }
@@ -110,10 +110,10 @@ struct UnlockPanel: View {
             if locks.hasRecoveryKey {
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("Recovery key (24 words)", text: $model.phrase, axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
+                        .formField()
                         .lineLimit(2...4)
                         .autocorrectionDisabled()
-                    SecureField("New password", text: $model.newPassword).textFieldStyle(.roundedBorder)
+                    SecureField("New password", text: $model.newPassword).formField()
                     Button("Reset Password and Unlock") { Task { await model.resetPassword() } }
                         .buttonStyle(AppButtonStyle(.primary, palette: chrome))
                         .disabled(!model.canReset)

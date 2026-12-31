@@ -61,21 +61,24 @@ struct SidePanelPresentation: ViewModifier {
             // Outside the inspector: the width of the whole window.
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { windowWidth = $0 })
             .sheet(item: shownSheet, onDismiss: runAfterSheet) { kind in
-                switch kind {
-                case .linksAndOutline:
-                    LinksAndOutlineSheet(
-                        session: session,
-                        tab: Binding(get: { panel.part }, set: { panel.show($0) }),
-                        close: { target in
-                            if let target { reveal(target) } else { panel.close() }
-                        })
-                case .properties:
-                    NotePropertiesSheet(session: session, panel: panel) { target in
-                        if let target { open(target) }
-                        panel.close()
+                Group {
+                    switch kind {
+                    case .linksAndOutline:
+                        LinksAndOutlineSheet(
+                            session: session,
+                            tab: Binding(get: { panel.part }, set: { panel.show($0) }),
+                            close: { target in
+                                if let target { reveal(target) } else { panel.close() }
+                            })
+                    case .properties:
+                        NotePropertiesSheet(session: session, panel: panel) { target in
+                            if let target { open(target) }
+                            panel.close()
+                        }
+                    case .agent: AgentSheet(model: agent.panel, settings: agent.settings, session: session)
                     }
-                case .agent: AgentSheet(model: agent.panel, settings: agent.settings, session: session)
                 }
+                .onDialogPalette()
             }
             .onAppear {
                 guard let memory = SidePanelMemory(stored: stored) else { return }

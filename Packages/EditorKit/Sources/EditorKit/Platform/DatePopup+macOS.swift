@@ -131,12 +131,13 @@ public struct DatePanelPalette: Sendable {
     public var border: Color
     /// The field of the time.
     public var field: Color
+    public var fieldBorder: Color
     public var danger: Color
     public var buttons: AppButtonColors
 
     public init(
         background: Color, text: Color, muted: Color, faint: Color, accent: Color, border: Color, field: Color,
-        danger: Color, buttons: AppButtonColors
+        fieldBorder: Color, danger: Color, buttons: AppButtonColors
     ) {
         self.background = background
         self.text = text
@@ -145,6 +146,7 @@ public struct DatePanelPalette: Sendable {
         self.accent = accent
         self.border = border
         self.field = field
+        self.fieldBorder = fieldBorder
         self.danger = danger
         self.buttons = buttons
     }
@@ -152,12 +154,26 @@ public struct DatePanelPalette: Sendable {
     /// A rounded rectangle on the scale of the theme (docs/14).
     func rect(_ standard: CGFloat) -> RoundedRectangle { buttons.corners.rect(standard) }
 
-    public init(tokens: ResolvedTokens) {
+    /// The colors from the tokens of a theme. `dialog.bg` and `field.*` are used where the theme sets them and its texts
+    /// read on them.
+    /// - Parameter isDialog: a window of its own, not a bar of the note.
+    public init(tokens: ResolvedTokens, isDialog: Bool = true) {
         let text = tokens[.text].color
+        func reads(_ colors: [ColorToken], on ground: RGBA) -> Bool {
+            colors.allSatisfy { Contrast.ratio(tokens[$0].composited(over: ground), ground) >= Contrast.aaNormalText }
+        }
+        let page = tokens[.background].withAlpha(1)
+        let dialog = tokens[.dialogBG].composited(over: page)
+        let ownDialog = isDialog && tokens.sets(.dialogBG) && reads([.text, .textMuted], on: dialog)
+        let ground = ownDialog ? dialog : tokens[.chrome].composited(over: page)
+        let fieldFill = tokens[.fieldBG].composited(over: ground)
+        let ownField = tokens.sets(.fieldBG) && reads([.text], on: fieldFill)
         self.init(
-            background: tokens[.chrome].color, text: text, muted: tokens[.textMuted].color,
+            background: ownDialog ? dialog.color : tokens[.chrome].color, text: text, muted: tokens[.textMuted].color,
             faint: tokens[.syntaxMarker].color, accent: tokens[.accent].color, border: tokens[.border].color,
-            field: text.opacity(0.06), danger: tokens[.accent].color, buttons: AppButtonColors(tokens: tokens))
+            field: ownField ? fieldFill.color : text.opacity(0.06),
+            fieldBorder: tokens[tokens.sets(.fieldBorder) ? .fieldBorder : .border].color,
+            danger: tokens[.accent].color, buttons: AppButtonColors(tokens: tokens))
     }
 }
 
@@ -430,7 +446,7 @@ public struct DatePickerPanel: View {
             .foregroundStyle(model.isTimeValid ? palette.text : palette.danger)
             .frame(width: 64, height: AppButtonStyle.height)
             .background(palette.rect(AppButtonStyle.radius).fill(palette.field))
-            .overlay(palette.rect(AppButtonStyle.radius).strokeBorder(palette.border))
+            .overlay(palette.rect(AppButtonStyle.radius).strokeBorder(palette.fieldBorder))
             .focused($timeFocused)
             .onSubmit { model.accept() }
             .onKeyPress(.escape) {

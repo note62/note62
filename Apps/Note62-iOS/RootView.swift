@@ -47,9 +47,9 @@ struct RootView: View {
         // Every window, also one without a vault: activity in it keeps the notes of the others unlocked.
         .background(ActivityWatcher())
         .quickCapturePresentation(captures)
-        .sheet(isPresented: $isCreatingVault) { NewVaultSheet(appModel: model) }
+        .sheet(isPresented: $isCreatingVault) { NewVaultSheet(appModel: model).onDialogPalette() }
         .sheet(isPresented: $isConnectingServer, onDismiss: createVaultIfAsked) {
-            ConnectServerVaultSheet(appModel: model) { createsVaultNext = true }
+            ConnectServerVaultSheet(appModel: model) { createsVaultNext = true }.onDialogPalette()
         }
         .environment(captures)
         .background(WindowSceneReader(handle: window))
