@@ -32,8 +32,9 @@ enum DatePickerWidth {
             2 * quick + 6,
             labelColumn + 8 + 64 + 6 + button("date.noTime"),
             labelColumn + 8 + repeats + 14,
-            // The spacer between the first two buttons adds a gap of its own.
-            button("date.remove") + 12 + button("date.cancel") + 6 + max(button("date.set"), button("date.insert")),
+            // The spacer after the first button adds a gap of its own. "Insert" never stands beside "Remove Date".
+            button("date.remove") + 12 + button("date.cancel") + 6 + button("date.set"),
+            button("date.cancel") + 6 + button("date.insert"),
             segments(["from.due", "from.done"]),
             segments(["ends.never", "ends.onDate", "ends.afterCount"]),
         ]
