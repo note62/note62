@@ -257,13 +257,15 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
 /// The texts, the chips and the check boxes on a surface the theme colors read on it, also in the preview: a dark card in a
 /// light theme, a card of the page on a dark lane, a pale fill of a finished check box.
 @Test func theTextsOfThePreviewReadOnTheSurfacesOfTheTheme() throws {
-    #expect(try !#require(ThemeCSS.render(.note62, appearance: .light)).contains(":where("))
+    for theme in Theme.builtIn {
+        for look in Appearance.allCases { #expect(ThemeCSS.surfaceRules(theme, appearance: look).isEmpty) }
+    }
     func css(_ tokens: String) throws -> String {
         let page = ##""background": "#FFFFFF", "text": "#1F2329", "##
-        return try #require(ThemeCSS.render(try theme(light: page + tokens), appearance: .light))
+        return ThemeCSS.surfaceRules(try theme(light: page + tokens), appearance: .light)
     }
     func color(_ name: String, in element: String, _ css: String) throws -> RGBA {
-        let rule = try #require(css.split(separator: "\n").first { $0.hasPrefix(":where(:root) \(element) {") })
+        let rule = try #require(css.split(separator: "\n").first { $0.hasPrefix("\(element) {") })
         let value = try #require(rule.components(separatedBy: "--n62-\(name): ").dropFirst().first)
         return try #require(RGBA(hex: String(value.prefix { $0 != ";" })))
     }
@@ -284,9 +286,17 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
     // Only the lane is colored: the card on it has the colors of the page.
     let lane = try css(##""kanban": {"laneBg": "#12302D"}"##)
     #expect(try color("text", in: ".view-card", lane).hex == "#1F2329")
-    #expect(!lane.contains(") th {") && !lane.contains(") .view-entry {"))
+    #expect(!lane.contains("th {") && !lane.contains(".view-entry {"))
+    // The finished check box in a dark card: its fill is the accent as the card has it.
+    let card = try css(##""accent": "#075E57", "card": {"bg": "#202020"}"##)
+    let fill = try color("accent", in: ".view-card", card)
+    #expect(Contrast.ratio(try color("checkbox-mark", in: ".view-card", card), fill) >= 4.5)
     // The mark and the number of today on pale fills.
-    let pale = try css(##""checkbox": {"done": "#FFE0B0"}, "calendar": {"todayBg": "#FFC98F", "todayFg": "#FFFFFF"}"##)
+    let paleTheme = try theme(
+        light:
+            ##""background": "#FFFFFF", "checkbox": {"done": "#FFE0B0"}, "calendar": {"todayBg": "#FFC98F", "todayFg": "#FFFFFF"}"##
+    )
+    let pale = try #require(ThemeCSS.render(paleTheme, appearance: .light))
     #expect(
         pale.contains("  --n62-checkbox-mark: #000000;\n") && pale.contains("  --n62-calendar-today-fg: #000000;\n"))
 }

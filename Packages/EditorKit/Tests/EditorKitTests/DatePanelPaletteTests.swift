@@ -3,7 +3,6 @@ import Foundation
 import SwiftUI
 import Testing
 
-
 @testable import EditorKit
 @testable import ThemeKit
 

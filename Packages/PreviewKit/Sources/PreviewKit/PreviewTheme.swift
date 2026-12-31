@@ -24,11 +24,12 @@ public struct PreviewTheme: Sendable, Equatable {
     /// The custom CSS of the user theme (`preview.css`, docs/14), applied after the built-in stylesheet. Unlike the
     /// variables it is whole rules. It cannot widen what the page may load: the Content-Security-Policy comes
     /// from the scheme handler, not from the page. Empty when there is none or it was refused.
-    /// What the page gets: the CSS of the theme and then the enabled snippets of the vault (#995), so a snippet
+    /// What the page gets: the rules of the surfaces the theme colors, the CSS of the theme and then the enabled snippets of the vault (#995), so a snippet
     /// overrides the theme. One text for one `<style>` element, so there is a single injection point.
     public var customCSS: String {
-        [themeCSS, snippetCSS].filter { !$0.isEmpty }.joined(separator: "\n")
+        [surfaceCSS, themeCSS, snippetCSS].filter { !$0.isEmpty }.joined(separator: "\n")
     }
+    private var surfaceCSS: String = ""
     private var themeCSS: String = ""
     private var snippetCSS: String = ""
 
@@ -37,6 +38,15 @@ public struct PreviewTheme: Sendable, Equatable {
 
     /// The most the enabled snippets of a vault add together (each one has a smaller limit of its own, docs/14).
     public static let maxSnippetCSSBytes = 256 * 1024
+
+    /// Sets the rules for the surfaces the theme colors itself (`ThemeCSS.surfaceRules`). Apart from the custom CSS, so
+    /// that a custom CSS that is refused does not take them along.
+    @discardableResult
+    public mutating func setSurfaceCSS(_ css: String?) -> Bool {
+        let accepted = Self.accepted(css, limit: Self.maxCustomCSSBytes)
+        surfaceCSS = accepted ?? ""
+        return accepted != nil
+    }
 
     /// Sets the custom CSS. Text that is too large or contains `</style` is refused (it never goes into a page).
     /// - Returns: whether it was accepted; `nil` or empty text is accepted and clears it.
