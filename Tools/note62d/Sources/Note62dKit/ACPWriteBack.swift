@@ -251,11 +251,13 @@ struct ACPWriteBack: Sendable {
             report.unchanged += 1
             return
         }
+        // The agent may have written the name in the other Unicode form: in the vault it is the item that is there.
+        let place = service.vault.existingSpelling(of: path)
         var preserved: String?
         do {
-            let existing = try await service.store.lookup(path)
+            let existing = try await service.store.lookup(place)
             guard
-                let precondition = try await precondition(path, existing: existing, base: base)
+                let precondition = try await precondition(place, existing: existing, base: base)
             else {
                 copy.markConflict(path)
                 await notice(of: path, in: copy, saved: true, &report)
@@ -265,16 +267,16 @@ struct ACPWriteBack: Sendable {
                 return
             }
             preserved = precondition.version
-            await beforeCommit(path)
-            if existing == nil { try await ensureFolders(of: path) }
-            try await upload(path, data, condition: precondition.condition)
+            await beforeCommit(place)
+            if existing == nil { try await ensureFolders(of: place) }
+            try await upload(place, data, condition: precondition.condition)
             copy.setBase(path, hash: hash, of: file)
             copy.clearConflict(path)
             report.written += 1
             copy.countApplied()
             let what = precondition.replaced ? "replaced a note" : "created a note"
-            await record(path, .applied, "\(what), \(data.count) bytes", precondition.version)
-            await forgetIfLocked(path, precondition.version)
+            await record(place, .applied, "\(what), \(data.count) bytes", precondition.version)
+            await forgetIfLocked(place, precondition.version)
         } catch {
             let before = report.conflicts + report.refused
             // Nothing was written: the text kept in the history for it must not stay if the note was locked meanwhile.
@@ -329,12 +331,13 @@ struct ACPWriteBack: Sendable {
             report.refused += 1
             return
         }
+        let place = service.vault.existingSpelling(of: path)
         do {
-            guard let existing = try await service.store.lookup(path) else {
+            guard let existing = try await service.store.lookup(place) else {
                 copy.dropBase(path)  // already gone
                 return
             }
-            guard !existing.isDirectory, let current = await currentContent(path),
+            guard !existing.isDirectory, let current = await currentContent(place),
                 ContentHash.sha256Hex(current) == base.hash
             else {
                 copy.dropBase(path)
@@ -343,16 +346,16 @@ struct ACPWriteBack: Sendable {
                 await record(path, .conflict, "the note changed in the vault meanwhile, not deleted")
                 return
             }
-            preserved = try await service.agentHistory.preserve(path: path, data: current, tool: Self.tool)
+            preserved = try await service.agentHistory.preserve(path: place, data: current, tool: Self.tool)
             let version = preserved
-            await beforeCommit(path)
+            await beforeCommit(place)
             try await service.store.delete(
-                path, condition: .matches([existing.etag]),
+                place, condition: .matches([existing.etag]),
                 // The agent may have made the file again since it was looked at: then it is not a deletion.
                 allowed: allowed(path, also: { copy.isAbsent(path) }))
             copy.dropBase(path)
             report.deleted += 1
-            await record(path, .applied, "deleted a note", version)
+            await record(place, .applied, "deleted a note", version)
         } catch {
             await forgetIfLocked(path, preserved)
             if (error as? DAVStore.Failure) == .preconditionFailed {

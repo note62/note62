@@ -28,7 +28,7 @@ extension ACPWriteBack {
     }
 
     func freeConflictName(for path: String, in copy: ACPWorkingCopy) async throws -> String {
-        let parts = VaultPath.components(path)
+        let parts = VaultPath.components(service.vault.existingSpelling(of: path))
         let file = parts.last ?? path
         var stem = file.lowercased().hasSuffix(".md") ? String(file.dropLast(3)) : file
         let formatter = DateFormatter()

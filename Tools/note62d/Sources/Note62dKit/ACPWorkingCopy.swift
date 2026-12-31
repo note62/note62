@@ -271,7 +271,7 @@ final class ACPWorkingCopy: @unchecked Sendable {
     func settle(_ path: String, _ file: ACPCopyFile) { lock.withLock { settled[path] = file } }
     func isSettled(_ path: String, _ file: ACPCopyFile) -> Bool { lock.withLock { settled[path] == file } }
 
-    func markConflict(_ path: String) { lock.withLock { _ = conflicted.insert(path) } }
+    func markConflict(_ path: String) { lock.withLock { _ = conflicted.update(with: path) } }
     func clearConflict(_ path: String) {
         lock.withLock {
             conflicted.remove(path)
