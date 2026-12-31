@@ -1,5 +1,7 @@
 #if canImport(AppKit)
-import Foundation
+import AppKit
+import SwiftUI
+import TasksKit
 import Testing
 
 @testable import EditorKit
@@ -26,7 +28,20 @@ import Testing
     /// "Odebrat datum", "Zrušit" and "Nastavit" need a little more.
     @Test func theCzechPickerGrowsOnlyByWhatItsButtonsNeed() throws {
         let width = try bundled("cs")
-        #expect(width > 248 && width < 275)
+        #expect(width > 248 && width < 280)
+    }
+
+    /// The calculation is checked against the row SwiftUI lays out, with the button that removes the date.
+    @Test(arguments: ["en", "cs"]) @MainActor
+    func theButtonsAreWhole(language: String) throws {
+        let today = try #require(TaskDate(year: 2026, month: 12, day: 31))
+        let model = DatePopupModel(
+            value: DatePickerValue(date: today), allowsRecurrence: true, today: today, mode: .edit(canRemove: true))
+        let tokens = EditorStyle(theme: .paper, appearance: .light).tokens
+        let panel = DatePickerPanel(model: model, palette: DatePanelPalette(tokens: tokens))
+        let row = panel.footer.fixedSize().environment(\.locale, Locale(identifier: language))
+        let needed = NSHostingView(rootView: row).fittingSize.width + 2 * DatePickerWidth.margin
+        #expect(needed <= (try bundled(language)))
     }
 
     @Test(arguments: ["de", "es", "fr"])

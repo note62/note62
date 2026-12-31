@@ -466,7 +466,7 @@ public struct DatePickerPanel: View {
         .fixedSize()
     }
 
-    private var footer: some View {
+    var footer: some View {
         HStack(spacing: 6) {
             if case .edit(let canRemove) = model.mode, canRemove {
                 Button {
