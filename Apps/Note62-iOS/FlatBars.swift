@@ -30,12 +30,14 @@ struct FlatToolbarItemGroup<Content: View>: ToolbarContent {
 
 private struct FlatBar: ViewModifier {
     @Environment(\.themePalette) private var palette
+    @Environment(\.isOnColoredPanel) private var isOnColoredPanel
 
     func body(content: Content) -> some View {
         // Over a gradient the bar paints nothing: the gradient of the screen or of the column goes under it.
-        if palette.paintsGradient {
-            content.toolbarColorScheme(
-                palette.barColorScheme == palette.colorScheme ? nil : palette.barColorScheme, for: .navigationBar)
+        // The same over the colored panel of the iPad.
+        if palette.paintsGradient || isOnColoredPanel {
+            let scheme = isOnColoredPanel ? palette.contentColorScheme : palette.barColorScheme
+            content.toolbarColorScheme(scheme == palette.colorScheme ? nil : scheme, for: .navigationBar)
         } else {
             let fill = palette.scoped(to: .toolbar).chrome
             content

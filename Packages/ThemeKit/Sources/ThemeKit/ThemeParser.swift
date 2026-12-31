@@ -74,7 +74,8 @@ enum ThemeParser {
         try issues.throwIfNeeded()
         return Theme(
             id: header.id, name: header.name, version: header.version, author: header.author, appearances: appearances,
-            fonts: fonts, options: options, tokens: merged, resolved: resolved, style: style)
+            fonts: fonts, options: options, tokens: merged, resolved: resolved, style: style,
+            schemaVersion: schema)
     }
 
     /// The version of the schema (1 without the key). It is read first: a theme for a newer app is refused with this
