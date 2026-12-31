@@ -65,13 +65,13 @@ private struct SidebarFooter: View {
                 .padding(.top, 4)
                 .padding(.bottom, 3)
             // The trash and the vault switcher are separate things: a line across the panel between them.
-            ThinDivider(palette: chrome)
+            WindowLine(palette: chrome)
             VaultPicker(session: session, model: model)
                 .padding(.horizontal, 6)
                 .padding(.top, 3)
                 .padding(.bottom, 4)
         }
-        .overlay(alignment: .top) { ThinDivider(palette: chrome) }
+        .overlay(alignment: .top) { WindowLine(palette: chrome) }
     }
 }
 
@@ -102,7 +102,7 @@ private struct SidebarHeader: View {
         .padding(.horizontal, RibbonMetrics.headerPadding)
         .frame(height: WindowChrome.barHeight)
         .background { WindowDragArea() }
-        .overlay(alignment: .bottom) { ThinDivider(palette: chrome) }
+        .overlay(alignment: .bottom) { WindowLine(palette: chrome) }
     }
 
     /// The icons of the section (none of them has a title: the ribbon already says which section is open).
@@ -498,7 +498,8 @@ private struct FilesSidebar: View {
     }
 }
 
-/// One row of the tree, 24 pt: the chevron of a folder, the icon of the kind and the name.
+/// One row of the tree, as high as the theme says (`style.rowHeight`, 24 pt without it): the chevron of a folder, the
+/// icon of the kind and the name.
 struct SidebarRow: View {
     let row: TreeRow
     let isSelected: Bool
@@ -585,10 +586,9 @@ struct SidebarRow: View {
         .opacity(dimmed && chrome.parts.treeDimFolder == nil ? 0.55 : 1)
         .padding(.leading, 2 + CGFloat(row.depth) * 13)
         .padding(.trailing, 6)
-        .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 6).fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: chrome.style.rowHeight)
+        .background(RowTile(isSelected: isSelected, isHovered: hovering, palette: chrome))
         .contentShape(Rectangle())
         .onTapGesture(perform: choose)
         .onHover { hovering = $0 }

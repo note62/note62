@@ -156,10 +156,8 @@ private struct FavoriteRow: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         // The same height with and without the folder line, so that the list keeps one rhythm.
-        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 6).fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
-        )
+        .frame(maxWidth: .infinity, minHeight: chrome.style.twoLineRowHeight, alignment: .leading)
+        .background(RowTile(isSelected: isSelected, isHovered: hovering, palette: chrome))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

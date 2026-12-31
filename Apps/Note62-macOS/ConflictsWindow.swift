@@ -175,7 +175,7 @@ private struct ConflictList: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 7).fill(selected ? chrome.accentSoft : .clear))
+                .background(RowTile(isSelected: selected, palette: chrome, radius: 7, inset: 10))
                 .contentShape(RoundedRectangle(cornerRadius: 7))
         }
         .buttonStyle(.plain)
