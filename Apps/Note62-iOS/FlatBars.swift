@@ -50,6 +50,15 @@ extension View {
     /// The bar of a screen of a navigation stack; on the screen itself, not on the stack.
     func flatBar() -> some View { modifier(FlatBar()) }
 
+    /// The bar of a sheet or a page with words on both sides of its title. A title with no room for one line takes two
+    /// smaller ones; one that fits looks like the title of the system.
+    func flatBar(title: Text) -> some View {
+        navigationTitle(title)
+            .flatBar()
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { FlatToolbarItem(placement: .principal) { FlatTitle(title: title) } }
+    }
+
     /// The back button of a pushed screen without the plate of the system; on every destination of a navigation
     /// stack.
     func flatBack() -> some View { modifier(FlatBack()) }
@@ -162,6 +171,21 @@ private struct FlatSearchField: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(label))
+    }
+}
+
+private struct FlatTitle: View {
+    let title: Text
+
+    var body: some View {
+        title
+            .font(.headline)
+            // The title of the system keeps its size with every text size.
+            .dynamicTypeSize(.large)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.7)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

@@ -32,9 +32,7 @@ struct SyncConversionSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(palette.background)
-            .navigationTitle(SyncConversionTexts.title(model.direction))
-            .flatBar()
-            .navigationBarTitleDisplayMode(.inline)
+            .flatBar(title: Text(SyncConversionTexts.title(model.direction)))
             .toolbar { toolbar }
         }
         .interactiveDismissDisabled(model.step != .form)

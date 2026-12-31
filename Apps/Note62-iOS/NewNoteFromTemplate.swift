@@ -88,9 +88,7 @@ private struct TemplateNoteSheet: View {
                 }
             }
             .flatForm()
-            .navigationTitle(title)
-            .flatBar()
-            .navigationBarTitleDisplayMode(.inline)
+            .flatBar(title: Text(title))
             .toolbar {
                 FlatToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }

@@ -31,9 +31,7 @@ struct ChangeLockPasswordSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(palette.background)
-            .navigationTitle("Change the password")
-            .flatBar()
-            .navigationBarTitleDisplayMode(.inline)
+            .flatBar(title: Text("Change the password"))
             .toolbar {
                 FlatToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { onClose() }.disabled(model.busy)

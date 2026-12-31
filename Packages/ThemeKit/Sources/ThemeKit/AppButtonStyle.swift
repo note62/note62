@@ -89,7 +89,8 @@ public struct AppButtonStyle: ButtonStyle {
         @ScaledMetric(relativeTo: .caption) private var textSize: CGFloat = 12
         @ScaledMetric(relativeTo: .caption) private var baseHeight: CGFloat = AppButtonStyle.height
         @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-        private var lineLimit: Int { dynamicTypeSize.isAccessibilitySize ? 3 : 1 }
+        // A label with no room for one line (a long one in another language) takes a second one.
+        private var lineLimit: Int { dynamicTypeSize.isAccessibilitySize ? 3 : 2 }
         #else
         private let textSize: CGFloat = 12
         private let baseHeight = AppButtonStyle.height
@@ -106,7 +107,9 @@ public struct AppButtonStyle: ButtonStyle {
                 .font(colors.font(textSize, .medium))
                 .foregroundStyle(foreground)
                 .lineLimit(lineLimit)
+                .multilineTextAlignment(.center)
                 .padding(.horizontal, isRoomy ? 20 : 10)
+                .padding(.vertical, lineLimit == 1 ? 0 : 4)
                 .frame(minHeight: height, maxHeight: lineLimit == 1 ? height : nil)
                 .background(shape.fill(background))
                 .overlay(shape.strokeBorder(border))

@@ -34,9 +34,7 @@ struct NewEntrySheet: View {
             }
             .disabled(draft.isWorking)
             .flatForm()
-            .navigationTitle(Text(verbatim: JournalText.day(draft.date, today: JournalDate(.now), locale: locale)))
-            .flatBar()
-            .navigationBarTitleDisplayMode(.inline)
+            .flatBar(title: Text(verbatim: JournalText.day(draft.date, today: JournalDate(.now), locale: locale)))
             .toolbar {
                 FlatToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) {
