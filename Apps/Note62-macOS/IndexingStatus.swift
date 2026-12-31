@@ -5,34 +5,18 @@ import TasksKit
 
 /// What the index is doing, in the status bar, whenever it works: the first run, the runs for changes on the disk
 /// (a folder copied into the vault) and the background work on the search (docs/09). It is meant to be seen: a
-/// spinner and a count on the accent colour, with a bar when the total is known. A failure of the index is in the
-/// colour of danger; the files the index skipped or read with a warning have a count and a list of their own. Nothing while the
-/// index is idle and healthy.
-struct IndexingStatus: View {
-    let session: VaultSession
-    @Environment(\.chrome) private var chrome
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if let failure = Self.failure(of: session) {
-                IndexFailureBadge(message: failure)
-            } else if let work = Self.work(of: session) {
-                IndexWorkBadge(work: work)
-            }
-            if !session.indexProblems.isEmpty {
-                IndexProblemsButton(problems: session.indexProblems)
-            }
-        }
-    }
-
+/// spinner and a count on the accent colour, with a bar when the total is known. A failure of the index is a badge in
+/// the colour of danger; the files the index skipped or read with a warning have a count and a list of their own.
+/// Nothing while the index is idle and healthy.
+enum IndexingStatus {
     /// The text of the failure of the index: it could not be opened or read, or a run for changes failed.
-    static func failure(of session: VaultSession) -> String? {
+    @MainActor static func failure(of session: VaultSession) -> String? {
         if case .failed(let message) = session.indexState { return message }
         return session.indexRunFailure
     }
 
     /// What the index works on, nil when idle.
-    static func work(of session: VaultSession) -> IndexWork? {
+    @MainActor static func work(of session: VaultSession) -> IndexWork? {
         if let progress = session.indexProgress {
             switch progress.phase {
             case .scanning: return IndexWork(kind: .scanning, done: 0, total: 0)
@@ -57,15 +41,17 @@ struct IndexWork: Equatable {
 }
 
 /// A spinner and the count on the accent colour.
-private struct IndexWorkBadge: View {
+struct IndexWorkBadge: View {
     let work: IndexWork
+    let showsText: Bool
+    let showsBar: Bool
     @Environment(\.chrome) private var chrome
 
     var body: some View {
         HStack(spacing: 6) {
             ProgressView().controlSize(.small).scaleEffect(0.6).frame(width: 14, height: 14)
-            label
-            if work.hasTotal {
+            if showsText { label }
+            if showsBar, work.hasTotal {
                 ProgressView(value: Double(min(work.done, work.total)), total: Double(work.total))
                     .progressViewStyle(.linear).tint(chrome.accent).frame(width: 64)
             }
@@ -75,13 +61,14 @@ private struct IndexWorkBadge: View {
         .frame(height: 20)
         .background(Capsule().fill(chrome.accentSoft))
         .help(help)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
     }
 
-    @ViewBuilder private var label: some View {
+    private var label: Text {
         let done = CountText.number(work.done)
         let total = CountText.number(work.total)
-        switch work.kind {
+        return switch work.kind {
         case .scanning: Text("Scanning the vault…")
         case .indexing: Text("Indexing \(done) of \(total)")
         case .preparing:
@@ -102,68 +89,51 @@ private struct IndexWorkBadge: View {
     }
 }
 
-/// The failure of the index, in the colour of danger.
-private struct IndexFailureBadge: View {
-    let message: String
-    @Environment(\.chrome) private var frameChrome
-
-    private var chrome: ChromePalette { frameChrome.onTint(.danger, alpha: 0.18) }
-
-    var body: some View {
-        HStack(spacing: 5) {
-            AppIconView(.alert, size: 11)
-            Text("Index error")
-        }
-        .foregroundStyle(chrome.dangerText)
-        .padding(.horizontal, 8)
-        .frame(height: 20)
-        .tintedSurface(in: Capsule(), .danger, alpha: 0.18)
-        .help(Text("The index of the vault has a problem: \(message)"))
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// The count of the files the index skipped or read with a warning (an invalid frontmatter is indexed without
 /// properties); a click lists them.
-private struct IndexProblemsButton: View {
-    let problems: [IndexIssue]
+struct IndexProblemsButton: View {
+    let count: Int
+    let action: () -> Void
     @Environment(\.chrome) private var chrome
-    @State private var shown = false
 
     var body: some View {
-        StatusItemButton(help: "Files the index skipped or read with a warning. The rest of the vault is indexed.") {
-            shown.toggle()
-        } label: {
+        StatusItemButton(
+            help: "Files the index skipped or read with a warning. The rest of the vault is indexed.", action: action
+        ) {
             HStack(spacing: 4) {
                 AppIconView(.alert, size: 10.5)
-                Text("\(problems.count) indexing problems")
+                Text("\(count) indexing problems")
             }
             .foregroundStyle(chrome.danger)
         }
-        .popover(isPresented: $shown, arrowEdge: .top) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Problems found while indexing").font(.headline)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(problems.prefix(200).enumerated()), id: \.offset) { _, problem in
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(verbatim: problem.path).font(.callout)
-                                Text(Self.description(of: problem)).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        if problems.count > 200 {
-                            Text("and \(problems.count - 200) more").font(.caption).foregroundStyle(.secondary)
+    }
+}
+
+/// The list of those files.
+struct IndexProblemsPopover: View {
+    let problems: [IndexIssue]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Problems found while indexing").font(.headline)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(problems.prefix(200).enumerated()), id: \.offset) { _, problem in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(verbatim: problem.path).font(.callout)
+                            Text(Self.description(of: problem)).font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if problems.count > 200 {
+                        Text("and \(problems.count - 200) more").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
-                .frame(maxHeight: 260)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(12)
-            .frame(width: 380)
-            // A window of its own: the palette of the page, not the colors of the status bar it opens from.
-            .solidPopover()
+            .frame(maxHeight: 260)
         }
+        .padding(12)
+        .frame(width: 380)
     }
 
     /// What happened to the file, in the language of the app; the detail of the system only where it helps.

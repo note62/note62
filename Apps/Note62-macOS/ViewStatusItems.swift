@@ -7,51 +7,52 @@ import TasksKit
 /// view of tasks that lists them. Nothing for a table and until the index is ready.
 struct ViewStatusItems: View {
     let session: VaultSession
-    let model: ViewPanelModel
+    let summary: ViewSummary
+    let fit: StatusBarFit
 
     var body: some View {
-        if session.index != nil, let summary = ViewSummary.make(for: model) {
-            switch summary {
-            case .board(let board): boardItems(board)
-            case .calendar(let calendar): calendarItems(calendar)
-            }
+        switch summary {
+        case .board(let board): boardItems(board)
+        case .calendar(let calendar): calendarItems(calendar)
         }
     }
 
     @ViewBuilder private func boardItems(_ board: BoardSummary) -> some View {
         if board.isTasks {
-            Text("\(board.open) open")
-            Text("\(board.inProgress) in progress")
-            Text("\(board.done) done")
-        } else {
+            if fit.shows(.openTasks) { Text("\(board.open) open") }
+            if fit.shows(.notableTasks) { Text("\(board.inProgress) in progress") }
+            if fit.shows(.doneTasks) { Text("\(board.done) done") }
+        } else if fit.shows(.openTasks) {
             Text("\(board.cards) cards")
         }
         filter(board.filter)
     }
 
     @ViewBuilder private func calendarItems(_ calendar: CalendarSummary) -> some View {
-        Text(
-            verbatim: String(
-                localized: "calendar.monthTotals", defaultValue: "\(Self.monthName(calendar.month)):"))
-        Text("\(calendar.tasks) tasks")
+        if fit.shows(.openTasks) {
+            Text(
+                verbatim: String(
+                    localized: "calendar.monthTotals", defaultValue: "\(Self.monthName(calendar.month)):"))
+            Text("\(calendar.tasks) tasks")
+        }
         if calendar.overdue > 0 {
             StatusItemButton(
                 help: "Show the overdue tasks", action: { session.showTaskView(.overdue) },
                 label: { OverdueBadge { Text("\(calendar.overdue) overdue") } })
         }
-        if calendar.undated > 0 {
+        if calendar.undated > 0, fit.shows(.undatedTasks) {
             StatusItemButton(
                 help: "Show the tasks without a due date", action: { session.showTaskView(.noDate) },
                 label: { Text("\(calendar.undated) without a date") })
         }
-        if calendar.hiddenFinished > 0 {
+        if calendar.hiddenFinished > 0, fit.shows(.doneTasks) {
             Text("Done hidden (\(calendar.hiddenFinished))")
         }
         filter(calendar.filter)
     }
 
     @ViewBuilder private func filter(_ text: String?) -> some View {
-        if let text { Text("Filter: \(text)") }
+        if let text, fit.shows(.filter) { Text("Filter: \(text)") }
     }
 
     /// The name of the month alone, in the nominative ("prosinec" becomes "Prosinec").

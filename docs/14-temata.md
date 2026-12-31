@@ -78,7 +78,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
   | `noteBar` | `bg`, `fg`, `icon` | záhlaví poznámky: cesta (`fg`) a ikony (`icon`) | `background`, `textMuted`, `textMuted` |
   | `inspector` | `bg`, `fg`, `tabIcon`, `tabIconActive` | panel vpravo a jeho lišta; `tabIconActive` je ikona vybrané karty na `tree.selection.bg` | `chrome` na 50 % přes `background`, `text`, `textMuted`, `tree.selection.fg` |
   | `agent` | `userBg`, `userFg`, `composerBg`, `composerBorder` | zpráva uživatele v panelu agenta a pole pro zprávu | `text`, `background`, `background`, `border` |
-  | `statusBar` | `bg`, `fg`, `icon` | stavový řádek (čára nad ním je `divider`) | `chrome`, `textMuted`, `statusBar.fg` |
+  | `statusBar` | `bg`, `fg`, `icon` | stavový řádek, jeden pruh pod všemi částmi okna (čára nad ním je `divider`); its three parts are the same in every theme ([09](09-gui.md#status-bar-mac-1645)) | `chrome`, `textMuted`, `statusBar.fg` |
   | `divider` | (barva) | dělicí čáry mezi oblastmi | `border` |
   | `diff` | `addedBg`, `addedFg`, `removedBg`, `removedFg` | návrh změn agenta | pevné barvy světlého a tmavého vzhledu, které okno mělo dřív |
 
