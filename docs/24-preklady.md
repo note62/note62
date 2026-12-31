@@ -1,6 +1,6 @@
 # 24 – Translations
 
-English is the source language of the apps. A new language is translated outside the catalogs, in `l10n/<code>/`, and goes into all of them at once when it is complete. Half a language must never be in a catalog, a string table or in `TextLanguage.allCases`: a system set to that language would choose it and show a mix with English.
+English is the source language of the apps. A new language is translated outside the catalogs, in `l10n/<code>/`, and `scripts/l10n.py` writes it into all of them at once when it is complete. Half a language must never be in a catalog, a string table or in `TextLanguage.allCases`: a system set to that language would choose it and show a mix with English.
 
 The apps for the Mac, iPhone and iPad, their widgets, extensions and Shortcuts are translated. `note62d`, `n62`, the MCP tools and the texts for models stay in English. Czech is written into the catalogs directly, it has no folder in `l10n`.
 
@@ -32,9 +32,12 @@ scripts/l10n.py export <folder> [--language de]   # work lists: English, Czech, 
 scripts/l10n.py format de                         # sorts the files, one text per line
 scripts/l10n.py accept de ["key" …]               # records the English texts in source/
 scripts/l10n.py check [--strict] [de …]           # keys, placeholders, plural forms, order, changed English texts
+scripts/l10n.py write de es fr                    # writes complete languages into all catalogs and string tables
 ```
 
-`check` runs in CI and in `make test-scripts`. While a language is not switched on, it only counts the missing texts; with `--strict`, or once the language is in `TextLanguage.allCases`, a missing text is an error.
+`check` runs in CI and in `make test-scripts`. While a language is not switched on, it only counts the missing texts; with `--strict`, or once the language is in `TextLanguage.allCases`, a missing text is an error. For a language that is switched on it also compares the catalogs with `l10n`, so a translation is changed in `l10n` and written, never in the catalog.
+
+`write` refuses a language that is not complete. It changes only the languages it is given and keeps the order and the style of the files; running it again changes nothing.
 
 ## Changed English texts
 
@@ -45,11 +48,11 @@ In the apps the English text is the key itself: a changed text is a new key, so 
 1. Add its plural forms to `PLURAL_FORMS` in `scripts/l10n.py`.
 2. Export the work lists, write `glossary.md` and then the four files. They can come in more PRs; nothing shows in the apps yet.
 3. Add the case of `TextLanguage` with the texts the compiler asks for and the table of typed dates in `NaturalDue.prepared`. They do not show yet. A second reader checks the glossary and the texts about encryption, passwords, synchronization and deletion.
-4. When `scripts/l10n.py check --strict <code>` passes, one PR switches the language on: the translations in all catalogs and string tables, the language in `TextLanguage.allCases` and its table in `NaturalDue.tables` (docs/09, "Adding a language"), and pictures of the main views in the language. The generated lines do not count into the size of the PR.
+4. When `scripts/l10n.py check --strict <code>` passes, one PR switches the language on: `scripts/l10n.py write <code>`, the language in `TextLanguage.allCases` and its table in `NaturalDue.tables` (docs/09, "Adding a language"), and pictures of the main views in the language. The generated lines do not count into the size of the PR.
 
 ## New texts
 
-A PR with a new text adds English and Czech to the catalog as before. For every language that is switched on it adds the translation to `l10n/<code>/` in the words of the glossary and to the catalogs; `scripts/l10n.py export <folder> --language <code>` lists what is missing. A language that is not switched on yet waits for its translator.
+A PR with a new text adds English and Czech to the catalog as before. For every language that is switched on it adds the translation to `l10n/<code>/` in the words of the glossary and runs `write`; `scripts/l10n.py export <folder> --language <code>` lists what is missing. A language that is not switched on yet waits for its translator.
 
 This is strict: once a language is switched on, a missing translation is an error in the CI of every PR, not a warning that waits for a release. So a mix with English never gets into `main`.
 
