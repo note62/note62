@@ -433,7 +433,7 @@
         }
       }
     },
-    "Open" : {
+    "task.state.open" : {
       "localizations" : {
         "cs" : {
           "stringUnit" : {

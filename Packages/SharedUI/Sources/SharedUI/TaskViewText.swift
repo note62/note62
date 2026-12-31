@@ -3,6 +3,14 @@ import IconKit
 import SwiftUI
 import TasksKit
 
+/// The names of groups of tasks by their state: a lane of a board, a view of tasks. "Open" and "Done" are buttons as
+/// well, and other languages need another word there, so these have keys of their own. The state of one task is
+/// `task.state.open` and `task.state.done`.
+public enum TaskGroupText {
+    public static var open: String { String(localized: "task.group.open", defaultValue: "Open") }
+    public static var done: String { String(localized: "task.group.done", defaultValue: "Done") }
+}
+
 /// The names of the views of tasks (the sidebar and tabs of the Mac, the segments of the phone).
 public enum TaskViewTitle {
     public static func text(_ kind: TaskViewKind) -> Text {
@@ -13,7 +21,7 @@ public enum TaskViewTitle {
         case .inProgress: Text("In Progress")
         case .postponed: Text("Postponed")
         case .noDate: Text("No Date")
-        case .done: Text("Done")
+        case .done: Text(verbatim: TaskGroupText.done)
         case .byArea: Text("By Area")
         case .byPriority: Text("By Priority")
         case .tag(let name): Text(verbatim: "#\(name)")
@@ -29,7 +37,7 @@ public enum TaskViewTitle {
         case .inProgress: String(localized: "In Progress")
         case .postponed: String(localized: "Postponed")
         case .noDate: String(localized: "No Date")
-        case .done: String(localized: "Done")
+        case .done: TaskGroupText.done
         case .byArea: String(localized: "By Area")
         case .byPriority: String(localized: "By Priority")
         case .tag(let name): "#\(name)"

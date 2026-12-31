@@ -7,9 +7,9 @@ extension ViewBlockTexts {
         var texts = ViewBlockTexts()
         texts.noValue = String(localized: "No value")
         texts.total = String(localized: "Total")
-        texts.stateOpen = String(localized: "Open")
+        texts.stateOpen = TaskGroupText.open
         texts.stateInProgress = String(localized: "In Progress")
-        texts.stateDone = String(localized: "Done")
+        texts.stateDone = TaskGroupText.done
         texts.stateCancelled = String(localized: "Cancelled")
         texts.statePostponed = String(localized: "Postponed")
         texts.definitionError = definitionErrorText

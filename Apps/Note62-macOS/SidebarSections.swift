@@ -28,7 +28,7 @@ struct TaskViewsSection: View {
                 row("Upcoming", .upcoming, count: counts.upcoming)
                 row("No Date", .noDate, count: counts.noDate)
                 row("Postponed", .postponed, count: counts.postponed)
-                row("Done", .done, count: counts.done)
+                row("task.group.done", .done, count: counts.done)
                 HabitsSidebarSection(session: session)
                 SidebarHeading(title: "Task Views").padding(.horizontal, 8)
                 fixedRow("Kanban", .taskBoard, symbol: .kanban)

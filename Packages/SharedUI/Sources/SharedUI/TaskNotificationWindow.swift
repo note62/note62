@@ -18,7 +18,7 @@ extension TaskNotificationStrings {
         let snooze = TaskNotificationPreferences.durationText(
             minutes: TaskNotificationPreferences.load().snoozeMinutes)
         return TaskNotificationStrings(
-            done: String(localized: "Done"),
+            done: String(localized: "task.state.done", defaultValue: "Done"),
             snooze: String(localized: "Snooze for \(snooze)"),
             tomorrow: String(localized: "Tomorrow"))
     }
