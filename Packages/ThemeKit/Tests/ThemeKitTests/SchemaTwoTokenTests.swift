@@ -71,7 +71,7 @@ private func menuBox(_ colors: ResolvedTokens) -> RGBA {
     return color
 }
 
-@Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+@Test(arguments: Theme.ofSchemaOne.map(\.id), Appearance.allCases)
 func theNewTokensAreTheColorsOfToday(id: String, appearance: Appearance) throws {
     let theme = try #require(Theme.builtIn.first { $0.id == id })
     // With the accent of the user as well: the tokens follow it.
@@ -224,7 +224,7 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
     // A translucent fill is measured as it is drawn on the page.
     let translucent = try tokens(##""background": "#FFFFFF", "prominent": {"bg": "#00000020", "fg": "#FFFFFF"}"##)
     #expect(AppButtonColors.prominentLabel(translucent) == .black)
-    for theme in Theme.builtIn {
+    for theme in Theme.ofSchemaOne {
         for appearance in Appearance.allCases {
             #expect(AppButtonColors.prominentLabel(try #require(theme.resolved(appearance))) == .white)
         }
@@ -252,7 +252,7 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
 /// The texts, the chips and the check boxes on a surface the theme colors read on it, also in the preview: a dark card in a
 /// light theme, a card of the page on a dark lane, a pale fill of a finished check box.
 @Test func theTextsOfThePreviewReadOnTheSurfacesOfTheTheme() throws {
-    for theme in Theme.builtIn {
+    for theme in Theme.ofSchemaOne {
         for look in Appearance.allCases { #expect(ThemeCSS.surfaceRules(theme, appearance: look).isEmpty) }
     }
     func css(_ tokens: String) throws -> String {

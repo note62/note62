@@ -44,7 +44,7 @@ private func issues(style: String, schema: Int = 2) -> [String] {
 }
 
 @Test func theFiveThemesOfTheFirstSchemaHaveTheStandardStyle() {
-    for theme in [Theme.note62, .paper, .highContrast, .studio, .ocean] {
+    for theme in Theme.ofSchemaOne {
         #expect(theme.style == .standard, "\(theme.id)")
     }
 }

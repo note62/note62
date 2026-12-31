@@ -133,8 +133,11 @@ private struct MenuWindowTaskRow: View {
             .buttonStyle(.plain)
             .help(Text(verbatim: row.task.text))
             if let due {
+                let chip = row.isOverdue ? chrome.overdueChip : nil
                 Text(verbatim: due).chromeFont(12)
-                    .foregroundStyle(row.isOverdue ? chrome.dangerText : chrome.muted)
+                    .foregroundStyle(chip?.label ?? (row.isOverdue ? chrome.dangerText : chrome.muted))
+                    .padding(.horizontal, chip == nil ? 0 : 6)
+                    .background(chrome.chipRect(4).fill(chip?.fill ?? .clear))
             }
         }
         .background(chrome.rect(6).fill(isHighlighted ? chrome.accentSoft : .clear))

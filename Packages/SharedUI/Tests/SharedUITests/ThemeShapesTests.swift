@@ -54,7 +54,7 @@ import ThemeKit
     // MARK: - The five themes
 
     @Test func theThemesOfTheAppKeepTheirLook() {
-        for theme in [Theme.note62, .paper, .highContrast, .studio, .ocean] {
+        for theme in Theme.ofSchemaOne {
             for appearance in Appearance.allCases where theme.supports(appearance) {
                 let frame = Self.palette(theme, appearance)
                 #expect(frame.style == .standard)

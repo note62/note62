@@ -98,6 +98,7 @@
   "theme.issue.newerApp": "This theme needs a newer version of Note62.",
   "theme.issue.unreadable": "%1$@ cannot be read on %2$@ (contrast %3$@ : 1, at least %4$@ : 1 is needed)",
   "theme.issues.forAuthor": "The lines below are for the author of the theme:",
+  "theme.name.copenhagen": "Copenhagen",
   "theme.name.high-contrast": "High contrast",
   "theme.name.note62": "Default",
   "theme.name.ocean": "Lisbon",

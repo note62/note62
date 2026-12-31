@@ -59,13 +59,13 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
         // Drawing happens on the main thread; the style and the selection live there.
         nonisolated(unsafe) let target = self
         nonisolated(unsafe) let canvas = context
-        let words = MainActor.assumeIsolated { () -> [RecordWord] in
+        let words = MainActor.assumeIsolated { () -> [DrawnWord] in
             target.drawChips(at: point, in: canvas)
             target.drawTableHints(at: point, in: canvas)
-            return target.recordWords(at: point)
+            return target.recordWords(at: point) + target.overdueWords(at: point)
         }
         guard !words.isEmpty else { return super.draw(at: point, in: context) }
-        // The characters of `!record` are left out of the drawing and the word is drawn in their place.
+        // These characters are left out of the drawing and the word is drawn in their place.
         context.saveGState()
         context.addRect(context.boundingBoxOfClipPath)
         for word in words { context.addRect(word.rect) }
@@ -75,20 +75,24 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
         MainActor.assumeIsolated { words.forEach { target.draw($0, in: canvas) } }
     }
 
-    /// `!record` to be drawn as another word, with where and how.
-    private struct RecordWord: @unchecked Sendable {
+    /// Characters drawn in another way than the text has them, with where and how: `!record` as another word, an
+    /// overdue date in the color the theme has for it (the date turns overdue without an edit).
+    private struct DrawnWord: @unchecked Sendable {
         let rect: CGRect
         let text: String
         let baseline: CGFloat
         let font: PlatformFont
         let color: PlatformColor
+        var strikethrough = 0
+        /// The marks of the search under the word, which are left out with the characters.
+        var marks: [(rect: CGRect, color: PlatformColor)] = []
     }
 
     @MainActor
-    private func recordWords(at point: CGPoint) -> [RecordWord] {
+    private func recordWords(at point: CGPoint) -> [DrawnWord] {
         guard let chrome else { return [] }
         let base = elementStart
-        var words: [RecordWord] = []
+        var words: [DrawnWord] = []
         forEachRun(.editorRecordHeading) { fragment, run, value in
             guard let text = value as? String else { return }
             let all = fragment.attributedString.string as NSString
@@ -96,7 +100,7 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
             if chrome.isLineRevealed(line, endsWithNewline: all.hasSuffix("\n")) { return }
             let attributes = fragment.attributedString.attributes(at: run.location, effectiveRange: nil)
             words.append(
-                RecordWord(
+                DrawnWord(
                     rect: Self.bounds(of: run, in: fragment, at: point), text: text,
                     baseline: point.y + fragment.typographicBounds.minY + fragment.glyphOrigin.y,
                     font: attributes[.font] as? PlatformFont ?? chrome.style.baseFont,
@@ -105,10 +109,65 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
         return words
     }
 
+    /// The overdue dates of a theme with its own pair (`overdue.*`): the text of the date would not read on it.
     @MainActor
-    private func draw(_ word: RecordWord, in context: CGContext) {
+    private func overdueWords(at point: CGPoint) -> [DrawnWord] {
+        guard let chrome, let pair = chrome.style.overdueChip else { return [] }
+        let base = elementStart
+        var words: [DrawnWord] = []
+        forEachRun(.editorChip) { fragment, run, value in
+            guard value as? String == ChipKind.date.rawValue,
+                !chrome.isRevealed(NSRange(location: base + run.location, length: run.length))
+            else { return }
+            let text = (fragment.attributedString.string as NSString).substring(with: run)
+            guard DateChip.urgency(ofText: text) == .overdue else { return }
+            let attributes = fragment.attributedString.attributes(at: run.location, effectiveRange: nil)
+            words.append(
+                DrawnWord(
+                    rect: Self.bounds(of: run, in: fragment, at: point), text: text,
+                    baseline: point.y + fragment.typographicBounds.minY + fragment.glyphOrigin.y,
+                    font: attributes[.font] as? PlatformFont ?? chrome.style.baseFont, color: pair.text,
+                    strikethrough: attributes[.strikethroughStyle] as? Int ?? 0,
+                    marks: searchMarks(in: run, of: fragment, at: point)))
+        }
+        return words
+    }
+
+    /// The backgrounds the search gives to its matches (`showSearchMatches`), where they reach into `run`.
+    @MainActor
+    private func searchMarks(
+        in run: NSRange, of fragment: NSTextLineFragment, at point: CGPoint
+    ) -> [(rect: CGRect, color: PlatformColor)] {
+        guard let manager = textLayoutManager else { return [] }
+        let document = manager.documentRange.location
+        let base = elementStart
+        guard let start = manager.location(document, offsetBy: base + run.location) else { return [] }
+        var marks: [(rect: CGRect, color: PlatformColor)] = []
+        manager.enumerateRenderingAttributes(from: start, reverse: false) { manager, attributes, range in
+            let lower = manager.offset(from: document, to: range.location) - base
+            guard lower < NSMaxRange(run) else { return false }
+            let upper = manager.offset(from: document, to: range.endLocation) - base
+            let from = max(lower, run.location)
+            let length = min(upper, NSMaxRange(run)) - from
+            if length > 0, let color = attributes[.backgroundColor] as? PlatformColor {
+                let part = NSRange(location: from, length: length)
+                marks.append((Self.bounds(of: part, in: fragment, at: point), color))
+            }
+            return true
+        }
+        return marks
+    }
+
+    @MainActor
+    private func draw(_ word: DrawnWord, in context: CGContext) {
+        for mark in word.marks {
+            context.setFillColor(mark.color.cgColor)
+            context.fill(mark.rect)
+        }
         let origin = CGPoint(x: word.rect.minX, y: word.baseline - word.font.ascender)
-        let attributes: [NSAttributedString.Key: Any] = [.font: word.font, .foregroundColor: word.color]
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: word.font, .foregroundColor: word.color, .strikethroughStyle: word.strikethrough,
+        ]
         #if canImport(AppKit)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
@@ -213,7 +272,9 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
         case .badge: return chrome.style.color(.badgeBG).cgColor
         case .date:
             switch DateChip.urgency(ofText: text) {
-            case .overdue: return chrome.style.stateColor(.stateDanger).withAlphaComponent(0.22).cgColor
+            case .overdue:
+                if let pair = chrome.style.overdueChip { return pair.background.cgColor }
+                return chrome.style.stateColor(.stateDanger).withAlphaComponent(0.22).cgColor
             case .today: return chrome.style.stateColor(.stateWarning).withAlphaComponent(0.30).cgColor
             case .later, nil: break
             }

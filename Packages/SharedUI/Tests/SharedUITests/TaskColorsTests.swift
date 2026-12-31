@@ -27,7 +27,7 @@ struct TaskColorsTests {
         return color
     }
 
-    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    @Test(arguments: Theme.ofSchemaOne.map(\.id), Appearance.allCases)
     func theBuiltInThemesKeepTheirLook(id: String, appearance: Appearance) throws {
         let theme = try #require(Theme.builtIn.first { $0.id == id })
         for accent in [nil, hex("#FFD60A"), hex("#8E44AD")] {

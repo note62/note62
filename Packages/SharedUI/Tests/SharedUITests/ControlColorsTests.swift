@@ -24,7 +24,7 @@ struct ControlColorsTests {
 
     private func color(_ hex: String) throws -> Color { try #require(RGBA(hex: hex)).color }
 
-    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    @Test(arguments: Theme.ofSchemaOne.map(\.id), Appearance.allCases)
     func theBuiltInThemesKeepTheirLook(id: String, appearance: Appearance) throws {
         let page = palette(try #require(Theme.builtIn.first { $0.id == id }), appearance)
         #expect(page.onDialog() == page && page.onDialog(cards: true) == page)

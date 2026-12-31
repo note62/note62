@@ -55,10 +55,10 @@ struct ViewBarView: View {
                 Text(state)
                     .chromeFont(11)
                     .fixedSize()
-                    .foregroundStyle(chrome.muted)
+                    .foregroundStyle(chrome.segments.label)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2)
-                    .background(chrome.control, in: Capsule())
+                    .background(chrome.segments.track, in: Capsule())
             }
             // VoiceOver reads the state on the first of the buttons when the bar has no room to show it.
             saveButtons(detail)

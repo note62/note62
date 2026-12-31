@@ -87,6 +87,7 @@ func builtInThemeCSSMatchesSnapshot(id: String, appearance: Appearance) throws {
         "high-contrast": [],
         "studio": ["callout-stripe: 1"],
         "ocean": [],
+        "copenhagen": [],
     ]
     for theme in Theme.builtIn {
         for appearance in Appearance.allCases {

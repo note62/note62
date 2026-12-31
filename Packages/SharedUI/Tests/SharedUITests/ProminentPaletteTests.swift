@@ -31,7 +31,7 @@ struct ProminentPaletteTests {
 
     // MARK: - The five themes look as before
 
-    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    @Test(arguments: Theme.ofSchemaOne.map(\.id), Appearance.allCases)
     func theBuiltInThemesKeepTheirLook(id: String, appearance: Appearance) throws {
         let theme = try #require(Theme.builtIn.first { $0.id == id })
         let dark = appearance == .dark
@@ -64,7 +64,7 @@ struct ProminentPaletteTests {
     }
 
     /// The widgets of the five themes, against the colors they had before (#1652).
-    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    @Test(arguments: Theme.ofSchemaOne.map(\.id), Appearance.allCases)
     func theWidgetsOfTheBuiltInThemesKeepTheirLook(id: String, appearance: Appearance) throws {
         let page = palette(try #require(Theme.builtIn.first { $0.id == id }), appearance)
         let colors = WidgetSnapshot.Colors(page)
