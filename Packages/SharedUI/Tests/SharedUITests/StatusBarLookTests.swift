@@ -124,7 +124,7 @@ import Testing
             ##"{"id": "test", "name": "Test", "version": "1.0.0", "schemaVersion": 2, "appearances": ["light"], "##
             + ##""style": {"statusBar": "panels"}, "tokens": {"light": {"textMuted": "#6A6A6A", "##
             + ##""inspector": {"bg": "#FFFFFF", "bgEnd": "#B8B8B8", "fg": "#101010"}}}}"##
-        let theme = try ThemeParser.parse(Data(json.utf8), base: .note62, latest: Theme.builtInSchemaVersion)
+        let theme = try ThemeParser.parse(Data(json.utf8), base: .note62)
         let palettes = palettes(theme)
         #expect(palettes.frame.style.statusBar == .panels)
         #expect(palettes.frame.gradientRunsUnderStatusBar(.inspector, look: .panels))

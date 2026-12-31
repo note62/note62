@@ -10,8 +10,7 @@ private typealias Corners = ThemeStyle.Corners
 
 private func theme(corners: String) throws -> Theme {
     try ThemeParser.parse(
-        themeJSON(extra: ##""schemaVersion": 2, "style": {"corners": "\##(corners)"}"##), base: Theme.note62,
-        latest: Theme.builtInSchemaVersion)
+        themeJSON(extra: ##""schemaVersion": 2, "style": {"corners": "\##(corners)"}"##), base: Theme.note62)
 }
 
 /// What a shape draws, its kind of corners included.

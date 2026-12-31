@@ -15,7 +15,7 @@ import Testing
             {"schemaVersion": \(schema), "id": "test", "name": "Test", "version": "1.0.0", "appearances": ["\(name)"],
              "tokens": {"\(name)": {\(tokens)}}}
             """
-        let theme = try ThemeParser.parse(Data(json.utf8), base: .note62, latest: Theme.builtInSchemaVersion)
+        let theme = try ThemeParser.parse(Data(json.utf8), base: .note62)
         return ThemePalette(ActiveTheme(theme: theme, appearance: appearance, accent: nil, options: [:]))
     }
 

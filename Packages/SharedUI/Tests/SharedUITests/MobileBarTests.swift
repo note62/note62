@@ -21,7 +21,7 @@ import Testing
             + "[\"\(appearance.rawValue)\"], \"style\": {\"ribbon\": {\"item\": \"\(item)\"}}, "
             + "\"tokens\": {\"\(appearance.rawValue)\": {\(tokens)}}}"
         return palette(
-            try ThemeParser.parse(Data(json.utf8), base: .note62, latest: Theme.builtInSchemaVersion), appearance)
+            try ThemeParser.parse(Data(json.utf8), base: .note62), appearance)
     }
 
     private func ratio(_ color: RGBA, _ background: RGBA) -> Double {

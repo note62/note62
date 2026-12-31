@@ -184,14 +184,14 @@ public struct ThemePalette: Equatable, Sendable {
         priority = tokens[.syntaxPriority].color
         tag = tokens[.tagFG].color
         let dark = active.appearance == .dark
-        danger = tokens[.stateDanger].color
-        dangerText = tokens[.stateDangerText].color
         let statusColors = Self.statusColors(
             tokens: tokens, over: [tokens[.background].withAlpha(1)], fallback: tokens[.text])
         success = statusColors.success.color
         warning = statusColors.warning.color
         statusRGBA = ["success": statusColors.success, "warning": statusColors.warning]
         members = Self.members(of: tokens)
+        danger = members.danger.color
+        dangerText = members.dangerText.color
         // The soft accent text is a pair with the chip it is drawn on (`date.bg`): the theme's color when it reads
         // there, otherwise the one that does.
         let chip = tokens[.dateBG].composited(over: tokens[.background].withAlpha(1))
@@ -372,10 +372,7 @@ public struct ThemePalette: Equatable, Sendable {
 
     /// The color of the bars and the sidebar: the token, with the accent mixed in when the option is on.
     private static func chromeColor(_ tokens: ResolvedTokens, options: [String: OptionValue]) -> RGBA {
-        guard case .bool(true)? = options["tintedChrome"], case .number(let amount)? = options["chromeAmount"] else {
-            return tokens[.chrome]
-        }
-        return tokens[.accent].withAlpha(min(max(amount, 0), 1)).composited(over: tokens[.chrome])
+        tokens.chrome(tinted: options["tintedChrome"], amount: options["chromeAmount"])
     }
 
     public static let fallback = ThemePalette(

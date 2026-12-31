@@ -81,7 +81,7 @@ extension ThemePalette {
         var text: RGBA
         var muted: RGBA
         /// The tokens that make the part "colored by the theme".
-        var own: [ColorToken]
+        var own: Set<ColorToken>
         /// The pair of the selected state the part draws, and the contrast it needs.
         var selectedText: RGBA
         var selectedTile: RGBA
@@ -102,18 +102,17 @@ extension ThemePalette {
         let tokens = resolved
         switch area {
         case .toolbar:
-            // Without its own colors the bar is the header of the sidebar, so it is colored when the sidebar is.
             return AreaSpec(
                 background: tokens[.toolbarBG], foreground: tokens[.toolbarFG], text: tokens[.sidebarFG],
                 muted: tokens[.toolbarFG],
-                own: [.toolbarBG, .toolbarFG, .sidebarBG, .sidebarBGEnd, .sidebarFG, .sidebarMuted],
+                own: WindowArea.toolbar.ownTokens,
                 selectedText: tokens[.treeSelectionFG], selectedTile: tokens[.treeSelectionBG],
                 selectedMinimum: Contrast.aaNormalText)
         case .rail:
             return AreaSpec(
                 background: tokens[.railBG], foreground: tokens[.railIcon], text: tokens[.text],
                 muted: tokens[.railIcon],
-                own: [.railBG, .railBGEnd, .railIcon, .railIconActive, .railActiveBG, .sidebarBGEnd],
+                own: WindowArea.rail.ownTokens,
                 selectedText: tokens[.railIconActive],
                 selectedTile: tokens[.railActiveBG], selectedMinimum: Contrast.aaLargeText,
                 // What the ribbon draws without the tile has a color of its own (`ribbonLit`).
@@ -122,37 +121,37 @@ extension ThemePalette {
             return AreaSpec(
                 background: tokens[.sidebarBG], foreground: tokens[.sidebarFG], text: tokens[.sidebarFG],
                 muted: tokens[.sidebarMuted],
-                own: [.sidebarBG, .sidebarBGEnd, .sidebarFG, .sidebarMuted], selectedText: tokens[.treeSelectionFG],
+                own: WindowArea.sidebar.ownTokens, selectedText: tokens[.treeSelectionFG],
                 selectedTile: tokens[.treeSelectionBG], selectedMinimum: Contrast.aaNormalText)
         case .tabBar:
             return AreaSpec(
                 background: tokens[.tabBarBG], foreground: tokens[.tabBarFG], text: tokens[.text],
                 muted: tokens[.tabBarFG],
-                own: [.tabBarBG, .tabBarFG], selectedText: tokens[.dateFG], selectedTile: tokens[.dateBG],
+                own: WindowArea.tabBar.ownTokens, selectedText: tokens[.dateFG], selectedTile: tokens[.dateBG],
                 selectedMinimum: Contrast.aaNormalText)
         case .activeTab:
             return AreaSpec(
                 background: tokens[.tabActiveBG], foreground: tokens[.tabActiveFG], text: tokens[.tabActiveFG],
-                muted: tokens[.textMuted], own: [.tabActiveBG, .tabActiveFG], selectedText: tokens[.dateFG],
+                muted: tokens[.textMuted], own: WindowArea.activeTab.ownTokens, selectedText: tokens[.dateFG],
                 selectedTile: tokens[.dateBG], selectedMinimum: Contrast.aaNormalText)
         case .noteBar:
             return AreaSpec(
                 background: tokens[.noteBarBG], foreground: tokens[.noteBarFG], text: tokens[.text],
                 muted: tokens[.noteBarIcon],
-                own: [.noteBarBG, .noteBarFG, .noteBarIcon], selectedText: tokens[.dateFG],
+                own: WindowArea.noteBar.ownTokens, selectedText: tokens[.dateFG],
                 selectedTile: tokens[.dateBG],
                 selectedMinimum: Contrast.aaNormalText)
         case .inspector:
             return AreaSpec(
                 background: tokens[.inspectorBG], foreground: tokens[.inspectorFG], text: tokens[.inspectorFG],
-                muted: tokens[.textMuted], own: [.inspectorBG, .inspectorBGEnd, .inspectorFG],
+                muted: tokens[.textMuted], own: WindowArea.inspector.ownTokens,
                 selectedText: tokens[.treeSelectionFG],
                 selectedTile: tokens[.treeSelectionBG], selectedMinimum: Contrast.aaNormalText)
         case .statusBar:
             return AreaSpec(
                 background: tokens[.statusBarBG], foreground: tokens[.statusBarFG], text: tokens[.text],
                 muted: tokens[.statusBarFG],
-                own: [.statusBarBG, .statusBarFG], selectedText: tokens[.dateFG], selectedTile: tokens[.dateBG],
+                own: WindowArea.statusBar.ownTokens, selectedText: tokens[.dateFG], selectedTile: tokens[.dateBG],
                 selectedMinimum: Contrast.aaNormalText, alwaysOwnHover: true)
         case .page:
             return nil
@@ -465,7 +464,7 @@ extension ThemePalette {
 
     /// The red of the theme when it reads on the background, otherwise the fixed red of the appearance or of the other
     /// one, or the foreground of the part when none reads.
-    private static func readableDanger(
+    static func readableDanger(
         tokens: ResolvedTokens, minimum: Double, over grounds: [RGBA], text: Bool, else fallback: RGBA
     ) -> RGBA {
         let token: ColorToken = text ? .stateDangerText : .stateDanger

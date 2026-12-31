@@ -31,7 +31,7 @@ extension Theme {
 
     static func builtIn(_ source: String) -> Theme {
         do {
-            return try ThemeParser.parse(Data(source.utf8), base: note62, latest: builtInSchemaVersion)
+            return try ThemeParser.parse(Data(source.utf8), base: note62)
                 .localizingBuiltIn()
         } catch {
             fatalError("A built-in theme is invalid: \(error)")

@@ -14,7 +14,7 @@
 "package.error.suspiciousCompression" = "Le fichier %@ est compressé de façon anormalement forte.";
 "package.error.corrupted" = "Le contenu de « %@ » ne correspond pas à sa somme de contrôle ; l’archive est endommagée.";
 "package.error.missingThemeFile" = "L’archive ne contient pas theme.json.";
-"package.error.invalidTheme" = "Le thème dans l’archive n’est pas valide :";
+"package.error.invalidTheme" = "Le thème dans l’archive ne peut pas être utilisé.";
 "package.error.idCollision" = "Un thème avec l’identifiant %@ est déjà installé.";
 "package.error.reservedID" = "L’identifiant %@ appartient à un thème intégré.";
 "package.error.fileSystem" = "Une opération sur un fichier a échoué :";
@@ -23,3 +23,7 @@
 "css.problem.import" = "preview.css, ligne %@ : @import n’est pas autorisé. Le CSS d’un thème utilise uniquement le contenu de son paquet.";
 "css.problem.address" = "preview.css, ligne %1$@ : l’adresse %2$@ n’est pas autorisée. Un thème peut utiliser des images et des polices écrites dans le fichier (data:) et des #fragments.";
 "css.problem.notUnderstood" = "preview.css, ligne %1$@ : Note62 ne reconnaît pas %2$@ et n’utilise donc pas le fichier.";
+"theme.issue.newerApp" = "Ce thème nécessite une version plus récente de Note62.";
+"theme.issue.needsSchema" = "%@ nécessite \"schemaVersion\": 2";
+"theme.issue.unreadable" = "%1$@ est illisible sur %2$@ (contraste %3$@ : 1, il faut au moins %4$@ : 1)";
+"theme.issues.forAuthor" = "Les lignes ci-dessous sont destinées à l’auteur du thème :";

@@ -5,16 +5,13 @@ struct TokenParser {
     typealias Expr = TokenExpression
     /// The maximum nesting of `mix` / `alpha`.
     static let maxDepth = 8
-    /// The schema of the theme, and the newest one that is accepted from its author.
+    /// The schema of the theme.
     let schema: Int
-    let latest: Int
-    /// The groups a theme may name. A theme that may not have schema 2 is told what it was told before it existed.
-    private var groups: Set<String> { latest < 2 ? ColorToken.schema1Groups : ColorToken.groups }
-    /// What is wrong with a token of schema 2 in this theme, `nil` when it may have it.
-    private func problem(_ token: ColorToken, unknown: String) -> String? {
-        guard token.isSchema2, schema < 2 else { return nil }
-        return latest < 2 ? unknown : "\(quoted(token.rawValue)) needs \"schemaVersion\": 2"
-    }
+    private var groups: Set<String> { ColorToken.groups }
+
+    /// Whether the token or the group is there only for a theme that names schema 2.
+    private func needsSchema2(_ token: ColorToken) -> Bool { token.isSchema2 && schema < 2 }
+    private func needsSchema2(group: String) -> Bool { schema < 2 && !ColorToken.schema1Groups.contains(group) }
 
     /// Parses the tokens of one appearance. Reports unknown keys, wrong types, invalid colors, unknown references.
     func parseSet(_ value: JSONValue, path: String, issues: inout Issues) -> TokenSet {
@@ -37,8 +34,8 @@ struct TokenParser {
             if key.contains(".") {
                 issues.add(keyPath, "unknown token (nest the object instead of using a dotted key)")
             } else if let token = ColorToken(rawValue: full) {
-                if let problem = problem(token, unknown: "unknown token") {
-                    issues.add(keyPath, problem)
+                if needsSchema2(token) {
+                    issues.add(.needsSchema2(full, path: keyPath))
                 } else if let expression = parseExpression(value, path: keyPath, depth: 0, issues: &issues) {
                     set.colors[token] = expression
                 }
@@ -51,8 +48,10 @@ struct TokenParser {
                     issues.add(keyPath, "expected a boolean, found \(value.kind)")
                 }
             } else if groups.contains(full) {
-                if case .object(let inner) = value {
+                if case .object(let inner) = value, !(inner.isEmpty && needsSchema2(group: full)) {
                     walk(inner, group: full, path: keyPath, set: &set, issues: &issues)
+                } else if needsSchema2(group: full) {
+                    issues.add(.needsSchema2(full, path: keyPath))
                 } else {
                     issues.add(keyPath, "expected an object with the keys of the group, found \(value.kind)")
                 }
@@ -97,9 +96,9 @@ struct TokenParser {
         }
         let unknown = "unknown reference \(quoted(text)) (expected #RRGGBB or the name of a token)"
         if let token = ColorToken(rawValue: text) {
-            guard let problem = problem(token, unknown: unknown) else { return .reference(token) }
-            issues.add(path, problem)
-        } else if groups.contains(text) {
+            guard needsSchema2(token) else { return .reference(token) }
+            issues.add(.needsSchema2(text, path: path))
+        } else if groups.contains(text), !needsSchema2(group: text) {
             issues.add(path, "reference \(quoted(text)) is a group of tokens, not a color (e.g. \"\(text).…\")")
         } else {
             issues.add(path, unknown)
