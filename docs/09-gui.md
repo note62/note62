@@ -87,7 +87,7 @@ Tyto hodnoty jsou ve výchozím tématu Note62 ([14](14-temata.md)); okno kolem 
 
 The ribbon has two looks: **icons with labels** (the default, also after an update; 64 pt) and **icons only** (40 pt, the earlier ribbon). The items, their order and what they do are the same in both.
 
-- Every item has a short label on one line, also the lock and the light/dark switch: Home, Files, Favorites, Recent, Search, Tasks, Views, Today, Journals, Tags, Lock or Unlock, Light or Dark, Settings. The lock and the switch are named by what a click does. The width does not depend on the language; a test checks that the labels fit in every language of the app.
+- Every item has a short label on one line, also the lock and the light/dark switch: Home, Files, Favorites, Recent, Search, Tasks, Views, Today, Journals, Tags, Lock or Unlock, Light or Dark, Settings. The lock and the switch are named by what a click does. The width does not depend on the language; a test checks that the English and Czech labels fit in full size and those of the other languages at 85 % of it or more.
 - The selected section keeps its accent tile, now around the icon and the label, both in the accent color and the label semibold. Lit Home and Daily Note icons (#1208) have the accent color of the icon and the label, without the tile.
 - Tooltips with shortcuts are in both looks. VoiceOver reads the full name of an item once (“Daily Note”, not the icon and the label).
 - **Switching:** “Show labels in the sidebar ribbon” in Settings › Appearance (box “Sidebar Ribbon”) and in the context menu of the ribbon. It applies at once in all windows and is remembered on the device (`UserDefaults`, `ribbonShowsLabels`), not in the vault. “Reset Appearance” does not change it.
