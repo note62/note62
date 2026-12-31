@@ -27119,7 +27119,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beide Dateien bleiben als Notizen erhalten; die Kopie behält „konflikt“ im Namen"
+            "value": "Beide Dateien bleiben als Notizen erhalten; die Kopie behält „conflict“ im Namen"
           }
         },
         "en": {
@@ -27131,13 +27131,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los dos archivos se quedan como notas; la copia lleva “konflikt” en el nombre"
+            "value": "Los dos archivos se quedan como notas; la copia lleva “conflict” en el nombre"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les deux fichiers sont conservés comme notes ; la copie garde « konflikt » dans son nom"
+            "value": "Les deux fichiers sont conservés comme notes ; la copie garde « conflict » dans son nom"
           }
         }
       }
