@@ -65,6 +65,6 @@ struct TaskSettingsView: View {
                 }
             }
         }
-        .padding(.vertical, 4)
+        .safeAreaPadding(.vertical, 4)
     }
 }

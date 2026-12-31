@@ -44,6 +44,6 @@ struct SupportSettingsView: View {
 
     var body: some View {
         SettingsForm { SupportSettingsSections(model: model, palette: chrome) }
-            .padding(.vertical, 4)
+            .safeAreaPadding(.vertical, 4)
     }
 }
