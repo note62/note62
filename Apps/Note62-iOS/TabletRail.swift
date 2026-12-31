@@ -33,6 +33,8 @@ struct TabletRail: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @AppStorage(RibbonLabels.storageKey) private var showsLabels = RibbonLabels.shownByDefault
 
+    private var colors: ThemePalette.TabletRail { palette.tabletRail }
+
     private var width: CGFloat { TabletRailMetrics.width(showsLabels: showsLabels) }
 
     private var syncState: MenuSyncState? {
@@ -48,7 +50,12 @@ struct TabletRail: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .frame(width: width)
-        .overlay(alignment: .trailing) { ThinDivider(.vertical, palette: palette).ignoresSafeArea() }
+        // Items that scroll must not go under the clock where the rail ends below it.
+        .clipShape(RailClip(top: colors.startsBelowClock ? 0 : 200))
+        .overlay(alignment: .trailing) {
+            ThinDivider(.vertical, palette: palette)
+                .ignoresSafeArea(edges: colors.startsBelowClock ? [.horizontal, .bottom] : .all)
+        }
         .contentShape(Rectangle())
         .rowContextMenu(title: RibbonLabels.title, icon: .leftPanelOpen) {
             Toggle(RibbonLabels.title, isOn: $showsLabels)
@@ -77,6 +84,7 @@ struct TabletRail: View {
     private func button(_ item: RailItem) -> some View {
         let lit = item.isLit(
             column: section, isHomeNoteShown: session.isHomeNoteShown, isTodaysNoteShown: session.isTodaysNoteShown)
+        let active = item.isActive(column: section)
         let needsAttention = item == .sync && syncState?.needsAttention == true
         return Button {
             choose(item)
@@ -99,10 +107,19 @@ struct TabletRail: View {
             }
             .frame(width: width - 4)
             .frame(minHeight: TabletRailMetrics.minItemHeight + (showsLabels ? 8 : 0))
+            .background {
+                if active, let tile = colors.tile { RoundedRectangle(cornerRadius: 8).fill(tile) }
+            }
+            .overlay(alignment: .leading) {
+                // At the edge of the rail, which the item does not reach.
+                if active, let stripe = colors.stripe {
+                    Rectangle().fill(stripe).frame(width: RibbonMetrics.stripeWidth).offset(x: -2)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(lit ? palette.tabletRailLit : palette.muted)
+        .foregroundStyle(active ? colors.active : lit ? colors.lit : palette.muted)
         .accessibilityLabel(Text(verbatim: item.label))
         .accessibilityValue(needsAttention ? Text("Synchronization needs attention") : Text(""))
         .accessibilityAddTraits(lit ? .isSelected : [])
@@ -111,4 +128,34 @@ struct TabletRail: View {
             Text(verbatim: item.label)
         }
     }
+}
+
+/// The rail without what is over its top, in the space of the clock; the sides and the bottom are not cut.
+private struct RailClip: Shape {
+    /// How much over the top is shown.
+    let top: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        Path(
+            CGRect(
+                x: rect.minX - 100, y: rect.minY - top, width: rect.width + 200, height: rect.height + top + 200))
+    }
+}
+
+/// What the rail is painted with. Behind the clock is the color of the bar of the column beside it.
+private struct TabletRailBackground: ViewModifier {
+    @Environment(\.themePalette) private var palette
+
+    func body(content: Content) -> some View {
+        let rail = palette.tabletRail
+        content
+            .environment(\.themePalette, rail.palette)
+            .background(rail.fill.style, ignoresSafeAreaEdges: rail.top == nil ? .all : [.horizontal, .bottom])
+            .background(rail.top ?? .clear, ignoresSafeAreaEdges: .all)
+    }
+}
+
+extension View {
+    /// From outside, so that the rail itself reads the colors of the part.
+    func tabletRailBackground() -> some View { modifier(TabletRailBackground()) }
 }

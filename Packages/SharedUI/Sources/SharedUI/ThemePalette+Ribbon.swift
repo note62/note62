@@ -10,10 +10,6 @@ extension ThemePalette {
     /// The stripe of the active item with `ribbon.item: stripe`: the color of the tile where it stands out.
     public var ribbonStripe: Color { ribbonStripeRGBA.color }
 
-    /// The lit item of the rail of the iPad, which has no tile. The rail has the palette of the part only over the
-    /// gradient of the sidebar, otherwise the general one with its soft accent text.
-    public var tabletRailLit: Color { hasSidebarGradient ? ribbonLit : accentText }
-
     var ribbonLitRGBA: RGBA {
         ribbonForeground([members.accentText, resolved[.railActiveBG], members.accent])
     }

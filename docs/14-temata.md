@@ -144,6 +144,8 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 - **A newer schema** is refused with one message (“this theme needs a newer Note62”), before any other key is checked.
 - **The person wins over the theme:** larger text, Increase Contrast and a narrow window limit these values when the window is drawn. No value changes the size of a touch target on the iPhone and the iPad.
 - **The bottom bar of the iPhone** (#1651): `bottomBar.activeBg` is a tile behind the active place with `ribbon.item: tile`. `bottomBar.iconActive` has to read on that tile, not on the bar, so dark text on a light tile works on a dark bar. With `stripe` and `plain`, or without the tile, the active place has the first color that reads on the bar: `bottomBar.iconActive`, `bottomBar.activeBg`, the accent. The status line under the places takes `bottomBar.icon`, its warnings a red that reads on the bar. A color that does not read (4.5 : 1) is replaced.
+- **The rail of the iPad** (#1651) keeps its two widths. It has the colors `rail.*` when the theme sets `rail.bg`, `rail.bgEnd` or `tabletRail.activeBg`, or has the gradient of the sidebar; otherwise it has the colors of the frame (`chrome`, `textMuted`, the accent). `tabletRail.activeBg` is the tile of the active place with `ribbon.item: tile`, `stripe` is the stripe of the ribbon at the edge of the screen. The rules for `rail.iconActive` are the ones of the ribbon above.
+- **Behind the clock of the iPad** (#1651) is the color of the bar (`toolbar.bg`), over the rail as well: the clock lies over the rail and the column at once and has one color, so a rail with its own color starts below it. The gradient of the sidebar goes on to the top.
 - **The bars of the system on the iPhone and the iPad** (#1651) are painted with `toolbar.bg`; their color scheme (the clock, the title) follows the lightness of that color, not the appearance of the theme.
 - **The status bar** (#1646): in `besideRibbon` and `panels` the ribbon reaches the bottom edge of the window. In `panels` the tokens `statusBar.*` are not used: the part under the left panel has the colors of `sidebar`, the middle of `noteBar` (with the note surface) and the part under the right panel of `inspector`. The texts have the muted color of the panel where it reads (4.5 : 1), else its text color. The gradient of the left panel ends at the bottom edge like the one of the ribbon, in `panels` the gradient of the right panel too; the parts of the bar show it.
 
@@ -159,7 +161,7 @@ Optional like the tokens of the parts of the window, and not in the CSS of the p
 | `state.danger`, `state.dangerText` | `#D94A38`, `#B2382A` (dark `#F06A5C`, `#FF8A7A`) | marks and text of an error |
 | `state.success`, `state.warning` | `diff.addedFg`, `#8A5200` (dark `#F6C57E`) | marks and text of a state |
 | `rail.bgEnd`, `inspector.bgEnd` | `rail.bg`, `inspector.bg`: no gradient | the bottom of a gradient of their own; a rail in the gradient of the sidebar ends with `sidebar.bgEnd` |
-| `tabletRail.activeBg` | transparent | iPad: the active item of the rail |
+| `tabletRail.activeBg` | transparent | iPad: the tile of the active item of the rail |
 | `tree.selection.stripe` | `accent` | the stripe of `selection: stripe` |
 | `section.fg` | `sidebar.muted` | small headings such as TASKS; outside the left panel, without the token, the muted color of the part |
 | `inspector.tabActiveBg` | `tree.selection.bg` | the active tab of the right panel |

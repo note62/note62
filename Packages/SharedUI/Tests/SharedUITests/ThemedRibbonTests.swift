@@ -47,7 +47,6 @@ import ThemeKit
             let rail = ThemePalette(ActiveTheme(theme: theme, appearance: appearance, accent: accent, options: [:]))
                 .scoped(to: .rail)
             #expect(rail.ribbonLit == rail.accentText)
-            #expect(rail.tabletRailLit == rail.accentText)
             let tile = rail.members.selectionTile.composited(over: rail.base)
             for entry in ThemePalette.selectionSet {
                 let color = rail.members[keyPath: entry.path]

@@ -73,6 +73,10 @@ public enum RailItem: String, CaseIterable, Sendable {
         }
     }
 
+    /// Whether the item is the place the column shows. Only this one has the mark of the theme (a tile or a stripe);
+    /// Home and Today have the color alone, as on the Mac.
+    public func isActive(column shown: ContentSection) -> Bool { column == shown }
+
     /// The short name under the icon; those the Mac has are its names (``RibbonItem``).
     public var label: String {
         switch self {
