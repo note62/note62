@@ -8,17 +8,21 @@ extension Theme {
     static let ofSchemaOne = [note62, paper, highContrast, studio, ocean]
 }
 
-/// Copenhagen as the window draws it (docs/14, #1653).
+/// Copenhagen (#1653) and Rio (#1678) as the window draws them (docs/14).
 @Suite struct CopenhagenPaletteTests {
-    private func palettes(_ appearance: Appearance) -> WindowPalettes {
+    private static let themes = [Theme.copenhagen, .rio]
+
+    private func palettes(_ id: String, _ appearance: Appearance) throws -> WindowPalettes {
+        let theme = try #require(Self.themes.first { $0.id == id })
         let frame = ThemePalette(
-            ActiveTheme(theme: .copenhagen, appearance: appearance, accent: nil, options: [:]))
+            ActiveTheme(theme: theme, appearance: appearance, accent: nil, options: [:]))
         return WindowPalettes(frame: frame, page: frame)
     }
 
     /// The window replaces a color that does not read; a theme of the app is drawn with the colors it names.
-    @Test(arguments: Appearance.allCases) func nothingIsCorrected(appearance: Appearance) {
-        let frame = palettes(appearance).frame
+    @Test(arguments: themes.map(\.id), Appearance.allCases)
+    func nothingIsCorrected(id: String, appearance: Appearance) throws {
+        let frame = try palettes(id, appearance).frame
         let expected: [(ThemePalette.Area, [(KeyPath<ThemePalette.Members, RGBA>, ColorToken)])] = [
             (.rail, [(\.muted, .railIcon), (\.accentText, .railIconActive), (\.selectionTile, .railActiveBG)]),
             (
@@ -42,32 +46,39 @@ extension Theme {
         for (area, members) in expected {
             let palette = frame.scoped(to: area)
             for (path, token) in members {
-                #expect(palette.members[keyPath: path].hex == frame.resolved[token].hex, "\(area) \(token.rawValue)")
+                #expect(
+                    palette.members[keyPath: path].hex == frame.resolved[token].hex, "\(id) \(area) \(token.rawValue)")
             }
         }
         #expect(frame.members.text == frame.resolved[.text] && frame.members.muted == frame.resolved[.textMuted])
-        #expect(frame.prominent?.labelRGBA.hex == "#12302D" && frame.overdue.labelRGBA.hex == "#12302D")
+        #expect(frame.prominent?.labelRGBA == frame.resolved[.prominentFG])
+        #expect(frame.overdue.labelRGBA == frame.resolved[.overdueFG])
         #expect(frame.scoped(to: .sidebar).selectionStripeRGBA == frame.resolved[.treeSelectionStripe])
     }
 
-    /// The bottom bar of the iPhone and the rail of the iPad: dark green, with the active place on an orange tile.
-    @Test(arguments: Appearance.allCases) func theBarsOfThePhoneAndTheTablet(appearance: Appearance) {
-        let frame = palettes(appearance).frame
+    /// The bottom bar of the iPhone and the rail of the iPad: the color of the ribbon, with the active place on the prominent tile.
+    @Test(arguments: themes.map(\.id), Appearance.allCases)
+    func theBarsOfThePhoneAndTheTablet(id: String, appearance: Appearance) throws {
+        let frame = try palettes(id, appearance).frame
         let bar = frame.bottomBar
         #expect(bar.background == frame.resolved[.railBG].color && bar.tile == frame.resolved[.prominentBG].color)
-        #expect(bar.activeRGBA.hex == "#12302D" && bar.palette.members.muted == frame.resolved[.railIcon])
+        #expect(
+            bar.activeRGBA == frame.resolved[.prominentFG] && bar.palette.members.muted == frame.resolved[.railIcon])
         for columnShown in [false, true] {
             let rail = frame.tabletRail(columnShown: columnShown)
             #expect(rail.fill == .solid(frame.resolved[.railBG].color) && rail.startsBelowClock)
             #expect(rail.tile == frame.resolved[.prominentBG].color && rail.stripe == nil)
-            #expect(rail.activeRGBA.hex == "#12302D" && rail.palette.members.muted == frame.resolved[.railIcon])
+            #expect(
+                rail.activeRGBA == frame.resolved[.prominentFG]
+                    && rail.palette.members.muted == frame.resolved[.railIcon])
             #expect(rail.top == frame.scoped(to: .toolbar).chrome)
         }
     }
 
     /// Today, the entries and the check boxes have the colors of the theme without a correction.
-    @Test(arguments: Appearance.allCases) func theCalendarAndTheCheckBoxes(appearance: Appearance) throws {
-        let page = palettes(appearance).page.scoped(to: .page)
+    @Test(arguments: themes.map(\.id), Appearance.allCases)
+    func theCalendarAndTheCheckBoxes(id: String, appearance: Appearance) throws {
+        let page = try palettes(id, appearance).page.scoped(to: .page)
         #expect(page.calendarToday.labelRGBA == page.resolved[.background])
         #expect(page.checkboxBorder == page.resolved[.checkboxBorder].color)
         for token in [ColorToken.calendarEntryBG, .tableHeadBG] {
@@ -86,8 +97,10 @@ extension Theme {
     }
 
     /// The small window of the settings shows the marks of the ribbon; the themes from before keep theirs.
-    @Test(arguments: Appearance.allCases) func theThumbnailShowsTheRibbon(appearance: Appearance) {
-        let own = ThemePreviewColors(theme: .copenhagen, appearance: appearance)
+    @Test(arguments: themes.map(\.id), Appearance.allCases)
+    func theThumbnailShowsTheRibbon(id: String, appearance: Appearance) throws {
+        let theme = try #require(Self.themes.first { $0.id == id })
+        let own = ThemePreviewColors(theme: theme, appearance: appearance)
         #expect(Contrast.ratio(foreground: own.railActive, background: own.rail, over: own.rail) >= 3)
         #expect(Contrast.ratio(foreground: own.railIcon, background: own.rail, over: own.rail) >= 3)
         for theme in Theme.ofSchemaOne {

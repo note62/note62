@@ -821,6 +821,7 @@
   "theme.name.note62": "Par défaut",
   "theme.name.ocean": "Lisbon",
   "theme.name.paper": "Kyoto",
+  "theme.name.rio": "Rio",
   "theme.name.studio": "Berlin",
   "“%@” is not in the PATH of your login shell": "« %@ » n’est pas dans le PATH de votre shell de connexion",
   "“%@” waits: the folder “%@” is protected and takes no files. Remove the protection or choose another folder.": "« %1$@ » est en attente : le dossier « %2$@ » est protégé et n’accepte pas de fichiers. Retirez la protection ou choisissez un autre dossier.",
