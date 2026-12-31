@@ -176,7 +176,7 @@ public struct HabitDetailView: View {
     }
 
     private func dayButton(_ day: HabitOverviewDay, today: TaskDate) -> some View {
-        let shape = RoundedRectangle(cornerRadius: AppButtonStyle.radius, style: .continuous)
+        let shape = palette.rect(AppButtonStyle.radius)
         let done = day.mark == .done
         return Button {
             model.toggle(day.date)
@@ -198,7 +198,7 @@ public struct HabitDetailView: View {
             .overlay(shape.strokeBorder(palette.danger, lineWidth: day.mark == .missed ? 1.5 : 0))
             .padding(2)
             .overlay(
-                RoundedRectangle(cornerRadius: AppButtonStyle.radius + 2, style: .continuous)
+                palette.rect(AppButtonStyle.radius + 2)
                     .strokeBorder(palette.text, lineWidth: day.date == today ? 2 : 0)
             )
             .contentShape(Rectangle())
@@ -301,7 +301,7 @@ public struct HabitDetailView: View {
 
     /// Met is dark, partly met light, not met gray with a dot, before the start only an outline.
     private func periodSquare(_ period: HabitOverviewPeriod) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        let shape = RoundedRectangle.checkBox(5)
         return ZStack {
             switch period.mark {
             case .met: shape.fill(palette.success)
@@ -315,7 +315,7 @@ public struct HabitDetailView: View {
         }
         .overlay {
             if period.isRunning {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle.checkBox(7)
                     .strokeBorder(palette.text, lineWidth: 2)
                     .padding(-3)
             }
@@ -324,7 +324,7 @@ public struct HabitDetailView: View {
 
     /// Done is filled, missed an outline with a cross, empty a small dot: told apart without the colors.
     private func square(_ mark: HabitOverviewDay.Mark) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
+        let shape = RoundedRectangle.checkBox(3)
         return ZStack {
             switch mark {
             case .done: shape.fill(palette.success)

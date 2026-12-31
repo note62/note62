@@ -110,7 +110,7 @@ struct ThemeSection: View {
     private func cardBody(
         isSelected: Bool, dashed: Bool, @ViewBuilder preview: () -> some View, title: () -> Text
     ) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let shape = palette.rect(8)
         return VStack(spacing: 6) {
             preview()
                 .aspectRatio(1.6, contentMode: .fit)

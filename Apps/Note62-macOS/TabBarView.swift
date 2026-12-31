@@ -150,6 +150,8 @@ private struct TabItemView: View {
     @State private var hovering = false
 
     private var shape: ThemeStyle.Tab { frame.style.tab }
+    /// The top corners of a tab.
+    private var radius: CGFloat { chrome.radius(8) }
 
     /// The active tab is one sheet with the content under it, so it has the colors of the page (the note surface);
     /// the other tabs, and the active one when it is no sheet, stay in the colors of the frame.
@@ -277,9 +279,10 @@ private struct TabItemView: View {
             // At the bottom of the bar, over its line.
             Rectangle().fill(chrome.tabUnderline).frame(height: 3).frame(maxHeight: .infinity, alignment: .bottom)
         case .sheet, .underline:
-            UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(hovering ? chrome.hover : .clear)
+            UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius).fill(
+                hovering ? chrome.hover : .clear)
         case .pill:
-            RoundedRectangle(cornerRadius: 8)
+            chrome.rect(8)
                 .fill(isActive ? chrome.areaBackground : (hovering ? chrome.hover : .clear))
                 .padding(.vertical, 6)
                 .padding(.horizontal, 1)
@@ -290,17 +293,17 @@ private struct TabItemView: View {
     /// sides. It reaches 1 pt lower than the bar and covers the line under it, so it runs into the bar of the note
     /// below it with no line between them.
     private var sheet: some View {
-        UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
+        UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius)
             .fill(chrome.areaBackground)
             .overlay {
                 // The line of the bar goes around the tab, so it is as thick (`style.lines`).
                 let width = WindowLine.thickness(
                     frame.style.lines, increasedContrast: contrast == .increased, displayScale: displayScale)
-                if width > 0 { TabOutline(radius: 8).stroke(chrome.divider, lineWidth: width) }
+                if width > 0 { TabOutline(radius: radius).stroke(chrome.divider, lineWidth: width) }
             }
             // The line on the top edge (`tab.active.indicator`): transparent unless the theme sets it. It fades out in
             // the round top corners.
-            .overlay { TabTopLine(color: chrome.parts.tabActiveIndicator) }
+            .overlay { TabTopLine(color: chrome.parts.tabActiveIndicator, radius: radius) }
             .padding(.bottom, -1)
     }
 }

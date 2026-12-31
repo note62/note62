@@ -56,14 +56,16 @@ public struct RowTile: View {
     public var body: some View {
         switch palette.style.selection {
         case .stripe where isSelected:
-            UnevenRoundedRectangle(bottomTrailingRadius: radius, topTrailingRadius: radius)
-                .fill(fill)
-                .overlay(alignment: .leading) {
-                    Rectangle()
-                        .fill(stripe)
-                        .frame(width: Self.stripeWidth)
-                }
-        case .tile, .stripe: RoundedRectangle(cornerRadius: radius).fill(fill)
+            UnevenRoundedRectangle(
+                bottomTrailingRadius: palette.radius(radius), topTrailingRadius: palette.radius(radius)
+            )
+            .fill(fill)
+            .overlay(alignment: .leading) {
+                Rectangle()
+                    .fill(stripe)
+                    .frame(width: Self.stripeWidth)
+            }
+        case .tile, .stripe: palette.rect(radius).fill(fill)
         case .full: Rectangle().fill(fill).padding(.horizontal, -inset)
         }
     }

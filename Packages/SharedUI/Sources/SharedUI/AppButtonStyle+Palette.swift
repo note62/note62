@@ -9,7 +9,7 @@ extension AppButtonColors {
             text: palette.text, muted: palette.muted, accent: palette.accent, accentText: palette.accentText,
             accentSoft: palette.accentSoft, border: palette.border, hover: palette.hover,
             accentFill: prominent?.fill ?? palette.accentFill, onAccentFill: prominent?.label ?? palette.onAccentFill,
-            soft: palette.style.button == .soft ? palette.softButton : nil,
+            soft: palette.style.button == .soft ? palette.softButton : nil, corners: palette.style.corners,
             font: { palette.font($0, $1) })
     }
 }

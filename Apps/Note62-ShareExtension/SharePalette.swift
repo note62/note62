@@ -14,6 +14,8 @@ struct SharePalette {
     var control: Color { text.opacity(0.08) }
     /// The colors of the flat buttons of the app.
     let buttons: AppButtonColors
+    /// A rounded rectangle on the scale of the theme (docs/14).
+    func rect(_ standard: CGFloat) -> RoundedRectangle { buttons.corners.rect(standard) }
     private let uiFont: String
 
     init(_ scheme: ColorScheme, _ contrast: ColorSchemeContrast) {
