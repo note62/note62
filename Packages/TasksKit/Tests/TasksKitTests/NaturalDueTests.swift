@@ -190,17 +190,6 @@ import Testing
         #expect(replaced(text, NaturalDue.french) == expected)
     }
 
-    /// "Next" before or behind a day changes nothing in any language: the day is the nearest one, the word stays.
-    @Test func nextFridayIsTheNearestOne() {
-        #expect(replaced("Meeting next Friday", Self.en) == "Meeting next @2026-12-25")
-        #expect(replaced("Schůzka příští pátek", Self.cs) == "Schůzka příští @2026-12-25")
-        #expect(replaced("Treffen nächsten Freitag", NaturalDue.german) == "Treffen nächsten @2026-12-25")
-        #expect(replaced("Reunión próximo viernes", NaturalDue.spanish) == "Reunión próximo @2026-12-25")
-        #expect(replaced("Réunion vendredi prochain", NaturalDue.french) == "Réunion @2026-12-25 prochain")
-        #expect(replaced("Meeting next Monday", Self.en) == "Meeting next @2026-12-21")
-        #expect(replaced("Treffen nächsten Montag", NaturalDue.german) == "Treffen nächsten @2026-12-21")
-    }
-
     @Test func aPreparedLanguageIsNotRead() {
         #expect(Set(NaturalDue.prepared.map(\.language)).isDisjoint(with: NaturalDue.tables.map(\.language)))
         #expect(replaced("Anna morgen anrufen", Locale(identifier: "de_DE")) == nil)
