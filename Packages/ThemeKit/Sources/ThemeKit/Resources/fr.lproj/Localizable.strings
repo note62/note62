@@ -20,6 +20,7 @@
 "package.error.fileSystem" = "Une opération sur un fichier a échoué :";
 "theme.name.ocean" = "Lisbon";
 "theme.name.copenhagen" = "Copenhagen";
+"theme.name.rio" = "Rio";
 "css.ignored" = "Le thème %@ est utilisé sans son fichier preview.css.";
 "css.problem.import" = "preview.css, ligne %@ : @import n’est pas autorisé. Le CSS d’un thème utilise uniquement le contenu de son paquet.";
 "css.problem.address" = "preview.css, ligne %1$@ : l’adresse %2$@ n’est pas autorisée. Un thème peut utiliser des images et des polices écrites dans le fichier (data:) et des #fragments.";
