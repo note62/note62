@@ -90,7 +90,7 @@ private struct LockFlowOutcome: View {
             Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
         }
         if let error = model.error {
-            Text(error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            Text(error).font(.callout).foregroundStyle(.stateDanger).fixedSize(horizontal: false, vertical: true)
         }
         if model.session.locks.deviceKeyStoreFailed { DeviceKeyNotice(palette: palette) }
     }

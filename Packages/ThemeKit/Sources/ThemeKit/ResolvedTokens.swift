@@ -24,11 +24,19 @@ public struct ResolvedTokens: Sendable, Equatable {
     /// The parts of the window painted with a gradient: the one of the sidebar (`sidebar.bg` to `sidebar.bgEnd`) or
     /// their own (`rail.bgEnd`, `inspector.bgEnd`).
     public let gradientAreas: Set<WindowArea>
+    /// The measures and shapes of the theme, for what draws from the tokens alone (the editor, its popups).
+    public let style: ThemeStyle
+    private let own: Set<ColorToken>
+
+    /// Whether the theme sets a token of schema 2 itself. Without it the place keeps the look it had before the token.
+    public func sets(_ token: ColorToken) -> Bool { own.contains(token) }
 
     init(
         appearance: Appearance, colors: [ColorToken: RGBA], highlightBold: Bool,
-        gradientAreas: Set<WindowArea> = []
+        gradientAreas: Set<WindowArea> = [], own: Set<ColorToken> = [], style: ThemeStyle = .standard
     ) {
+        self.own = own
+        self.style = style
         self.gradientAreas = gradientAreas
         self.appearance = appearance
         self.colors = colors

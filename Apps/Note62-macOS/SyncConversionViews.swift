@@ -38,7 +38,7 @@ struct SyncConversionSheet: View {
             Label {
                 SyncConversionBlockerText(blocker: blocker)
             } icon: {
-                AppIconView(.alert).foregroundStyle(.orange)
+                AppIconView(.alert).foregroundStyle(.stateWarning)
             }
             HStack {
                 Spacer()
@@ -118,7 +118,7 @@ struct SyncConversionSheet: View {
                 Label {
                     Text(SyncConversionTexts.leftovers(model.leftovers))
                 } icon: {
-                    AppIconView(.alert).foregroundStyle(.orange)
+                    AppIconView(.alert).foregroundStyle(.stateWarning)
                 }
             }
         }
@@ -162,19 +162,19 @@ struct SyncConversionSheet: View {
     @ViewBuilder private func done(_ result: ConversionResult) -> some View {
         Label(SyncConversionTexts.doneTitle(result.direction), icon: .checkCircle)
             .font(.headline)
-            .foregroundStyle(.green)
+            .foregroundStyle(.stateSuccess)
         Text(SyncConversionTexts.uploaded(result.fileCount))
             .fixedSize(horizontal: false, vertical: true)
         VStack(alignment: .leading, spacing: 8) {
             Label {
                 Text(SyncConversionTexts.oldPlaceNote(result.direction))
             } icon: {
-                AppIconView(.alert).foregroundStyle(.orange)
+                AppIconView(.alert).foregroundStyle(.stateWarning)
             }
             Label {
                 Text(SyncConversionTexts.otherDevicesNote(result.direction))
             } icon: {
-                AppIconView(.alert).foregroundStyle(.orange)
+                AppIconView(.alert).foregroundStyle(.stateWarning)
             }
             if !result.notTransferred.isEmpty {
                 Label {
@@ -186,7 +186,7 @@ struct SyncConversionSheet: View {
                         }
                     }
                 } icon: {
-                    AppIconView(.alert).foregroundStyle(.orange)
+                    AppIconView(.alert).foregroundStyle(.stateWarning)
                 }
             }
             if result.direction == .decrypt {
@@ -194,7 +194,7 @@ struct SyncConversionSheet: View {
                     Label {
                         Text(SyncConversionTexts.keyRemovalFailed)
                     } icon: {
-                        AppIconView(.alert).foregroundStyle(.orange)
+                        AppIconView(.alert).foregroundStyle(.stateWarning)
                     }
                 } else {
                     Text(SyncConversionTexts.keyRemoved).foregroundStyle(.secondary)
@@ -277,7 +277,7 @@ struct SyncConversionProblemText: View {
         Label {
             Text(text)
         } icon: {
-            AppIconView(.alert).foregroundStyle(.orange)
+            AppIconView(.alert).foregroundStyle(.stateWarning)
         }
     }
 

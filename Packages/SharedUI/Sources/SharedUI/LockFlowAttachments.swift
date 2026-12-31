@@ -43,7 +43,7 @@ public struct LockFlowAttachments<SharedChoice: View>: View {
         }
         if model.folderScope == nil, !model.plan.tooLarge.isEmpty {
             Text("These attachments are over 50 MB and stay readable: \(Self.names(model.plan.tooLarge))")
-                .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                .font(.callout).foregroundStyle(.stateWarning).fixedSize(horizontal: false, vertical: true)
         }
     }
 

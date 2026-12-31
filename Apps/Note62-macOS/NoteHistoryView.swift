@@ -255,7 +255,9 @@ private struct DiffRowView: View {
                 .padding(.horizontal, 10).padding(.vertical, 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    kind == .added ? Color.green.opacity(0.18) : kind == .removed ? Color.red.opacity(0.18) : .clear)
+                    kind == .added
+                        ? chrome.stateColors.success.opacity(0.18)
+                        : kind == .removed ? chrome.stateColors.danger.opacity(0.18) : .clear)
         }
     }
 }

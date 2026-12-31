@@ -19,9 +19,12 @@ struct AgentRemoteStatusStrip: View {
                         ProgressView().controlSize(.small)
                     } else {
                         AppIconView(.alert, size: 15.5)
-                            .foregroundStyle(.red).accessibilityHidden(true)
+                            .foregroundStyle(.stateDanger).accessibilityHidden(true)
                     }
-                    Text(line).font(.footnote).foregroundStyle(isWaiting(status) ? Color.secondary : Color.red)
+                    Text(line).font(.footnote)
+                        .foregroundStyle(
+                            isWaiting(status) ? AnyShapeStyle(.secondary) : AnyShapeStyle(.stateDanger)
+                        )
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if case .refused(let issue) = status, issue.needsSettings {

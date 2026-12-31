@@ -180,14 +180,14 @@ public struct ThemePalette: Equatable, Sendable {
         priority = tokens[.syntaxPriority].color
         tag = tokens[.tagFG].color
         let dark = active.appearance == .dark
-        danger = dark ? Color(red8: 0xF0, 0x6A, 0x5C) : Color(red8: 0xD9, 0x4A, 0x38)
-        dangerText = dark ? Color(red8: 0xFF, 0x8A, 0x7A) : Color(red8: 0xB2, 0x38, 0x2A)
+        danger = tokens[.stateDanger].color
+        dangerText = tokens[.stateDangerText].color
         let statusColors = Self.statusColors(
-            dark: dark, tokens: tokens, over: [tokens[.background].withAlpha(1)], fallback: tokens[.text])
+            tokens: tokens, over: [tokens[.background].withAlpha(1)], fallback: tokens[.text])
         success = statusColors.success.color
         warning = statusColors.warning.color
         statusRGBA = ["success": statusColors.success, "warning": statusColors.warning]
-        members = Self.members(of: tokens, dark: dark)
+        members = Self.members(of: tokens)
         // The soft accent text is a pair with the chip it is drawn on (`date.bg`): the theme's color when it reads
         // there, otherwise the one that does.
         let chip = tokens[.dateBG].composited(over: tokens[.background].withAlpha(1))
@@ -405,13 +405,15 @@ public struct ThemePalette: Equatable, Sendable {
     public var control: Color { text.opacity(0.08) }
 }
 
-extension Color {
-    fileprivate init(red8 red: Int, _ green: Int, _ blue: Int) {
-        self.init(.sRGB, red: Double(red) / 255, green: Double(green) / 255, blue: Double(blue) / 255, opacity: 1)
-    }
-}
-
 extension EnvironmentValues {
-    /// The palette of the window (set by the app from the active theme).
-    @Entry public var themePalette = ThemePalette.fallback
+    @Entry private var palette = ThemePalette.fallback
+
+    /// The palette of the window (set by the app from the active theme), with the colors of the states in it.
+    public var themePalette: ThemePalette {
+        get { palette }
+        set {
+            palette = newValue
+            stateColors = newValue.stateColors
+        }
+    }
 }

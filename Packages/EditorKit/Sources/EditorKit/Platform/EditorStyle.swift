@@ -99,6 +99,16 @@ final class EditorStyle {
         return tokens[token].platformColor
     }
 
+    /// The color of the marks of a state: the one of the system, or `state.*` of a theme that sets it.
+    func stateColor(_ token: ColorToken) -> PlatformColor {
+        if tokens.sets(token) { return tokens[token].platformColor }
+        return switch token {
+        case .stateDanger, .stateDangerText: .systemRed
+        case .stateSuccess: .systemGreen
+        default: .systemOrange
+        }
+    }
+
     var backgroundColor: PlatformColor { (background ?? tokens[.background]).platformColor }
     var cursorColor: PlatformColor { tokens[.cursor].platformColor }
     var selectionColor: PlatformColor { tokens[.selection].platformColor }

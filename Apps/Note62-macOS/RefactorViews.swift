@@ -153,7 +153,7 @@ struct RefactorSheet: View {
             ForEach(Array(preview.plan.warnings.enumerated()), id: \.offset) { _, warning in
                 Label(RefactorText.warning(warning), icon: .alert)
                     .font(.callout)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.stateWarning)
             }
             if preview.lockedNoteCount > 0 {
                 Label(
@@ -181,7 +181,7 @@ struct RefactorSheet: View {
     private func failure(_ error: RefactorError) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Label(RefactorText.message(error), icon: .alert)
-                .foregroundStyle(.red)
+                .foregroundStyle(.stateDanger)
             HStack {
                 Spacer()
                 Button("Close", role: .cancel, action: onClose).keyboardShortcut(.cancelAction)
@@ -228,7 +228,7 @@ struct RefactorUndoBar: View {
 
     private func bar(_ outcome: RefactorOutcome) -> some View {
         HStack(spacing: 10) {
-            AppIconView(.checkCircle).foregroundStyle(.green)
+            AppIconView(.checkCircle).foregroundStyle(.stateSuccess)
             VStack(alignment: .leading, spacing: 1) {
                 if session.earlierRefactors.isEmpty {
                     Text(RefactorText.done(outcome)).lineLimit(1)
