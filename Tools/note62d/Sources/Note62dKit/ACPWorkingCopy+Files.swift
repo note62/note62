@@ -189,7 +189,15 @@ extension ACPWorkingCopy {
             switch kind(url, path, &info) {
             case S_IFDIR:
                 for name in names(url, path) { visit(url.appendingPathComponent(name), VaultPath.join(path, name)) }
-            case S_IFREG: result.files[path] = ACPCopyFile(info)
+            case S_IFREG:
+                let file = ACPCopyFile(info)
+                // One note in two folders (or files) that differ only in the Unicode form, which a volume like the ones
+                // of Linux keeps apart: the path is the same key, and the one written last is what the agent means.
+                if let other = result.files.index(forKey: path) {
+                    guard result.files[other].value.changed < file.changed else { return }
+                    result.files.remove(at: other)  // the key goes too: it has the spelling of the other file
+                }
+                result.files[path] = file
             default: return
             }
         }
