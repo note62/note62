@@ -102,6 +102,25 @@ private struct Sandbox {
         #expect(model.userThemes.map(\.theme.version) == ["2.0.0"])
     }
 
+    @Test func anInstalledThemeWhoseCSSLeavesThePackageIsUsedWithoutItAndSaysSo() throws {
+        let box = try Sandbox()
+        defer { box.cleanup() }
+        let folder = box.themes.appendingPathComponent("night")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(themeJSON().utf8).write(to: folder.appendingPathComponent("theme.json"))
+        let css = folder.appendingPathComponent("preview.css")
+        try Data("p { background: url(https://example.invalid/a.png) }".utf8).write(to: css)
+        let model = box.model()
+        model.selectForBothModes(theme: "night")
+        #expect(model.active(system: .dark).theme.id == "night" && model.active(system: .dark).previewCSS == nil)
+        let problem = try #require(model.problems.first)
+        #expect(model.problems.count == 1 && problem.folder == "night" && problem.notice != nil)
+        #expect(problem.issues.first?.contains("example.invalid") == true)
+        try Data("p { color: red }".utf8).write(to: css)
+        model.reloadUserThemes()
+        #expect(model.problems.isEmpty && model.active(system: .dark).previewCSS == "p { color: red }")
+    }
+
     @Test func aBrokenInstalledThemeIsReplacedByAValidPackage() throws {
         let box = try Sandbox()
         defer { box.cleanup() }
