@@ -9,8 +9,6 @@ extension Vault {
     /// A name in another letter case is not taken for it. From the first name that is not in the vault (or that is no
     /// folder, a symbolic link included) on, the path stays as given.
     public func existingSpelling(of path: String) -> String {
-        // ASCII has one form only: no folder is listed for the common path.
-        if path.utf8.allSatisfy({ $0 < 0x80 }) { return path }
         let parts = VaultPath.components(path)
         var folder = rootURL.path
         var spelled: [String] = []
@@ -28,9 +26,10 @@ extension Vault {
     }
 
     private static func existingName(_ name: String, inFolder folder: String) -> String {
-        guard !name.utf8.allSatisfy({ $0 < 0x80 }),
-            let names = try? FileManager.default.contentsOfDirectory(atPath: folder)
-        else { return name }
+        // The common name is ASCII and there: no folder is listed for it. One that is not there may still have another
+        // form (the Kelvin sign U+212A is a form of `K`).
+        if name.utf8.allSatisfy({ $0 < 0x80 }), FileKind.of(path: folder + "/" + name) != .missing { return name }
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return name }
         // Code point by code point: `==` of `String` takes both forms for the same.
         if names.contains(where: { $0.unicodeScalars.elementsEqual(name.unicodeScalars) }) { return name }
         let wanted = VaultPath.normalized(name)

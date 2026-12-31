@@ -55,6 +55,14 @@ import Glibc
     }
 
     #if os(Linux)
+    /// An ASCII letter can have another form too: the Kelvin sign is a form of `K`.
+    @Test func anASCIINameFindsItsOtherForm() throws {
+        try withVault(folders: ["\u{212A}"], files: ["\u{212A}/a.md"]) { vault, _ in
+            #expect(same(vault.existingSpelling(of: "K/a.md"), "\u{212A}/a.md"))
+            #expect(same(vault.existingSpelling(of: "K/New.md"), "\u{212A}/New.md"))
+        }
+    }
+
     /// Both forms side by side (made before by something else): each path keeps leading to its own item.
     @Test func theExactFormWinsWhenBothAreThere() throws {
         try withVault(folders: [], files: ["\(Self.composed).md", "\(Self.decomposed).md"]) { vault, _ in
