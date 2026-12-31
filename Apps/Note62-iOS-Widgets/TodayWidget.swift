@@ -186,7 +186,7 @@ struct TodayView: View {
         case (true, true): Text("In progress, overdue")
         case (true, false): Text("In progress")
         case (false, true): Text("Overdue")
-        case (false, false): Text("Open")
+        case (false, false): Text("task.state.open")
         }
     }
 
