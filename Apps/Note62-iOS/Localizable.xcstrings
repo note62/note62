@@ -23812,7 +23812,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escanear documento"
+            "value": "Escanear un documento"
           }
         },
         "fr": {
@@ -45886,13 +45886,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se aplica a Elegir archivo…. Los archivos que no son PDF ni imágenes siempre se insertan como enlace."
+            "value": "Se aplica a Elegir archivo… Los archivos que no son PDF ni imágenes siempre se insertan como enlace."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "S’applique à Choisir un fichier…. Les fichiers autres que les PDF et les images sont toujours insérés comme liens."
+            "value": "S’applique à Choisir un fichier… Les fichiers autres que les PDF et les images sont toujours insérés comme liens."
           }
         }
       }

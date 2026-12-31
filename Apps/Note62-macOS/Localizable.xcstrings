@@ -76637,13 +76637,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se aplica al comando Adjunto…. Los archivos que no son PDF ni imágenes siempre se insertan como enlace."
+            "value": "Se aplica al comando Adjunto… Los archivos que no son PDF ni imágenes siempre se insertan como enlace."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "S’applique à la commande Pièce jointe…. Les fichiers autres que les PDF et les images sont toujours insérés comme liens."
+            "value": "S’applique à la commande Pièce jointe… Les fichiers autres que les PDF et les images sont toujours insérés comme liens."
           }
         }
       }
