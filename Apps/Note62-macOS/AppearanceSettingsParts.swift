@@ -24,7 +24,7 @@ struct SettingsBox<Content: View>: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = chrome.rect(10)
         VStack(alignment: .leading, spacing: 6) {
             title
                 .textCase(.uppercase)
@@ -95,7 +95,7 @@ struct SelectionCard<Preview: View>: View {
     @ViewBuilder let preview: () -> Preview
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let shape = chrome.rect(8)
         Button(action: action) {
             VStack(spacing: 6) {
                 preview()

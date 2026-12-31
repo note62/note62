@@ -21,7 +21,7 @@ struct ArticleChoice: View {
             segment(Text("Link Only"), false)
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 8).fill(palette.control))
+        .background(palette.rect(8).fill(palette.control))
         .fixedSize()
     }
 
@@ -38,7 +38,7 @@ struct ArticleChoice: View {
                 .frame(minWidth: 56, minHeight: 22)
                 .background {
                     if isSelected {
-                        RoundedRectangle(cornerRadius: 6)
+                        palette.rect(6)
                             .fill(palette.background)
                             .shadow(color: .black.opacity(0.12), radius: 1, y: 0.5)
                     }

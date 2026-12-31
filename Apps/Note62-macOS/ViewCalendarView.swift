@@ -179,7 +179,7 @@ private struct EntryChip: View {
 
     var body: some View {
         let look = TaskEntryAppearance(state: entry.state, isPreview: entry.isPreview)
-        let shape = RoundedRectangle(cornerRadius: 5)
+        let shape = chrome.rect(5)
         let own = chrome.ownSurface(.calendarEntryBG)
         let colors = own ?? chrome
         let chip = HStack(spacing: 4) {

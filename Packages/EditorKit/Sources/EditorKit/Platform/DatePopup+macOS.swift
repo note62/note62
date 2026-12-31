@@ -149,6 +149,9 @@ public struct DatePanelPalette: Sendable {
         self.buttons = buttons
     }
 
+    /// A rounded rectangle on the scale of the theme (docs/14).
+    func rect(_ standard: CGFloat) -> RoundedRectangle { buttons.corners.rect(standard) }
+
     public init(tokens: ResolvedTokens) {
         let text = tokens[.text].color
         self.init(
@@ -232,7 +235,7 @@ private struct MonthGridView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 24)
                 .background {
-                    if selected { RoundedRectangle(cornerRadius: 7).fill(palette.accent) }
+                    if selected { palette.rect(7).fill(palette.accent) }
                 }
                 .contentShape(Rectangle())
         }
@@ -329,8 +332,8 @@ public struct DatePickerPanel: View {
         .padding(DatePickerWidth.margin)
         .frame(width: Self.width)
         .background(framed ? palette.background : .clear)
-        .clipShape(RoundedRectangle(cornerRadius: framed ? 10 : 0))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(framed ? palette.border : .clear))
+        .clipShape(palette.rect(framed ? 10 : 0))
+        .overlay(palette.rect(10).strokeBorder(framed ? palette.border : .clear))
         .onChange(of: model.focusTime) { _, wanted in
             if wanted { timeFocused = true }
             model.focusTime = false
@@ -426,8 +429,8 @@ public struct DatePickerPanel: View {
             .font(.system(size: 12).monospacedDigit())
             .foregroundStyle(model.isTimeValid ? palette.text : palette.danger)
             .frame(width: 64, height: AppButtonStyle.height)
-            .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(palette.field))
-            .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(palette.border))
+            .background(palette.rect(AppButtonStyle.radius).fill(palette.field))
+            .overlay(palette.rect(AppButtonStyle.radius).strokeBorder(palette.border))
             .focused($timeFocused)
             .onSubmit { model.accept() }
             .onKeyPress(.escape) {

@@ -85,14 +85,14 @@ private struct LaneView: View {
         .frame(width: 260)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(
-            RoundedRectangle(cornerRadius: 10)
+            chrome.rect(10)
                 .fill(
                     isTargeted
                         ? chrome.accent.opacity(0.12)
                         : chrome.ownSurface(.kanbanLaneBG)?.background ?? chrome.chrome)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
+            chrome.rect(10)
                 .strokeBorder(lane.isOverLimit ? chrome.danger.opacity(0.6) : (isTargeted ? chrome.accent : .clear))
         )
         .dropDestination(for: ViewDragItem.self) { items, _ in
@@ -141,13 +141,13 @@ private struct CardView: View {
         .padding(10)
         .padding(.leading, showsStripe ? 3 : 0)
         .environment(\.chrome, colors)
-        .background(colors.background, in: RoundedRectangle(cornerRadius: 8))
+        .background(colors.background, in: chrome.rect(8))
         .overlay(alignment: .leading) {
             if showsStripe { Rectangle().fill(colors.accent).frame(width: 3) }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chrome.cardBorder))
-        .contentShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(chrome.rect(8))
+        .overlay(chrome.rect(8).strokeBorder(chrome.cardBorder))
+        .contentShape(chrome.rect(8))
         .help(card.line != nil ? TaskLineMarkdown.plain(card.title) : card.title)
         .accessibilityElement(children: .combine)
     }

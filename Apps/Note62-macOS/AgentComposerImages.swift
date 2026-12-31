@@ -66,8 +66,8 @@ struct ImageAttachmentChip: View {
                 }
             }
             .frame(width: 56, height: 56)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chrome.border))
+            .clipShape(chrome.rect(8))
+            .overlay(chrome.rect(8).strokeBorder(chrome.border))
             AppIconButton(.close, label: "Remove the image", size: .small, action: remove)
                 .background(chrome.accentSoft, in: Circle())
                 .padding(3)

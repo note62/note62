@@ -79,14 +79,14 @@ private struct BoardLane: View {
         }
         .padding(10)
         .background(
-            RoundedRectangle(cornerRadius: 10)
+            palette.rect(10)
                 .fill(
                     isTargeted
                         ? palette.accent.opacity(0.12)
                         : palette.ownSurface(.kanbanLaneBG)?.background ?? palette.chrome)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
+            palette.rect(10)
                 .strokeBorder(
                     lane.isOverLimit ? palette.dangerText.opacity(0.6) : (isTargeted ? palette.accent : .clear))
         )
@@ -166,13 +166,13 @@ private struct BoardCard: View {
         }
         .padding(10)
         .padding(.leading, showsStripe ? 3 : 0)
-        .background(colors.background, in: RoundedRectangle(cornerRadius: 8))
+        .background(colors.background, in: palette.rect(8))
         .overlay(alignment: .leading) {
             if showsStripe { Rectangle().fill(colors.accent).frame(width: 3) }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.cardBorder))
-        .contentShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(palette.rect(8))
+        .overlay(palette.rect(8).strokeBorder(palette.cardBorder))
+        .contentShape(palette.rect(8))
         .accessibilityElement(children: .combine)
     }
 

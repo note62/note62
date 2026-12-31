@@ -227,7 +227,7 @@ private struct RibbonButton: View {
         Button(action: action) {
             content
                 .foregroundStyle(color)
-                .background(RoundedRectangle(cornerRadius: 7).fill(tile))
+                .background(chrome.rect(7).fill(tile))
                 .frame(width: metrics.width)
                 .overlay(alignment: .leading) {
                     if isSelected, metrics.item == .stripe {
@@ -301,7 +301,7 @@ struct HeaderIcon: View {
             .foregroundStyle(chrome.muted.opacity(isEnabled ? 1 : 0.4))
             .frame(width: 20, height: 20)
             .frame(width: 26, height: 26)
-            .background(RoundedRectangle(cornerRadius: 6).fill(hovering && isEnabled ? chrome.hover : .clear))
+            .background(chrome.rect(6).fill(hovering && isEnabled ? chrome.hover : .clear))
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
     }

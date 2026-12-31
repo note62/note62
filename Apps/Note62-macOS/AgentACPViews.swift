@@ -13,8 +13,8 @@ private struct CardBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
             .pageSurface(in: Rectangle())
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))
+            .clipShape(chrome.rect(12))
+            .overlay(chrome.rect(12).strokeBorder(chrome.border))
     }
 }
 
@@ -256,8 +256,8 @@ struct AgentExternalChangesCard: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .tintedSurface(in: Rectangle(), .removed)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))
+        .clipShape(chrome.rect(12))
+        .overlay(chrome.rect(12).strokeBorder(chrome.border))
         .accessibilityElement(children: .contain)
     }
 
@@ -314,8 +314,8 @@ struct AgentRemoteConflictsCard: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .tintedSurface(in: Rectangle(), .removed)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))
+        .clipShape(chrome.rect(12))
+        .overlay(chrome.rect(12).strokeBorder(chrome.border))
         .accessibilityElement(children: .contain)
     }
 }
