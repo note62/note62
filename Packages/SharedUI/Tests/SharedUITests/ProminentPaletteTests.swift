@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Testing
+import VaultKit
 
 @testable import SharedUI
 @testable import ThemeKit
@@ -62,7 +63,32 @@ struct ProminentPaletteTests {
         }
     }
 
+    /// The widgets of the five themes, against the colors they had before (#1652).
+    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    func theWidgetsOfTheBuiltInThemesKeepTheirLook(id: String, appearance: Appearance) throws {
+        let page = palette(try #require(Theme.builtIn.first { $0.id == id }), appearance)
+        let colors = WidgetSnapshot.Colors(page)
+        #expect(colors.overdueChip == nil)
+        #expect(colors.overdue == (appearance == .dark ? "#FF8A7A" : "#B2382A"))
+        #expect(RGBA(hex: colors.success ?? "") == page.members.success)
+        #expect(RGBA(hex: colors.warning ?? "") == page.members.warning)
+    }
+
     // MARK: - A theme that sets them
+
+    @Test func theWidgetsGetTheStatesAndTheOverduePair() throws {
+        let tokens =
+            ##""background": "#FFFFFF", "overdue": {"bg": "#FFC98F", "fg": "#12302D"}, "##
+            + ##""state": {"dangerText": "#7A1020", "warning": "#6B4A00", "success": "#0B5A3C"}"##
+        let colors = WidgetSnapshot.Colors(palette(try theme(tokens), .light))
+        #expect(colors.overdueChip == .init(fill: "#FFC98F", label: "#12302D"))
+        #expect(colors.overdue == "#7A1020")
+        #expect(colors.warning == "#6B4A00" && colors.success == "#0B5A3C")
+        // A label that does not read on the fill is replaced before the widget gets it.
+        let weak = ##""overdue": {"bg": "#202020", "fg": "#303030"}"##
+        let chip = try #require(WidgetSnapshot.Colors(palette(try theme(weak), .light)).overdueChip)
+        #expect(chip == .init(fill: "#202020", label: "#FFFFFF"))
+    }
 
     @Test func theProminentColorIsInTheButtonsOnly() throws {
         let page = palette(try theme(##""prominent": {"bg": "#FFC98F", "fg": "#12302D"}"##), .light)
