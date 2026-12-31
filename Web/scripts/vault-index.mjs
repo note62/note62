@@ -73,7 +73,7 @@ export function linksFor(index, from, text) {
     const head = m[1].split(/\\?\|/)[0].split("#")[0].trim();
     if (!head || head in links) continue;
     const r = resolveTarget(index, from, head);
-    if (r) links[head] = r.ambiguous ? { path: r.path, ambiguous: true } : r.path;
+    if (r) links[head.normalize("NFC")] = r.ambiguous ? { path: r.path, ambiguous: true } : r.path;
   }
   return links;
 }
