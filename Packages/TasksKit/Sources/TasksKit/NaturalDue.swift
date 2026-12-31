@@ -194,7 +194,9 @@ public enum NaturalDue {
     ) -> NaturalDueMatch? {
         let words = Self.words(in: text)
         let protected = protectedRanges(in: text)
+        // Only a date that can be the result counts, not the number in the name of a file (`Friday 1/15-report.pdf`).
         let numeric = numericMatches(in: text, today: today, locale: locale, protected: protected)
+            .filter { hasBoundaries($0, in: text) && isSafe($0, in: text) }
         var candidates = numeric
         for index in words.indices {
             guard let found = match(words, at: index, table: table, today: today, text: (text, protected)) else {

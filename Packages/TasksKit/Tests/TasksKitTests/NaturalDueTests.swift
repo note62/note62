@@ -102,6 +102,12 @@ import Testing
         #expect(replaced("Friday 10 decent chairs", Self.en) == "@2026-12-25 10 decent chairs")
     }
 
+    /// A number that belongs to the name of a file is no date, so the day of the week still counts.
+    @Test func aFileNameBehindTheDayOfTheWeekChangesNothing() {
+        #expect(replaced("Review on Friday 1/15-report.pdf", Self.en) == "Review @2026-12-25 1/15-report.pdf")
+        #expect(replaced("Projít v pátek 15.1.2027_zápis.pdf", Self.cs) == "Projít @2026-12-25 15.1.2027_zápis.pdf")
+    }
+
     @Test func eachLanguageReadsOnlyItsOwnWords() {
         #expect(replaced("Call Anna zítra", Self.en) == nil)
         #expect(replaced("Call Anna tomorrow", Self.cs) == nil)
