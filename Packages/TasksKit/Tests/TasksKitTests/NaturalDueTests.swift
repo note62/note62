@@ -114,12 +114,12 @@ import Testing
     }
 
     @Test func anotherLanguageUsesTheEnglishTable() {
-        #expect(replaced("Call Anna tomorrow", Locale(identifier: "de_DE")) == "Call Anna @2026-12-19")
+        #expect(replaced("Call Anna tomorrow", Locale(identifier: "it_IT")) == "Call Anna @2026-12-19")
         #expect(NaturalDue.table(for: Locale(identifier: "cs_CZ")).language == "cs")
         #expect(NaturalDue.table(for: Locale(identifier: "en_GB")).language == "en")
     }
 
-    // MARK: Languages that are prepared (docs/24)
+    // MARK: German, Spanish and French
 
     private func replaced(_ text: String, _ table: NaturalDueTable) -> String? {
         let locale = Locale(identifier: table.language)
@@ -201,9 +201,12 @@ import Testing
         #expect(replaced("Treffen nächsten Montag", NaturalDue.german) == "Treffen nächsten @2026-12-21")
     }
 
-    @Test func aPreparedLanguageIsNotRead() {
+    /// The table is chosen by the language of the app; one that is only prepared (docs/24) is not read.
+    @Test func theLanguagesOfTheAppAreRead() {
         #expect(Set(NaturalDue.prepared.map(\.language)).isDisjoint(with: NaturalDue.tables.map(\.language)))
-        #expect(replaced("Anna morgen anrufen", Locale(identifier: "de_DE")) == nil)
+        #expect(replaced("Anna morgen anrufen", Locale(identifier: "de_DE")) == "Anna @2026-12-19 anrufen")
+        #expect(replaced("Llamar a Ana mañana", Locale(identifier: "es_MX")) == "Llamar a Ana @2026-12-19")
+        #expect(replaced("Appeler Anna demain", Locale(identifier: "fr_CA")) == "Appeler Anna @2026-12-19")
     }
 
     // MARK: What is left alone

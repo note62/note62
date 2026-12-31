@@ -46,9 +46,9 @@ public struct NaturalDueMatch: Sendable, Equatable {
 /// that tests do not depend on the clock.
 public enum NaturalDue {
     /// The tables of the languages of the app (`TextLanguage.allCases` in VaultKit).
-    public static let tables: [NaturalDueTable] = [czech, english]
+    public static let tables: [NaturalDueTable] = [czech, english, german, spanish, french]
     /// The tables of languages that are not switched on yet (docs/24); nothing reads them.
-    static let prepared: [NaturalDueTable] = [german, spanish, french]
+    static let prepared: [NaturalDueTable] = []
 
     /// The table of the language of `locale`; a language without a table uses English.
     public static func table(for locale: Locale) -> NaturalDueTable {
