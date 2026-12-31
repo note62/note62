@@ -189,12 +189,19 @@ private struct BoardCard: View {
 
     @ViewBuilder private var chips: some View {
         if let due = card.taskDue {
-            Text(verbatim: TaskDueText.text(due))
-                .fontWeight(.medium)
-                .foregroundStyle(card.isOverdue() ? colors.dangerText : colors.accent)
+            let isOverdue = card.isOverdue()
+            let text = Text(verbatim: TaskDueText.text(due)).fontWeight(.medium)
+            if isOverdue, let chip = colors.overdueChip {
+                text.foregroundStyle(chip.label)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(chip.fill, in: colors.chipRect(4))
+            } else {
+                text.foregroundStyle(isOverdue ? colors.dangerText : colors.accent)
+            }
         }
         if let priority = card.priority {
-            Text(priority.token).bold().foregroundStyle(colors.dangerText)
+            Text(priority.token).bold().foregroundStyle(colors.cardPriority)
         }
         ForEach(card.tags, id: \.self) { tag in
             Text("#" + tag).foregroundStyle(colors.muted)
