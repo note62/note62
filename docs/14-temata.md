@@ -112,7 +112,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 The whole design is in #1641. `style` is an optional object beside `tokens`. It is shared by the light and the dark appearance, so switching between them moves nothing (`ThemeStyle`, `Theme.style`). A key that is missing keeps the look the app has without it. A theme chooses only from this table; it cannot move, reorder or hide a control.
 
-**State:** ThemeKit reads and checks `style`, for the themes of the app only. The apps draw it step by step (#1644 to #1652); `ribbon.*` on the Mac, `toolbar.from`, `statusBar`, `button`, `newButton` and `chips` are drawn. Until all of it is drawn, an imported theme stays at schema 1 (`Theme.supportedSchemaVersion`); #1654 opens schema 2 to it.
+**State:** ThemeKit reads and checks `style`, for the themes of the app only. The apps draw it step by step (#1644 to #1652); `ribbon.*` on the Mac, `toolbar.from`, `statusBar`, `button`, `newButton`, `chips` and `iconLines` are drawn. Until all of it is drawn, an imported theme stays at schema 1 (`Theme.supportedSchemaVersion`); #1654 opens schema 2 to it.
 
 | Key | Values | Without it | Where |
 | --- | --- | --- | --- |
