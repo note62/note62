@@ -78,7 +78,8 @@ public struct ListingIssueRows: View {
                     AppIconView(group.affectsSynchronization ? .alert : .info)
                 }
                 .fontWeight(.medium)
-                .foregroundStyle(group.affectsSynchronization ? Color.orange : Color.secondary)
+                .foregroundStyle(
+                    group.affectsSynchronization ? AnyShapeStyle(.stateWarning) : AnyShapeStyle(.secondary))
                 Text(Self.explanation(group.kind))
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -91,7 +92,7 @@ public struct ListingIssueRows: View {
                         if let partner = group.collisions[name] {
                             Text(Self.collisionNote(partner))
                                 .font(.caption)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.stateWarning)
                                 .textSelection(.enabled)
                         }
                         if let service, service.canReplaceRemoteVersion(named: name) {
@@ -101,7 +102,7 @@ public struct ListingIssueRows: View {
                     }
                 }
                 if let problem, group.kind == .nameNotNFC {
-                    repairNote(problem).font(.caption).foregroundStyle(.orange)
+                    repairNote(problem).font(.caption).foregroundStyle(.stateWarning)
                 }
                 if group.hiddenCount > 0 {
                     Text("and \(group.hiddenCount) more").font(.caption).foregroundStyle(.secondary)

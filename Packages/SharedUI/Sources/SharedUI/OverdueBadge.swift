@@ -1,10 +1,11 @@
 import SwiftUI
 import ThemeKit
 
-/// The "N overdue" badge of the status bar: a light red pill with a dark red text, the same in every theme and mode,
-/// so it reads on a bar of any color (#955, #1304).
+/// The "N overdue" badge of the status bar: a light red pill with a dark red text in every mode, so it reads on a bar
+/// of any color (#955, #1304), or the pair of a theme that sets `overdue`.
 public struct OverdueBadge<Content: View>: View {
     private let content: Content
+    @Environment(\.overdueBadge) private var look
 
     public init(@ViewBuilder content: () -> Content) {
         self.content = content()
@@ -14,14 +15,26 @@ public struct OverdueBadge<Content: View>: View {
     /// height stay as they were).
     public var body: some View {
         content
-            .foregroundStyle(OverdueBadgeColors.text.color)
+            .foregroundStyle(look.text)
             .padding(.horizontal, 5)
-            .background(RoundedRectangle(cornerRadius: 5).fill(OverdueBadgeColors.fill.color))
+            .background(RoundedRectangle(cornerRadius: look.radius).fill(look.fill))
     }
 }
 
-/// The colors of the badge. The text reads on the fill at more than 4.5 : 1.
-enum OverdueBadgeColors {
-    static let fill = RGBA(red8: 0xFF, green8: 0xB4, blue8: 0xA8)
-    static let text = RGBA(red8: 0x8A, green8: 0x1F, blue8: 0x14)
+/// The colors and the corner of the badge. The text reads on the fill at more than 4.5 : 1.
+public struct OverdueBadgeLook: Equatable, Sendable {
+    let fill: Color
+    let text: Color
+    let radius: CGFloat
+
+    init(pair: ThemePalette.Pair, radius: CGFloat) {
+        fill = pair.fill
+        text = pair.label
+        self.radius = radius
+    }
+}
+
+extension EnvironmentValues {
+    /// The look of the overdue badge, set with the palette of a part of the window.
+    @Entry public var overdueBadge = ThemePalette.fallback.overdueBadge
 }

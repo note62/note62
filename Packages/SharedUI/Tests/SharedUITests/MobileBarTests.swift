@@ -79,6 +79,13 @@ import Testing
         #expect(ratio(tile.activeRGBA, try #require(RGBA(hex: "#FFC98F"))) >= 4.5)
     }
 
+    /// Without colors of its own for the bar, the warnings of the status line are the ones of the window (#1665).
+    @Test func theWarningsFollowTheStateColorsOfTheTheme() throws {
+        let palette = try palette(##""state": {"danger": "#A01020", "dangerText": "#A01020"}"##)
+        #expect(palette.bottomBar.failure == RGBA(hex: "#A01020")?.color)
+        #expect(palette.bottomBar.failure == palette.stateColors.danger)
+    }
+
     /// Sheets opened from the bar have the page of the theme.
     @Test func thePageInsideTheBarIsThePageOfTheTheme() throws {
         let palette = try palette(dark)

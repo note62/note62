@@ -281,6 +281,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBuffer {
         if core.update(configuration: configuration, appearance: appearance) {
             applyStyle()
             applyLineNumbers()
+            // The new style took the marks of the links off the text; they come back in its colors.
+            scheduleLinkDecoration()
         }
         textView.isEditable = configuration.isEditable
         core.session.find.isEditable = configuration.isEditable

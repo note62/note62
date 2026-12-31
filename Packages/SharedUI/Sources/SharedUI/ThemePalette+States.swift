@@ -126,12 +126,12 @@ extension ThemePalette {
     }
 
     /// The members of the palette of a theme (the page, before any part is derived from it).
-    static func members(of tokens: ResolvedTokens, dark: Bool) -> Members {
+    static func members(of tokens: ResolvedTokens) -> Members {
         let status = statusColors(
-            dark: dark, tokens: tokens, over: [tokens[.background].withAlpha(1)], fallback: tokens[.text])
+            tokens: tokens, over: [tokens[.background].withAlpha(1)], fallback: tokens[.text])
         return Members(
             text: tokens[.text], muted: tokens[.textMuted], faint: tokens[.syntaxMarker], accent: tokens[.accent],
-            danger: dangerRGBA(dark: dark, text: false), dangerText: dangerRGBA(dark: dark, text: true),
+            danger: tokens[.stateDanger], dangerText: tokens[.stateDangerText],
             success: status.success, warning: status.warning, tag: tokens[.tagFG], priority: tokens[.syntaxPriority],
             accentText: tokens[.dateFG], treeFolder: tokens[.treeFolder], treeFile: tokens[.treeFile],
             treeIcon: tokens[.treeIcon], noteBarText: tokens[.noteBarFG], inspectorTabIcon: tokens[.inspectorTabIcon],

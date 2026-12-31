@@ -312,11 +312,11 @@ private struct LinkRow: View {
     var body: some View {
         HStack(spacing: 8) {
             AppIconView(isBroken ? .alert : icon)
-                .foregroundStyle(isBroken ? Color.red : palette.muted)
+                .foregroundStyle(isBroken ? palette.stateColors.danger : palette.muted)
                 .iconColumn()
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .strikethrough(isBroken, color: .red)
+                    .strikethrough(isBroken, color: palette.stateColors.danger)
                     .foregroundStyle(isBroken ? palette.muted : palette.text)
                     .lineLimitForTextSize()
                 if let detail {

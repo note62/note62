@@ -93,7 +93,8 @@ import Testing
         let revision = session.indexRevision
         try folder.write("A.md", "changed elsewhere")
         #expect(await eventuallyQuery { await Self.shown(session) == ["A.md", "B.md"] })
-        #expect(session.indexRevision > revision)
+        // The index has the change before the session learns about it: the lists read again when the revision rises.
+        #expect(await eventually { session.indexRevision > revision })
     }
 
     private static func appSource(_ path: String) throws -> String {

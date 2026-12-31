@@ -12,7 +12,7 @@ struct AgentExternalChangesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label("Changed without your approval", icon: .alert)
-                .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+                .font(.footnote.weight(.semibold)).foregroundStyle(.stateWarning)
             Text("The agent changed these files with its own tools, not through Note62. Check them in the notes.")
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ForEach(paths, id: \.self) { path in
@@ -25,7 +25,7 @@ struct AgentExternalChangesView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+        .background(.stateWarning.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
         .accessibilityElement(children: .combine)
     }
 }
@@ -38,7 +38,7 @@ struct AgentRemoteConflictsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label("Not applied: the note changed meanwhile", icon: .alert)
-                .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+                .font(.footnote.weight(.semibold)).foregroundStyle(.stateWarning)
             Text(
                 """
                 The agent's change was not written because the note in the vault changed in the meantime. \
@@ -64,7 +64,7 @@ struct AgentRemoteConflictsView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+        .background(.stateWarning.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
         .accessibilityElement(children: .combine)
     }
 }

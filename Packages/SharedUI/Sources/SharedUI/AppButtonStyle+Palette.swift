@@ -4,10 +4,12 @@ import ThemeKit
 extension AppButtonColors {
     /// The colors of the buttons from the palette of the window.
     public init(_ palette: ThemePalette) {
+        let prominent = palette.prominent
         self.init(
             text: palette.text, muted: palette.muted, accent: palette.accent, accentText: palette.accentText,
             accentSoft: palette.accentSoft, border: palette.border, hover: palette.hover,
-            accentFill: palette.accentFill, onAccentFill: palette.onAccentFill,
+            accentFill: prominent?.fill ?? palette.accentFill, onAccentFill: prominent?.label ?? palette.onAccentFill,
+            soft: palette.style.button == .soft ? palette.softButton : nil,
             font: { palette.font($0, $1) })
     }
 }

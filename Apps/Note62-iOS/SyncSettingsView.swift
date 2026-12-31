@@ -168,7 +168,7 @@ struct SyncTestResult: View {
         case .passed(let protection):
             VStack(alignment: .leading, spacing: 2) {
                 Label("The connection works.", icon: .checkCircle)
-                    .foregroundStyle(.green)
+                    .foregroundStyle(.stateSuccess)
                 Text(protectionText(protection)).font(.caption).foregroundStyle(.secondary)
             }
         case .failed(let failure):
@@ -213,7 +213,7 @@ struct SyncHeadersSection: View {
                 .disabled(model.headers.count >= CustomHeaders.maximumCount)
             if let problem = model.headerProblem {
                 Label(HeaderProblemText.text(problem), icon: .alert)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.stateWarning)
             }
         } header: {
             Text("Custom Headers")

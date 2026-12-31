@@ -168,12 +168,16 @@ struct TaskRowView: View {
             if let due = task.due {
                 Text(verbatim: TaskDueText.text(due))
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(row.isOverdue ? palette.dangerText : palette.accentText)
+                    .foregroundStyle(
+                        row.isOverdue ? palette.overdueChip?.label ?? palette.dangerText : palette.accentText
+                    )
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
                     .background(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(row.isOverdue ? palette.danger.opacity(0.14) : palette.accentSoft))
+                        RoundedRectangle(cornerRadius: palette.chipRadius(4), style: .continuous)
+                            .fill(
+                                row.isOverdue
+                                    ? palette.overdueChip?.fill ?? palette.danger.opacity(0.14) : palette.accentSoft))
             }
             if let priority = task.priority {
                 Text(verbatim: priority.token).font(.footnote.weight(.semibold)).foregroundStyle(palette.priority)
