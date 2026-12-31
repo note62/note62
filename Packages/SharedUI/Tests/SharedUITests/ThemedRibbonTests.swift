@@ -150,8 +150,8 @@ import ThemeKit
         #expect(rail.ribbonStripeRGBA == tile)
     }
 
-    /// The rail of the iPad draws no tile: over the gradient of the sidebar, where it has the palette of the part, the
-    /// text of the tile would be dark on dark. Without the gradient it keeps the general palette and its color.
+    /// The rail of the iPad draws no tile without `tabletRail.activeBg`: over the gradient of the sidebar, where it has the palette of the part, the
+    /// text of the tile would be dark on dark. A theme that colors nothing there keeps the general palette.
     @Test func theRailOfTheTabletReadsWithoutATile() throws {
         let json = ##"""
             {"id": "ribbon", "name": "Ribbon", "version": "1.0.0", "appearances": ["light"],
@@ -162,13 +162,14 @@ import ThemeKit
         let window = ThemePalette(ActiveTheme(theme: theme, appearance: .light, accent: nil, options: [:]))
         let rail = window.scoped(to: .rail)
         #expect(WindowPartPaletteTests.drawnRatio(rail.members.accentText, rail.base) < 3, "the premise")
-        #expect(rail.tabletRailLit == RGBA(hex: "#FFC98F")?.color)
+        #expect(rail.tabletRail.lit == RGBA(hex: "#FFC98F")?.color)
+        #expect(rail.tabletRail.active == rail.tabletRail.lit && rail.tabletRail.tile == nil)
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
                 .appendingPathComponent("Apps/Note62-iOS/TabletRail.swift"), encoding: .utf8)
-        #expect(source.contains("palette.tabletRailLit") && !source.contains("accentText"))
-        #expect(ThemePalette.fallback.tabletRailLit == ThemePalette.fallback.accentText)
+        #expect(source.contains("palette.tabletRail") && !source.contains("accentText"))
+        #expect(ThemePalette.fallback.tabletRail.lit == ThemePalette.fallback.accentText)
     }
 
     /// A pair that does not read on its own tile is still replaced, and every mark holds on the ribbon.
