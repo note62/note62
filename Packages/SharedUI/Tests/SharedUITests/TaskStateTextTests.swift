@@ -35,6 +35,13 @@ import ViewsKit
         #expect(try Self.text("task.state.open", "en", in: "Note62-iOS-Widgets") == "Open")
     }
 
+    /// "Clear" empties a recorded shortcut; the button of the filters has a text of its own.
+    @Test func theButtonOfTheFiltersHasATextOfItsOwn() throws {
+        #expect(try Self.text("filters.clear", "cs", in: "Note62-macOS") == "Zrušit")
+        #expect(try Self.text("filters.clear", "en", in: "Note62-macOS") == "Clear")
+        #expect(try Self.text("Clear", "cs", in: "Note62-macOS") != nil)
+    }
+
     /// The names come from the catalog of the app; without one they are English, never the key.
     @Test func lanesHaveNamesAndTheIdentifiersStay() {
         let lanes = ["open", "in-progress", "done", "cancelled", "postponed", "waiting"]
