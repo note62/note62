@@ -7,9 +7,16 @@ extension ThemePalette {
     /// the theme, because the system draws the clock and the title in it.
     public var barColorScheme: ColorScheme {
         // A part with the gradient of the sidebar paints no bar: the top of the gradient shows through.
-        let top = paintsGradient ? resolved.gradientColors(of: .sidebar)?.top : nil
-        let bar = [top ?? scoped(to: .toolbar).base]
-        return Self.worstRatio(.white, on: bar) > Self.worstRatio(.black, on: bar) ? .dark : .light
+        guard paintsGradient, let top = resolved.gradientColors(of: .sidebar)?.top else { return paintedBarColorScheme }
+        return Self.colorScheme(on: top)
+    }
+
+    /// The color scheme of a bar that is painted with `toolbar.bg` everywhere, also when it is opened from a part with
+    /// the gradient: the one of the date sheet.
+    public var paintedBarColorScheme: ColorScheme { Self.colorScheme(on: scoped(to: .toolbar).base) }
+
+    private static func colorScheme(on bar: RGBA) -> ColorScheme {
+        worstRatio(.white, on: [bar]) > worstRatio(.black, on: [bar]) ? .dark : .light
     }
 
     /// The colors of the bottom bar of the iPhone (`bottomBar.*`).

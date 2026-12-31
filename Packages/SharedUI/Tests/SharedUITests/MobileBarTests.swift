@@ -206,6 +206,17 @@ import Testing
         #expect(palette.scoped(to: .sidebar).barColorScheme == .dark)
     }
 
+    /// The date sheet of a task in the column paints its bar with `toolbar.bg`, not with the gradient behind the task.
+    @Test func theBarOfTheDateSheetIsPaintedOverTheGradientToo() throws {
+        let palette = try palette(
+            ##""sidebar": {"bg": "#10302C", "bgEnd": "#081816", "fg": "#FFFFFF"}, "toolbar": {"bg": "#F2F2F2"}"##)
+        for part in [palette, palette.scoped(to: .sidebar)] {
+            #expect(part.paintedBarColorScheme == .light)
+            #expect(part.scoped(to: .toolbar).base == RGBA(hex: "#F2F2F2"))
+        }
+        #expect(palette.scoped(to: .sidebar).barColorScheme == .dark)
+    }
+
     /// No view sets the scheme of a bar by the appearance of the theme, and the bottom bar keeps its height.
     @Test func theAppUsesThem() throws {
         var root = URL(fileURLWithPath: #filePath)
@@ -216,6 +227,7 @@ import Testing
         let bars = try source("FlatBars")
         #expect(bars.contains(".toolbarColorScheme(palette.barColorScheme"))
         #expect(!bars.contains(".toolbarColorScheme(palette.colorScheme"))
+        #expect(bars.contains("scheme: paintedBarColorScheme"))
         #expect(try source("PlaceBar").contains("minHeight: 49"))
         #expect(try source("TabletRail").contains("minHeight: TabletRailMetrics.minItemHeight"))
         #expect(try source("TabletColumns").contains(".tabletRailBackground(columnShown: onScreen)"))
