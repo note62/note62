@@ -49,9 +49,7 @@ private struct JournalSettingsSheet: View {
             }
             .disabled(model.isWorking)
             .flatForm()
-            .navigationTitle(model.path == nil ? "New Journal" : "Journal Settings")
-            .flatBar()
-            .navigationBarTitleDisplayMode(.inline)
+            .flatBar(title: model.path == nil ? Text("New Journal") : Text("Journal Settings"))
             .toolbar {
                 FlatToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }.disabled(model.isWorking)

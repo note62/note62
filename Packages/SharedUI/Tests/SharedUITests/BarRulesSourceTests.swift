@@ -39,6 +39,17 @@ import Testing
         }
     }
 
+    /// Between two buttons a title has little room, and in some languages it is longer than in English. The panel of
+    /// the agent has icons beside its one word.
+    @Test func everyTitleBetweenTwoButtonsTakesTwoLines() throws {
+        for (name, text) in try Self.sources()
+        where !["FlatBars.swift", "AgentSheet.swift"].contains(name) && !name.hasSuffix("+iOS.swift") {
+            guard text.contains("placement: .cancellationAction"), text.contains("placement: .confirmationAction")
+            else { continue }
+            #expect(Self.count(#"\.flatBar\(title: "#, in: text) > 0, "\(name): use .flatBar(title:) (docs/09)")
+        }
+    }
+
     /// Selecting notes replaces the whole screen, so the bar is set outside of it.
     @Test func theSelectionOfNotesKeepsTheFlatBar() throws {
         for (name, text) in try Self.sources() {

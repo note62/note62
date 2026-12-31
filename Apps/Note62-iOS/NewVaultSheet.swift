@@ -29,9 +29,7 @@ struct NewVaultSheet: View {
                 }
             }
             .flatForm()
-            .navigationTitle(form.existing == nil ? Text("New Vault") : Text("The Folder Already Exists"))
-            .flatBar()
-            .navigationBarTitleDisplayMode(.inline)
+            .flatBar(title: form.existing == nil ? Text("New Vault") : Text("The Folder Already Exists"))
             .toolbar {
                 if form.existing == nil {
                     FlatToolbarItem(placement: .cancellationAction) {

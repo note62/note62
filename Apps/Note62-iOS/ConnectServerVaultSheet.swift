@@ -29,9 +29,7 @@ struct ConnectServerVaultSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(palette.background)
-            .navigationTitle("Connect a Vault")
-            .flatBar()
-            .navigationBarTitleDisplayMode(.inline)
+            .flatBar(title: Text("Connect a Vault"))
             .toolbar {
                 FlatToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) {

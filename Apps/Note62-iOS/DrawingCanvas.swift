@@ -174,9 +174,7 @@ private struct DrawingSheet: View {
         NavigationStack {
             CanvasView(canvas: canvas, initial: initial)
                 .ignoresSafeArea(edges: .bottom)
-                .navigationTitle("Drawing")
-                .flatBar()
-                .navigationBarTitleDisplayMode(.inline)
+                .flatBar(title: Text("Drawing"))
                 .toolbar {
                     FlatToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") {
