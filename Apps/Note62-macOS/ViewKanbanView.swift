@@ -127,7 +127,7 @@ private struct CardView: View {
             HStack(spacing: 6) {
                 if let due = card.taskDue { TaskDueChip(due: due, isOverdue: card.isOverdue()) }
                 if let priority = card.priority {
-                    Text(priority.token).chromeFont(11, .bold).foregroundStyle(colors.dangerText)
+                    Text(priority.token).chromeFont(11, .bold).foregroundStyle(colors.cardPriority)
                 }
                 ForEach(card.tags, id: \.self) { tag in
                     Text("#" + tag).chromeFont(11).foregroundStyle(colors.muted)
