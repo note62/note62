@@ -1,6 +1,6 @@
 // `[[wikilinks]]` and `![[embeds]]` (docs/02, docs/04).
 // The Swift side resolves targets: env.links maps the target text as written (trimmed,
-// without #fragment and |alias) to a vault-relative path, or to {path, ambiguous: true}.
+// without #fragment and |alias, in NFC) to a vault-relative path, or to {path, ambiguous: true}.
 // JS never searches the vault. Transclusion needs the text of the target note in env.notes
 // and its own link map in env.noteLinks[path] (resolution depends on the source note); depth is limited to 3 and cycles stop.
 
@@ -52,8 +52,10 @@ function csvBlock(t, i, kid) {
 export function lookupLink(env, target) {
   const links = env && env.links;
   if (!links || !target) return null;
-  let v = own(links, target);
-  if (v === undefined) v = own(links, target.toLowerCase());
+  // the keys are NFC (PreviewEnvironment); a name typed decomposed is the same name (docs/02)
+  const name = target.normalize("NFC");
+  let v = own(links, name);
+  if (v === undefined) v = own(links, name.toLowerCase());
   if (v === undefined) return null;
   if (typeof v === "string") return { path: v, ambiguous: false };
   return v && typeof v.path === "string" ? { path: v.path, ambiguous: !!v.ambiguous } : null;

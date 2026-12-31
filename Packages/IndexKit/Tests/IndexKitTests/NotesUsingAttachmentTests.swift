@@ -38,4 +38,37 @@ import VaultKit
 
         #expect(try await index.notesUsing(attachment: "attachments/foto.png").map(\.path) == ["Verejna.md"])
     }
+
+    /// Renames a file with exactly the scalars of `name` (Foundation decomposes the names it hands to the system).
+    private func spell(_ path: String, as name: String, in env: TestVault) throws {
+        try #require(rename(env.root.path + "/" + path, env.root.path + "/" + name) == 0)
+    }
+
+    /// The caller may write the path in the other Unicode form than the disk has (an agent, a link).
+    @Test(arguments: [("jard\u{ed}n", "jardi\u{301}n"), ("jardi\u{301}n", "jard\u{ed}n")])
+    func findsTheAttachmentInBothUnicodeForms(disk: String, typed: String) async throws {
+        let env = try TestVault()
+        try env.write("A.md", "# A\n\n![[\(typed).png]]\n")
+        try env.writeData("Fotos/new.png", Data([1]))
+        try spell("Fotos/new.png", as: "Fotos/\(disk).png", in: env)
+        let index = try env.openIndex()
+        try await VaultIndexer(vault: env.vault, index: index).sync()
+
+        for name in [disk, typed] {
+            #expect(try await index.notesUsing(attachment: "Fotos/\(name).png").map(\.path) == ["A.md"])
+            #expect(try await index.notesLinking(toAttachment: "Fotos/\(name).png") == ["A.md"])
+        }
+    }
+
+    @Test(arguments: [("Jard\u{ed}n", "Jardi\u{301}n"), ("Jardi\u{301}n", "Jard\u{ed}n")])
+    func overviewsCountTheNoteInBothUnicodeForms(disk: String, typed: String) async throws {
+        let env = try TestVault()
+        try env.write("new.md", "# Riego\n")
+        try spell("new.md", as: "\(disk).md", in: env)
+        let index = try env.openIndex()
+        try await VaultIndexer(vault: env.vault, index: index).sync()
+
+        #expect(try await index.countsInOverviews(path: "\(disk).md"))
+        #expect(try await index.countsInOverviews(path: "\(typed).md"))
+    }
 }

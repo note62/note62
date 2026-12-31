@@ -98,9 +98,9 @@ extension VaultIndex {
                 db,
                 sql: """
                     SELECT \(noteColumns) FROM notes n
-                    WHERE n.id IN (SELECT l.from_note FROM links l WHERE l.target_attachment = ?)
-                    ORDER BY n.path_key
-                    """, arguments: [path]
+                    WHERE n.id IN (SELECT l.from_note FROM links l JOIN attachments a
+                      ON a.path = l.target_attachment WHERE a.path_key = ?) ORDER BY n.path_key
+                    """, arguments: [Keys.path(path)]
             ).map { makeNote($0) }
         }
     }
