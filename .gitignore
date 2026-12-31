@@ -20,4 +20,7 @@ Config/Local.xcconfig
 
 # libgit2 built by scripts/build-libgit2.sh
 Packages/GitKit/Vendor/
+
+# Compiled Python files (they hold absolute paths)
 __pycache__/
+*.pyc
