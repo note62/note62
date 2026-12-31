@@ -47,7 +47,7 @@ struct AgentSettingsPage<Content: View>: View {
     var body: some View {
         let vaultID = vault?.id
         SettingsForm { content(vault) }
-            .padding(.vertical, 4)
+            .safeAreaPadding(.vertical, 4)
             .frame(maxHeight: .infinity)
             .task { await settings.refreshAllKeys() }
             .task(id: vaultID) {

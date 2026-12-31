@@ -449,7 +449,7 @@ private struct SyncSettingsForm: View {
                 }
             }
         }
-        .padding(.vertical, 4)
+        .safeAreaPadding(.vertical, 4)
         .frame(maxHeight: .infinity)
         .task { await model.load() }
     }

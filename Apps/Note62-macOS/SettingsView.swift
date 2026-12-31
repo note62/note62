@@ -38,12 +38,13 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             sidebar
-            VStack(spacing: 0) {
-                paneTopEdge
-                vaultNotice
-                pane
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            pane
+                // The gap and the notice are scrolled with the pane, which has no title of its own (the title is the
+                // system one, in the title bar).
+                .settingsScrollTop { vaultNotice }
+                // Another section starts at its top.
+                .id(section)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(chrome.background)
         .environment(\.chrome, chrome)
@@ -69,7 +70,7 @@ struct SettingsView: View {
 
     private var sidebar: some View {
         sectionList
-            .padding(.top, SettingsWindowLayout.paneTopInset)
+            .settingsScrollTop()
             .frame(minWidth: Self.sidebarWidth, maxWidth: Self.sidebarMaxWidth)
             .fixedSize(horizontal: true, vertical: false)
             .frame(maxHeight: .infinity)
@@ -111,14 +112,8 @@ struct SettingsView: View {
         }
     }
 
-    /// The pane has no title of its own (the title is the system one, in the title bar): only the gap above the
-    /// first section.
-    private var paneTopEdge: some View {
-        Color.clear.frame(height: SettingsWindowLayout.paneTopInset)
-    }
-
     /// The panes that belong to a vault say which one it is: a quiet first row above the form, on the background of
-    /// the pane, below the bar (never in it).
+    /// the pane, below the bar (never in it). It goes away with the form when that is scrolled.
     @ViewBuilder private var vaultNotice: some View {
         if section.appliesToVault, let vault = activeSync.service?.vault ?? activeSync.session?.vault {
             Label {
@@ -352,7 +347,7 @@ struct EditorSettingsView: View {
                 Text("Strict line breaks hint")
             }
         }
-        .padding(.vertical, 4)
+        .safeAreaPadding(.vertical, 4)
     }
 }
 

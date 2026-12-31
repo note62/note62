@@ -31,7 +31,7 @@ struct HomePageSettingsView: View {
                 Text("Open a vault to set its home page.").foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 4)
+        .safeAreaPadding(.vertical, 4)
     }
 }
 
@@ -47,7 +47,7 @@ struct SearchSettingsForm: View {
                 Text("Search by meaning hint")
             }
         }
-        .padding(.vertical, 4)
+        .safeAreaPadding(.vertical, 4)
     }
 }
 
@@ -120,7 +120,7 @@ private struct VaultRolesForm: View {
                 Section { Text(failure).foregroundStyle(chrome.dangerText) }
             }
         }
-        .padding(.vertical, 4)
+        .safeAreaPadding(.vertical, 4)
         .onAppear { model.reload() }
     }
 
