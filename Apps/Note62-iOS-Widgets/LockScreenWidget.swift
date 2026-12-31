@@ -5,8 +5,8 @@ import VaultKit
 import WidgetKit
 
 /// The widget of the lock screen (docs/10): the number of tasks for today and the next one. It reads the snapshot of
-/// the widget Today. The system draws it in one color, so it takes no theme; the text of a task is privacy
-/// sensitive and leaves the screen when the person hides such content.
+/// the widget Today. The system draws it in one color, so it takes only the lines of the icons from the theme; the text
+/// of a task is privacy sensitive and leaves the screen when the person hides such content.
 struct LockScreenWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WidgetSnapshot.lockScreenKind, provider: TodayProvider()) { entry in
@@ -25,6 +25,7 @@ struct LockScreenView: View {
     var body: some View {
         let shown = entry.snapshot?.lockScreen(at: entry.date, calendar: .current, checked: entry.checked)
         content(shown)
+            .iconLines(of: entry.snapshot)
             .containerBackground(for: .widget) { Color.clear }
             // A tap on the next task opens its note; without a link the tap opens the app.
             .widgetURL(shown?.next?.item.link.flatMap(URL.init(string:)))

@@ -69,6 +69,7 @@ struct HabitsView: View {
 
     var body: some View {
         content
+            .iconLines(of: entry.snapshot)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .containerBackground(for: .widget) { colors.color(\.background, or: Color(.systemBackground)) }

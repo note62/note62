@@ -57,6 +57,7 @@ struct SettingsView: View {
                 background: NSColor(chrome.background))
         )
         .preferredColorScheme(appearance.preferredColorScheme)
+        .appIconLines(of: appearance.active(colorScheme, contrast), contrast)
         .tint(appearance.active(colorScheme, contrast).tint)
         #if DEBUG
         // Debug builds: `-N62SettingsTab agent` opens that pane (screenshots).

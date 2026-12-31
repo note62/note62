@@ -112,7 +112,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 The whole design is in #1641. `style` is an optional object beside `tokens`. It is shared by the light and the dark appearance, so switching between them moves nothing (`ThemeStyle`, `Theme.style`). A key that is missing keeps the look the app has without it. A theme chooses only from this table; it cannot move, reorder or hide a control.
 
-**State:** ThemeKit reads and checks `style`, for the themes of the app only. The apps draw it step by step (#1644 to #1652); `ribbon.*` on the Mac, `toolbar.from`, `statusBar`, `selection`, `tab`, `corners`, `lines`, `button`, `newButton`, `chips`, `callout` and `rowHeight` are drawn. An option `calloutStripe` of the theme wins over `callout`. Until all of it is drawn, an imported theme stays at schema 1 (`Theme.supportedSchemaVersion`); #1654 opens schema 2 to it.
+**State:** ThemeKit reads and checks `style`, for the themes of the app only. The apps draw it step by step (#1644 to #1652); `ribbon.*` on the Mac, `toolbar.from`, `statusBar`, `selection`, `tab`, `corners`, `lines`, `button`, `newButton`, `chips`, `callout`, `rowHeight` and `iconLines` are drawn. An option `calloutStripe` of the theme wins over `callout`. Until all of it is drawn, an imported theme stays at schema 1 (`Theme.supportedSchemaVersion`); #1654 opens schema 2 to it.
 
 | Key | Values | Without it | Where |
 | --- | --- | --- | --- |
@@ -130,6 +130,7 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 | `newButton` | `plain`, `filled` | `plain` | the button for a new note or a new task |
 | `chips` | `rounded`, `capsule` | `rounded` | dates and tags; `rounded` is the shape each place has today |
 | `callout` | `frame`, `stripe` | `frame` | callouts |
+| `iconLines` | `thin`, `standard`, `bold` | `standard` | the lines of the icons, everywhere in the app and in the widgets; see [below](#lines-of-the-icons-iconlines) |
 | `rowHeight` | 22 to 28 pt | 24 | Mac: rows of the left panel; a row with two lines (Favorites, Recent) is 12 pt higher |
 
 ```json
@@ -152,6 +153,15 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 - **Behind the clock of the iPad** (#1651) is the color of what is beside the rail, over the rail as well: the clock lies over both at once and has one color, so a rail with another color starts below it. Beside the rail is the bar (`toolbar.bg`), or the top of the gradient of the sidebar while the column shows it. A rail with the same gradient goes on to the top.
 - **The bars of the system on the iPhone and the iPad** (#1651) are painted with `toolbar.bg`; their color scheme (the clock, the title) follows the lightness of that color, not the appearance of the theme.
 - **The status bar** (#1646): in `besideRibbon` and `panels` the ribbon reaches the bottom edge of the window. In `panels` the tokens `statusBar.*` are not used: the part under the left panel has the colors of `sidebar`, the middle of `noteBar` (with the note surface) and the part under the right panel of `inspector`. The texts have the muted color of the panel where it reads (4.5 : 1), else its text color. The gradient of the left panel ends at the bottom edge like the one of the ribbon, in `panels` the gradient of the right panel too; the parts of the bar show it.
+
+### Lines of the icons (`iconLines`)
+
+The icons stay the Lucide icons of `AppIcon` ([ADR 0011](adr/0011-ikony-lucide.md)); a theme only chooses how thick their lines are: 1.5 (`thin`), 2 (`standard`, as Lucide draws them) or 2.5 (`bold`) on the grid of 24.
+
+- **Small icons:** a thin line is never thinner than 0.75 pt, so the lines get thicker again below 12 pt and at 9 pt they are the standard ones.
+- **Increase Contrast** turns thin lines into standard ones.
+- **Where:** the windows, the menu bar window, the menus of the app, the keyboard bar and the widgets. Icons the system draws (its own items of the menus, the tiles of Control Center) do not change. The share extensions always have the look of the Note62 theme.
+- **How:** the root of every window hands the choice of its theme to `CurrentIconLines` (`appIconLines(of:_:)`). It is one value for the whole app and not a value of the environment, because the icon of a `Label` has to be a plain image to show in a menu. The widgets read it from the snapshot (`WidgetSnapshot.Colors.iconLines`) and set the environment value `iconLines`.
 
 ### New color tokens (schema 2)
 

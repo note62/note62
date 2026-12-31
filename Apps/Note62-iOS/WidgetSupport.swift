@@ -26,8 +26,8 @@ enum WidgetSnapshots {
 
     static func colors(of model: AppearanceModel) -> (light: WidgetSnapshot.Colors, dark: WidgetSnapshot.Colors) {
         (
-            WidgetSnapshot.Colors(ThemePalette(model.active(system: .light))),
-            WidgetSnapshot.Colors(ThemePalette(model.active(system: .dark)))
+            WidgetSnapshot.Colors(model.active(system: .light)),
+            WidgetSnapshot.Colors(model.active(system: .dark))
         )
     }
 }
