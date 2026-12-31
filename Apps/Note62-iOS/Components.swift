@@ -104,10 +104,9 @@ struct RowBackground: View {
     @Environment(\.themePalette) private var palette
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(selected ? palette.accentSoft : Color.clear)
+        RowTile(isSelected: selected, palette: palette, radius: 8)
             .padding(.horizontal, 6)
-            .padding(.vertical, 1)
+            .padding(.vertical, palette.style.selection == .full ? 0 : 1)
     }
 }
 

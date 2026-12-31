@@ -126,7 +126,7 @@ li.task > ul, li.task > ol { margin-inline-start: 0; }
 .task-circle[data-state="progress"]::before { background: linear-gradient(90deg, var(--done) 50%, transparent 50%); }
 .task-circle[data-state="done"] { --marker: var(--done); }
 .task-circle[data-state="done"]::before { background: var(--done); }
-.task-circle[data-state="done"]::after { width: 0.26em; height: 0.5em; margin: -0.3em 0 0 -0.13em; border: solid var(--n62-background); border-width: 0 max(1.5px, 0.1em) max(1.5px, 0.1em) 0; transform: rotate(45deg); }
+.task-circle[data-state="done"]::after { width: 0.26em; height: 0.5em; margin: -0.3em 0 0 -0.13em; border: solid var(--n62-checkbox-mark, var(--n62-background)); border-width: 0 max(1.5px, 0.1em) max(1.5px, 0.1em) 0; transform: rotate(45deg); }
 .task-circle[data-state="cancelled"]::after { width: 0.5em; margin: calc(max(1.5px, 0.1em) / -2) 0 0 -0.25em; border-top: max(1.5px, 0.1em) solid var(--marker); }
 .task-circle[data-state="postponed"]::after { content: "~"; transform: translate(-50%, -54%); line-height: 1; font-weight: 700; color: var(--marker); }
 li.task-done, li.task-cancelled, li.task-postponed { color: var(--n62-text-muted); }
@@ -134,7 +134,7 @@ li.task-cancelled { text-decoration: line-through; }
 .chip { font-size: 0.82em; border-radius: var(--n62-chip-radius, 6px); padding: 0 0.45em; background: var(--n62-chrome); color: var(--n62-text-muted); white-space: nowrap; }
 .chip-date { font-weight: 500; color: var(--n62-accent); background: color-mix(in srgb, var(--n62-accent) 14%, transparent); }
 .chip-date.overdue { color: var(--n62-overdue-fg, var(--n62-danger)); background: var(--n62-overdue-bg, color-mix(in srgb, var(--n62-danger) 12%, transparent)); }
-.chip-priority { color: #b25e00; font-weight: 700; }
+.chip-priority { color: var(--n62-chip-priority, #b25e00); font-weight: 700; }
 .tasks-block { border: 1px dashed var(--n62-border); border-radius: 8px; padding: 0.4em 1em; color: var(--n62-text-muted); margin: 1em 0; }
 .tasks-block .tasks-view { margin: 0.2em 0; padding-inline-start: 0; }
 .tasks-block li.task { margin-inline-start: 0; color: var(--n62-text); line-height: 1.7; }

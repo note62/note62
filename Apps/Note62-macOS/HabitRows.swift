@@ -103,7 +103,7 @@ private struct HabitRow: View {
                         .monospacedDigit()
                         .lineLimit(1)
                 }
-                .frame(height: 24)
+                .frame(height: chrome.style.rowHeight)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -123,11 +123,9 @@ private struct HoverBackground: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(RoundedRectangle(cornerRadius: 6).fill(fill))
+            .background(RowTile(isSelected: selected, isHovered: hovering, palette: chrome))
             .onHover { hovering = $0 }
     }
-
-    private var fill: Color { selected ? chrome.accentSoft : hovering ? chrome.hover : .clear }
 }
 
 private struct HabitFailureRow: View {
