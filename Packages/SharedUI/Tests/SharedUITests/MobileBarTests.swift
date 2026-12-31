@@ -44,6 +44,17 @@ import Testing
                 #expect(bar.palette == palette && bar.background == palette.chrome)
                 #expect(bar.active == palette.accentText && bar.tile == nil && bar.failure == .red)
                 #expect(palette.barColorScheme == palette.colorScheme, "\(id) \(appearance)")
+
+                let rail = palette.tabletRail(columnShown: true)
+                let part = palette.hasSidebarGradient ? palette.scoped(to: .rail) : palette
+                #expect(rail.palette == part && rail.lit == part.accentText && rail.active == part.accentText)
+                #expect(rail.tile == nil && rail.stripe == nil && !rail.startsBelowClock)
+                #expect(
+                    rail.fill
+                        == (palette.hasSidebarGradient
+                            ? part.fill(of: .rail, inside: palette) : .solid(palette.chrome)))
+                // Behind the clock is the color of the rail: nothing shows that it is painted apart.
+                #expect(rail.top == (palette.hasSidebarGradient ? nil : palette.chrome), "\(id) \(appearance)")
             }
         }
     }
@@ -92,6 +103,88 @@ import Testing
         #expect(palette.bottomBar.palette.scoped(to: .page) == palette)
     }
 
+    // MARK: The rail of the iPad
+
+    private let darkRail =
+        ##""rail": {"bg": "#014E48", "icon": "#DDF6F2", "iconActive": "#12302D", "activeBg": "#FFC98F"}, "##
+        + ##""toolbar": {"bg": "#DFFAF6"}"##
+
+    @Test func aRailWithItsOwnColorStartsBelowTheClock() throws {
+        let palette = try palette(darkRail + ##", "tabletRail": {"activeBg": "#FFC98F"}"##)
+        let rail = palette.tabletRail(columnShown: true)
+        #expect(rail.startsBelowClock)
+        #expect(rail.fill == .solid(try #require(RGBA(hex: "#014E48")).color))
+        #expect(rail.top == RGBA(hex: "#DFFAF6")?.color)
+        // The clock is drawn for the bar, which is behind it.
+        #expect(palette.barColorScheme == .light)
+        #expect(rail.palette.muted == RGBA(hex: "#DDF6F2")?.color)
+        #expect(rail.tile == RGBA(hex: "#FFC98F")?.color && rail.active == RGBA(hex: "#12302D")?.color)
+        // Home and Today have no tile: the color of the tile reads on the rail, its dark text does not.
+        #expect(rail.lit == RGBA(hex: "#FFC98F")?.color)
+        // The view reads the colors on the palette the rail has.
+        #expect(rail.palette.tabletRail(columnShown: true) == rail)
+    }
+
+    @Test func aRailWithItsOwnGradientStartsBelowTheClockToo() throws {
+        let rail = try palette(##""rail": {"bg": "#014E48", "bgEnd": "#01201D", "icon": "#DDF6F2"}"##).tabletRail(
+            columnShown: true)
+        #expect(rail.startsBelowClock)
+        guard case .gradient = rail.fill else {
+            Issue.record("no gradient: \(rail.fill)")
+            return
+        }
+    }
+
+    private let gradient = ##""sidebar": {"bg": "#10302C", "bgEnd": "#081816"}, "toolbar": {"bg": "#F2F2F2"}"##
+
+    /// The column beside the rail shows the gradient of the sidebar up to the top, not `toolbar.bg`.
+    @Test func behindTheClockIsTheGradientOfTheColumn() throws {
+        let palette = try palette(gradient + ##", "rail": {"bg": "#FFC98F"}"##, .dark)
+        let rail = palette.tabletRail(columnShown: true)
+        #expect(rail.startsBelowClock)
+        #expect(rail.top == RGBA(hex: "#10302C")?.color)
+        #expect(palette.scoped(to: .sidebar).barColorScheme == .dark)
+        // Without the column the bar of the note is beside the rail.
+        #expect(palette.tabletRail(columnShown: false).top == RGBA(hex: "#F2F2F2")?.color)
+        #expect(palette.barColorScheme == .light)
+    }
+
+    /// A rail with the gradient of the sidebar goes on to the top as long as the same color is beside it.
+    @Test func theGradientGoesOnToTheTopBesideTheSameColor() throws {
+        let palette = try palette(gradient, .dark)
+        let beside = palette.tabletRail(columnShown: true)
+        #expect(beside.top == nil && !beside.startsBelowClock)
+        let alone = palette.tabletRail(columnShown: false)
+        #expect(alone.top == RGBA(hex: "#F2F2F2")?.color && alone.startsBelowClock)
+        let plain = try self.palette(##""sidebar": {"bg": "#10302C", "bgEnd": "#081816"}"##, .dark)
+        for shown in [true, false] {
+            let rail = plain.tabletRail(columnShown: shown)
+            #expect(rail.top == nil && !rail.startsBelowClock)
+        }
+    }
+
+    @Test func theMarkOfTheActivePlaceIsTheOneOfTheRibbon() throws {
+        let tile = ##", "tabletRail": {"activeBg": "#FFC98F"}"##
+        let stripe = try palette(darkRail + tile, item: "stripe").tabletRail(columnShown: true)
+        #expect(stripe.tile == nil && stripe.stripe == stripe.palette.ribbonStripe)
+        #expect(stripe.active == stripe.palette.muted)
+        let plain = try palette(darkRail + tile, item: "plain").tabletRail(columnShown: true)
+        #expect(plain.tile == nil && plain.stripe == nil && plain.active == plain.lit)
+        // The tile of the Mac is not the one of the iPad.
+        #expect(try palette(darkRail).tabletRail(columnShown: true).tile == nil)
+        // Without colors for the rail.
+        let frame = try palette("", item: "stripe")
+        #expect(
+            frame.tabletRail(columnShown: true).stripe == frame.accent
+                && frame.tabletRail(columnShown: true).fill == .solid(frame.chrome))
+    }
+
+    @Test func aTileWithUnreadableTextGetsAnother() throws {
+        let rail = try palette(##""tabletRail": {"activeBg": "#FFC98F"}, "rail": {"iconActive": "#FFE0C0"}"##)
+            .tabletRail(columnShown: true)
+        #expect(ratio(rail.activeRGBA, try #require(RGBA(hex: "#FFC98F"))) >= 4.5)
+    }
+
     // MARK: The color scheme
 
     @Test func theColorSchemeFollowsTheColorOfTheBar() throws {
@@ -136,5 +229,7 @@ import Testing
         #expect(!bars.contains(".toolbarColorScheme(palette.colorScheme"))
         #expect(bars.contains("scheme: paintedBarColorScheme"))
         #expect(try source("PlaceBar").contains("minHeight: 49"))
+        #expect(try source("TabletRail").contains("minHeight: TabletRailMetrics.minItemHeight"))
+        #expect(try source("TabletColumns").contains(".tabletRailBackground(columnShown: onScreen)"))
     }
 }
