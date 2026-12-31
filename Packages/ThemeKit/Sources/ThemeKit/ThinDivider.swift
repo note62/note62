@@ -16,11 +16,14 @@ public struct ThinDivider: View {
 
     private let axis: Axis
     private let color: Color
+    private let thickness: CGFloat?
     @Environment(\.displayScale) private var displayScale
 
-    public init(_ axis: Axis = .horizontal, color: Color) {
+    /// - Parameter thickness: in points; one device pixel without it.
+    public init(_ axis: Axis = .horizontal, color: Color, thickness: CGFloat? = nil) {
         self.axis = axis
         self.color = color
+        self.thickness = thickness
     }
 
     /// The thickness of the line on a screen of `displayScale`: one device pixel, never more than 1 pt.
@@ -29,7 +32,7 @@ public struct ThinDivider: View {
     }
 
     public var body: some View {
-        let thickness = Self.thickness(displayScale: displayScale)
+        let thickness = thickness ?? Self.thickness(displayScale: displayScale)
         Rectangle()
             .fill(color)
             .frame(width: axis == .vertical ? thickness : nil, height: axis == .horizontal ? thickness : nil)

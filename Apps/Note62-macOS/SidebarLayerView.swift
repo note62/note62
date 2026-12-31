@@ -36,7 +36,7 @@ struct SidebarLayerView: View {
             refactor: $refactor, pin: pin, takesFocus: true, openTag: openTag
         )
         .chromeArea(.sidebar)
-        .overlay(alignment: .trailing) { ThinDivider(.vertical, palette: chrome) }
+        .overlay(alignment: .trailing) { WindowLine(.vertical, palette: chrome) }
         // The shadow falls to the right only, over the note; the ribbon stays clean.
         .overlay(alignment: .trailing) {
             LinearGradient(

@@ -63,11 +63,11 @@ import ThemeKit
         let frame = palette(.studio, appearance)
         #expect(frame.scoped(to: .rail).hairline != frame.hairline, "the premise: the hairline of the rail differs")
         let ribbon = try appSource("RibbonView.swift")
-        #expect(ribbon.contains("ThinDivider(.vertical, palette: palettes.frame)"))
+        #expect(ribbon.contains("WindowLine(.vertical, palette: palettes.frame)"))
         #expect(
             !ribbon.contains("chrome.hairline.frame(width: 1)"), "the edge is not drawn with the hairline of the rail")
         // The other dividers: the line to the note (`PanelDivider`) and the one under the top bar are the frame's too.
-        #expect(try appSource("PanelDivider.swift").contains("ThinDivider(.vertical, palette: chrome)"))
+        #expect(try appSource("PanelDivider.swift").contains("WindowLine(.vertical, palette: chrome)"))
         #expect(frame.scoped(to: .rail).divider == frame.divider, "every part has the divider of the window (#944)")
         #expect(frame.scoped(to: .toolbar).hairline == frame.hairline)
     }

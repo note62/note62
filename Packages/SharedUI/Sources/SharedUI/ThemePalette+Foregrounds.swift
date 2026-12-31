@@ -349,11 +349,13 @@ extension ThemePalette {
 
     /// The foregrounds that hold on an opaque color: the text of the theme when it holds, otherwise the best of the
     /// text, black and white.
-    func foregrounds(onOpaque color: RGBA, ownHover: Bool) -> Foregrounds {
-        let foreground = Self.resolveForeground(on: color, candidates: [resolved[.text]])
+    /// `text` stands for the text of the theme on a surface that has its own.
+    func foregrounds(onOpaque color: RGBA, ownHover: Bool, text: RGBA? = nil) -> Foregrounds {
+        let text = text ?? resolved[.text]
+        let foreground = Self.resolveForeground(on: color, candidates: [text])
         return derive(
             AreaSpec(
-                background: color, foreground: foreground, text: resolved[.text], muted: resolved[.textMuted],
+                background: color, foreground: foreground, text: text, muted: resolved[.textMuted],
                 own: [], selectedText: resolved[.dateFG], selectedTile: resolved[.dateBG],
                 selectedMinimum: Contrast.aaNormalText, alwaysOwnHover: ownHover, mutedMinimum: Contrast.aaNormalText))
     }

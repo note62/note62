@@ -61,7 +61,7 @@ struct HabitListRow: View {
         }
         .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 14))
         // From the text: the inset of the row and the check box are before it.
-        .rowLine(leading: 50, fill: isSelected ? palette.accentSoft : Color.clear)
+        .rowLine(leading: 50, isSelected: isSelected)
         .habitRemovalAlert($removal, session: session)
     }
 

@@ -48,7 +48,7 @@ struct TabletRail: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .frame(width: width)
-        .overlay(alignment: .trailing) { ThinDivider(.vertical, palette: palette).ignoresSafeArea() }
+        .overlay(alignment: .trailing) { WindowLine(.vertical, palette: palette).ignoresSafeArea() }
         .contentShape(Rectangle())
         .rowContextMenu(title: RibbonLabels.title, icon: .leftPanelOpen) {
             Toggle(RibbonLabels.title, isOn: $showsLabels)
