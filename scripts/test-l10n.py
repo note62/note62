@@ -83,6 +83,10 @@ class Repository(unittest.TestCase):
             patch = mock.patch.object(l10n, name, value)
             patch.start()
             self.addCleanup(patch.stop)
+        self.unused = set()  # the small repository has no code to search
+        patch = mock.patch.object(l10n, "unused_keys", lambda items: self.unused)
+        patch.start()
+        self.addCleanup(patch.stop)
         # Two styles of a catalog that are in the repository.
         self.put("Apps/Mac.xcstrings", json.dumps(MAC, ensure_ascii=False, indent=2) + "\n")
         self.put("Apps/iOS.xcstrings", json.dumps(IOS, ensure_ascii=False, indent=2, separators=(",", " : ")))
@@ -160,6 +164,16 @@ class CheckTests(Repository):
         with mock.patch.object(l10n.strings, "LANGUAGES", ("en", "cs", "de")):
             self.assertFalse(self.run_command(l10n.check, codes=[], strict=False)[1])
 
+    def test_unused_text_is_not_missing(self):
+        """The work lists leave it out, so a finished translation has no text for it."""
+        self.translate(texts={key: text for key, text in GERMAN.items() if key != "Zebra"})
+        self.unused = {"Zebra"}
+        output, ok = self.run_command(l10n.check, codes=[], strict=True)
+        self.assertTrue(ok, output)
+        self.assertIn("10 of 10 texts translated", output)
+        self.translate()
+        self.assertIn("11 of 11 texts translated", self.run_command(l10n.check, codes=[], strict=True)[0])
+
     def test_unknown_key_and_unknown_exception(self):
         self.assert_problem({"Nowhere": "Nirgends"}, "no catalog has this key")
         self.assert_problem({"Zebra@@iOS": "Zebra"}, "no catalog has this key")
@@ -206,13 +220,37 @@ class CheckTests(Repository):
         self.translate(texts={"date.today": "Heute"}, accept=False)
         self.assertIn("not recorded", self.check()[0][0])
         self.translate(texts={"Zebra": "Zebra"})
-        self.assertEqual(self.get("l10n/de/source.json"), "{}\n")
+        self.assertFalse(os.path.exists(os.path.join(self.root, "l10n/de/source")))
+
+    def test_every_area_has_its_own_english_texts(self):
+        """An area is checked and accepted alone; a text that moves to another area takes its English text along."""
+        self.translate(texts={"date.today": "Heute"})
+        self.assertEqual(self.get("l10n/de/source/app.json"), '{\n  "date.today": "Today"\n}\n')
+        self.assertEqual(self.check()[0], [])
+        self.put("l10n/de/tasks.json", l10n.render({"n.days": GERMAN["n.days"]}))
+        self.assertIn("de/tasks.json: 'n.days': its English text is not recorded", self.check()[0][0])
+        app = self.get("l10n/de/source/app.json")
+        self.run_command(l10n.accept, code="de", keys=[])
+        self.assertEqual(self.get("l10n/de/source/app.json"), app)
+        self.assertEqual(self.check()[0], [])
+        self.put("l10n/de/app.json", "{}\n")
+        self.assertIn("de/source/app.json: 'date.today': has no translation in app.json", self.check()[0][0])
+        self.put("l10n/de/tasks.json", l10n.render({"date.today": "Heute", "n.days": GERMAN["n.days"]}))
+        self.put("Packages/Kit/en.lproj/Localizable.strings", ENGLISH_TABLE.replace("Today", "This day"))
+        self.run_command(l10n.accept, code="de", keys=[])
+        self.assertEqual(self.get("l10n/de/source/app.json"), "{}\n")
+        self.assertIn("has changed from Today to This day", self.check()[0][0])
 
     def test_order_twice_and_areas(self):
         self.put("l10n/de/app.json", '{"Zebra": "Zebra", "Open": "Öffnen"}')
         self.assertIn("not sorted", self.check()[0][0])
         self.run_command(l10n.format_files, code="de")
         self.assertEqual(self.get("l10n/de/app.json"), '{\n  "Open": "Öffnen",\n  "Zebra": "Zebra"\n}\n')
+        self.put("l10n/de/tasks.json", "{ }")
+        self.assertIn("tasks.json: not sorted", self.check()[0][0])
+        self.run_command(l10n.format_files, code="de")
+        self.assertEqual(self.check()[0], [])
+        self.assertFalse(os.path.exists(os.path.join(self.root, "l10n/de/notes.json")))
         self.put("l10n/de/sync.json", l10n.render({"Open": "Öffnen"}))
         self.assertIn("is in sync.json too", self.check()[0][0])
         self.put("l10n/fr/tasks.json", l10n.render({"Zebra": "Zèbre"}))
