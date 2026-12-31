@@ -86,7 +86,7 @@ tfoot td { border-top: 2px solid var(--n62-border, currentColor); font-weight: 6
 .n62-table-notice { margin: 0.4em 0; font-size: 0.85em; color: var(--n62-text-muted); }
 .n62-table-notice:empty { display: none; }
 
-.tag { color: var(--n62-tag-fg, var(--n62-accent)); background: var(--n62-tag-bg, color-mix(in srgb, var(--n62-accent) 12%, transparent)); border-radius: 10px; padding: 0 0.5em; font-size: 0.92em; }
+.tag { color: var(--n62-tag-fg, var(--n62-accent)); background: var(--n62-tag-bg, color-mix(in srgb, var(--n62-accent) 12%, transparent)); border-radius: var(--n62-chip-radius, 10px); padding: 0 0.5em; font-size: 0.92em; }
 .tag[role="link"] { cursor: pointer; }
 .badge { display: inline-block; font-size: 0.8em; font-weight: 600; border-radius: 999px; padding: 0.05em 0.7em; line-height: 1.5; vertical-align: 0.08em; }
 .badge-gray { background: #8e8e931f; color: var(--n62-text-muted); }
@@ -131,9 +131,9 @@ li.task > ul, li.task > ol { margin-inline-start: 0; }
 .task-circle[data-state="postponed"]::after { content: "~"; transform: translate(-50%, -54%); line-height: 1; font-weight: 700; color: var(--marker); }
 li.task-done, li.task-cancelled, li.task-postponed { color: var(--n62-text-muted); }
 li.task-cancelled { text-decoration: line-through; }
-.chip { font-size: 0.82em; border-radius: 6px; padding: 0 0.45em; background: var(--n62-chrome); color: var(--n62-text-muted); white-space: nowrap; }
+.chip { font-size: 0.82em; border-radius: var(--n62-chip-radius, 6px); padding: 0 0.45em; background: var(--n62-chrome); color: var(--n62-text-muted); white-space: nowrap; }
 .chip-date { font-weight: 500; color: var(--n62-accent); background: color-mix(in srgb, var(--n62-accent) 14%, transparent); }
-.chip-date.overdue { color: var(--n62-danger); background: color-mix(in srgb, var(--n62-danger) 12%, transparent); }
+.chip-date.overdue { color: var(--n62-overdue-fg, var(--n62-danger)); background: var(--n62-overdue-bg, color-mix(in srgb, var(--n62-danger) 12%, transparent)); }
 .chip-priority { color: #b25e00; font-weight: 700; }
 .tasks-block { border: 1px dashed var(--n62-border); border-radius: 8px; padding: 0.4em 1em; color: var(--n62-text-muted); margin: 1em 0; }
 .tasks-block .tasks-view { margin: 0.2em 0; padding-inline-start: 0; }

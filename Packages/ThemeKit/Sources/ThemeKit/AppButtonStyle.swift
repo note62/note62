@@ -6,7 +6,8 @@ public struct AppButtonColors: Sendable {
     public var text: Color
     public var muted: Color
     public var accent: Color
-    /// The fill of the primary button and its label (the accent and white unless the surface needs others).
+    /// The fill of the primary button and its label (the accent and white unless the theme or the
+    /// surface needs others).
     public var accentFill: Color
     public var onAccentFill: Color
     /// Text on `accentSoft`.
@@ -14,12 +15,14 @@ public struct AppButtonColors: Sendable {
     public var accentSoft: Color
     public var border: Color
     public var hover: Color
+    /// The fill of a button that is not prominent, in place of its outline (`button: soft` of the theme).
+    public var soft: Color?
     /// The font of the button at a size (the app gives the font of the theme).
     public var font: @Sendable (CGFloat, Font.Weight) -> Font
 
     public init(
         text: Color, muted: Color, accent: Color, accentText: Color, accentSoft: Color, border: Color, hover: Color,
-        accentFill: Color? = nil, onAccentFill: Color = .white,
+        accentFill: Color? = nil, onAccentFill: Color = .white, soft: Color? = nil,
         font: @escaping @Sendable (CGFloat, Font.Weight) -> Font = { .system(size: $0, weight: $1) }
     ) {
         self.text = text
@@ -27,6 +30,7 @@ public struct AppButtonColors: Sendable {
         self.accent = accent
         self.accentFill = accentFill ?? accent
         self.onAccentFill = onAccentFill
+        self.soft = soft
         self.accentText = accentText
         self.accentSoft = accentSoft
         self.border = border
@@ -39,7 +43,28 @@ public struct AppButtonColors: Sendable {
         self.init(
             text: text, muted: tokens[.textMuted].color, accent: tokens[.accent].color,
             accentText: tokens[.dateFG].color, accentSoft: tokens[.dateBG].color, border: tokens[.border].color,
-            hover: text.opacity(0.06))
+            hover: text.opacity(0.06), accentFill: tokens[.prominentBG].color,
+            onAccentFill: Self.prominentLabel(tokens).color,
+            soft: tokens.style.button == .soft ? Self.softFill(tokens).color : nil)
+    }
+
+    /// The label of the primary button: the one of the theme when it reads on the fill as it is drawn on the page, else
+    /// black or white, whichever reads better.
+    static func prominentLabel(_ tokens: ResolvedTokens) -> RGBA {
+        // Without a prominent color of the theme the label stays white, as it always was here.
+        guard tokens.sets(.prominentBG) || tokens.sets(.prominentFG) else { return .white }
+        let fill = tokens[.prominentBG].composited(over: tokens[.background].withAlpha(1))
+        func ratio(_ label: RGBA) -> Double { Contrast.ratio(label.composited(over: fill), fill) }
+        let own = tokens[.prominentFG]
+        if ratio(own) >= Contrast.aaNormalText { return own }
+        return ratio(.white) >= ratio(.black) ? .white : .black
+    }
+
+    /// The fill of a soft button: `control.bg` when the text reads on it, else a tint of the text.
+    static func softFill(_ tokens: ResolvedTokens) -> RGBA {
+        let fill = tokens[.controlBG].composited(over: tokens[.background].withAlpha(1))
+        let reads = Contrast.ratio(tokens[.text].composited(over: fill), fill) >= Contrast.aaNormalText
+        return reads ? tokens[.controlBG] : tokens[.text].withAlpha(0.08)
     }
 }
 
@@ -48,11 +73,11 @@ public struct AppButtonColors: Sendable {
 /// the background is solid (no translucent material).
 public struct AppButtonStyle: ButtonStyle {
     public enum Kind: Sendable {
-        /// An outlined button.
+        /// An outlined button, or one with a soft fill (`button` of the theme).
         case secondary
         /// A filter that is on: tinted with the accent.
         case selected
-        /// The main button of a dialog: filled with the accent.
+        /// The main button of a dialog: filled with the prominent color, which is the accent unless the theme sets it.
         case primary
         /// Text only, no outline.
         case text
@@ -112,6 +137,7 @@ public struct AppButtonStyle: ButtonStyle {
                 .padding(.vertical, lineLimit == 1 ? 0 : 4)
                 .frame(minHeight: height, maxHeight: lineLimit == 1 ? height : nil)
                 .background(shape.fill(background))
+                .background(shape.fill(kind == .secondary ? colors.soft ?? .clear : .clear))
                 .overlay(shape.strokeBorder(border))
                 .contentShape(shape)
                 .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
@@ -137,7 +163,7 @@ public struct AppButtonStyle: ButtonStyle {
 
         private var border: Color {
             switch kind {
-            case .secondary: colors.border
+            case .secondary: colors.soft == nil ? colors.border : .clear
             case .selected: colors.accent
             case .primary, .text: .clear
             }

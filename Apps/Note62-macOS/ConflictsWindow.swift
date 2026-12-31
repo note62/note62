@@ -267,7 +267,7 @@ private struct ConflictDetailView: View {
     @ViewBuilder private var notices: some View {
         VStack(spacing: 8) {
             if let problem = model.problem {
-                Notice(symbol: .alert, tint: .orange, text: problem.message) {
+                Notice(symbol: .alert, tint: chrome.stateColors.warning, text: problem.message) {
                     model.dismissProblem()
                 }
             }
@@ -486,7 +486,7 @@ private struct ComparisonView: View {
         guard kind != .same else { return .clear }
         // An empty side of a one-sided change is grey, the side with the line is tinted.
         guard line != nil else { return chrome.text.opacity(0.04) }
-        return mine ? Color.orange.opacity(0.18) : chrome.accent.opacity(0.16)
+        return mine ? chrome.stateColors.warning.opacity(0.18) : chrome.accent.opacity(0.16)
     }
 }
 

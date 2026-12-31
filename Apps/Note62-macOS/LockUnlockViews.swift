@@ -43,7 +43,7 @@ struct UnlockPanel: View {
         VStack(spacing: 14) {
             content
             if let error = model.error {
-                Text(error).font(.callout).foregroundStyle(.red).multilineTextAlignment(.center)
+                Text(error).font(.callout).foregroundStyle(.stateDanger).multilineTextAlignment(.center)
             }
             if let hint = model.hint {
                 Text(hint).font(.callout).foregroundStyle(chrome.muted).multilineTextAlignment(.center)

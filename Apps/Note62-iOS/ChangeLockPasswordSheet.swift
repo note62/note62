@@ -22,7 +22,7 @@ struct ChangeLockPasswordSheet: View {
                     SecureField("Repeat the password", text: $model.repeated)
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
-                        if let error = model.error { Text(verbatim: error).foregroundStyle(.red) }
+                        if let error = model.error { Text(verbatim: error).foregroundStyle(.stateDanger) }
                         Text(verbatim: ChangeLockPasswordModel.scope)
                         Text(verbatim: ChangeLockPasswordModel.olderCopies)
                     }

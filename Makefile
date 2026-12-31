@@ -54,6 +54,7 @@ test-scripts:
 	@scripts/test-release-lib.sh
 	@scripts/check-document-types.sh
 	@scripts/check-test-defaults.sh
+	@scripts/check-state-colors.sh
 	@PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-check-package-strings.py
 	@python3 -B scripts/check-package-strings.py
 	@PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-l10n.py

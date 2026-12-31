@@ -170,7 +170,7 @@ private struct WarningLabel: View {
         Label {
             Text(text)
         } icon: {
-            AppIconView(.alert).foregroundStyle(.orange)
+            AppIconView(.alert).foregroundStyle(.stateWarning)
         }
     }
 }
@@ -263,7 +263,7 @@ private struct SyncConversionDone: View {
         Section {
             Label(SyncConversionTexts.doneTitle(result.direction), icon: .checkCircle)
                 .font(.headline)
-                .foregroundStyle(.green)
+                .foregroundStyle(.stateSuccess)
             Text(SyncConversionTexts.uploaded(result.fileCount))
         }
         Section {

@@ -112,7 +112,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 The whole design is in #1641. `style` is an optional object beside `tokens`. It is shared by the light and the dark appearance, so switching between them moves nothing (`ThemeStyle`, `Theme.style`). A key that is missing keeps the look the app has without it. A theme chooses only from this table; it cannot move, reorder or hide a control.
 
-**State:** ThemeKit reads and checks `style`, for the themes of the app only. The apps draw it step by step (#1644 to #1652); `ribbon.*` on the Mac, `toolbar.from` and `statusBar` are drawn. Until all of it is drawn, an imported theme stays at schema 1 (`Theme.supportedSchemaVersion`); #1654 opens schema 2 to it.
+**State:** ThemeKit reads and checks `style`, for the themes of the app only. The apps draw it step by step (#1644 to #1652); `ribbon.*` on the Mac, `toolbar.from`, `statusBar`, `button`, `newButton` and `chips` are drawn. Until all of it is drawn, an imported theme stays at schema 1 (`Theme.supportedSchemaVersion`); #1654 opens schema 2 to it.
 
 | Key | Values | Without it | Where |
 | --- | --- | --- | --- |
@@ -150,7 +150,7 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 
 ### New color tokens (schema 2)
 
-Optional like the tokens of the parts of the window, and not in the CSS of the preview either. A token that is missing is the color the app draws in that place today (`ColorToken.fallback(for:)`), so the five built-in themes, which set none of them, look the same (`SchemaTwoTokenTests`).
+Optional like the tokens of the parts of the window, and not in the CSS of the preview either, except the ones named under “States in the preview”. A token that is missing is the color the app draws in that place today (`ColorToken.fallback(for:)`), so the five built-in themes, which set none of them, look the same (`SchemaTwoTokenTests`).
 
 | Tokens | Without them | Where |
 | --- | --- | --- |
@@ -176,7 +176,10 @@ Optional like the tokens of the parts of the window, and not in the CSS of the p
 | `menuWindow.bg`, `menuWindow.box` | `sidebar.bg` (with its gradient), and a color between the sidebar and the page | Mac: the menu bar window and its boxes |
 | `bottomBar.bg`, `bottomBar.icon`, `bottomBar.iconActive`, `bottomBar.activeBg` | `chrome`, `textMuted`, `date.fg`, transparent | iPhone: the bottom bar |
 
-- **State:** ThemeKit reads them, for the themes of the app only, like `style`. The apps draw them step by step (#1644 to #1652). The box of the menu bar window is already drawn from its token. In an imported theme they are unknown tokens until #1654; a theme of the app with schema 1 is told to name `"schemaVersion": 2`.
+- **State:** ThemeKit reads them, for the themes of the app only, like `style`. The apps draw them step by step (#1644 to #1652). The box of the menu bar window, `prominent.*`, `overdue.*` and `state.*` (#1647) are already drawn from their tokens. In an imported theme they are unknown tokens until #1654; a theme of the app with schema 1 is told to name `"schemaVersion": 2`.
+- **Prominent, overdue and state colors (#1647):** a label that does not read on its fill (4.5 : 1) gives way to black or white, and a state color that does not read in a part of the window gives way to the fixed one and then to the text of the part. `prominent.*` colors the button only; check boxes and selected rows stay with `accent`. The fills of a success or warning badge or banner are brighter than the text (`StateMark`): they are fixed until the theme sets `state.success` or `state.warning`, then they are made from it. An overdue date in a list keeps its danger tint until the theme sets `overdue.*`.
+- **Colors of the system:** the texts and marks of an error, a warning and a success in the app and in the editor are red, orange and green of the system until the theme sets `state.*` (`StateColors`). They come with the palette of the part, so a view writes `.foregroundStyle(.stateDanger)`. `scripts/check-state-colors.sh` (CI and `make test`) finds a fixed color of a state outside ThemeKit.
+- **States in the preview:** `--n62-danger` is `state.dangerText`, `--n62-overdue-bg` and `--n62-overdue-fg` are `overdue.*`, and `--n62-chip-radius` is `999px` with `chips: capsule`. Each is there only when the theme sets it; the stylesheet has the values of today.
 - **Contrast:** the pairs are in `ContrastPair.schema2`, apart from `standard`, because the import of a theme warns by `standard` and an imported theme cannot set them yet.
 - **Known weak pair:** the number of today in the calendar is white on `accent`. On the pale accents of the dark appearance of Paper, High contrast, Modern and Ocean that is only about 2 : 1. The fallback keeps the look of today; a theme sets `calendar.todayFg`.
 

@@ -76,7 +76,7 @@ private struct AgentKeyRow: View {
             LabeledContent(kind.displayName) {
                 switch settings.keyState(for: kind) {
                 case .stored: Label("Stored", icon: .checkCircle).foregroundStyle(.secondary)
-                case .unavailable: Text("Keychain unavailable").foregroundStyle(.red)
+                case .unavailable: Text("Keychain unavailable").foregroundStyle(.stateDanger)
                 case .unknown, .missing: Text("No key").foregroundStyle(.secondary)
                 }
             }
@@ -92,7 +92,7 @@ private struct AgentKeyRow: View {
             if settings.keyState(for: kind) == .stored {
                 Button("Remove Key", role: .destructive) { Task { await settings.removeKey(for: kind) } }
             }
-            if failed { Text("The key could not be stored.").font(.footnote).foregroundStyle(.red) }
+            if failed { Text("The key could not be stored.").font(.footnote).foregroundStyle(.stateDanger) }
             LabeledContent("Model") {
                 TextField("Model", text: $model, prompt: Text(verbatim: kind.defaultModel))
                     .multilineTextAlignment(.trailing)

@@ -1,6 +1,7 @@
 #if canImport(UIKit) && !canImport(AppKit)
 import SwiftUI
 import TasksKit
+import ThemeKit
 import UIKit
 
 // The date sheet of the iOS editor (docs/07, "Výběr data a času v editoru"): the "Pick Date" suggestion of the bar
@@ -92,7 +93,7 @@ extension EditorStyle {
         DateSheetColors(
             background: Color(tokens[.background].platformColor), bar: Color(tokens[.chrome].platformColor),
             accent: Color(tokens[.accent].platformColor),
-            scheme: appearance == .dark ? .dark : .light)
+            scheme: appearance == .dark ? .dark : .light, states: StateColors(tokens))
     }
 }
 #endif

@@ -135,7 +135,7 @@ struct ThemeSection: View {
             Label {
                 Text("The theme “\(problem.folder)” was not loaded.")
             } icon: {
-                AppIconView(.alert).foregroundStyle(.orange)
+                AppIconView(.alert).foregroundStyle(.stateWarning)
             }
             .font(.callout.weight(.medium))
             ForEach(problem.issues, id: \.self) { issue in

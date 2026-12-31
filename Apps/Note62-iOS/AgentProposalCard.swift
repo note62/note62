@@ -50,13 +50,13 @@ struct AgentProposalCard: View {
                     Button("Reject") { Task { await model.reject(proposal.id) } }
                         .buttonStyle(.bordered)
                     Button("Approve and Write") { Task { await model.approve(proposal.id) } }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButton()
                 }
                 .frame(maxWidth: .infinity)
                 .disabled(isBusy)
             case .applied:
                 Label("Written to the note", icon: .checkCircle)
-                    .font(.footnote.weight(.medium)).foregroundStyle(.green)
+                    .font(.footnote.weight(.medium)).foregroundStyle(.stateSuccess)
             case .rejected:
                 Label("Rejected", icon: .closeCircle).font(.footnote).foregroundStyle(.secondary)
             case .conflicted:
@@ -66,9 +66,9 @@ struct AgentProposalCard: View {
                         : "The note changed since this proposal. Nothing was written. Ask the agent again.",
                     icon: .alert
                 )
-                .font(.footnote).foregroundStyle(.red)
+                .font(.footnote).foregroundStyle(.stateDanger)
             }
-            if let problem { Text(Self.text(of: problem)).font(.footnote).foregroundStyle(.red) }
+            if let problem { Text(Self.text(of: problem)).font(.footnote).foregroundStyle(.stateDanger) }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -86,6 +86,7 @@ struct AgentProposalCard: View {
 /// The changed lines of a proposal in a monospaced font, red and green. A long diff is cut; whoever approves can
 /// show all of it.
 private struct AgentDiffView: View {
+    @Environment(\.stateColors) private var states
     let diff: [DiffLine]
     @State private var showsAll = false
 
@@ -137,16 +138,16 @@ private struct AgentDiffView: View {
 
     private func foreground(_ kind: DiffKind) -> Color {
         switch kind {
-        case .added: .green
-        case .removed: .red
+        case .added: states.success
+        case .removed: states.danger
         case .same: .secondary
         }
     }
 
     private func background(_ kind: DiffKind) -> Color {
         switch kind {
-        case .added: .green.opacity(0.12)
-        case .removed: .red.opacity(0.12)
+        case .added: states.success.opacity(0.12)
+        case .removed: states.danger.opacity(0.12)
         case .same: .clear
         }
     }
