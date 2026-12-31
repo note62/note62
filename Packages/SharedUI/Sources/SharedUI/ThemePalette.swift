@@ -68,8 +68,6 @@ public struct ThemePalette: Equatable, Sendable {
     public private(set) var style: ThemeStyle
     /// The colors of the parts of the window that the general fields above do not cover (docs/14).
     public var parts: Parts
-    /// The measures and shapes of the theme (`style`, docs/14), the same in every part.
-    public var style: ThemeStyle
 
     /// The tokens of the parts of the window (docs/14, "Tokeny částí okna"), resolved with their fallbacks.
     public struct Parts: Equatable, Sendable {
