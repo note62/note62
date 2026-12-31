@@ -106,7 +106,7 @@ private struct PanelSegments<Value: Hashable>: View {
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, minHeight: 20)
                         .background {
-                            if selected { RoundedRectangle(cornerRadius: 5).fill(palette.accent) }
+                            if selected { palette.rect(5).fill(palette.accent) }
                         }
                         .contentShape(Rectangle())
                 }
@@ -117,7 +117,7 @@ private struct PanelSegments<Value: Hashable>: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 7).fill(palette.field))
+        .background(palette.rect(7).fill(palette.field))
         .accessibilityElement(children: .contain)
     }
 }
@@ -202,8 +202,8 @@ struct RecurrenceEditorView: View {
                 } == true ? palette.text : palette.danger
             )
             .frame(width: 44, height: AppButtonStyle.height)
-            .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(palette.field))
-            .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(palette.border))
+            .background(palette.rect(AppButtonStyle.radius).fill(palette.field))
+            .overlay(palette.rect(AppButtonStyle.radius).strokeBorder(palette.border))
             .onSubmit { model.accept() }
     }
 
@@ -250,8 +250,8 @@ struct RecurrenceEditorView: View {
                     .font(.system(size: 12).monospacedDigit())
                     .foregroundStyle(model.isRecurrenceValid ? palette.text : palette.danger)
                     .frame(width: 110, height: AppButtonStyle.height)
-                    .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(palette.field))
-                    .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(palette.border))
+                    .background(palette.rect(AppButtonStyle.radius).fill(palette.field))
+                    .overlay(palette.rect(AppButtonStyle.radius).strokeBorder(palette.border))
                     .onSubmit { model.accept() }
             }
         case .afterCount:

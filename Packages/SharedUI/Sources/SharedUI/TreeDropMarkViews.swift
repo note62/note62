@@ -23,7 +23,8 @@ extension ThemePalette {
 struct TreeDropRowShape: InsettableShape {
     var part: TreeDropModel.RowPart
     var isOutline: Bool
-    var radius: CGFloat = 6
+    /// 6 pt on the scale of the theme.
+    var radius: CGFloat
     var inset: CGFloat = 0
 
     func inset(by amount: CGFloat) -> TreeDropRowShape {
@@ -79,9 +80,10 @@ struct TreeDropRowMark: View {
             let colors = palette.dropMarkColors
             ZStack {
                 if isTint {
-                    TreeDropRowShape(part: part, isOutline: false).fill(colors.fill.color)
+                    TreeDropRowShape(part: part, isOutline: false, radius: palette.radius(6)).fill(colors.fill.color)
                 } else {
-                    TreeDropRowShape(part: part, isOutline: true).inset(by: 1).stroke(colors.border.color, lineWidth: 2)
+                    TreeDropRowShape(part: part, isOutline: true, radius: palette.radius(6)).inset(by: 1)
+                        .stroke(colors.border.color, lineWidth: 2)
                 }
             }
             .allowsHitTesting(false)
@@ -100,7 +102,7 @@ struct TreeDropFrame: View {
         ZStack {
             if model.mark == .tree {
                 let colors = palette.dropMarkColors
-                let shape = RoundedRectangle(cornerRadius: 8)
+                let shape = palette.rect(8)
                 if isTint {
                     shape.fill(colors.fill.color).padding(3)
                 } else {

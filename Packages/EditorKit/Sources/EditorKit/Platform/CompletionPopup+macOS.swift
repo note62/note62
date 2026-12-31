@@ -31,8 +31,8 @@ private struct CompletionList: View {
             .onChange(of: model.selected) { proxy.scrollTo(model.selected) }
         }
         .background(Color(nsColor: .windowBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: .separatorColor)))
+        .clipShape(model.corners.rect(8))
+        .overlay(model.corners.rect(8).stroke(Color(nsColor: .separatorColor)))
         .accessibilityElement(children: .contain)
     }
 
@@ -78,7 +78,7 @@ private struct CompletionList: View {
         }
         .padding(.horizontal, 6)
         .frame(height: 24)
-        .background(isSelected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+        .background(isSelected ? Color.accentColor : Color.clear, in: model.corners.rect(5))
         .contentShape(Rectangle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

@@ -1,5 +1,6 @@
 import IconKit
 import SwiftUI
+import ThemeKit
 
 /// The square check box of a habit (the one of a task is round): it checks or unchecks today. The fills are the
 /// state colors of the palette, which hold their contrast against its page, so the mark on them is drawn in the
@@ -16,7 +17,7 @@ public struct HabitMarkBox: View {
     }
 
     public var body: some View {
-        let square = RoundedRectangle(cornerRadius: side / 4, style: .continuous)
+        let square = RoundedRectangle.checkBox(side / 4)
         ZStack {
             switch mark {
             case .done:

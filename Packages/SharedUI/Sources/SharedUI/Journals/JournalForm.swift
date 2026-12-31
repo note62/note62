@@ -69,8 +69,8 @@ public struct JournalForm: View {
                 .onSubmit(submit)
                 .padding(.horizontal, 7)
                 .frame(maxWidth: .infinity, minHeight: AppButtonStyle.height)
-                .background(RoundedRectangle(cornerRadius: AppButtonStyle.radius).fill(palette.control))
-                .overlay(RoundedRectangle(cornerRadius: AppButtonStyle.radius).strokeBorder(palette.border))
+                .background(palette.rect(AppButtonStyle.radius).fill(palette.control))
+                .overlay(palette.rect(AppButtonStyle.radius).strokeBorder(palette.border))
             if model.path != nil {
                 note("The folder of the journal has the same name.")
             } else if session.newJournalsProblem == nil {

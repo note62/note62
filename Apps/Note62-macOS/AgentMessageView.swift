@@ -48,7 +48,7 @@ private struct AgentMarkdownBlocksView: View {
                     .padding(8)
             }
             .tintedSurface(in: Rectangle(), .border)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .clipShape(chrome.rect(6))
         case .list(let list):
             // A nested list is the same view: the type is erased to keep the opaque type from depending on itself.
             AnyView(AgentMarkdownListView(list: list))
