@@ -92,10 +92,9 @@ struct SavedViewRow: View {
         .chromeFont(12.5, isOpen ? .semibold : .regular)
         .foregroundStyle(isOpen ? chrome.accentText : chrome.text)
         .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 6).fill(isOpen ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: chrome.style.rowHeight)
+        .background(RowTile(isSelected: isOpen, isHovered: hovering, palette: chrome))
         .contentShape(Rectangle())
     }
 

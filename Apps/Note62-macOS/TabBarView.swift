@@ -4,10 +4,11 @@ import SwiftUI
 import ThemeKit
 import VaultKit
 
-/// The top bar of the middle column (docs/09), at the very top of the window: the tabs in the
-/// style of Obsidian (fixed width, the active one is the surface of the note with round top corners, thin lines
-/// between the others, × shows on the active tab and on hover) and, on the right, the
-/// list of all tabs and the button of the right panel. Empty space of the bar drags the window.
+/// The top bar of the middle column (docs/09), at the very top of the window: the tabs in the style of Obsidian (fixed
+/// width, thin lines between those that are not active, × shows on the active tab and on hover) and, on the right, the
+/// list of all tabs and the button of the right panel. The active tab is the surface of the note with round top
+/// corners; a theme can make it a tab with a line under it or a pill (`style.tab`). Empty space of the bar drags the
+/// window.
 struct TabBarView: View {
     let session: VaultSession
     @AppStorage(RibbonLabels.storageKey) private var ribbonShowsLabels = RibbonLabels.shownByDefault
@@ -96,7 +97,7 @@ struct TabBarView: View {
         .padding(.trailing, 8)
         .frame(height: WindowChrome.barHeight)
         .background { WindowDragArea() }
-        .background(alignment: .bottom) { ThinDivider(palette: chrome) }
+        .background(alignment: .bottom) { WindowLine(palette: chrome) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Tabs"))
         .onAppear { support.promptIfDue() }
@@ -145,10 +146,13 @@ private struct TabItemView: View {
     @Environment(\.itemActions) private var itemActions
     @Environment(\.lockFlowBinding) private var lockFlow
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var hovering = false
 
+    private var shape: ThemeStyle.Tab { frame.style.tab }
+
     /// The active tab is one sheet with the content under it, so it has the colors of the page (the note surface);
-    /// the other tabs stay in the colors of the frame.
+    /// the other tabs, and the active one when it is no sheet, stay in the colors of the frame.
     private var chrome: ChromePalette {
         isActive ? palettes.palette(for: .activeTab(session.columnContent)) : frame
     }
@@ -222,30 +226,13 @@ private struct TabItemView: View {
         .foregroundStyle(isActive ? chrome.text : chrome.muted)
         .padding(.leading, 16)
         .padding(.trailing, 6)
-        .padding(.top, 3)
-        .frame(width: Self.width, height: WindowChrome.barHeight - 5)
-        .background {
-            // The active tab is the surface of the note: the same color, round top corners and a line around its top
-            // and sides. It reaches 1 pt lower than the bar and covers the line under it, so it runs into the bar of
-            // the note below it with no line between them.
-            if isActive {
-                UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
-                    .fill(chrome.areaBackground)
-                    .overlay {
-                        let width = ThinDivider.thickness(displayScale: displayScale)
-                        TabOutline(radius: 8).stroke(chrome.divider, lineWidth: width)
-                    }
-                    // The line on the top edge (`tab.active.indicator`): transparent unless the theme sets it. It fades
-                    // out in the round top corners.
-                    .overlay { TabTopLine(color: chrome.parts.tabActiveIndicator) }
-                    .padding(.bottom, -1)
-            } else if hovering {
-                UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(chrome.hover)
-            }
-        }
+        .padding(.top, shape == .pill ? 0 : 3)
+        // A pill stands in the middle of the bar, the other tabs at its bottom.
+        .frame(width: Self.width, height: WindowChrome.barHeight - (shape == .pill ? 0 : 5))
+        .background { tabBackground }
         .overlay(alignment: .trailing) {
             if showsSeparator && !hovering {
-                ThinDivider(.vertical, palette: chrome).frame(height: 14).padding(.bottom, 2)
+                ThinDivider(.vertical, palette: chrome).frame(height: 14).padding(.bottom, shape == .pill ? 0 : 2)
             }
         }
         .contentShape(Rectangle())
@@ -281,6 +268,40 @@ private struct TabItemView: View {
         .accessibilityValue(tab.isTemporary ? Text("Temporary tab") : Text(verbatim: ""))
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, activate)
+    }
+
+    @ViewBuilder private var tabBackground: some View {
+        switch shape {
+        case .sheet where isActive: sheet
+        case .underline where isActive:
+            // At the bottom of the bar, over its line.
+            Rectangle().fill(chrome.tabUnderline).frame(height: 3).frame(maxHeight: .infinity, alignment: .bottom)
+        case .sheet, .underline:
+            UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(hovering ? chrome.hover : .clear)
+        case .pill:
+            RoundedRectangle(cornerRadius: 8)
+                .fill(isActive ? chrome.areaBackground : (hovering ? chrome.hover : .clear))
+                .padding(.vertical, 6)
+                .padding(.horizontal, 1)
+        }
+    }
+
+    /// The active tab is the surface of the note: the same color, round top corners and a line around its top and
+    /// sides. It reaches 1 pt lower than the bar and covers the line under it, so it runs into the bar of the note
+    /// below it with no line between them.
+    private var sheet: some View {
+        UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
+            .fill(chrome.areaBackground)
+            .overlay {
+                // The line of the bar goes around the tab, so it is as thick (`style.lines`).
+                let width = WindowLine.thickness(
+                    frame.style.lines, increasedContrast: contrast == .increased, displayScale: displayScale)
+                if width > 0 { TabOutline(radius: 8).stroke(chrome.divider, lineWidth: width) }
+            }
+            // The line on the top edge (`tab.active.indicator`): transparent unless the theme sets it. It fades out in
+            // the round top corners.
+            .overlay { TabTopLine(color: chrome.parts.tabActiveIndicator) }
+            .padding(.bottom, -1)
     }
 }
 
