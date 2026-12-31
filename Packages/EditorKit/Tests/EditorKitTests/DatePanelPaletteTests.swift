@@ -14,11 +14,11 @@ import Testing
             {"schemaVersion": 2, "id": "test", "name": "Test", "version": "1.0.0", "appearances": ["light"],
              "tokens": {"light": {"background": "#FFFFFF", "text": "#1F2329", "textMuted": "#5B6270"\(extra)}}}
             """
-        let theme = try ThemeParser.parse(Data(json.utf8), base: .note62, latest: Theme.builtInSchemaVersion)
+        let theme = try ThemeParser.parse(Data(json.utf8), base: .note62)
         return try #require(theme.resolved(.light))
     }
 
-    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    @Test(arguments: ["note62", "paper", "high-contrast", "studio", "ocean"], Appearance.allCases)
     func theBuiltInThemesKeepTheirLook(id: String, appearance: Appearance) throws {
         let theme = try #require(Theme.builtIn.first { $0.id == id })
         let tokens = try #require(theme.resolved(appearance))

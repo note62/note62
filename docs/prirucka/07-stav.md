@@ -28,7 +28,7 @@ Stav `main` k 29. 12. 2026 (commit `05cd56ab`). Stránka říká, co v kódu je 
 | Agent | panel s historií konverzací, přímé API (Anthropic, OpenAI, Gemini, Ollama), lokální ACP agenti (jen přímá verze), vzdálení ACP agenti přes `note62d`, zápisy agenta bez schvalování, návrhy úprav ke schválení u rychlých akcí AI | `AgentKit`, `IntelligenceKit`, `SharedUI/AgentPanelModel*.swift` |
 | MCP | server na `127.0.0.1` s tokenem (čtení i zápis, zápis jde vypnout), nástroje pro poznámky, úkoly, návyky, složky, přílohy, koš a verze | `MCPKit`, `Apps/Note62-macOS/McpSettingsView.swift` |
 | Sdílení | položka Note62 v systémovém menu Sdílet uloží webovou adresu do WebClips | `Apps/Note62-ShareExtension`, `SharedUI/ShareClipIntake.swift` |
-| Vzhled | témata Výchozí, Kyoto, Vysoký kontrast, Berlin a Lisbon, barva akcentu, volby témat, import `.note62theme`, `preview.css` tématu, úryvky CSS vaultu, ikona v Docku | `ThemeKit`, `SharedUI/AppearanceModel.swift`, `CSSSnippets.swift` |
+| Vzhled | témata Výchozí, Kyoto, Vysoký kontrast, Berlin, Lisbon a Copenhagen, barva akcentu, volby témat, import `.note62theme`, `preview.css` tématu, úryvky CSS vaultu, ikona v Docku | `ThemeKit`, `SharedUI/AppearanceModel.swift`, `CSSSnippets.swift` |
 | Distribuce | jen přímá verze s aktualizacemi Sparkle (notarizovaný DMG). Mac App Store se ruší, sandboxový cíl `Note62-macOS` v projektu zatím zůstává | `project.yml`, `Makefile` (`release-direct`) |
 
 ### iOS a iPadOS

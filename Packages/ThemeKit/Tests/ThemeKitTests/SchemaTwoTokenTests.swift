@@ -7,16 +7,16 @@ import Testing
 // contrast of their pairs.
 
 private func theme(
-    light tokens: String, schema: Int = 2, latest: Int = Theme.builtInSchemaVersion
+    light tokens: String, schema: Int = 2
 ) throws(ThemeValidationError) -> Theme {
     let extra = "\"schemaVersion\": \(schema), \"tokens\": {\"light\": {\(tokens)}}"
     return try ThemeParser.parse(
-        themeJSON(appearances: "[\"light\"]", extra: extra), base: Theme.note62, latest: latest)
+        themeJSON(appearances: "[\"light\"]", extra: extra), base: Theme.note62)
 }
 
-private func problems(light tokens: String, schema: Int, latest: Int = Theme.builtInSchemaVersion) -> [String] {
+private func problems(light tokens: String, schema: Int) -> [String] {
     do {
-        _ = try theme(light: tokens, schema: schema, latest: latest)
+        _ = try theme(light: tokens, schema: schema)
         return []
     } catch {
         return error.issues.map(\.description)
@@ -71,7 +71,7 @@ private func menuBox(_ colors: ResolvedTokens) -> RGBA {
     return color
 }
 
-@Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+@Test(arguments: Theme.ofSchemaOne.map(\.id), Appearance.allCases)
 func theNewTokensAreTheColorsOfToday(id: String, appearance: Appearance) throws {
     let theme = try #require(Theme.builtIn.first { $0.id == id })
     // With the accent of the user as well: the tokens follow it.
@@ -130,18 +130,14 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
             == ["tokens.light.accent.mix[1]: \"card.bg\" needs \"schemaVersion\": 2"])
 }
 
-/// An imported theme gets the messages it got before the tokens existed.
-@Test func anImportedThemeDoesNotKnowTheNewTokens() {
-    func imported(_ tokens: String) -> [String] {
-        problems(light: tokens, schema: 1, latest: Theme.supportedSchemaVersion)
-    }
-    #expect(imported(##""prominent": {"bg": "#FFC98F"}"##) == ["tokens.light.prominent: unknown token"])
-    #expect(imported(#""prominent": {}"#) == ["tokens.light.prominent: unknown token"])
-    #expect(imported(##""rail": {"bgEnd": "#FFC98F"}"##) == ["tokens.light.rail.bgEnd: unknown token"])
+@Test func aGroupOrAKeyOfSchemaTwoInSchemaOneIsNotCalledUnknown() {
+    func first(_ tokens: String) -> [String] { problems(light: tokens, schema: 1) }
+    let needs = "needs \"schemaVersion\": 2"
+    #expect(first(#""prominent": {}"#) == ["tokens.light.prominent: \"prominent\" \(needs)"])
+    #expect(first(##""card": "#FFFFFF""##) == ["tokens.light.card: \"card\" \(needs)"])
+    #expect(first(##""rail": {"bgEnd": "#FFC98F"}"##) == ["tokens.light.rail.bgEnd: \"rail.bgEnd\" \(needs)"])
     let reference = "(expected #RRGGBB or the name of a token)"
-    #expect(
-        imported(#""accent": "card.bg""#) == ["tokens.light.accent: unknown reference \"card.bg\" \(reference)"])
-    #expect(imported(#""accent": "card""#) == ["tokens.light.accent: unknown reference \"card\" \(reference)"])
+    #expect(first(#""accent": "card""#) == ["tokens.light.accent: unknown reference \"card\" \(reference)"])
 }
 
 // MARK: - What follows what
@@ -204,8 +200,7 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
     #expect(css.contains("  --n62-overdue-bg: #FFC98F;\n  --n62-overdue-fg: #12302D;\n"))
     #expect(!css.contains("--n62-chip-radius"))
     let capsules = try ThemeParser.parse(
-        themeJSON(extra: #""schemaVersion": 2, "style": {"chips": "capsule"}"#), base: Theme.note62,
-        latest: Theme.builtInSchemaVersion)
+        themeJSON(extra: #""schemaVersion": 2, "style": {"chips": "capsule"}"#), base: Theme.note62)
     #expect(try #require(ThemeCSS.render(capsules, appearance: .dark)).contains("  --n62-chip-radius: 999px;\n"))
 }
 
@@ -229,7 +224,7 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
     // A translucent fill is measured as it is drawn on the page.
     let translucent = try tokens(##""background": "#FFFFFF", "prominent": {"bg": "#00000020", "fg": "#FFFFFF"}"##)
     #expect(AppButtonColors.prominentLabel(translucent) == .black)
-    for theme in Theme.builtIn {
+    for theme in Theme.ofSchemaOne {
         for appearance in Appearance.allCases {
             #expect(AppButtonColors.prominentLabel(try #require(theme.resolved(appearance))) == .white)
         }
@@ -257,7 +252,7 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
 /// The texts, the chips and the check boxes on a surface the theme colors read on it, also in the preview: a dark card in a
 /// light theme, a card of the page on a dark lane, a pale fill of a finished check box.
 @Test func theTextsOfThePreviewReadOnTheSurfacesOfTheTheme() throws {
-    for theme in Theme.builtIn {
+    for theme in Theme.ofSchemaOne {
         for look in Appearance.allCases { #expect(ThemeCSS.surfaceRules(theme, appearance: look).isEmpty) }
     }
     func css(_ tokens: String) throws -> String {
@@ -306,7 +301,7 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
     let stripe = #""schemaVersion": 2, "style": {"callout": "stripe"}"#
     func css(_ extra: String) throws -> String {
         let theme = try ThemeParser.parse(
-            themeJSON(extra: extra), base: Theme.note62, latest: Theme.builtInSchemaVersion)
+            themeJSON(extra: extra), base: Theme.note62)
         return try #require(ThemeCSS.render(theme, appearance: .light))
     }
     #expect(try css(stripe).contains("  --n62-opt-callout-stripe: 1;\n"))

@@ -9,6 +9,9 @@ public struct ThemePreviewColors: Sendable, Equatable {
     /// The bottom of the gradient of the rail and of the sidebar, `nil` for a flat one (`sidebar.bgEnd`).
     public var railBottom: RGBA?
     public var sidebarBottom: RGBA?
+    /// The marks on the bar of icons: the active one and the others.
+    public var railActive: RGBA
+    public var railIcon: RGBA
     public var background: RGBA
     public var accent: RGBA
     public var text: RGBA
@@ -29,6 +32,7 @@ public struct ThemePreviewColors: Sendable, Equatable {
             let ink = light ? RGBA(red8: 0x1F, green8: 0x23, blue8: 0x28) : RGBA(red8: 0xE6, green8: 0xE6, blue8: 0xE6)
             (rail, sidebar, background, text, muted, border) = (paper, paper, paper, ink, ink, ink)
             accent = RGBA(red8: 0x1F, green8: 0x6F, blue8: 0xEB)
+            (railActive, railIcon) = (accent, ink.withAlpha(0.6))
             return
         }
         rail = tokens.composedBackground(of: .rail)
@@ -40,6 +44,10 @@ public struct ThemePreviewColors: Sendable, Equatable {
         text = tokens[.text]
         muted = tokens[.textMuted]
         border = tokens[.border]
+        // A ribbon with a color of its own has its own marks too: the accent of the page need not show on it.
+        let ownRibbon = theme.defines(.railBG, in: appearance)
+        railActive = ownRibbon ? tokens[.railActiveBG] : accent
+        railIcon = (ownRibbon ? tokens[.railIcon] : muted).withAlpha(0.6)
     }
 }
 

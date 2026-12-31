@@ -19,12 +19,12 @@ struct ControlColorsTests {
             {"schemaVersion": 2, "id": "test", "name": "Test", "version": "1.0.0", "appearances": ["light"],
              "tokens": {"light": {"background": "#FFFFFF", "text": "#1F2329", \(tokens)}}}
             """
-        return palette(try ThemeParser.parse(Data(json.utf8), base: .note62, latest: Theme.builtInSchemaVersion))
+        return palette(try ThemeParser.parse(Data(json.utf8), base: .note62))
     }
 
     private func color(_ hex: String) throws -> Color { try #require(RGBA(hex: hex)).color }
 
-    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    @Test(arguments: Theme.ofSchemaOne.map(\.id), Appearance.allCases)
     func theBuiltInThemesKeepTheirLook(id: String, appearance: Appearance) throws {
         let page = palette(try #require(Theme.builtIn.first { $0.id == id }), appearance)
         #expect(page.onDialog() == page && page.onDialog(cards: true) == page)

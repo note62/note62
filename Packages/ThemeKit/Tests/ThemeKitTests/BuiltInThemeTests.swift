@@ -3,8 +3,13 @@ import Testing
 
 @testable import ThemeKit
 
-@Test func builtInThemesAreTheFiveExpected() {
-    #expect(Theme.builtIn.map(\.id) == ["note62", "paper", "high-contrast", "studio", "ocean"])
+extension Theme {
+    /// The themes from before schema 2, which no later step may change.
+    static let ofSchemaOne = [note62, paper, highContrast, studio, ocean]
+}
+
+@Test func builtInThemesAreTheSixExpected() {
+    #expect(Theme.builtIn.map(\.id) == ["note62", "paper", "high-contrast", "studio", "ocean", "copenhagen"])
     for theme in Theme.builtIn {
         #expect(theme.appearances == [.light, .dark])
         #expect(theme.version == "1.0.0")

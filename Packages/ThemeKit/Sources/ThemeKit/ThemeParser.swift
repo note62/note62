@@ -6,7 +6,7 @@ enum ThemeParser {
     /// The maximum size of a `theme.json`.
     static let maxSize = 256 * 1024
     private static let topLevelKeys: Set<String> = [
-        "schemaVersion", "id", "name", "version", "author", "appearances", "tokens", "fonts", "options",
+        "schemaVersion", "id", "name", "version", "author", "appearances", "tokens", "fonts", "options", styleKey,
     ]
     /// The key of schema 2 (``ThemeStyle``).
     private static let styleKey = "style"
@@ -14,11 +14,7 @@ enum ThemeParser {
 
     /// - Parameter base: the theme that supplies missing tokens and fonts. `nil` for the default theme itself,
     ///   which must then be complete.
-    /// - Parameter latest: the newest schema that is accepted: the one of imported themes, or
-    ///   `Theme.builtInSchemaVersion` for the themes of the app.
-    static func parse(
-        _ data: Data, base: Theme?, latest: Int = Theme.supportedSchemaVersion
-    ) throws(ThemeValidationError) -> Theme {
+    static func parse(_ data: Data, base: Theme?) throws(ThemeValidationError) -> Theme {
         guard data.count <= maxSize else {
             throw ThemeValidationError(message: "theme.json is too large (at most \(maxSize / 1024) KiB)")
         }
@@ -32,25 +28,21 @@ enum ThemeParser {
             throw ThemeValidationError(message: "expected a JSON object, found \(root.kind)")
         }
         var issues = IssueCollector()
-        let schema = try parseSchema(object["schemaVersion"], latest: latest, issues: &issues)
+        let schema = try parseSchema(object["schemaVersion"], issues: &issues)
         let header = parseHeader(object, issues: &issues)
         let appearances = parseAppearances(object["appearances"], issues: &issues)
         let own = parseTokens(
-            object["tokens"], declared: appearances, with: TokenParser(schema: schema, latest: latest), issues: &issues)
+            object["tokens"], declared: appearances, with: TokenParser(schema: schema), issues: &issues)
         let fonts = parseFonts(object["fonts"], base: base?.fonts, issues: &issues)
         var options: [ThemeOption] = []
         if let value = object["options"] { options = ThemeOptionParser.parse(value, path: "options", issues: &issues) }
         var style = ThemeStyle.standard
-        var known = topLevelKeys
-        if latest >= 2 {
-            known.insert(styleKey)
-            if let value = object[styleKey] {
-                style = ThemeStyleParser.parse(value, path: styleKey, issues: &issues)
-                // It would work here and fail in an older app, which does not know the key, without a reason.
-                if schema < 2 { issues.add(styleKey, "needs \"schemaVersion\": 2") }
-            }
+        if let value = object[styleKey] {
+            style = ThemeStyleParser.parse(value, path: styleKey, issues: &issues)
+            // It would work here and fail in an older app, which does not know the key, without a reason.
+            if schema < 2 { issues.add(.needsSchema2(styleKey, path: styleKey)) }
         }
-        reportUnknownKeys(object, allowed: known, path: "", issues: &issues)
+        reportUnknownKeys(object, allowed: topLevelKeys, path: "", issues: &issues)
         try issues.throwIfNeeded()
 
         var merged: [Appearance: TokenSet] = [:]
@@ -61,9 +53,14 @@ enum ThemeParser {
             var resolver = TokenResolver(
                 expressions: set.colors, pathPrefix: "tokens." + appearance.rawValue, appearance: appearance)
             if let colors = resolver.resolveAll() {
-                resolved[appearance] = ResolvedTokens(
+                let tokens = ResolvedTokens(
                     appearance: appearance, colors: colors, highlightBold: set.highlightBold ?? false,
                     gradientAreas: resolver.gradientAreas, own: resolver.ownSchema2, style: style)
+                resolved[appearance] = tokens
+                if schema >= 2 {
+                    let frame = chrome(tokens, options: options)
+                    for issue in unreadableText(tokens, chrome: frame, set: Set(set.colors.keys)) { issues.add(issue) }
+                }
             } else {
                 for issue in resolver.issues.issues { issues.add(issue.path, issue.message) }
             }
@@ -80,19 +77,51 @@ enum ThemeParser {
 
     /// The version of the schema (1 without the key). It is read first: a theme for a newer app is refused with this
     /// one reason, not with every key this version does not know.
-    private static func parseSchema(
-        _ value: JSONValue?, latest: Int, issues: inout Issues
-    ) throws(ThemeValidationError) -> Int {
+    private static func parseSchema(_ value: JSONValue?, issues: inout Issues) throws(ThemeValidationError) -> Int {
+        let latest = Theme.supportedSchemaVersion
         guard let value else { return 1 }
         if case .number(let number) = value {
             if let version = Int(exactly: number), (1...latest).contains(version) { return version }
             if number > Double(latest) {
-                throw ThemeValidationError(
-                    path: "schemaVersion", message: "this theme needs a newer Note62 (this version reads \(latest))")
+                throw ThemeValidationError(issues: [.needsNewerApp])
             }
         }
         issues.add("schemaVersion", "unsupported schema version (this version reads \(latest))")
         return 1
+    }
+
+    /// What the page and the frame are drawn with, and its least contrast in a theme of schema 2: the text and the
+    /// icons have to read (known quiet palettes are a little over 3 : 1), the accent (buttons, links) and the markers
+    /// (the outlines of check boxes, chevrons) have to be seen, like the lines of the window.
+    private static let leastContrast: [(token: ColorToken, minimum: Double)] = [
+        (.text, Contrast.aaLargeText), (.textMuted, Contrast.aaLargeText), (.accent, 1.5), (.syntaxMarker, 1.5),
+    ]
+
+    /// The colors of `leastContrast` that miss it: on the page, or on the frame in a part of the window the theme does
+    /// not color. In a part it colors itself the app chooses colors that read (docs/14).
+    private static func unreadableText(
+        _ tokens: ResolvedTokens, chrome: RGBA, set: Set<ColorToken>
+    ) -> [ThemeIssue] {
+        let page = tokens[.background].withAlpha(1)
+        var grounds = [(token: ColorToken.background, color: page)]
+        if WindowArea.allCases.contains(where: { $0.showsChrome && set.isDisjoint(with: $0.ownTokens) }) {
+            grounds.append((.chrome, chrome.composited(over: page)))
+        }
+        return leastContrast.compactMap { token, minimum in
+            for ground in grounds {
+                let ratio = Contrast.ratio(tokens[token].composited(over: ground.color), ground.color)
+                if ratio < minimum {
+                    return .unreadable(token, tokens[token], on: ground, ratio: (ratio, minimum), in: tokens.appearance)
+                }
+            }
+            return nil
+        }
+    }
+
+    /// The frame as the theme comes, with its tint (the options `tintedChrome` and `chromeAmount`).
+    private static func chrome(_ tokens: ResolvedTokens, options: [ThemeOption]) -> RGBA {
+        func value(_ id: String) -> OptionValue? { options.first { $0.id == id }?.defaultValue }
+        return tokens.chrome(tinted: value("tintedChrome"), amount: value("chromeAmount"))
     }
 
     private static func merge(_ own: TokenSet, over base: TokenSet?) -> TokenSet {

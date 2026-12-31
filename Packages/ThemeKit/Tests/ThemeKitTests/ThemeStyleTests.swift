@@ -3,17 +3,17 @@ import Testing
 
 @testable import ThemeKit
 
-/// A theme of the app (schema 2 allowed) with this `style`.
+/// A theme with this `style`.
 private func parse(
-    style: String, schema: Int = 2, latest: Int = Theme.builtInSchemaVersion
+    style: String, schema: Int = 2
 ) throws(ThemeValidationError) -> Theme {
     let extra = "\"schemaVersion\": \(schema), \"style\": \(style)"
-    return try ThemeParser.parse(themeJSON(extra: extra), base: .note62, latest: latest)
+    return try ThemeParser.parse(themeJSON(extra: extra), base: .note62)
 }
 
-private func issues(style: String, schema: Int = 2, latest: Int = Theme.builtInSchemaVersion) -> [String] {
+private func issues(style: String, schema: Int = 2) -> [String] {
     do {
-        _ = try parse(style: style, schema: schema, latest: latest)
+        _ = try parse(style: style, schema: schema)
         return []
     } catch {
         return error.issues.map(\.description)
@@ -44,7 +44,7 @@ private func issues(style: String, schema: Int = 2, latest: Int = Theme.builtInS
 }
 
 @Test func theFiveThemesOfTheFirstSchemaHaveTheStandardStyle() {
-    for theme in [Theme.note62, .paper, .highContrast, .studio, .ocean] {
+    for theme in Theme.ofSchemaOne {
         #expect(theme.style == .standard, "\(theme.id)")
     }
 }
@@ -160,18 +160,7 @@ private func issues(style: String, schema: Int = 2, latest: Int = Theme.builtInS
 // MARK: - Schema
 
 @Test func aStyleNeedsTheSecondSchema() {
-    #expect(issues(style: "{}", schema: 1) == [##"style: needs "schemaVersion": 2"##])
-}
-
-@Test func anImportedThemeStaysAtTheFirstSchema() {
-    let latest = Theme.supportedSchemaVersion
-    #expect(latest == 1)
-    #expect(issues(style: "{}", schema: 1, latest: latest) == ["style: unknown key"])
-    let newer = ["schemaVersion: this theme needs a newer Note62 (this version reads 1)"]
-    #expect(issues(style: ##"{"ribbon": {"width": 90}}"##, schema: 2, latest: latest) == newer)
-    #expect(throws: ThemeValidationError.self) {
-        try Theme(json: themeJSON(extra: ##""schemaVersion": 2, "style": {}"##))
-    }
+    #expect(issues(style: "{}", schema: 1) == [##"style: "style" needs "schemaVersion": 2"##])
 }
 
 /// Only the reason: not also the keys and the values this version does not know.
@@ -179,12 +168,11 @@ private func issues(style: String, schema: Int = 2, latest: Int = Theme.builtInS
     for version in ["3", "2.5", "1e300"] {
         let json = themeJSON(id: "Not Valid", extra: "\"schemaVersion\": \(version), \"future\": 1, \"style\": 5")
         do {
-            _ = try ThemeParser.parse(json, base: .note62, latest: 2)
+            _ = try ThemeParser.parse(json, base: .note62)
             Issue.record("expected an error for \(version)")
         } catch {
-            #expect(
-                error.issues.map(\.description)
-                    == ["schemaVersion: this theme needs a newer Note62 (this version reads 2)"], "\(version)")
+            #expect(error.issues.map(\.description) == ["This theme needs a newer version of Note62."], "\(version)")
+            #expect(error.needsNewerApp)
         }
     }
 }
@@ -193,7 +181,7 @@ private func issues(style: String, schema: Int = 2, latest: Int = Theme.builtInS
     for version in ["0", "-1", "0.5", "1.5", "\"2\"", "null", "true"] {
         let json = themeJSON(id: "Not Valid", extra: "\"schemaVersion\": \(version)")
         do {
-            _ = try ThemeParser.parse(json, base: .note62, latest: 2)
+            _ = try ThemeParser.parse(json, base: .note62)
             Issue.record("expected an error for \(version)")
         } catch {
             #expect(error.issues.map(\.path) == ["schemaVersion", "id"], "\(version)")

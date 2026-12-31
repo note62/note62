@@ -20,6 +20,11 @@ public enum ThemeText: Sendable, Equatable {
         }
     }
 
+    static func formatted(_ key: String, _ arguments: [String], languages: [String]) -> String {
+        let format = lookup(key, languages: languages)
+        return arguments.isEmpty ? format : String(format: format, arguments: arguments)
+    }
+
     static func lookup(_ key: String, languages: [String]) -> String {
         for language in languages + ["en"] {
             let code = String(language.split(separator: "-").first ?? "").lowercased()

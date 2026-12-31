@@ -24,14 +24,18 @@ extension Theme {
     /// A calm neutral window with a sidebar that goes from turquoise at the top to blue at the bottom.
     public static let ocean: Theme = builtIn(BuiltInThemeSources.ocean)
 
-    /// The built-in themes: Default, Kyoto (id `paper`), High contrast, Berlin (id `studio`), Lisbon (id `ocean`).
+    /// A dark green ribbon beside mint panels, with orange for the prominent things. The first theme with a `style`.
+    public static let copenhagen: Theme = builtIn(BuiltInThemeSources.copenhagen)
+
+    /// The built-in themes: Default, Kyoto (id `paper`), High contrast, Berlin (id `studio`), Lisbon (id `ocean`),
+    /// Copenhagen.
     /// All but Default and High contrast have the name of a city, the same in every language (#1676). The ids stay,
     /// so the chosen theme stays chosen.
-    public static let builtIn: [Theme] = [note62, paper, highContrast, studio, ocean]
+    public static let builtIn: [Theme] = [note62, paper, highContrast, studio, ocean, copenhagen]
 
     static func builtIn(_ source: String) -> Theme {
         do {
-            return try ThemeParser.parse(Data(source.utf8), base: note62, latest: builtInSchemaVersion)
+            return try ThemeParser.parse(Data(source.utf8), base: note62)
                 .localizingBuiltIn()
         } catch {
             fatalError("A built-in theme is invalid: \(error)")

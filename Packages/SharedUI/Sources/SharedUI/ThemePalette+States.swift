@@ -127,11 +127,18 @@ extension ThemePalette {
 
     /// The members of the palette of a theme (the page, before any part is derived from it).
     static func members(of tokens: ResolvedTokens) -> Members {
-        let status = statusColors(
-            tokens: tokens, over: [tokens[.background].withAlpha(1)], fallback: tokens[.text])
+        let page = [tokens[.background].withAlpha(1)]
+        let status = statusColors(tokens: tokens, over: page, fallback: tokens[.text])
+        // The red a theme sets gives way where it does not read, like in a part; the fixed one is kept as it is.
+        func danger(_ token: ColorToken, _ minimum: Double) -> RGBA {
+            guard tokens.sets(token) else { return tokens[token] }
+            return readableDanger(
+                tokens: tokens, minimum: minimum, over: page, text: token == .stateDangerText, else: tokens[.text])
+        }
         return Members(
             text: tokens[.text], muted: tokens[.textMuted], faint: tokens[.syntaxMarker], accent: tokens[.accent],
-            danger: tokens[.stateDanger], dangerText: tokens[.stateDangerText],
+            danger: danger(.stateDanger, Contrast.aaLargeText),
+            dangerText: danger(.stateDangerText, Contrast.aaNormalText),
             success: status.success, warning: status.warning, tag: tokens[.tagFG], priority: tokens[.syntaxPriority],
             accentText: tokens[.dateFG], treeFolder: tokens[.treeFolder], treeFile: tokens[.treeFile],
             treeIcon: tokens[.treeIcon], noteBarText: tokens[.noteBarFG], inspectorTabIcon: tokens[.inspectorTabIcon],

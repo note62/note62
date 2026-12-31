@@ -3,12 +3,9 @@ import Foundation
 /// A validated theme (`theme.json`, see `docs/14-temata.md`). A `Theme` value is always loadable: every token of
 /// every declared appearance resolves without a cycle or a missing reference, so `resolved(_:accent:)` cannot fail.
 public struct Theme: Sendable, Equatable {
-    /// The newest version of the `theme.json` schema an imported theme may have.
-    public static let supportedSchemaVersion = 1
-    /// The newest version the themes of the app may have. Version 2 adds `style` and new
-    /// tokens (`ColorToken.isSchema2`); it opens to imported themes when
-    /// the whole app draws it (#1654).
-    static let builtInSchemaVersion = 2
+    /// The newest version of the `theme.json` schema this app reads. Version 2 adds `style` and new tokens
+    /// (`ColorToken.isSchema2`).
+    public static let supportedSchemaVersion = 2
 
     /// A stable identifier, also the name of the theme folder (`a-z`, `0-9`, `-`).
     public let id: String

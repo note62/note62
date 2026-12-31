@@ -49,7 +49,7 @@ extension AppearanceModel {
         var low: [Appearance: Int] = [:]
         for appearance in Appearance.allCases {
             if let tokens = loaded.theme.resolved(appearance) {
-                low[appearance] = tokens.contrastReport().filter { !$0.passes }.count
+                low[appearance] = tokens.importReport().filter { !$0.passes }.count
             }
         }
         // The folder decides, not the list of loaded themes: a broken theme is no loaded theme, but the import would

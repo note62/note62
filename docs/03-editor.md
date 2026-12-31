@@ -41,7 +41,7 @@ Line numbers have two types so that a line of the file never reaches the editor 
 | `**tučně**`, `*kurzíva*`, `~~přeškrtnutí~~`, `==zvýraznění==` | styl aplikovaný na text, značky šedé |
 | `[[odkaz]]` | celý odkaz včetně závorek v barvě odkazu, nevyřešený odkaz čárkovaně podtržený, nejednoznačný oranžově |
 | `#tag` | fialový text (chip bez pozadí) |
-| `@2026-12-11 09:30` | chip (modrý text na světle modrém pozadí), po termínu červený (i dnes, když čas termínu už nastal), dnes oranžový |
+| `@2026-12-11 09:30` | chip (modrý text na světle modrém pozadí), po termínu červený (i dnes, když čas termínu už nastal), dnes oranžový; téma s vlastními barvami `overdue.*` (Copenhagen) má po termínu svou dvojici |
 | `!`, `!!`, `!!!` | oranžová až červená |
 | `- [ ]`, `- [@]`, `- [x]`, `- [-]`, `- [~]` | značka zůstává viditelným textem: `[ ]` a `[~]` šedě tlumeně, `[@]` modře tučně, `[x]` a `[-]` šedě přeškrtnutě, text hotového a zrušeného úkolu stejně; klikací čtverečky jsou jen v [náhledu](04-nahled.md) |
 | callout `> [!warning]` | značka `[!název]{…}` (i s `+` / `-`) a `>` v akcentové barvě (barva z `{…}` se v editoru nepoužije), text běžný |

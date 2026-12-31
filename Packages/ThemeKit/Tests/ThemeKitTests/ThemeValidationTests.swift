@@ -77,10 +77,10 @@ private func has(_ found: [ThemeIssue], path: String, containing text: String = 
     #expect(has(issues(##"{"id":"a","name":"","version":"1","appearances":["light"]}"##), path: "name"))
     #expect(has(issues(##"{"id":"a","name":5,"version":"1","appearances":["light"]}"##), path: "name"))
     #expect(has(issues(##"{"id":"a","name":"A","version":"1","author":3,"appearances":["light"]}"##), path: "author"))
+    #expect(issues(##"{"schemaVersion":2,"id":"a","name":"A","version":"1","appearances":["light"]}"##).isEmpty)
     #expect(
-        has(
-            issues(##"{"schemaVersion":2,"id":"a","name":"A","version":"1","appearances":["light"]}"##),
-            path: "schemaVersion"))
+        issues(##"{"schemaVersion":3,"id":"a","name":"A","version":"1","appearances":["light"]}"##)
+            == [.needsNewerApp])
     #expect(
         has(
             issues(##"{"schemaVersion":"1","id":"a","name":"A","version":"1","appearances":["light"]}"##),
