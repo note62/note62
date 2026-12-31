@@ -246,7 +246,7 @@ extension ThemePalette {
                 ratio($0) >= part.mutedMinimum
             } ?? foreground
         let dangerText = Self.readableDanger(
-            dark: isDark, minimum: Contrast.aaNormalText, over: grounds, text: true, else: foreground)
+            tokens: resolved, minimum: Contrast.aaNormalText, over: grounds, text: true, else: foreground)
         let themeHover = defined.contains(.hoverBG) && !part.alwaysOwnHover ? [resolved[.hoverBG]] : []
         let hoverState = Self.resolveState(
             options: (themeHover + ownTiles([0.10, 0.06, 0.03])).flatMap { tile in
@@ -267,8 +267,8 @@ extension ThemePalette {
             labels.first { Contrast.ratio($0, fillBase) >= Contrast.aaNormalText }
             ?? labels.max { Contrast.ratio($0, fillBase) < Contrast.ratio($1, fillBase) } ?? .white
         let danger = Self.readableDanger(
-            dark: isDark, minimum: Contrast.aaLargeText, over: grounds, text: false, else: foreground)
-        let status = Self.statusColors(dark: isDark, tokens: resolved, over: grounds, fallback: text)
+            tokens: resolved, minimum: Contrast.aaLargeText, over: grounds, text: false, else: foreground)
+        let status = Self.statusColors(tokens: resolved, over: grounds, fallback: text)
         let hairlineOriginal = resolved[.divider]
         func visible(_ line: RGBA) -> RGBA {
             ratio(line) >= Self.lineContrast ? line : foreground.withAlpha(0.25).composited(over: background)
@@ -417,14 +417,10 @@ extension ThemePalette {
         switch tint {
         case .removed: source = page.resolved[.diffRemovedBG]
         case .added: source = page.resolved[.diffAddedBG]
-        case .danger: source = Self.dangerRGBA(dark: page.isDark, text: false)
+        case .danger: source = page.resolved[.stateDanger]
         case .accent: source = page.resolved[.accent]
-        case .warning:
-            source =
-                page.isDark ? RGBA(red8: 0xF0, green8: 0xA1, blue8: 0x3A) : RGBA(red8: 0xE8, green8: 0x92, blue8: 0x0E)
-        case .success:
-            source =
-                page.isDark ? RGBA(red8: 0x3D, green8: 0xC8, blue8: 0x78) : RGBA(red8: 0x22, green8: 0xA3, blue8: 0x55)
+        case .warning: source = StateMark.warning.color(in: page.resolved)
+        case .success: source = StateMark.success.color(in: page.resolved)
         case .border: source = page.resolved[.border]
         }
         let color = source.withAlpha(source.alpha * opacity).composited(over: base)
@@ -437,47 +433,36 @@ extension ThemePalette {
     /// The least contrast of a border or a hairline on its background (not a text, just to be seen).
     static let lineContrast = 1.5
 
-    /// The state colors of text and icons on `background` (4.5 : 1): the green the theme gave its added lines when
-    /// it reads there, then the green and the amber of the appearance, then the ones of the other appearance, then
-    /// `fallback`. The diff colors are made for the diff background only, so they are never used as they are.
+    /// The state colors of text and icons on `background` (4.5 : 1): the tokens of the theme (`state.success`, without
+    /// it the green of its added lines, and `state.warning`) when they read there, then the green and the amber of the
+    /// appearance, then the ones of the other appearance, then `fallback`. The diff colors are made
+    /// for the diff background only, so they are never used as they are.
     static func statusColors(
-        dark: Bool, tokens: ResolvedTokens, over grounds: [RGBA], fallback: RGBA
+        tokens: ResolvedTokens, over grounds: [RGBA], fallback: RGBA
     ) -> (success: RGBA, warning: RGBA) {
-        func pick(_ candidates: [RGBA]) -> RGBA {
-            resolveForeground(on: grounds, candidates: candidates + [fallback])
-        }
-        func green(_ dark: Bool) -> RGBA {
-            dark ? RGBA(red8: 0x7D, green8: 0xD9, blue8: 0x9E) : RGBA(red8: 0x1E, green8: 0x6B, blue8: 0x3A)
-        }
-        func amber(_ dark: Bool) -> RGBA {
-            dark ? RGBA(red8: 0xF6, green8: 0xC5, blue8: 0x7E) : RGBA(red8: 0x8A, green8: 0x52, blue8: 0x00)
+        func pick(_ token: ColorToken, fixed: ColorToken) -> RGBA {
+            let candidates = [tokens[token]] + fixedColors(of: fixed, first: tokens.appearance) + [fallback]
+            return resolveForeground(on: grounds, candidates: candidates)
         }
         return (
-            success: pick([tokens[.diffAddedFG], green(dark), green(!dark)]),
-            warning: pick([amber(dark), amber(!dark)])
+            success: pick(.stateSuccess, fixed: .diffAddedFG), warning: pick(.stateWarning, fixed: .stateWarning)
         )
     }
 
-    static func dangerRGBA(dark: Bool, text: Bool) -> RGBA {
-        switch (dark, text) {
-        case (true, false): RGBA(red8: 0xF0, green8: 0x6A, blue8: 0x5C)
-        case (false, false): RGBA(red8: 0xD9, green8: 0x4A, blue8: 0x38)
-        case (true, true): RGBA(red8: 0xFF, green8: 0x8A, blue8: 0x7A)
-        case (false, true): RGBA(red8: 0xB2, green8: 0x38, blue8: 0x2A)
-        }
+    /// The fixed colors of a state (ThemeKit), of `first` and then of the other appearance.
+    private static func fixedColors(of token: ColorToken, first: Appearance) -> [RGBA] {
+        [first, first == .dark ? .light : .dark].compactMap { token.fixedColor(for: $0) }
     }
 
-    /// The red of the appearance when it reads on the background, otherwise the red of the other appearance, or
-    /// the foreground of the part when neither reads.
+    /// The red of the theme when it reads on the background, otherwise the fixed red of the appearance or of the other
+    /// one, or the foreground of the part when none reads.
     private static func readableDanger(
-        dark: Bool, minimum: Double, over grounds: [RGBA], text: Bool, else fallback: RGBA
+        tokens: ResolvedTokens, minimum: Double, over grounds: [RGBA], text: Bool, else fallback: RGBA
     ) -> RGBA {
-        let own = dangerRGBA(dark: dark, text: text)
-        let other = dangerRGBA(dark: !dark, text: text)
-        if worstRatio(own, on: grounds) >= minimum { return own }
-        if worstRatio(other, on: grounds) >= minimum { return other }
-        // Neither red reads on this bar (a mid-gray one): the foreground of the part does.
-        return fallback
+        let token: ColorToken = text ? .stateDangerText : .stateDanger
+        let reds = [tokens[token]] + fixedColors(of: token, first: tokens.appearance)
+        // No red reads on a mid-gray bar: the foreground of the part does.
+        return reds.first { worstRatio($0, on: grounds) >= minimum } ?? fallback
     }
 
     /// The colors of the tokens the views read directly (`parts`), after the rule: the ones the theme did not set

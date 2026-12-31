@@ -6,7 +6,17 @@ import ThemeKit
 typealias ChromePalette = ThemePalette
 
 extension EnvironmentValues {
-    @Entry var chrome = ChromePalette.fallback
+    @Entry private var chromePalette = ChromePalette.fallback
+
+    /// The palette of this part of the window. The shared views that have no palette of their own (`OverdueBadge`) get
+    /// their colors with it, wherever it is set.
+    var chrome: ChromePalette {
+        get { chromePalette }
+        set {
+            chromePalette = newValue
+            overdueBadge = newValue.overdueBadge
+        }
+    }
 }
 
 extension View {

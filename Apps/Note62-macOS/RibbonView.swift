@@ -239,10 +239,12 @@ struct HeaderIconButton: View {
     let symbol: AppIcon
     let label: LocalizedStringKey
     var help: LocalizedStringKey?
+    /// A button for a new note, which a theme may fill with its prominent color.
+    var isNew = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { HeaderIcon(symbol: symbol) }
+        Button(action: action) { HeaderIcon(symbol: symbol, isNew: isNew) }
             .buttonStyle(.plain)
             .help(help ?? label)
             .accessibilityLabel(Text(label))
@@ -253,11 +255,20 @@ struct HeaderIconButton: View {
 /// plus (`AppIcon.add`), so it stands out from the other icons without a frame of its own.
 struct HeaderIcon: View {
     let symbol: AppIcon
+    var isNew = false
     @Environment(\.chrome) private var chrome
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
 
     var body: some View {
+        if isNew {
+            NewButtonIcon(chrome, size: 26, radius: 6, icon: AppIconView(symbol, size: 15)) { plain }
+        } else {
+            plain
+        }
+    }
+
+    private var plain: some View {
         AppIconView(symbol, size: 15)
             .foregroundStyle(chrome.muted.opacity(isEnabled ? 1 : 0.4))
             .frame(width: 20, height: 20)

@@ -195,3 +195,28 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
     #expect(bar.effectiveBackground(of: pair) == .black)
     #expect(bar.contrast(of: pair).ratio > 20)
 }
+
+/// What a theme sets of the states and the chips reaches the preview; a theme that sets none has no such variable (the
+/// snapshots of the built-in themes).
+@Test func theCSSHasTheStatesAndTheChipsOfTheTheme() throws {
+    let set = try theme(
+        light: ##""state": {"dangerText": "#A82C1B"}, "overdue": {"bg": "#FFC98F", "fg": "#12302D"}"##)
+    let css = try #require(ThemeCSS.render(set, appearance: .light))
+    #expect(css.contains("  --n62-danger: #A82C1B;\n"))
+    #expect(css.contains("  --n62-overdue-bg: #FFC98F;\n  --n62-overdue-fg: #12302D;\n"))
+    #expect(!css.contains("--n62-chip-radius"))
+    let capsules = try ThemeParser.parse(
+        themeJSON(extra: #""schemaVersion": 2, "style": {"chips": "capsule"}"#), base: Theme.note62,
+        latest: Theme.builtInSchemaVersion)
+    #expect(try #require(ThemeCSS.render(capsules, appearance: .dark)).contains("  --n62-chip-radius: 999px;\n"))
+}
+
+/// The colors of the buttons made from the tokens alone (the popups of the editor).
+@Test func theTokensKnowWhatTheThemeSets() throws {
+    #expect(schema2.allSatisfy { Theme.note62.resolved(.light)?.sets($0) == false })
+    let set = try theme(light: ##""prominent": {"bg": "#FFC98F"}"##)
+    #expect(set.resolved(.light)?.sets(.prominentBG) == true && set.resolved(.light)?.sets(.prominentFG) == false)
+    #expect(set.resolved(.light, accent: .black)?.sets(.prominentBG) == true)
+    #expect(ColorToken.stateDanger.fixedColor(for: .dark)?.hex == "#F06A5C")
+    #expect(ColorToken.stateSuccess.fixedColor(for: .dark) == nil)
+}

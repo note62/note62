@@ -36,9 +36,23 @@ public enum ThemeCSS {
             guard let value = values[option.id], let css = optionCSS(value, option: option) else { continue }
             lines.append("  --n62-opt-\(ColorToken.kebab(option.id)): \(css);")
         }
+        lines += stateVariables(tokens).map { "  \($0)" }
         for variable in theme.fixedVariables { lines.append("  \(variable)") }
         lines.append("}")
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// What the theme sets of the states and the chips. A theme that sets none has no such variable, and the
+    /// stylesheet keeps its own values.
+    private static func stateVariables(_ tokens: ResolvedTokens) -> [String] {
+        var lines: [String] = []
+        if tokens.sets(.stateDangerText) { lines.append("--n62-danger: \(tokens[.stateDangerText].css);") }
+        if tokens.sets(.overdueBG) || tokens.sets(.overdueFG) {
+            lines.append("--n62-overdue-bg: \(tokens[.overdueBG].css);")
+            lines.append("--n62-overdue-fg: \(tokens[.overdueFG].css);")
+        }
+        if tokens.style.chips == .capsule { lines.append("--n62-chip-radius: 999px;") }
+        return lines
     }
 
     private static func safeSelector(_ selector: String) -> String {

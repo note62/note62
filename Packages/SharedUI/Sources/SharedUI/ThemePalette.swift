@@ -66,6 +66,8 @@ public struct ThemePalette: Equatable, Sendable {
     public var hover: Color
     /// The colors of the parts of the window that the general fields above do not cover (docs/14).
     public var parts: Parts
+    /// The measures and shapes of the theme (`style`, docs/14), the same in every part.
+    public var style: ThemeStyle
 
     /// The tokens of the parts of the window (docs/14, "Tokeny částí okna"), resolved with their fallbacks.
     public struct Parts: Equatable, Sendable {
@@ -172,17 +174,18 @@ public struct ThemePalette: Equatable, Sendable {
         accentSoft = tokens[.dateBG].color
         accentText = tokens[.dateFG].color
         uiFont = active.theme.fonts.ui
+        style = active.theme.style
         priority = tokens[.syntaxPriority].color
         tag = tokens[.tagFG].color
         let dark = active.appearance == .dark
-        danger = dark ? Color(red8: 0xF0, 0x6A, 0x5C) : Color(red8: 0xD9, 0x4A, 0x38)
-        dangerText = dark ? Color(red8: 0xFF, 0x8A, 0x7A) : Color(red8: 0xB2, 0x38, 0x2A)
+        danger = tokens[.stateDanger].color
+        dangerText = tokens[.stateDangerText].color
         let statusColors = Self.statusColors(
-            dark: dark, tokens: tokens, over: [tokens[.background].withAlpha(1)], fallback: tokens[.text])
+            tokens: tokens, over: [tokens[.background].withAlpha(1)], fallback: tokens[.text])
         success = statusColors.success.color
         warning = statusColors.warning.color
         statusRGBA = ["success": statusColors.success, "warning": statusColors.warning]
-        members = Self.members(of: tokens, dark: dark)
+        members = Self.members(of: tokens)
         // The soft accent text is a pair with the chip it is drawn on (`date.bg`): the theme's color when it reads
         // there, otherwise the one that does.
         let chip = tokens[.dateBG].composited(over: tokens[.background].withAlpha(1))
@@ -397,12 +400,6 @@ public struct ThemePalette: Equatable, Sendable {
 
     /// Field and segmented control backgrounds.
     public var control: Color { text.opacity(0.08) }
-}
-
-extension Color {
-    fileprivate init(red8 red: Int, _ green: Int, _ blue: Int) {
-        self.init(.sRGB, red: Double(red) / 255, green: Double(green) / 255, blue: Double(blue) / 255, opacity: 1)
-    }
 }
 
 extension EnvironmentValues {

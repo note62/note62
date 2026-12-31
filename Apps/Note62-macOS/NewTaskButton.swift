@@ -18,7 +18,7 @@ struct NewTaskButton: View {
         Button {
             isOpen.toggle()
         } label: {
-            HeaderIcon(symbol: .add)
+            HeaderIcon(symbol: .add, isNew: true)
         }
         .buttonStyle(.plain)
         .help("New Task")

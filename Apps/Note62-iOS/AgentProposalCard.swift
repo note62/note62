@@ -50,7 +50,7 @@ struct AgentProposalCard: View {
                     Button("Reject") { Task { await model.reject(proposal.id) } }
                         .buttonStyle(.bordered)
                     Button("Approve and Write") { Task { await model.approve(proposal.id) } }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButton()
                 }
                 .frame(maxWidth: .infinity)
                 .disabled(isBusy)

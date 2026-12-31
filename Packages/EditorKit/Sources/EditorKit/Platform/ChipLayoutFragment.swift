@@ -199,7 +199,7 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
             let rect = Self.pill(of: Self.bounds(of: run, in: fragment, at: point), run: run, in: fragment, at: point)
             let text = fragment.attributedString.attributedSubstring(from: run).string
             context.setFillColor(chipColor(kind, text: text, chrome: chrome))
-            let radius = min(rect.height / 2, 8)
+            let radius = chrome.style.tokens.style.chips == .capsule ? rect.height / 2 : min(rect.height / 2, 8)
             context.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
             context.fillPath()
         }

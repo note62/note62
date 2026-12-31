@@ -108,7 +108,7 @@ private struct SidebarHeader: View {
     /// The icons of the section (none of them has a title: the ribbon already says which section is open).
     @ViewBuilder private var sectionIcons: some View {
         if section == .files {
-            HeaderIconButton(symbol: .newNote, label: "New Note", help: "New Note (⌘N)") {
+            HeaderIconButton(symbol: .newNote, label: "New Note", help: "New Note (⌘N)", isNew: true) {
                 newItem?.wrappedValue = session.newItemModel(.note)
             }
             HeaderIconButton(symbol: .newFolder, label: "New Folder") {
