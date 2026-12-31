@@ -6,8 +6,8 @@ import Foundation
 /// option variables in the order of the theme), numbers are formatted without any locale, names and strings are
 /// escaped.
 public enum ThemeCSS {
-    /// A block of custom properties for one appearance of a theme, and a rule for each surface of a note the theme colors
-    /// itself (`surfaceRules`).
+    /// A block of custom properties for one appearance of a theme. Only variables: the preview sets them one by one on
+    /// the root. The rules for the surfaces of a note are apart (`surfaceRules`).
     ///
     /// - Parameters:
     ///   - accent: the user's accent color, if it overrides the theme's.
@@ -44,7 +44,6 @@ public enum ThemeCSS {
         }
         for variable in theme.fixedVariables { lines.append("  \(variable)") }
         lines.append("}")
-        lines += surfaceRules(tokens, selector: safeSelector(selector))
         return lines.joined(separator: "\n") + "\n"
     }
 

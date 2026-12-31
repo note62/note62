@@ -1,18 +1,20 @@
 /// The surfaces of the preview a theme may color itself: the head of a table, a lane and a card of the board, an entry of
 /// the calendar. The texts, links, chips and check boxes in them use the general variables, so a rule for the surface
-/// gives those the values that read on it, as `ThemePalette.ownSurface` does in the app. A theme that colors none of them
-/// gets no rule.
+/// gives those the values that read on it, as `ThemePalette.ownSurface` does in the app.
 extension ThemeCSS {
-    /// The rules after the block of the variables, for the elements inside `selector`.
-    static func surfaceRules(_ tokens: ResolvedTokens, selector: String) -> [String] {
+    /// The rules for the surfaces the theme colors, for the page to apply after its own stylesheet; empty when it colors
+    /// none of them (or does not define `appearance`).
+    public static func surfaceRules(_ theme: Theme, appearance: Appearance, accent: RGBA? = nil) -> String {
+        guard let tokens = theme.resolved(appearance, accent: theme.readableAccent(accent, in: appearance)) else {
+            return ""
+        }
         let page = tokens[.background].withAlpha(1)
         func fill(_ token: ColorToken, over ground: RGBA) -> RGBA { tokens[token].composited(over: ground) }
         var rules: [String] = []
         func add(_ element: String, _ ground: RGBA) {
-            // `:where` adds no weight: a rule of the stylesheet for a done task in a card still wins.
+            // One class: a rule of the stylesheet for a done task in a card still wins.
             let variables = surfaceVariables(tokens, on: ground, page: page)
-            rules.append(
-                ":where(\(selector)) \(element) { color: var(--n62-text); \(variables.joined(separator: " ")) }")
+            rules.append("\(element) { color: var(--n62-text); \(variables.joined(separator: " ")) }")
         }
         if tokens.sets(.tableHeadBG) { add("th", fill(.tableHeadBG, over: page)) }
         let lane = fill(.kanbanLaneBG, over: page)
@@ -20,7 +22,7 @@ extension ThemeCSS {
         // A card lies on the lane: it needs its own values when either of them is colored.
         if tokens.sets(.cardBG) || tokens.sets(.kanbanLaneBG) { add(".view-card", fill(.cardBG, over: lane)) }
         if tokens.sets(.calendarEntryBG) { add(".view-entry", fill(.calendarEntryBG, over: page)) }
-        return rules
+        return rules.joined(separator: "\n")
     }
 
     /// The mark of a finished check box and the number of today, when the theme colors what they lie on: the color of the
@@ -45,10 +47,16 @@ extension ThemeCSS {
         let sheetDanger = RGBA(hex: tokens.appearance == .dark ? "#FF6B63" : "#C4251D") ?? tokens[.stateDangerText]
         let danger = tokens.sets(.stateDangerText) ? tokens[.stateDangerText] : sheetDanger
         let priority = RGBA(hex: "#B25E00") ?? tokens[.syntaxPriority]
+        // The mark of a finished check box lies on `checkbox.done`, or on the accent as this surface has it.
+        func mark(accent: RGBA) -> RGBA {
+            let done = tokens.sets(.checkboxDone) ? tokens[.checkboxDone] : accent
+            return readable([page, ground], on: [done.composited(over: ground)])
+        }
+        let ownMark = tokens.sets(.checkboxDone) ? mark(accent: tokens[.accent]) : page
         var colors: [(name: String, color: RGBA)] = [
             ("text", tokens[.text]), ("text-muted", tokens[.textMuted]), ("accent", tokens[.accent]),
             ("danger", danger), ("chip-priority", priority), ("chrome", tokens[.chrome]), ("code-bg", tokens[.codeBG]),
-            ("tag-fg", tokens[.tagFG]),
+            ("tag-fg", tokens[.tagFG]), ("checkbox-mark", ownMark),
         ]
         let outline = tokens.sets(.checkboxBorder) ? tokens[.checkboxBorder] : nil
         if let outline { colors.append(("checkbox-border", outline)) }
@@ -67,6 +75,7 @@ extension ThemeCSS {
                 ("text", ink), ("text-muted", muted), ("accent", own(tokens[.accent])), ("danger", own(danger)),
                 ("chip-priority", own(priority)), ("chrome", grounds[1]), ("code-bg", grounds[1]),
                 ("tag-fg", readable([tokens[.tagFG], ink], on: [tag])),
+                ("checkbox-mark", mark(accent: own(tokens[.accent]))),
             ]
             if let outline {
                 let drawn = outline.composited(over: ground)
