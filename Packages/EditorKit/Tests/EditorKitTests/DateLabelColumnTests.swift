@@ -6,15 +6,10 @@ import Testing
 
 /// The labels of the date picker are whole in every language (#1566).
 @Suite struct DateLabelColumnTests {
-    private let keys = [
-        "date.time", "date.repeat", "recurrence.custom.every", "recurrence.custom.from", "recurrence.custom.ends",
-        "recurrence.custom.ends.until", "recurrence.custom.ends.count",
-    ]
-
     private func labels(_ language: String) throws -> [String] {
         let path = try #require(Bundle.module.path(forResource: language, ofType: "lproj"))
         let bundle = try #require(Bundle(path: path))
-        return keys.map { bundle.localizedString(forKey: $0, value: nil, table: nil) }
+        return DateLabelColumn.labels(bundle: bundle, language: language)
     }
 
     private func widest(_ labels: [String]) -> CGFloat {
@@ -27,6 +22,7 @@ import Testing
 
     @Test func theCzechLabelsAreWhole() throws {
         let czech = try labels("cs")
+        #expect(Set(["Každý", "Každé", "Každých"]).isSubset(of: czech))
         #expect(DateLabelColumn.width(of: czech) >= widest(czech))
     }
 
