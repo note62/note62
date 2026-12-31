@@ -9,10 +9,28 @@
             "value": "Přidej úkol do ${applicationName}"
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füge eine Aufgabe zu ${applicationName} hinzu"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Add a task to ${applicationName}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade una tarea en ${applicationName}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une tâche à ${applicationName}"
           }
         }
       }
@@ -25,10 +43,28 @@
             "value": "Přidej do Inboxu ${applicationName}"
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füge etwas zur Inbox in ${applicationName} hinzu"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Add to the ${applicationName} Inbox"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade a la bandeja de entrada de ${applicationName}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter à la boîte de réception ${applicationName}"
           }
         }
       }
@@ -41,10 +77,28 @@
             "value": "Připiš do poznámky v ${applicationName}"
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hänge etwas an eine Notiz in ${applicationName} an"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Append to a note in ${applicationName}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade texto a una nota en ${applicationName}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter à une note dans ${applicationName}"
           }
         }
       }
@@ -57,10 +111,28 @@
             "value": "Odškrtni návyk v ${applicationName}"
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hake eine Gewohnheit in ${applicationName} ab"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Check a habit in ${applicationName}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marca un hábito en ${applicationName}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cocher une habitude dans ${applicationName}"
           }
         }
       }
@@ -73,10 +145,28 @@
             "value": "Najdi poznámky v ${applicationName}"
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche Notizen in ${applicationName}"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Find notes in ${applicationName}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca notas en ${applicationName}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher des notes dans ${applicationName}"
           }
         }
       }
@@ -89,10 +179,28 @@
             "value": "Nový zápis do deníku v ${applicationName}"
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Tagebucheintrag in ${applicationName}"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "New journal entry in ${applicationName}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva entrada del diario en ${applicationName}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelle entrée de journal dans ${applicationName}"
           }
         }
       }
@@ -105,10 +213,28 @@
             "value": "Nová poznámka v ${applicationName}"
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Notiz in ${applicationName}"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "New note in ${applicationName}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva nota en ${applicationName}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelle note dans ${applicationName}"
           }
         }
       }
@@ -121,10 +247,28 @@
             "value": "Otevři poznámku v ${applicationName}"
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne eine Notiz in ${applicationName}"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Open a note in ${applicationName}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre una nota en ${applicationName}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir une note dans ${applicationName}"
           }
         }
       }
@@ -137,10 +281,28 @@
             "value": "Otevři dnešní poznámku v ${applicationName}"
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne die Notiz von heute in ${applicationName}"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Open today’s note in ${applicationName}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre la nota de hoy en ${applicationName}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir la note du jour dans ${applicationName}"
           }
         }
       }
@@ -153,10 +315,28 @@
             "value": "Dnešní úkoly v ${applicationName}"
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben für heute in ${applicationName}"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Tasks for today in ${applicationName}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tareas de hoy en ${applicationName}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tâches du jour dans ${applicationName}"
           }
         }
       }

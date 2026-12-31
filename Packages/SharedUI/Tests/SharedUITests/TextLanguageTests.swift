@@ -11,7 +11,7 @@ import VaultKit
     @Test func englishIsTheFallback() {
         #expect(TextLanguage(code: "cs-CZ") == .czech)
         #expect(TextLanguage(code: "cs_CZ") == .czech)
-        for code in ["en", "en-GB", "de", "ja-JP", "csb", "", nil] {
+        for code in ["en", "en-GB", "it", "ja-JP", "csb", "", nil] {
             #expect(TextLanguage(code: code) == .english, "\(code ?? "nil")")
         }
         #expect(TextLanguage.allCases.first == .english)
@@ -19,15 +19,15 @@ import VaultKit
 
     /// The order and the names of the language menu.
     @Test func languagesAreNamedInTheirOwnLanguage() {
-        #expect(TextLanguage.allCases.map(\.nativeName) == ["English", "Čeština"])
+        #expect(TextLanguage.allCases.map(\.nativeName) == ["English", "Čeština", "Deutsch", "Español", "Français"])
     }
 
-    /// A language with texts in the code and no translation in the catalogs: nothing offers or chooses it.
-    @Test(arguments: ["de", "es", "fr"]) func aPreparedLanguageIsNotALanguageOfTheApp(code: String) throws {
+    /// The app has every language with texts in the code, and typed dates are read in it.
+    @Test(arguments: ["de", "es", "fr"]) func aLanguageIsSwitchedOn(code: String) throws {
         let language = try #require(TextLanguage(rawValue: code))
-        let isSwitchedOn = TextLanguage.allCases.contains(language)
-        #expect(TextLanguage(code: code) == (isSwitchedOn ? language : .english))
-        #expect((NaturalDue.table(for: Locale(identifier: code)).language == code) == isSwitchedOn)
+        #expect(TextLanguage.allCases.contains(language))
+        #expect(TextLanguage(code: code + "-CH") == language)
+        #expect(NaturalDue.table(for: Locale(identifier: code)).language == code)
     }
 
     /// Names in a vault are Czech in Czech and English in every other language.

@@ -9,10 +9,28 @@
             "value": "Note62 používá fotoaparát k pořízení fotky nebo naskenování dokumentu, který přidáte do vaultu."
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 verwendet die Kamera, um ein Foto aufzunehmen oder ein Dokument zu scannen, das Sie zu Ihrem Vault hinzufügen."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Note62 uses the camera to take a photo or scan a document that you add to your vault."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 usa la cámara para tomar una foto o escanear un documento que añades a tu bóveda."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 utilise l’appareil photo pour prendre une photo ou numériser un document que vous ajoutez à votre coffre."
           }
         }
       }
@@ -25,10 +43,28 @@
             "value": "Odemkněte chráněné poznámky pomocí Face ID."
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperren Sie Ihre geschützten Notizen mit Face ID."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Unlock your protected notes with Face ID."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desbloquea tus notas protegidas con Face ID."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déverrouillez vos notes protégées avec Face ID."
           }
         }
       }
@@ -41,10 +77,28 @@
             "value": "Note62 se v místní síti připojuje k vašemu vlastnímu serveru, aby synchronizovalo váš vault."
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 verbindet sich im lokalen Netzwerk mit Ihrem eigenen Server, um Ihren Vault zu synchronisieren."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Note62 connects to your own server on the local network to synchronize your vault."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 se conecta a tu propio servidor en la red local para sincronizar tu bóveda."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 se connecte à votre propre serveur sur le réseau local pour synchroniser votre coffre."
           }
         }
       }
@@ -57,10 +111,28 @@
             "value": "Note62 při psaní zápisu do deníku zjistí polohu, aby k němu přidal název místa. Uloží se jen název, polohu dostane Apple, který ho vrátí."
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 liest Ihren Standort, wenn Sie einen Tagebucheintrag schreiben, um den Namen des Ortes hinzuzufügen. Nur der Name wird gesichert; der Standort geht an Apple, das den Namen zurückgibt."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Note62 reads your position when you write a journal entry, to add the name of the place. Only the name is saved; the position goes to Apple, which returns the name."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 consulta tu ubicación cuando escribes una entrada del diario para añadir el nombre del lugar. Solo se guarda el nombre; la ubicación se envía a Apple, que devuelve el nombre."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 lit votre position quand vous écrivez une entrée de journal, pour ajouter le nom du lieu. Seul le nom est enregistré ; la position est envoyée à Apple, qui renvoie le nom."
           }
         }
       }
@@ -73,10 +145,28 @@
             "value": "Note62 používá mikrofon k nahrání hlasové poznámky, kterou uložíte do vaultu."
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 verwendet das Mikrofon, um eine Sprachnotiz aufzunehmen, die Sie in Ihrem Vault sichern."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Note62 uses the microphone to record a voice note that you save to your vault."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 usa el micrófono para grabar una nota de voz que guardas en tu bóveda."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 utilise le micro pour enregistrer une note vocale que vous ajoutez à votre coffre."
           }
         }
       }
@@ -89,10 +179,28 @@
             "value": "Note62 přepisuje vaše hlasové poznámky na text přímo v zařízení. Zvuk se nikam neodesílá."
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 wandelt Ihre Sprachnotizen auf diesem Gerät in Text um. Der Ton wird nie versendet."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Note62 turns your voice notes into text on this device. The audio is never sent anywhere."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 convierte tus notas de voz en texto en este dispositivo. El audio nunca se envía a ningún sitio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 convertit vos notes vocales en texte sur cet appareil. Le son n’est jamais envoyé nulle part."
           }
         }
       }

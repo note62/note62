@@ -17,7 +17,7 @@ public enum TextLanguage: String, CaseIterable, Sendable {
 
     /// The languages of the app, in the order of the language menu. The others have their texts in the code, but
     /// nothing offers or chooses them until they are here (docs/24).
-    public static let allCases: [TextLanguage] = [.english, .czech]
+    public static let allCases: [TextLanguage] = [.english, .czech, .german, .spanish, .french]
 
     /// The language of a localization or a BCP 47 tag (`cs`, `cs-CZ`); English for one the app does not have.
     public init(code: String?) {
