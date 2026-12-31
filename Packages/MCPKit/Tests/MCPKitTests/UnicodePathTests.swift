@@ -2,11 +2,11 @@ import Foundation
 import IndexKit
 import Testing
 
+@testable import MCPKit
+
 #if canImport(Glibc)
 import Glibc
 #endif
-
-@testable import MCPKit
 
 /// One name written in the two Unicode forms (`é` as one code point or as `e` with a combining accent). A volume like
 /// the ones of Linux keeps them as two files, so a tool has to look for the file that is there and must never make a

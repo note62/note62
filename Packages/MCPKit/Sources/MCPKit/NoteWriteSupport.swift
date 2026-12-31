@@ -358,7 +358,8 @@ struct WritePolicy: Sendable {
     static let protectedMessage =
         "This folder is protected with a password. Agents cannot create, change or move notes in it or out of it."
 
-    /// A note path given by the caller: relative, with `.md`, safe names, below the depth limit.
+    /// A note path given by the caller: relative, with `.md`, safe names, below the depth limit. What is in the vault in
+    /// the other Unicode form is meant by it (``Vault/existingSpelling(of:)``): the path is returned as the disk has it.
     func notePath(_ argument: String, role: String = "path") throws -> String {
         guard !argument.isEmpty, !argument.hasPrefix("/"), !argument.contains("\\") else {
             throw ToolError("Invalid \(role): use a vault-relative path such as 'Projects/Plan.md'.")
@@ -374,10 +375,11 @@ struct WritePolicy: Sendable {
         guard path.lowercased().hasSuffix(".md"), !NoteAccess.isLocked(path), parts[parts.count - 1].count > 3 else {
             throw ToolError("Invalid \(role): a note is a Markdown file whose name ends with '.md'.")
         }
-        return path
+        return vault.existingSpelling(of: path)
     }
 
     /// The path of a file that is not a note (an attachment, a diagram): relative, safe names, below the depth limit.
+    /// Returned as the disk spells it, like ``notePath(_:role:)``.
     /// A locked (encrypted) file and a note are not accepted here.
     func filePath(_ argument: String, role: String = "path") throws -> String {
         guard !argument.isEmpty, !argument.hasPrefix("/"), !argument.contains("\\") else {
@@ -390,7 +392,7 @@ struct WritePolicy: Sendable {
         for part in parts {
             try Self.checkName(part, role: role)
         }
-        return parts.joined(separator: "/")
+        return vault.existingSpelling(of: parts.joined(separator: "/"))
     }
 
     /// One name: no control characters, no `:` (it becomes `/` in Finder) or `\`, no reserved prefix, not too long,
