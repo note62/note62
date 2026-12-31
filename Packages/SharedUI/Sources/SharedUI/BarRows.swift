@@ -7,12 +7,17 @@ public struct FlowRows: Layout {
     private let spacing: CGFloat
     private let rowSpacing: CGFloat
     private let isCentered: Bool
+    private let isLastAtEnd: Bool
 
     /// `isCentered` puts the views of a row on its middle line, as a stack does; otherwise they start at its top.
-    public init(spacing: CGFloat, rowSpacing: CGFloat? = nil, isCentered: Bool = false) {
+    /// `isLastAtEnd` puts the last view at the right end while everything fits into one row.
+    public init(
+        spacing: CGFloat, rowSpacing: CGFloat? = nil, isCentered: Bool = false, isLastAtEnd: Bool = false
+    ) {
         self.spacing = spacing
         self.rowSpacing = rowSpacing ?? spacing
         self.isCentered = isCentered
+        self.isLastAtEnd = isLastAtEnd
     }
 
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -44,6 +49,10 @@ public struct FlowRows: Layout {
                 rows.append([CGRect(origin: .zero, size: size)])
             }
             right = max(right, rows.last?.last?.maxX ?? 0)
+        }
+        if isLastAtEnd, rows.count == 1, width.isFinite, let last = rows[0].last {
+            rows[0][rows[0].count - 1].origin.x = width - last.width
+            right = width
         }
         var frames: [CGRect] = []
         var y: CGFloat = 0

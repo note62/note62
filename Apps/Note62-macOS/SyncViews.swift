@@ -178,6 +178,7 @@ struct SyncPopover: View {
                     Text("Compare the two versions of each note and choose which one to keep.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     Button("Resolve Conflicts…") {
                         showConflicts()
                         dismiss()

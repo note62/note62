@@ -65,12 +65,12 @@ struct QuickTaskView: View {
                 text = TagCompletion.completing(text, with: first)
                 return .handled
             }
-            HStack(spacing: 6) {
+            // The target goes under the chips when the row is too narrow for all of them (#1624).
+            FlowRows(spacing: 6, isCentered: true, isLastAtEnd: true) {
                 dueChip(draft)
                 priorityChip(draft)
                 recurrenceChip(draft)
                 tagsChip(draft)
-                Spacer(minLength: 4)
                 targetChip
             }
             // Only what there is to say takes space under the chips.
