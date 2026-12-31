@@ -49,7 +49,8 @@ func aThemeWithoutWindowTokensKeepsTheLookOfTheWindowBeforeThem(id: String, appe
         .diffRemovedBG: RGBA(hex: dark ? "#452323" : "#FDECEC"),
         .diffRemovedFG: RGBA(hex: dark ? "#FFA1A1" : "#9B1C1C"),
     ]
-    let windowTokens = ColorToken.allCases.filter(\.isWindowPart)
+    // The tokens of schema 2 have a test of their own (SchemaTwoTokenTests).
+    let windowTokens = ColorToken.allCases.filter { $0.isWindowPart && !$0.isSchema2 }
     #expect(Set(expected.keys) == Set(windowTokens), "a window token has no expectation")
     for token in windowTokens {
         #expect(colors[token].hex == expected[token]??.hex, "\(id) \(appearance) \(token.rawValue)")
