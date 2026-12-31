@@ -24,8 +24,8 @@ struct ProposalCard: View {
             footer
         }
         .pageSurface(in: Rectangle())
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))
+        .clipShape(chrome.rect(12))
+        .overlay(chrome.rect(12).strokeBorder(chrome.border))
         .accessibilityElement(children: .contain)
     }
 

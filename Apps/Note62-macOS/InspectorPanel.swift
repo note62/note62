@@ -128,7 +128,7 @@ private struct InspectorTabButton: View {
                 )
                 .frame(width: 28, height: 26)
                 .background(
-                    RoundedRectangle(cornerRadius: 6)
+                    chrome.rect(6)
                         .fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
                 )
                 .contentShape(Rectangle())

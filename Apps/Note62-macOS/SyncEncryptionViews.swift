@@ -364,7 +364,7 @@ struct RecoveryKeyWordsView: View {
                 }
             }
             .padding(10)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+            .background(.quaternary, in: chrome.rect(8))
             Button("Copy") { Self.copy(key.phrase) }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
         }

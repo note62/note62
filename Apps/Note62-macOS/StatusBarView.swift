@@ -461,7 +461,7 @@ struct StatusItemButton<Label: View>: View {
                 .opacity(isEnabled ? 1 : 0.5)
                 .padding(.horizontal, 5)
                 .frame(height: 20)
-                .background(RoundedRectangle(cornerRadius: 5).fill(hovering && isEnabled ? chrome.hover : .clear))
+                .background(chrome.rect(5).fill(hovering && isEnabled ? chrome.hover : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

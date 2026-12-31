@@ -79,11 +79,11 @@ private struct LaneView: View {
         .frame(width: 260)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(
-            RoundedRectangle(cornerRadius: 10)
+            chrome.rect(10)
                 .fill(isTargeted ? chrome.accent.opacity(0.12) : chrome.chrome)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
+            chrome.rect(10)
                 .strokeBorder(lane.isOverLimit ? chrome.danger.opacity(0.6) : (isTargeted ? chrome.accent : .clear))
         )
         .dropDestination(for: ViewDragItem.self) { items, _ in
@@ -128,13 +128,13 @@ private struct CardView: View {
         }
         .padding(10)
         .padding(.leading, showsStripe ? 3 : 0)
-        .background(chrome.background, in: RoundedRectangle(cornerRadius: 8))
+        .background(chrome.background, in: chrome.rect(8))
         .overlay(alignment: .leading) {
             if showsStripe { Rectangle().fill(chrome.accent).frame(width: 3) }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chrome.border))
-        .contentShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(chrome.rect(8))
+        .overlay(chrome.rect(8).strokeBorder(chrome.border))
+        .contentShape(chrome.rect(8))
         .help(card.line != nil ? TaskLineMarkdown.plain(card.title) : card.title)
         .accessibilityElement(children: .combine)
     }

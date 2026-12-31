@@ -16,8 +16,8 @@ private struct UndoToast: ViewModifier {
             .padding(.vertical, 8)
             // The card hugs its content, and the frame after it caps what the content is offered: a long name is
             // then cut in the middle and the buttons stay inside the card (and the window).
-            .background(chrome.chrome, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(chrome.border))
+            .background(chrome.chrome, in: chrome.rect(10))
+            .overlay(chrome.rect(10).strokeBorder(chrome.border))
             .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
             .frame(maxWidth: 560)
             .padding(.horizontal, 16)

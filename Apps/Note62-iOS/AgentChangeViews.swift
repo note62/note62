@@ -8,6 +8,7 @@ import SwiftUI
 struct AgentExternalChangesView: View {
     let paths: [String]
     let rescan: Bool
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -25,7 +26,7 @@ struct AgentExternalChangesView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.stateWarning.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+        .background(.stateWarning.opacity(0.1), in: palette.rect(10))
         .accessibilityElement(children: .combine)
     }
 }
@@ -34,6 +35,7 @@ struct AgentExternalChangesView: View {
 /// overwritten.
 struct AgentRemoteConflictsView: View {
     let conflicts: [AgentRemoteConflict]
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -64,7 +66,7 @@ struct AgentRemoteConflictsView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.stateWarning.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+        .background(.stateWarning.opacity(0.1), in: palette.rect(10))
         .accessibilityElement(children: .combine)
     }
 }

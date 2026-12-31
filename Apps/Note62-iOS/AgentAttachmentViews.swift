@@ -147,6 +147,7 @@ private struct AgentAttachmentChip: View {
     let preview: Data?
     let removeLabel: LocalizedStringKey
     let remove: () -> Void
+    @Environment(\.themePalette) private var palette
 
     @State private var picture: UIImage?
 
@@ -160,7 +161,7 @@ private struct AgentAttachmentChip: View {
                 }
             }
             .frame(width: 40, height: 40)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(palette.rect(8))
             .accessibilityHidden(true)
             VStack(alignment: .leading) {
                 Text(name).font(.caption.weight(.semibold)).lineLimitForTextSize().truncationMode(.middle)
@@ -173,7 +174,7 @@ private struct AgentAttachmentChip: View {
         }
         .padding(.leading, 4)
         .frame(maxWidth: 260)
-        .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        .background(.tint.opacity(0.12), in: palette.rect(10))
         .task {
             // A small picture is made once: the composer is redrawn often and the image can be megabytes.
             guard let preview, picture == nil else { return }

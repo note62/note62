@@ -78,7 +78,7 @@ struct PlaceBar: View {
             // Inside the item, which keeps its height and stays a target as a whole.
             .background {
                 if place == active, let tile = colors.tile {
-                    RoundedRectangle(cornerRadius: 8).fill(tile).padding(.horizontal, 2).padding(.vertical, 3)
+                    palette.rect(8).fill(tile).padding(.horizontal, 2).padding(.vertical, 3)
                 }
             }
             .contentShape(Rectangle())

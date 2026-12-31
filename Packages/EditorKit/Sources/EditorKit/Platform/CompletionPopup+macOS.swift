@@ -7,6 +7,7 @@ import ThemeKit
 
 private struct CompletionList: View {
     let model: CompletionPopupModel
+    var corners = ThemeStyle.Corners.standard
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -31,8 +32,8 @@ private struct CompletionList: View {
             .onChange(of: model.selected) { proxy.scrollTo(model.selected) }
         }
         .background(Color(nsColor: .windowBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: .separatorColor)))
+        .clipShape(corners.rect(8))
+        .overlay(corners.rect(8).stroke(Color(nsColor: .separatorColor)))
         .accessibilityElement(children: .contain)
     }
 
@@ -78,7 +79,7 @@ private struct CompletionList: View {
         }
         .padding(.horizontal, 6)
         .frame(height: 24)
-        .background(isSelected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+        .background(isSelected ? Color.accentColor : Color.clear, in: corners.rect(5))
         .contentShape(Rectangle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -89,6 +90,10 @@ private struct CompletionList: View {
 final class CompletionPopupView: NSView, EditorFloatingPanel {
     let model = CompletionPopupModel()
     private let host: NSHostingView<CompletionList>
+    /// The radii of the theme of the editor.
+    var corners = ThemeStyle.Corners.standard {
+        didSet { if corners != oldValue { host.rootView.corners = corners } }
+    }
     static let rowHeight: CGFloat = 24
     static let visibleRows = 8
     /// The height of the line between two groups (the line and the space around it).

@@ -123,6 +123,44 @@ import VaultKit
         withExtendedLifetime(buffer) {}
     }
 
+    /// Lock is done when the entry, its tab and the content of the journal are gone, not a moment later (#1674).
+    @Test func lockingWaitsForTheOpenEntry() async throws {
+        // Which of the two removals of the entry is first changes from run to run.
+        for _ in 0..<20 {
+            let journal = try await JournalFixture(clock: TestClock(), lockAfter: 0)
+            let session = journal.session
+            defer { session.stop() }
+            session.openJournal(containing: entry)
+            let buffer = try await empty(entry, in: session)
+            #expect(await session.leaveAndCloseJournal(containing: "Trip"))
+            #expect(!journal.folder.exists(entry) && session.tabShowing(entry) == nil)
+            #expect(session.items.entriesBeingLeft.isEmpty && !session.canRead(JournalFixture.other))
+            withExtendedLifetime(buffer) {}
+        }
+    }
+
+    /// The entry was left a moment before Lock: the journal must not close over it, or it would stay there empty.
+    @Test(arguments: [0, 60], [false, true])
+    func lockingWaitsForAnEntryLeftBefore(lockAfter: Int, fromAnotherWindow: Bool) async throws {
+        let journal = try await JournalFixture(clock: TestClock(), lockAfter: lockAfter)
+        let session = journal.session
+        defer { session.stop() }
+        let second = try await journal.secondWindow()
+        defer { second.stop() }
+        await journal.show("Public.md")
+        let publicTab = try #require(session.activeTabID)
+        session.keepTab(publicTab)
+        session.openJournal(containing: entry)
+        let buffer = try await empty(entry, in: session)
+        session.activateTab(publicTab)
+        #expect(!session.items.entriesBeingLeft.isEmpty)
+        let locking = fromAnotherWindow ? second : session
+        #expect(await locking.leaveAndCloseJournal(containing: "Trip"))
+        #expect(!journal.folder.exists(entry) && session.tabShowing(entry) == nil)
+        #expect(journal.folder.exists(JournalFixture.other) && !session.canRead(JournalFixture.other))
+        withExtendedLifetime(buffer) {}
+    }
+
     /// On the iPhone the note stays in the editor behind a list: only an entry without text is closed there.
     @Test func behindAListOnlyAnEmptiedEntryIsClosed() async throws {
         let folder = try TempFolder()
