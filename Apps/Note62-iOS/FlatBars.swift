@@ -185,6 +185,8 @@ private struct FlatTitle: View {
             .multilineTextAlignment(.center)
             .lineLimit(2)
             .minimumScaleFactor(0.7)
+            // The bar would give it the height of one line, so the second one would have no room.
+            .frame(height: 36)
             .accessibilityAddTraits(.isHeader)
     }
 }
