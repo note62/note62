@@ -187,6 +187,13 @@ import VaultKit
         #expect(en["other"] == "%lld characters")
     }
 
+    /// The Czech texts about the images and files of a message are written for two to four of them ("nejvýše 4
+    /// obrázky"). Another limit needs other words there.
+    @Test func theLimitsOfAMessageFitTheirCzechTexts() {
+        #expect((2...4).contains(AgentImage.maxCount))
+        #expect((2...4).contains(AgentFile.maxCount))
+    }
+
     @Test func theLimitsAreWrittenByTheFormatterNotTyped() {
         // 256 MiB: the binary style names it "256 MB", the count is not a typed constant.
         let message = VaultSession.tooLargeMessage()

@@ -131,13 +131,16 @@ struct RecurrenceEditorView: View {
 
     private func string(_ key: String) -> String { Bundle.module.localizedString(forKey: key, value: nil, table: nil) }
 
+    /// A word beside a number field in the form for the number.
+    private func word(_ key: String, _ count: Int) -> String { RecurrenceLabel.word(key, for: count) }
+
     var body: some View {
         if let draft = model.draft {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    label("recurrence.custom.every")
+                    label(text: word("recurrence.custom.every", draft.interval))
                     numberField(Binding(get: { model.intervalText }, set: { model.setIntervalText($0) }))
-                    unitMenu(draft.unit)
+                    unitMenu(draft)
                 }
                 if draft.unit == .week { weekdayRow(draft) }
                 HStack(spacing: 6) {
@@ -159,7 +162,7 @@ struct RecurrenceEditorView: View {
                         isOn: { $0 == draft.endKind }, toggle: { kind in model.editDraft { $0.endKind = kind } },
                         palette: palette)
                 }
-                endField(draft.endKind)
+                endField(draft)
             }
         }
         if let summary = model.recurrenceSummary, model.draft != nil {
@@ -177,8 +180,10 @@ struct RecurrenceEditorView: View {
         }
     }
 
-    private func label(_ key: String) -> some View {
-        Text(verbatim: string(key))
+    private func label(_ key: String) -> some View { label(text: string(key)) }
+
+    private func label(text: String) -> some View {
+        Text(verbatim: text)
             .font(.system(size: 12))
             .foregroundStyle(palette.muted)
             .frame(width: DateLabelColumn.width, alignment: .leading)
@@ -202,17 +207,17 @@ struct RecurrenceEditorView: View {
             .onSubmit { model.accept() }
     }
 
-    private func unitMenu(_ unit: TaskRecurrence.Unit) -> some View {
+    private func unitMenu(_ draft: RecurrenceDraft) -> some View {
         Menu {
             ForEach(TaskRecurrence.Unit.allCases, id: \.self) { choice in
                 Toggle(
-                    string("recurrence.custom.unit.\(choice.rawValue)"),
+                    word("recurrence.custom.unit.\(choice.rawValue)", draft.interval),
                     isOn: Binding(
-                        get: { unit == choice }, set: { if $0 { model.editDraft { $0.unit = choice } } }))
+                        get: { draft.unit == choice }, set: { if $0 { model.editDraft { $0.unit = choice } } }))
             }
         } label: {
             HStack(spacing: 5) {
-                Text(verbatim: string("recurrence.custom.unit.\(unit.rawValue)"))
+                Text(verbatim: word("recurrence.custom.unit.\(draft.unit.rawValue)", draft.interval))
                 AppIconView(.chevronDown, size: 9)
             }
         }
@@ -232,8 +237,8 @@ struct RecurrenceEditorView: View {
     }
 
     @ViewBuilder
-    private func endField(_ kind: RecurrenceDraft.EndKind) -> some View {
-        switch kind {
+    private func endField(_ draft: RecurrenceDraft) -> some View {
+        switch draft.endKind {
         case .never:
             EmptyView()
         case .onDate:
@@ -253,7 +258,7 @@ struct RecurrenceEditorView: View {
             HStack(spacing: 6) {
                 label("recurrence.custom.ends.count")
                 numberField(Binding(get: { model.countText }, set: { model.setCountText($0) }))
-                Text(verbatim: string("recurrence.custom.times"))
+                Text(verbatim: word("recurrence.custom.times", draft.endCount))
                     .font(.system(size: 12))
                     .foregroundStyle(palette.muted)
             }

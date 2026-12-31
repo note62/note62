@@ -4623,15 +4623,51 @@
     "%lld files over the size limit were left out. They are only at the old place: do not delete the old data before you have saved them.": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Souborů nad limit velikosti vynecháno: %lld. Jsou jen na původním místě: nemažte stará data, dokud si je neuložíte."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld soubor nad limit velikosti byl vynechán. Je jen na původním místě: nemažte tam stará data, dokud si ho neuložíte."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld soubory nad limit velikosti byly vynechány. Jsou jen na původním místě: nemažte tam stará data, dokud si je neuložíte."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld souboru nad limit velikosti bylo vynecháno. Jsou jen na původním místě: nemažte tam stará data, dokud si je neuložíte."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld souborů nad limit velikosti bylo vynecháno. Jsou jen na původním místě: nemažte tam stará data, dokud si je neuložíte."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld files over the size limit were left out. They are only at the old place: do not delete the old data before you have saved them."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file over the size limit was left out. It is only at the old place: do not delete the old data before you have saved it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files over the size limit were left out. They are only at the old place: do not delete the old data before you have saved them."
+                }
+              }
+            }
           }
         }
       }
@@ -4639,15 +4675,51 @@
     "%lld files were uploaded and checked. This Mac now synchronizes with the new place.": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nahráno a ověřeno souborů: %lld. Tento Mac se nyní synchronizuje s novým místem."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld soubor byl nahrán a ověřen. Tento Mac se nyní synchronizuje s novým místem."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld soubory byly nahrány a ověřeny. Tento Mac se nyní synchronizuje s novým místem."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld souboru bylo nahráno a ověřeno. Tento Mac se nyní synchronizuje s novým místem."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld souborů bylo nahráno a ověřeno. Tento Mac se nyní synchronizuje s novým místem."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld files were uploaded and checked. This Mac now synchronizes with the new place."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file was uploaded and checked. This Mac now synchronizes with the new place."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files were uploaded and checked. This Mac now synchronizes with the new place."
+                }
+              }
+            }
           }
         }
       }
@@ -4707,15 +4779,51 @@
     "%lld objects could not be removed from the new place. Delete them there yourself.": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Z nového místa se nepodařilo odstranit objektů: %lld. Smažte je tam sami."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Z nového místa se nepodařilo odstranit %lld objekt. Smažte ho tam sami."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Z nového místa se nepodařilo odstranit %lld objekty. Smažte je tam sami."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Z nového místa se nepodařilo odstranit %lld objektu. Smažte je tam sami."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Z nového místa se nepodařilo odstranit %lld objektů. Smažte je tam sami."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld objects could not be removed from the new place. Delete them there yourself."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld object could not be removed from the new place. Delete it there yourself."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld objects could not be removed from the new place. Delete them there yourself."
+                }
+              }
+            }
           }
         }
       }
@@ -4853,7 +4961,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zpráva může obsahovat nejvýše %lld obrázků."
+            "value": "Ve zprávě mohou být nejvýše %lld obrázky."
           }
         },
         "en": {
@@ -8563,15 +8671,51 @@
     "Delete all %lld items permanently?": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Smazat natrvalo všechny položky (%lld)?"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Smazat natrvalo %lld položku?"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Smazat natrvalo všechny %lld položky?"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Smazat natrvalo %lld položky?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Smazat natrvalo všech %lld položek?"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete all %lld items permanently?"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete %lld item permanently?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete all %lld items permanently?"
+                }
+              }
+            }
           }
         }
       }
@@ -10809,13 +10953,69 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Počet poznámek, které se nepodařilo zpracovat: %lld. První: %@"
+            "value": "%#@notes@ První: %2$@"
+          },
+          "substitutions": {
+            "notes": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg poznámku se nepodařilo zpracovat."
+                    }
+                  },
+                  "few": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg poznámky se nepodařilo zpracovat."
+                    }
+                  },
+                  "many": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg poznámky se nepodařilo zpracovat."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg poznámek se nepodařilo zpracovat."
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld notes could not be processed. First: %@"
+            "value": "%#@notes@ First: %2$@"
+          },
+          "substitutions": {
+            "notes": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg note could not be processed."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg notes could not be processed."
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -17575,15 +17775,51 @@
     "… and %lld more": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "… a dalších %lld"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "… a další %lld"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "… a další %lld"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "… a dalšího %lld"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "… a dalších %lld"
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "… and %lld more"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "… and %lld more"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "… and %lld more"
+                }
+              }
+            }
           }
         }
       }
@@ -31733,7 +31969,7 @@
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zpráva může obsahovat nejvýše %lld obrázků a %lld souborů."
+            "value": "Ve zprávě mohou být nejvýše %lld obrázky a %lld soubory."
           }
         },
         "en": {
@@ -34235,15 +34471,51 @@
     "Light: %lld color pairs are below the contrast AA (4.5 : 1).": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Světlý vzhled: dvojic barev pod kontrastem AA (4,5 : 1): %lld."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Světlý vzhled: %lld dvojice barev je pod kontrastem AA (4,5 : 1)."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Světlý vzhled: %lld dvojice barev jsou pod kontrastem AA (4,5 : 1)."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Světlý vzhled: %lld dvojice barev je pod kontrastem AA (4,5 : 1)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Světlý vzhled: %lld dvojic barev je pod kontrastem AA (4,5 : 1)."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Light: %lld color pairs are below the contrast AA (4.5 : 1)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Light: %lld color pair is below the contrast AA (4.5 : 1)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Light: %lld color pairs are below the contrast AA (4.5 : 1)."
+                }
+              }
+            }
           }
         }
       }
@@ -34251,15 +34523,51 @@
     "Dark: %lld color pairs are below the contrast AA (4.5 : 1).": {
       "localizations": {
         "cs": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tmavý vzhled: dvojic barev pod kontrastem AA (4,5 : 1): %lld."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tmavý vzhled: %lld dvojice barev je pod kontrastem AA (4,5 : 1)."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tmavý vzhled: %lld dvojice barev jsou pod kontrastem AA (4,5 : 1)."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tmavý vzhled: %lld dvojice barev je pod kontrastem AA (4,5 : 1)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tmavý vzhled: %lld dvojic barev je pod kontrastem AA (4,5 : 1)."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dark: %lld color pairs are below the contrast AA (4.5 : 1)."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Dark: %lld color pair is below the contrast AA (4.5 : 1)."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Dark: %lld color pairs are below the contrast AA (4.5 : 1)."
+                }
+              }
+            }
           }
         }
       }

@@ -127,6 +127,16 @@ class LanguagesTests(unittest.TestCase):
         strings = {"NSCameraUsageDescription": entry(czech=False), "ok": entry()}
         self.assertEqual(check.entry_problems("C", strings), ["C: no translation (cs): 'NSCameraUsageDescription'"])
 
+    def test_a_number_with_a_plural_noun_needs_plural_forms(self):
+        def english(text):
+            return {"localizations": {"en": {"stringUnit": {"value": text}}}}
+
+        plural = {"localizations": {"en": {"variations": {"plural": {}}}}}
+        strings = {"%lld files were sent": {}, "own.key": english("Sent %1$lld large files"), "%lld notes": plural,
+                   "%lld× a week": {}, "Files: %lld": {}, "%lld of %lld done": {}, "After %lld minutes": {}}
+        self.assertEqual([problem.rpartition(": ")[2] for problem in check.plural_problems("C", strings)],
+                         ["'%lld files were sent'", "'own.key'"])
+
     def test_the_catalogs_and_tables_of_the_repository_are_found(self):
         self.assertIn("Apps/Note62-iOS/InfoPlist.xcstrings", check.app_catalogs())
         tables = check.tables(os.path.join(check.ROOT, "Packages/PreviewKit"))
