@@ -71,7 +71,7 @@ import ThemeKit
                 let active = ActiveTheme(theme: theme, appearance: appearance, accent: nil, options: [:])
                 let palettes = WindowPalettes(app: active, surface: active)
                 #expect(palettes.page == palettes.frame)
-                // The active tab may paint its own background (the card of the Modern theme), so it is compared to the
+                // The active tab may paint its own background (the card of Berlin), so it is compared to the
                 // frame scoped to the tab, not to the bare frame: what the content is does not matter here.
                 let tab = palettes.frame.scoped(to: .activeTab, over: palettes.frame)
                 for content in [ColumnContent.note, .tasks, .view, .attachment] {

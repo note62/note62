@@ -7,7 +7,7 @@ import ThemeKit
 
 /// #1036: the agent dots (header, avatar), the context chip and the Send button must all be the accent in the agent
 /// panel (the inspector, and the composer surface in it), in every built-in theme. A user accent that does not read on
-/// the chrome of the inspector (a purple on the dark chrome of Modern) is moved to a readable shade of its hue, it does
+/// the chrome of the inspector (a purple on the dark chrome of Berlin) is moved to a readable shade of its hue, it does
 /// not turn grey.
 @Suite struct AgentAccentConsistencyTests {
     /// The accents the user may choose: dark, bright, pale and near black.

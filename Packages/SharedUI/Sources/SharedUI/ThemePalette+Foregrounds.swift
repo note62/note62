@@ -328,7 +328,7 @@ extension ThemePalette {
         return fallback
     }
 
-    /// A `tree.icon` that is the accent (the Modern theme, #1106) stays readable on the sidebar, also when the theme
+    /// A `tree.icon` that is the accent (Berlin, #1106) stays readable on the sidebar, also when the theme
     /// does not color it: the same hue, darkened or lightened until it holds on the row at rest and under the pointer.
     mutating func keepAccentTreeIconReadable(in area: Area) {
         let token = resolved[.treeIcon]

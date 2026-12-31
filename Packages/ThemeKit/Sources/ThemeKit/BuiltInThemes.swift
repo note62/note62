@@ -17,14 +17,16 @@ extension Theme {
     /// For accessibility: black and white with strong colors (AAA contrast for text).
     public static let highContrast: Theme = builtIn(BuiltInThemeSources.highContrast)
 
-    /// Modern (id `studio`): a gray frame around a prominent page, white headings, light blue links and tags without a
+    /// Berlin (id `studio`): a gray frame around a prominent page, white headings, light blue links and tags without a
     /// chip, a blue status bar.
     public static let studio: Theme = builtIn(BuiltInThemeSources.studio)
 
     /// A calm neutral window with a sidebar that goes from turquoise at the top to blue at the bottom.
     public static let ocean: Theme = builtIn(BuiltInThemeSources.ocean)
 
-    /// The built-in themes: Výchozí (Default), Papír, Vysoký kontrast, Moderní (Modern), Ocean.
+    /// The built-in themes: Default, Kyoto (id `paper`), High contrast, Berlin (id `studio`), Lisbon (id `ocean`).
+    /// All but Default and High contrast have the name of a city, the same in every language (#1676). The ids stay,
+    /// so the chosen theme stays chosen.
     public static let builtIn: [Theme] = [note62, paper, highContrast, studio, ocean]
 
     static func builtIn(_ source: String) -> Theme {
@@ -47,7 +49,7 @@ extension Theme {
     }
 
     /// What the built-in themes decide themselves (docs/14); the values the themes had as options before: the
-    /// chrome is not tinted. No theme draws a rule under H1 and H2. The look of callouts: Studio draws the stripe
+    /// chrome is not tinted. No theme draws a rule under H1 and H2. The look of callouts: Berlin draws the stripe
     /// (`--n62-opt-callout-stripe: 1`), the others the frame (the variable is not set, the preview takes 0).
     private static let builtInFixedVariables: [String: [String]] = [
         "note62": ["--n62-opt-tinted-chrome: 0;", "--n62-opt-chrome-amount: 0.1;"],
@@ -154,7 +156,7 @@ enum BuiltInThemeSources {
     static let paper = #"""
         {
           "id": "paper",
-          "name": "Paper",
+          "name": "Kyoto",
           "version": "1.0.0",
           "author": "Note62",
           "appearances": ["light", "dark"],
@@ -287,7 +289,7 @@ enum BuiltInThemeSources {
     static let studio = #"""
         {
           "id": "studio",
-          "name": "Modern",
+          "name": "Berlin",
           "version": "1.0.0",
           "author": "Note62",
           "appearances": ["light", "dark"],
@@ -375,7 +377,7 @@ enum BuiltInThemeSources {
     static let ocean = #"""
         {
           "id": "ocean",
-          "name": "Ocean",
+          "name": "Lisbon",
           "version": "1.0.0",
           "author": "Note62",
           "appearances": ["light", "dark"],
