@@ -50,7 +50,7 @@ private struct IndexDiagnosticsPane: View {
             }
             result
         }
-        .padding(.vertical, 4)
+        .safeAreaPadding(.vertical, 4)
     }
 
     @ViewBuilder private var intro: some View {

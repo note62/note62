@@ -49,7 +49,8 @@ extension Theme {
         Theme(
             id: id, name: name, version: version, author: author, appearances: appearances, fonts: fonts,
             options: options, tokens: tokens, resolved: resolvedTokens, style: style,
-            nameKey: "theme.name." + id, fixedVariables: Self.builtInFixedVariables[id] ?? [])
+            nameKey: "theme.name." + id, fixedVariables: Self.builtInFixedVariables[id] ?? [],
+            schemaVersion: schemaVersion)
     }
 
     /// What the built-in themes decide themselves (docs/14); the values the themes had as options before: the

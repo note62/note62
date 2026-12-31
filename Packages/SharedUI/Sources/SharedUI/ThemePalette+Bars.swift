@@ -14,8 +14,10 @@ extension ThemePalette {
     /// the gradient: the one of the date sheet.
     public var paintedBarColorScheme: ColorScheme { Self.colorScheme(on: scoped(to: .toolbar).base) }
 
-    private static func colorScheme(on bar: RGBA) -> ColorScheme {
-        worstRatio(.white, on: [bar]) > worstRatio(.black, on: [bar]) ? .dark : .light
+    static func colorScheme(on bar: RGBA) -> ColorScheme { colorScheme(on: [bar]) }
+
+    static func colorScheme(on grounds: [RGBA]) -> ColorScheme {
+        worstRatio(.white, on: grounds) > worstRatio(.black, on: grounds) ? .dark : .light
     }
 
     /// The colors of the bottom bar of the iPhone (`bottomBar.*`).
