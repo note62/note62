@@ -359,7 +359,7 @@
   "Starting tests the connection first. The first run uploads the vault and downloads what is on the server.": "Al empezar, primero se prueba la conexión. La primera sincronización sube la bóveda y descarga lo que hay en el servidor.",
   "Status": "Estado",
   "Stored in the Keychain": "Guardado en el Llavero",
-  "Structure block outdated hint": "Las funciones de las carpetas han cambiado desde que se escribió el bloque “Vault structure” en AGENTS.md. El botón vuelve a escribir el bloque según las nuevas funciones; el texto de fuera del bloque se queda. No se escribe nada de forma automática.",
+  "Structure block outdated hint": "Las funciones de las carpetas han cambiado desde que se escribió el bloque “Estructura de la bóveda” en AGENTS.md. El botón vuelve a escribir el bloque según las nuevas funciones; el texto de fuera del bloque se queda. No se escribe nada de forma automática.",
   "Switch your other devices to the new address and the password. Until then they must not synchronize with the old place: their changes would not reach the new one.": "Configura en tus demás dispositivos la nueva dirección y la contraseña. Hasta entonces no deben sincronizarse con la ubicación anterior: sus cambios no llegarían a la nueva.",
   "Switch your other devices to the new address. Until then they must not synchronize with the old place: their changes would not reach the new one.": "Configura en tus demás dispositivos la nueva dirección. Hasta entonces no deben sincronizarse con la ubicación anterior: sus cambios no llegarían a la nueva.",
   "Switching to the new place…": "Cambiando a la nueva ubicación…",
