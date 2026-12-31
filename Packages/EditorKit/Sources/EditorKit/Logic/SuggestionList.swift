@@ -1,7 +1,6 @@
 import Foundation
 import IconKit
 import Observation
-import ThemeKit
 
 // What the list of suggestions shows and where it sits, shared by the Mac and iOS editors (docs/03).
 
@@ -11,8 +10,6 @@ import ThemeKit
 final class CompletionPopupModel {
     var suggestions: [LinkSuggestion] = []
     var selected = 0
-    /// The radii of the theme of the editor.
-    var corners = ThemeStyle.Corners.standard
     @ObservationIgnored var onAccept: (Int) -> Void = { _ in }
 
     /// The rows a thin line is drawn above (the groups of the slash menu). A line is not a row: the selection and

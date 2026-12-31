@@ -131,7 +131,7 @@ extension EditorController {
             textView.addSubview(view)
             popup = view
         }
-        view.model.corners = core.style.tokens.style.corners
+        view.corners = core.style.tokens.style.corners
         view.model.show(suggestions, keepingSelection: badgeSpan == nil && calloutSpan == nil)
         let height = view.height
         let width: CGFloat = 340
