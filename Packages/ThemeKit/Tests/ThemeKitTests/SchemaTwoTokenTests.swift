@@ -220,3 +220,24 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
     #expect(ColorToken.stateDanger.fixedColor(for: .dark)?.hex == "#F06A5C")
     #expect(ColorToken.stateSuccess.fixedColor(for: .dark) == nil)
 }
+
+/// The buttons made from the tokens alone get the same protection as the ones made from the palette of the window.
+@Test func theButtonsOfTheTokensAreReadable() throws {
+    func tokens(_ light: String) throws -> ResolvedTokens { try #require(try theme(light: light).resolved(.light)) }
+    let pale = try tokens(##""prominent": {"bg": "#FFC98F", "fg": "#FFFFFF"}"##)
+    #expect(AppButtonColors.prominentLabel(pale) == .black)
+    let good = try tokens(##""prominent": {"bg": "#FFC98F", "fg": "#12302D"}"##)
+    #expect(AppButtonColors.prominentLabel(good).hex == "#12302D")
+    // A translucent fill is measured as it is drawn on the page.
+    let translucent = try tokens(##""background": "#FFFFFF", "prominent": {"bg": "#00000020", "fg": "#FFFFFF"}"##)
+    #expect(AppButtonColors.prominentLabel(translucent) == .black)
+    for theme in Theme.builtIn {
+        for appearance in Appearance.allCases {
+            #expect(AppButtonColors.prominentLabel(try #require(theme.resolved(appearance))) == .white)
+        }
+    }
+    let dark = try tokens(##""text": "#111111", "control": {"bg": "#222222"}"##)
+    #expect(AppButtonColors.softFill(dark) == dark[.text].withAlpha(0.08))
+    let light = try tokens(##""text": "#111111", "control": {"bg": "#EEEEEE"}"##)
+    #expect(AppButtonColors.softFill(light).hex == "#EEEEEE")
+}

@@ -44,10 +44,27 @@ public struct AppButtonColors: Sendable {
             text: text, muted: tokens[.textMuted].color, accent: tokens[.accent].color,
             accentText: tokens[.dateFG].color, accentSoft: tokens[.dateBG].color, border: tokens[.border].color,
             hover: text.opacity(0.06), accentFill: tokens[.prominentBG].color,
-            // Without a prominent color of the theme the label stays white, as it always was here.
-            onAccentFill: tokens.sets(.prominentBG) || tokens.sets(.prominentFG)
-                ? tokens[.prominentFG].color : .white,
-            soft: tokens.style.button == .soft ? tokens[.controlBG].color : nil)
+            onAccentFill: Self.prominentLabel(tokens).color,
+            soft: tokens.style.button == .soft ? Self.softFill(tokens).color : nil)
+    }
+
+    /// The label of the primary button: the one of the theme when it reads on the fill as it is drawn on the page, else
+    /// black or white, whichever reads better.
+    static func prominentLabel(_ tokens: ResolvedTokens) -> RGBA {
+        // Without a prominent color of the theme the label stays white, as it always was here.
+        guard tokens.sets(.prominentBG) || tokens.sets(.prominentFG) else { return .white }
+        let fill = tokens[.prominentBG].composited(over: tokens[.background].withAlpha(1))
+        func ratio(_ label: RGBA) -> Double { Contrast.ratio(label.composited(over: fill), fill) }
+        let own = tokens[.prominentFG]
+        if ratio(own) >= Contrast.aaNormalText { return own }
+        return ratio(.white) >= ratio(.black) ? .white : .black
+    }
+
+    /// The fill of a soft button: `control.bg` when the text reads on it, else a tint of the text.
+    static func softFill(_ tokens: ResolvedTokens) -> RGBA {
+        let fill = tokens[.controlBG].composited(over: tokens[.background].withAlpha(1))
+        let reads = Contrast.ratio(tokens[.text].composited(over: fill), fill) >= Contrast.aaNormalText
+        return reads ? tokens[.controlBG] : tokens[.text].withAlpha(0.08)
     }
 }
 
