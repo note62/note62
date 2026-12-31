@@ -19,7 +19,7 @@ struct ThemeCornersTests {
             {"schemaVersion": 2, "id": "test", "name": "Test", "version": "1.0.0", "appearances": ["light"],
              "tokens": {"light": {}}, "style": {"corners": "\(corners.rawValue)", "chips": "\(chips)"}}
             """
-        return try ThemeParser.parse(Data(json.utf8), base: .note62, latest: Theme.builtInSchemaVersion)
+        return try ThemeParser.parse(Data(json.utf8), base: .note62)
     }
 
     /// What a shape draws, its kind of corners included.

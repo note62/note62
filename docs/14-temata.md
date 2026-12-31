@@ -57,7 +57,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 ### Upřesnění formátu (ThemeKit)
 
-- **Verze schématu:** volitelný klíč `"schemaVersion": 1` (bez něj platí 1; rozhodnuto). Novější verzi starší aplikace odmítne s vysvětlením. Verzi 2 (klíč `style`, viz [níže](#measures-and-shapes-style-schema-2), a [nové tokeny](#new-color-tokens-schema-2)) zatím čtou jen vestavěná témata. `version` je verze samotného tématu (`1`, `1.2` nebo `1.2.3`).
+- **Verze schématu:** volitelný klíč `"schemaVersion": 1` (bez něj platí 1; rozhodnuto). Novější verzi starší aplikace odmítne s vysvětlením. Verze 2 přidává klíč `style` ([níže](#measures-and-shapes-style-schema-2)) a [nové tokeny](#new-color-tokens-schema-2); smí ji mít i importované téma ([pravidla](#schema-2-in-an-imported-theme-1654), [přehled všech klíčů a příklad](#every-key-of-themejson)). `version` je verze samotného tématu (`1`, `1.2` nebo `1.2.3`).
 - **`id`:** malá písmena, číslice a jednotlivé pomlčky, nejvýše 64 znaků; shoduje se s názvem složky tématu. `appearances` je povinné (`light`, `dark` nebo obojí); `tokens` smí obsahovat jen deklarované vzhledy.
 - **Tokeny:** pevná sada, neznámý klíč je chyba (s cestou, např. `tokens.dark.tag.bg`). Názvy `syntax.*` odpovídají druhům tokenů `MarkdownKit`: `marker` (`syntaxMarker`, `headingMarker`, `listMarker`, …), `emphasis`, `strong`, `strikethrough`, `code` (`inlineCode`, `codeBlock`), `codeLanguage`, `link` (odkazy, wikilinky, URL), `linkTarget`, `quote`, `callout`, `math`, `comment`, `frontmatter`, `frontmatterKey`, `priority`, `blockId` (`blockID`; token se jmenuje `syntax.blockId`, rozhodnuto). Zdroj diagramů (Mermaid, PlantUML, Graphviz; [03](03-editor.md)) barví `keyword` (druh diagramu, příkazy, direktivy), `operator` (šipky a hrany), `string` (texty a popisky) a `number`, komentáře mají `comment`; vestavěná témata mají hodnoty pro světlý i tmavý vzhled s kontrastem AA na pozadí, téma bez nich převezme hodnoty výchozího tématu. Čipy mají vlastní skupiny `tag`, `date`, `badge`, `highlight` (`fg`, `bg`, u `highlight` navíc `bold`), dále `code.bg` a `quote.bar`. Čísla řádků v editoru mají skupinu `gutter` (`fg`, `current`: číslo řádku s kurzorem); chybí-li v tématu, převezme se z výchozího. Přehled je v `ColorToken` (`Packages/ThemeKit`).
 - **Hodnota barvy:** `#RGB`, `#RRGGBB`, `#RRGGBBAA`, název jiného tokenu stejného vzhledu, nebo `{ "mix": [a, b, množství] }` (`množství` 0 až 1: 0 dá `a`, 1 dá `b`) či `{ "alpha": [a, průhlednost] }` (nahradí průhlednost). Operandy mohou být zase výrazy (do hloubky 8). Cyklus v odkazech je chyba a hlásí celý řetězec (`accent → heading → accent`).
@@ -112,7 +112,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 The whole design is in #1641. `style` is an optional object beside `tokens`. It is shared by the light and the dark appearance, so switching between them moves nothing (`ThemeStyle`, `Theme.style`). A key that is missing keeps the look the app has without it. A theme chooses only from this table; it cannot move, reorder or hide a control.
 
-**State:** ThemeKit reads and checks `style`, for the themes of the app only. The apps draw it step by step (#1644 to #1652); `ribbon.*` on the Mac, `toolbar.from`, `statusBar`, `selection`, `tab`, `corners`, `lines`, `button`, `newButton`, `chips`, `callout`, `rowHeight` and `iconLines` are drawn. An option `calloutStripe` of the theme wins over `callout`. Until all of it is drawn, an imported theme stays at schema 1 (`Theme.supportedSchemaVersion`); #1654 opens schema 2 to it.
+An option `calloutStripe` of the theme wins over `callout`.
 
 | Key | Values | Without it | Where |
 | --- | --- | --- | --- |
@@ -142,7 +142,6 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 - **The ribbon of the Mac** (`RibbonMetrics`, [09](09-gui.md#labels-of-the-ribbon-mac-1230)): `width`, `labelSize` and `iconSize` hold with labels. `toolbar.from: sidebar` needs a ribbon of 90 pt for the window buttons, otherwise the band stays over it (not in full screen, which has no buttons). `stripe` has the color of `rail.activeBg` where it stands out on the ribbon, else of `rail.iconActive`; `plain` without labels is drawn as `tile`.
 - **`rail.activeBg` with `rail.iconActive`** is a pair: the text has to read on its tile, not on the ribbon, so dark text on a light tile works on a dark ribbon. What has no tile (Home and Today while their note is open, `plain`) takes `rail.iconActive` when it reads on the ribbon, else `rail.activeBg`, else the accent.
 - **`style` needs `"schemaVersion": 2`.** Without it the theme would work here and fail in an older app for no visible reason.
-- **A newer schema** is refused with one message (“this theme needs a newer Note62”), before any other key is checked.
 - **`selection`** (`RowTile`): `stripe` is the tile with a stripe of 3 pt at the leading edge in `tree.selection.stripe`; where that color does not show on the tile (3 : 1), the stripe has the color of the text of the row. `full` runs from edge to edge of the panel, without corners. The pointer over a row has the shape of the selection. The results in the menu bar window keep their tile.
 - **`tab`:** `sheet` is the surface of the note with `tab.active.bg`. `underline` and `pill` lie on the bar of the tabs, so they do not use `tab.active.bg` and `tab.active.fg`: `underline` has the text of the bar and a line of 3 pt in `tab.active.indicator` (without the token the accent) at the bottom, `pill` the colors of the selected row (`tree.selection.bg`, `tree.selection.fg`) and no indicator.
 - **`lines`** (`WindowLine`) draws the lines beside the ribbon and the panels, under their headers and the tabs, around the active sheet, over the status bar and the footer of the left panel, and between the editor and the preview; on the iPhone and the iPad the lines of the bars, of the rail and of the columns. The lines in lists, tables, grids, fields and dialogs stay. With Increase Contrast `none` is drawn as `hairline`.
@@ -191,17 +190,188 @@ Optional like the tokens of the parts of the window, and not in the CSS of the p
 | `menuWindow.bg`, `menuWindow.box` | `sidebar.bg` (with its gradient), and a color between the sidebar and the page | Mac: the menu bar window and its boxes |
 | `bottomBar.bg`, `bottomBar.icon`, `bottomBar.iconActive`, `bottomBar.activeBg` | `chrome`, `textMuted`, `date.fg`, transparent | iPhone: the bottom bar |
 
-- **State:** ThemeKit reads them, for the themes of the app only, like `style`. The apps draw them step by step (#1644 to #1652). The menu bar window and the gradients of the ribbon and of the right panel (#1652), `prominent.*`, `overdue.*` and `state.*` (#1647), `editor.heading`, `table.headBg`, `checkbox.*`, `calendar.*`, `kanban.laneBg`, `card.*`, `control.*`, `field.*`, `dialog.bg` and `section.fg` (#1650) are already drawn from their tokens. In an imported theme they are unknown tokens until #1654; a theme of the app with schema 1 is told to name `"schemaVersion": 2`.
 - **Gradients of the ribbon and of the right panel** (`rail.bgEnd`, `inspector.bgEnd`): each part paints its own from the top to the bottom, and every text, icon and tile in it is chosen against both ends and the middle, like in the left panel. Over a ribbon with its own gradient the top bar keeps the color of the top of the left panel. The rail of the iPad has the gradient too.
 - **The right panel of the iPad (#1682)** has the colors `inspector.*` in a theme of schema 2 that sets any of them: the background with its gradient, the texts, the line under the parts, and the icons of the parts with the tile of the active one, as on the Mac. The controls of the system in it take the color scheme that reads on the panel. The color starts below the clock, like that of the rail. A theme of schema 1 sets `inspector.*` for the Mac only, because the iPad did not read it then; Berlin and Lisbon stay as they were. `inspector.tabActiveBg` is drawn on the Mac too.
 - **The menu bar window** (`menuWindow.bg`): one color instead of the look of the left panel. The palette of the window is worked out like that of a left panel of this color, and without `menuWindow.box` the boxes are derived from it.
-- **Prominent, overdue and state colors (#1647):** a label that does not read on its fill (4.5 : 1) gives way to black or white, and a state color that does not read in a part of the window gives way to the fixed one and then to the text of the part. `prominent.*` colors the button only; check boxes and selected rows stay with `accent`. The fills of a success or warning badge or banner are brighter than the text (`StateMark`): they are fixed until the theme sets `state.success` or `state.warning`, then they are made from it. An overdue date in a list keeps its danger tint until the theme sets `overdue.*`. The widgets of the iPhone and the iPad get the states and the overdue pair with their snapshot ([docs/10](10-integrace.md)); they have no tokens of their own.
+- **Prominent, overdue and state colors (#1647):** a label that does not read on its fill (4.5 : 1) gives way to black or white, and a state color that does not read on the page or in a part of the window gives way to the fixed one and then to the text of the part. `prominent.*` colors the button only; check boxes and selected rows stay with `accent`. The fills of a success or warning badge or banner are brighter than the text (`StateMark`): they are fixed until the theme sets `state.success` or `state.warning`, then they are made from it. An overdue date in a list keeps its danger tint until the theme sets `overdue.*`. The widgets of the iPhone and the iPad get the states and the overdue pair with their snapshot ([docs/10](10-integrace.md)); they have no tokens of their own.
 - **Colors of the system:** the texts and marks of an error, a warning and a success in the app and in the editor are red, orange and green of the system until the theme sets `state.*` (`StateColors`). They come with the palette of the part, so a view writes `.foregroundStyle(.stateDanger)`. `scripts/check-state-colors.sh` (CI and `make test`) finds a fixed color of a state outside ThemeKit.
 - **In the preview:** `--n62-danger` is `state.dangerText`, `--n62-overdue-bg` and `--n62-overdue-fg` are `overdue.*`, and `--n62-chip-radius` is `999px` with `chips: capsule`; `table.headBg`, `checkbox.*`, `kanban.laneBg`, `card.*` and `calendar.*` have the variable of their name (`--n62-table-head-bg`), and `callout: stripe` is `--n62-opt-callout-stripe: 1`. Each is there only when the theme sets it; the stylesheet has the values of today. A surface the theme colors (the head of a table, a lane, a card, an entry of the calendar) also gets a rule of its own, apart from the variables, that sets the text, the muted text, the accent and the chips inside it to colors that read on it, and `--n62-checkbox-mark` is the mark that reads on the fill of a finished check box. The page applies these rules (`ThemeCSS.surfaceRules`) after its own stylesheet and before the `preview.css` of a theme.
-- **Contrast:** the pairs are in `ContrastPair.schema2`, apart from `standard`, because the import of a theme warns by `standard` and an imported theme cannot set them yet.
+- **Contrast:** the pairs are in `ContrastPair.schema2`, apart from `standard`; the import of a theme warns by those with a token the theme sets.
 - **Calendar, board, table and check boxes (#1650):** a lane, a card, an entry of the calendar and the head of a table that the theme colors get texts that read on that color (`ThemePalette.ownSurface`). `checkbox.done` fills a finished box and a half of one in progress; its mark has the color of the page, or black or white where that does not read. An outline of a box that could not be seen (under 2.4 : 1) gives way to the color of the markers.
 - **Controls, fields, dialogs and headings (#1650):** the names of the segments give way to black or white where they do not read (`ThemePalette.segments`). `field.bg` is used where the text reads on it (`ThemePalette.field`); a bordered field of the system (`formField()`) becomes a field of the app when the theme sets `field.*`. `dialog.bg` is used where the text of the theme reads on it (`ThemePalette.onDialog`), so a dialog never needs the controls of the other appearance; inside a dialog the page is the dialog, and the cards and the list of the settings are a shade of it. `section.fg` gives way to the muted color of the part where it does not read, for example on a dark sidebar. The find bar takes `field.*` but not `dialog.bg`: it is a bar of the note.
 - **The number of today** in the calendar reads at 4.5 : 1 at least in every theme and with every accent: white where white reads on the fill, else black. It used to be white always, which was only about 2 : 1 on the pale accents of the dark appearances.
+
+### Schema 2 in an imported theme (#1654)
+
+Every theme may name `"schemaVersion": 2`, the themes of the app and the imported ones alike. A theme without the key, or with `1`, is read by the rules of schema 1 and looks the same as before.
+
+**What is refused.** A theme with a mistake is not installed, and one that is installed already is not loaded. Nothing is dropped or corrected silently. The message names the place (`style.ribbon.width: expected 64 to 120, found 140`):
+
+- an unknown key, a value of a wrong type, a word that is not in the tables, a number out of its range, a cycle of references, two options with the same `id`, the `id` of a built-in theme, a file over the limits [below](#balíček-note62theme);
+- a key of schema 2 in a theme of schema 1: `"card.bg" needs "schemaVersion": 2`;
+- a `preview.css` that uses something outside the package. A theme of schema 1 is used without that file instead ([rules](#vlastní-témata-a-úpravy));
+- **colors that hide the text or the controls:** `text` and `textMuted` (the icons) need at least 3 : 1, `accent` and `syntax.marker` (the outlines of check boxes, chevrons) at least 1.5 : 1. They are measured as they are drawn, in every appearance the theme has, on `background`. They are also measured on `chrome`, with the tint of the options as the theme sets it, as long as the theme leaves one of `toolbar`, `rail`, `sidebar`, `tabBar`, `inspector` and `statusBar` without colors of its own. A theme of schema 1 with such colors still loads.
+
+**What is only a warning.** Any other pair under its contrast (text under 4.5 : 1 as well) is counted in the confirmation of the import: `ContrastPair.standard`, and of `ContrastPair.schema2` the pairs with a token the theme sets (`ResolvedTokens.importReport()`). In the parts of the window, on the surfaces and in the controls the app then draws a color that reads instead (the rules above and below), so no control disappears.
+
+**Increase Contrast** has no values in a theme: the app switches to the theme High contrast.
+
+**Languages.** What the person who installs a theme needs is translated: that the theme needs a newer Note62, that a key needs schema 2, that a color cannot be read, what is wrong with `preview.css`, and the sentence that the lines below it are for the author of the theme. The other details are for the author and are in English.
+
+**Older versions of the app.** A theme of a newer schema than the app reads is refused with one sentence, “This theme needs a newer version of Note62.”, and nothing else in it is checked. Versions that read only schema 1 (v46 and older) refuse a theme of schema 2 too, but less clearly: `schemaVersion: unsupported schema version (this version reads 1)`, followed by each key they do not know as an unknown key or token. An author who wants a theme for them as well leaves out `style` and the new tokens and stays at schema 1.
+
+### Every key of `theme.json`
+
+| Key | Values | Without it |
+| --- | --- | --- |
+| `schemaVersion` | `1`, `2` | 1 |
+| `id` | lowercase letters, digits and single hyphens, at most 64; the name of the folder | error |
+| `name` | 1 to 100 characters | error |
+| `version` | `1`, `1.2` or `1.2.3` | error |
+| `author` | at most 200 characters | not shown |
+| `appearances` | `light`, `dark` or both | error |
+| `tokens` | `light` and `dark`, each with the colors below | the colors of the theme Default |
+| `fonts` | `ui`, `editor`, `preview`: the name of a family, `system`, `system-mono` or `system-serif` | `system`, `system-mono`, `system` |
+| `style` | [measures and shapes](#measures-and-shapes-style-schema-2), schema 2 | the look before styles |
+| `options` | at most 50 controls for Settings › Appearance, see below | none |
+
+**A color** is `#RGB`, `#RRGGBB`, `#RRGGBBAA`, the name of another token (`"heading"`, `"date.fg"`), `{ "mix": [a, b, 0 to 1] }` or `{ "alpha": [a, 0 to 1] }`. A token of a group is written inside it: `card.bg` is `"card": { "bg": … }`.
+
+**The general colors.** Without one the color of the theme Default holds, so a theme that changes `background` should set at least `chrome`, `text`, `textMuted` and `accent` too.
+
+| Token | Where |
+| --- | --- |
+| `accent` | buttons, links, the active item |
+| `background`, `chrome` | the page; the frame around it (bars and panels) |
+| `text`, `textMuted` | text; quiet text and the icons of the window |
+| `heading` | headings in the preview |
+| `border`, `selection`, `cursor` | outlines; selected text and the cursor in the editor |
+| `tag.fg`, `tag.bg`, `date.fg`, `date.bg`, `badge.fg`, `badge.bg` | the chips of tags, dates and badges |
+| `highlight.fg`, `highlight.bg`, `highlight.bold` | highlighted text; `bold` is `true` or `false` |
+| `code.bg`, `quote.bar` | the background of code; the line beside a quote |
+| `gutter.fg`, `gutter.current` | the line numbers, and the one of the line with the cursor |
+| `syntax.marker`, `syntax.emphasis`, `syntax.strong`, `syntax.strikethrough` | the characters of the format (also the outline of a check box); emphasized, strong and struck text |
+| `syntax.code`, `syntax.codeLanguage`, `syntax.math` | code, the name of its language, formulas |
+| `syntax.link`, `syntax.linkTarget`, `syntax.blockId` | links, their addresses, the ids of blocks |
+| `syntax.quote`, `syntax.callout`, `syntax.comment` | quotes, callouts, comments |
+| `syntax.frontmatter`, `syntax.frontmatterKey`, `syntax.priority` | the properties of a note, the priority of a task |
+| `syntax.keyword`, `syntax.operator`, `syntax.string`, `syntax.number` | the source of diagrams |
+
+The colors of the [parts of the window](#upřesnění-formátu-themekit) and the [new ones](#new-color-tokens-schema-2) have tables of their own, with what holds without each of them.
+
+**An option** has an `id` (letters and digits, at most 64), a `label` (at most 100 characters), a `type`, a `default` and, if the author wants, a `description` (at most 300 characters). The value is `--n62-opt-<id>` in `preview.css` (`ruleColor` is `--n62-opt-rule-color`); `tintedChrome` and `chromeAmount` tint the frame.
+
+| Type | Its keys | `default` |
+| --- | --- | --- |
+| `toggle` | | `true` or `false` |
+| `slider` | `min`, `max`, optional `step` | a number from `min` to `max` |
+| `color` | | a color with `#` |
+| `select` | `choices`: at most 50 of `id` and `label` | the `id` of a choice |
+| `folders` | | a list of folders; not in `preview.css` |
+
+**An example with every key.** It is a whole theme. `ImportedSchemaTwoTests` takes it from this page, imports it and fails when a key is missing in it, so a new key has to be added here. The dark appearance shows that a few colors are enough.
+
+<!-- example: harbor/theme.json -->
+
+```json
+{
+  "schemaVersion": 2,
+  "id": "harbor",
+  "name": "Harbor",
+  "version": "1.0.0",
+  "author": "Note62 documentation",
+  "appearances": ["light", "dark"],
+  "fonts": { "ui": "system", "editor": "system-mono", "preview": "system-serif" },
+  "style": {
+    "ribbon": { "width": 92, "labelSize": 11, "iconSize": 18, "item": "tile" },
+    "toolbar": { "from": "sidebar" },
+    "statusBar": "besideRibbon", "selection": "stripe", "tab": "underline", "corners": "small",
+    "lines": "strong", "button": "soft", "newButton": "filled", "chips": "capsule", "callout": "stripe",
+    "iconLines": "thin", "rowHeight": 26
+  },
+  "tokens": {
+    "light": {
+      "accent": "#1D5FA8", "background": "#FBFCFE", "chrome": "#E9EEF5", "text": "#1D2733",
+      "textMuted": "#4F5D6E", "heading": "#16365C", "border": "#CBD5E1", "cursor": "accent",
+      "selection": { "alpha": ["accent", 0.18] }, "divider": { "mix": ["border", "background", 0.3] },
+      "tag": { "fg": "#7A3E00", "bg": "#FBE9D0" }, "date": { "fg": "#174E8C", "bg": "#DCE9F8" },
+      "badge": { "fg": "#4A3A7A", "bg": "#EAE5F7" },
+      "highlight": { "fg": "#4A3800", "bg": "#FFE9A8", "bold": true },
+      "code": { "bg": "#EEF2F7" }, "quote": { "bar": "#6F8AAB" },
+      "gutter": { "fg": "#647284", "current": "text" },
+      "syntax": {
+        "marker": "#647284", "emphasis": "text", "strong": "text", "strikethrough": "textMuted",
+        "code": "#9A3B26", "codeLanguage": "#7A3E00", "link": "accent", "linkTarget": "textMuted",
+        "quote": "textMuted", "callout": "date.fg", "math": "badge.fg", "comment": "textMuted",
+        "frontmatter": "textMuted", "frontmatterKey": "date.fg", "priority": "#A53018",
+        "blockId": "textMuted", "keyword": "badge.fg", "operator": "#9A3B26", "string": "#2C6B3F",
+        "number": "date.fg"
+      },
+      "toolbar": { "bg": "#E3EAF3", "fg": "textMuted" },
+      "rail": {
+        "bg": "#1F3A5F", "bgEnd": "#14273F", "icon": "#C9D8EA", "iconActive": "#14273F", "activeBg": "#F3D9A4"
+      },
+      "sidebar": { "bg": "#F1F5FA", "bgEnd": "#E3EAF3", "fg": "text", "muted": "textMuted" },
+      "tree": {
+        "folder": "heading", "file": "text", "dimFolder": "#8795A6", "icon": "textMuted",
+        "selection": { "bg": "#D3E2F4", "fg": "heading", "stripe": "accent" }
+      },
+      "hover": { "bg": { "alpha": ["text", 0.06] } },
+      "tabBar": { "bg": "#E3EAF3", "fg": "textMuted" },
+      "tab": { "active": { "bg": "background", "fg": "text", "indicator": "#B8741A" } },
+      "noteBar": { "bg": "background", "fg": "textMuted", "icon": "textMuted" },
+      "inspector": {
+        "bg": "#F1F5FA", "bgEnd": "#FBFCFE", "fg": "text", "tabIcon": "textMuted", "tabIconActive": "heading",
+        "tabActiveBg": "#D3E2F4"
+      },
+      "agent": { "userBg": "date.bg", "userFg": "heading", "composerBg": "#FFFFFF", "composerBorder": "border" },
+      "statusBar": { "bg": "#E3EAF3", "fg": "textMuted", "icon": "textMuted" },
+      "diff": { "addedBg": "#DDF3E3", "addedFg": "#1E5B34", "removedBg": "#FBE1DC", "removedFg": "#8E2A17" },
+      "prominent": { "bg": "#F3B04A", "fg": "#2B1C00" },
+      "overdue": { "bg": "#FBD5CB", "fg": "#7E2412" },
+      "state": { "danger": "#C8432B", "dangerText": "#A53018", "success": "#2C6B3F", "warning": "#7A4A00" },
+      "tabletRail": { "activeBg": "rail.activeBg" },
+      "section": { "fg": "textMuted" },
+      "editor": { "heading": "heading" },
+      "table": { "headBg": "#E9EEF5" },
+      "checkbox": { "border": "#647284", "done": "accent" },
+      "calendar": { "todayBg": "accent", "todayFg": "#FFFFFF", "entryBg": "date.bg" },
+      "kanban": { "laneBg": "#EEF2F7" },
+      "card": { "bg": "#FFFFFF", "border": "border" },
+      "control": { "bg": "#DFE7F1", "selectedBg": "#FFFFFF" },
+      "field": { "bg": "#F1F5FA", "border": "#B7C4D4" },
+      "dialog": { "bg": "#F5F8FC" },
+      "menuWindow": { "bg": "#F1F5FA", "box": "#FFFFFF" },
+      "bottomBar": { "bg": "#1F3A5F", "icon": "#C9D8EA", "iconActive": "#14273F", "activeBg": "#F3D9A4" }
+    },
+    "dark": {
+      "accent": "#7FB2EA", "background": "#131C27", "chrome": "#1B2735", "text": "#E3EAF2",
+      "textMuted": "#A3B1C1", "heading": "accent", "border": "#33445A"
+    }
+  },
+  "options": [
+    { "id": "tintedChrome", "label": "Tinted frame", "type": "toggle", "default": false },
+    {
+      "id": "chromeAmount", "label": "Strength of the tint", "description": "How much of the accent is in the frame.",
+      "type": "slider", "min": 0, "max": 0.3, "step": 0.05, "default": 0.1
+    },
+    { "id": "ruleColor", "label": "Line under a heading", "type": "color", "default": "#B8741A" },
+    {
+      "id": "headingCase", "label": "Main heading", "type": "select", "default": "none",
+      "choices": [{ "id": "none", "label": "As written" }, { "id": "uppercase", "label": "Capitals" }]
+    }
+  ]
+}
+```
+
+<!-- example: harbor/preview.css -->
+
+```css
+h1 {
+  border-bottom: 2px solid var(--n62-opt-rule-color);
+  text-transform: var(--n62-opt-heading-case);
+}
+```
 
 ### Balíček `.note62theme`
 
@@ -213,7 +383,7 @@ Optional like the tokens of the parts of the window, and not in the CSS of the p
 - **Kolize `id`:** už nainstalované téma se stejným `id` je chyba `idCollision`; přepsat ho jde jen výslovně (`replacingExisting: true`, výměna je atomická). `id` vestavěného tématu (`note62`, `paper`, `high-contrast`, `studio`, `ocean`) je vždy chyba `reservedID`.
 - **Ochrana:** odmítnuté jsou absolutní cesty, `..`, zpětná lomítka, `:`, prázdné a `.` komponenty (zip slip), symbolické odkazy, duplicitní položky a neočekávané soubory.
 - **Limity:** archiv nejvýše 1 MiB, nejvýše 8 položek, `theme.json` do 256 KiB, `preview.css` do 512 KiB. Skutečná velikost se počítá při rozbalování, ne podle hlavičky. Soubor nad 256 KiB s kompresním poměrem nad 200 : 1 je zip bomba; export výsledek ověří stejnými pravidly jako import, takže nevyrobí archiv, který import odmítne.
-- **Chyby:** typované (`ThemePackageError`), s čitelným popisem v cs a en (`localizedDescription`); nevalidní téma nese seznam problémů z validace.
+- **Chyby:** typované (`ThemePackageError`), s čitelným popisem ve všech jazycích aplikace (`localizedDescription`); nevalidní téma nese seznam problémů z validace, uvedený větou, že je pro autora tématu.
 
 - **iPhone and iPad** (#1158): the same themes and checks. Settings › Appearance has the cards, “Import Theme…” (the system file picker), the list of installed themes with “Remove…”, the options of the theme and the accent ([09](09-gui.md)). Themes go to `Application Support/Note62/Themes` of the app; a `.note62theme` opened from the Files app is not handled, there is no export and no download. CSS snippets of a vault are not applied.
 
@@ -242,7 +412,7 @@ Optional like the tokens of the parts of the window, and not in the CSS of the p
 
 - **Uživatelské téma je soubor `.note62theme`** (#919). Aplikace ho instaluje do `Application Support/Note62/Themes/<id>/` (jen zařízení) a jiné zdroje nečte: `.note62/themes` ve vaultu se od #919 nenačítá (preprodukce, bez migrace) a v Nastavení už není „Zobrazit složku s tématy“. Složka s tématy je jen místo, kam aplikace instaluje.
   - **Načíst téma…** (Nastavení › Vzhled, poslední karta v mřížce témat) otevře výběr souboru omezený na `.note62theme`. **Dvojklik ve Finderu** otevře Note62 (typ dokumentu a exportovaný UTI `com.note62.theme-package`, zip, v `Info.plist` vydání a přímé verze; ladicí build typy nehlásí, #827); soubory témat mají v Finderu ikonu modrého srdce (`ThemeDocument.icns` z ikony Docku „Srdce, světlá“, klíče `CFBundleTypeIconFile` a `UTTypeIconFile`, #951); `NoteLinkOpener.handle` soubor odbočí na instalaci, ne na otevření poznámky (`ExternalFileTypes.isTheme`).
-  - **Potvrzení** „Nainstalovat téma <název>?“ ukáže autora, verzi, podporu světlého a tmavého vzhledu a počet dvojic barev pod kontrastem AA (`contrastReport()`) pro každý vzhled. Balíček se ověří bez instalace (`AppearanceModel.previewTheme`, rozbalení do dočasné složky, která se smaže); instaluje se přesně ten archiv, který se ukázal.
+  - **Potvrzení** „Nainstalovat téma <název>?“ ukáže autora, verzi, podporu světlého a tmavého vzhledu a počet dvojic barev pod kontrastem AA (`importReport()`) pro každý vzhled. Balíček se ověří bez instalace (`AppearanceModel.previewTheme`, rozbalení do dočasné složky, která se smaže); instaluje se přesně ten archiv, který se ukázal.
   - **Kolize `id`:** téma se stejným `id` je už nainstalované → dotaz „Nahradit téma…?“ (volba tématu a hodnoty voleb zůstanou). `id` vestavěného tématu je chyba s hláškou z `ThemePackageError`; neplatný balíček se odmítne srozumitelnou chybou a nic se nezmění.
   - **Po instalaci** nabídka „Použít hned“: téma se nastaví pro každý vzhled, který definuje (jen tmavé téma jen pro tmavý vzhled). „Teď ne“ nechá volbu beze změny.
   - **Odebrat…** v kontextové nabídce karty vlastního tématu (s potvrzením) smaže složku `<id>/`; používané téma nahradí výchozí a uložené hodnoty jeho voleb se zapomenou (`AppearanceModel.removeTheme`).
@@ -251,7 +421,7 @@ Optional like the tokens of the parts of the window, and not in the CSS of the p
   - **Pořadí:** vestavěné CSS náhledu, proměnné `--n62-*` tématu (vlastnosti kořenového elementu), pak `preview.css` jako poslední `<style id=n62-theme-css>` v `<head>`. Jeho pravidla tak přebijí vestavěná. Proměnné tématu jsou inline na kořeni, takže je `preview.css` přepíše jen s `!important` (`:root { --n62-accent: red !important; }`). V exportu do HTML je to samostatný `<style>` za stylesheetem a pravidly pro tisk, takže platí i v PDF a při tisku (`@media print`).
   - **Světlý a tmavý vzhled a plocha poznámky:** CSS se použije pro tmavý i světlý vzhled stejně, proměnné se berou z palety podle plochy poznámky (viz „Plocha poznámky“ v [09](09-gui.md)); vzhledově závislá pravidla patří do `:root[data-theme=dark]` / `:root[data-theme=light]`. Tisk je vždy světlý.
   - **Aktualizace:** přepnutí tématu a nový import téma-balíčku se projeví v otevřeném náhledu bez znovuotevření poznámky.
-  - **Only what is in the package (#1654):** the CSS of a theme uses only what is in its package: pictures and fonts written into the file (`data:` with `image/…`, `font/…` or an older type of a font) and `#fragments` of the page. `ThemeLoader` reads `preview.css` with `PreviewCSSReader`, a tokenizer by CSS Syntax 3, not a search in the text, so escapes, comments, upper case, quotes and plain strings (`image-set("…")`) make no difference. Not allowed: `@import`, any other address, a variable or an attribute where an address belongs (`image-set(var(--a))`), every at-rule or form the reader does not know, and brackets nested more than 100 deep. The theme is then used without its `preview.css`. Settings › Appearance names the theme, the line and the reason under the cards, the confirmation of an import shows the same. An export keeps the file.
+  - **Only what is in the package (#1654):** the CSS of a theme uses only what is in its package: pictures and fonts written into the file (`data:` with `image/…`, `font/…` or an older type of a font) and `#fragments` of the page. `ThemeLoader` reads `preview.css` with `PreviewCSSReader`, a tokenizer by CSS Syntax 3, not a search in the text, so escapes, comments, upper case, quotes and plain strings (`image-set("…")`) make no difference. Not allowed: `@import`, any other address, a variable or an attribute where an address belongs (`image-set(var(--a))`), every at-rule or form the reader does not know, and brackets nested more than 100 deep. A theme of schema 2 is then refused; a theme of schema 1 is used without its `preview.css`. Settings › Appearance names the theme, the line and the reason under the cards, the confirmation of an import shows the same. An export keeps the file.
   - **Další meze:** Exportovaný HTML soubor s vlastním CSS nese vlastní `<meta http-equiv=Content-Security-Policy>`, aby CSS nic nenačetlo ze sítě ani po otevření jinde (obrázky jen `data:` a přesné adresy vzdálených obrázků, které poznámka sama odkazuje). Limity zůstávají: `preview.css` do 512 KiB a `</style` je chyba (načtení tématu selže); CSS se do stránky vkládá jako text (`textContent`), takže z `<style>` nelze vystoupit. Nepřijatelné CSS (příliš velké, `</style`) náhled i export ignorují.
 - **Úryvky CSS vaultu (#995):** malé změny náhledu bez celého tématu (např. „nadpisy H2 červeně“). Úryvek je soubor `.css` ve složce `.note62/snippets/` vaultu. Jde o vlastní vrstvu nad libovolným tématem, jen pro náhled a export (HTML, PDF, tisk); editor ani nativní rozhraní se nemění.
   - **Zapnutí:** Nastavení › Vzhled › „Úryvky CSS“ vypíše úryvky otevřeného vaultu (podle názvu souboru, bez ohledu na velikost písmen) a každý má přepínač (switch). **Nově nalezený úryvek je vypnutý**, dokud ho uživatel nezapne. Které úryvky jsou zapnuté, je nastavení vaultu na tomto Macu (`UserDefaults`, klíč `cssSnippets.enabled.<vaultID>`, jména souborů); do vaultu se nezapisuje a nesynchronizuje se. Tlačítko „Otevřít složku s úryvky“ složku vytvoří, když chybí, a ukáže ji ve Finderu; „Načíst znovu“ složku přečte znovu. Vault bez složky nemá žádné úryvky a nic se nevytvoří, dokud uživatel složku neotevře.

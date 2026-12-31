@@ -182,8 +182,7 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
     /// them out; the value then comes from `fallback(for:)`.
     public var isWindowPart: Bool { Self.windowParts.contains(self) || isSchema2 }
 
-    /// The tokens that need `"schemaVersion": 2`. Only the themes of the app may set them until the whole app draws
-    /// them (#1654).
+    /// The tokens that need `"schemaVersion": 2`.
     public var isSchema2: Bool { Self.schema2.contains(self) }
 
     private static let schema2: Set<ColorToken> = [

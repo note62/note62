@@ -58,7 +58,9 @@ public enum ThemePackageError: Error, Sendable, Equatable, CustomStringConvertib
         case .unpackedTooLarge: return text("unpackedTooLarge")
         case .suspiciousCompression(let path): return text("suspiciousCompression", [path])
         case .missingThemeFile: return text("missingThemeFile")
-        case .invalidTheme(let error): return text("invalidTheme") + "\n" + error.description
+        case .invalidTheme(let error):
+            let lines = error.localizedLines(languages: languages)
+            return ((error.needsNewerApp ? [] : [text("invalidTheme")]) + lines).joined(separator: "\n")
         case .idCollision(let id): return text("idCollision", [id])
         case .reservedID(let id): return text("reservedID", [id])
         case .fileSystem(let detail): return text("fileSystem") + " " + detail

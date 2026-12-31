@@ -13,7 +13,7 @@ import Testing
         let json =
             ##"{"id": "test", "name": "Test", "version": "1.0.0", "schemaVersion": 2, "appearances": ["light"], "##
             + "\"tokens\": {\"light\": {\(tokens)}}, \"style\": {\(style)}}"
-        let theme = try ThemeParser.parse(Data(json.utf8), base: .note62, latest: Theme.builtInSchemaVersion)
+        let theme = try ThemeParser.parse(Data(json.utf8), base: .note62)
         return ActiveTheme(theme: theme, appearance: .light, accent: nil, options: [:])
     }
 

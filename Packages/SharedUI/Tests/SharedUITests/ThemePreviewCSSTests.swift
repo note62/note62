@@ -65,7 +65,7 @@ import Testing
             {"schemaVersion": 2, "id": "test", "name": "Test", "version": "1.0.0", "appearances": ["light"],
              "tokens": {"light": {"background": "#FFFFFF", "text": "#1F2329", "card": {"bg": "#202020"}}}}
             """##
-        let theme = try ThemeParser.parse(Data(json.utf8), base: .note62, latest: Theme.builtInSchemaVersion)
+        let theme = try ThemeParser.parse(Data(json.utf8), base: .note62)
         let hostile = ActiveTheme(
             theme: theme, appearance: .light, accent: nil, options: [:], previewCSS: "</style><script>")
         let preview = hostile.previewTheme(css: try #require(hostile.css))
