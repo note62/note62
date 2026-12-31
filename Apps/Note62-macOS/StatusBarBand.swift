@@ -10,12 +10,14 @@ struct StatusBarBand: ViewModifier {
     @Environment(\.chrome) private var chrome
     @AppStorage(RibbonLabels.storageKey) private var ribbonLabels = RibbonLabels.shownByDefault
 
+    private var ribbon: RibbonMetrics { RibbonMetrics(showsLabels: ribbonLabels, style: chrome.style) }
+
     func body(content: Content) -> some View {
         let look = chrome.style.statusBar
         Group {
             if look == .panels { content } else { content.chromeArea(.statusBar) }
         }
-        .padding(.leading, look.ribbonReachesBottom ? RibbonMetrics(showsLabels: ribbonLabels).width : 0)
+        .padding(.leading, look.ribbonReachesBottom ? ribbon.width : 0)
     }
 }
 
