@@ -87,7 +87,7 @@ extension ThemePalette {
     var dateSheetColors: DateSheetColors {
         DateSheetColors(
             background: background, bar: scoped(to: .toolbar).chrome, accent: accent,
-            scheme: barColorScheme)
+            scheme: barColorScheme, states: stateColors)
     }
 }
 

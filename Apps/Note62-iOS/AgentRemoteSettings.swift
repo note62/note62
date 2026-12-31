@@ -34,7 +34,7 @@ struct RemoteAgentsSection: View {
                     .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             if let problem {
-                Text(RemoteAgentText.address(problem)).font(.footnote).foregroundStyle(.red)
+                Text(RemoteAgentText.address(problem)).font(.footnote).foregroundStyle(.stateDanger)
             }
         } header: {
             Text("Remote Agents")
@@ -98,7 +98,7 @@ private struct RemoteAgentEditor: View {
                         .autocorrectionDisabled()
                         .focused($focus, equals: .address)
                     if let problem {
-                        Text(RemoteAgentText.address(problem)).font(.footnote).foregroundStyle(.red)
+                        Text(RemoteAgentText.address(problem)).font(.footnote).foregroundStyle(.stateDanger)
                     }
                     TextField("Agent on the server", text: $serverAgent, prompt: Text("Default"))
                         .textInputAutocapitalization(.never)
@@ -169,10 +169,10 @@ private struct RemoteAgentEditor: View {
             }
         }
         if settings.remoteTokenError != nil {
-            Text("The token could not be changed in the Keychain.").font(.footnote).foregroundStyle(.red)
+            Text("The token could not be changed in the Keychain.").font(.footnote).foregroundStyle(.stateDanger)
         }
         if tokenRefused {
-            Text("The token contains characters that cannot be sent.").font(.footnote).foregroundStyle(.red)
+            Text("The token contains characters that cannot be sent.").font(.footnote).foregroundStyle(.stateDanger)
         }
     }
 
@@ -184,7 +184,7 @@ private struct RemoteAgentEditor: View {
             if case .ready = outcome {
                 Text(RemoteAgentText.outcome(outcome)).font(.footnote).foregroundStyle(.secondary)
             } else {
-                Text(RemoteAgentText.outcome(outcome)).font(.footnote).foregroundStyle(.red)
+                Text(RemoteAgentText.outcome(outcome)).font(.footnote).foregroundStyle(.stateDanger)
             }
         }
     }

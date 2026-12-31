@@ -84,7 +84,7 @@ public struct Theme: Sendable, Equatable {
         guard let colors = resolver.resolveAll() else { return base }
         return ResolvedTokens(
             appearance: appearance, colors: colors, highlightBold: base.highlightBold,
-            gradientAreas: resolver.gradientAreas)
+            gradientAreas: resolver.gradientAreas, own: resolver.ownSchema2, style: style)
     }
 
     /// The accent to draw text with (headings, links, wikilinks) on the page of `appearance`: the one place that

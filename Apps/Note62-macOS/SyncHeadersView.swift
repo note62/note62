@@ -29,7 +29,7 @@ struct SyncHeadersSection: View {
                 .disabled(model.headers.count >= CustomHeaders.maximumCount)
             if let problem = model.headerProblem {
                 Label(Self.text(problem), icon: .alert)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.stateWarning)
             }
         } header: {
             Text("Custom Headers")

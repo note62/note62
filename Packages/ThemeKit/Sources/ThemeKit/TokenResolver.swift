@@ -41,6 +41,9 @@ struct TokenResolver {
         return areas
     }
 
+    /// The tokens of schema 2 the theme sets itself.
+    var ownSchema2: Set<ColorToken> { Set(expressions.keys.filter(\.isSchema2)) }
+
     /// Resolves every token in the order of `ColorToken.allCases`. Returns `nil` when any token fails; the
     /// reasons are in `issues`.
     mutating func resolveAll() -> [ColorToken: RGBA]? {

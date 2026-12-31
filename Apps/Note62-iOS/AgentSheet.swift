@@ -324,7 +324,7 @@ private struct AgentComposerView: View {
                 Button {
                     if model.isRunning { model.cancel() } else { model.send() }
                 } label: {
-                    AppIconView(model.isRunning ? .stopCircle : .send, size: 33)
+                    AppIconView(model.isRunning ? .stopCircle : .send, size: 33).prominentIcon(!model.isRunning)
                 }
                 .disabled(!model.isRunning && !model.canSend)
                 .accessibilityLabel(model.isRunning ? Text("Stop") : Text("Send"))

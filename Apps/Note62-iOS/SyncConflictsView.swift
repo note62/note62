@@ -38,7 +38,7 @@ private struct ConflictsContent: View {
     var body: some View {
         List {
             if let problem = model.problem {
-                Section { Text(problem.message).foregroundStyle(.orange) }
+                Section { Text(problem.message).foregroundStyle(.stateWarning) }
             }
             if !model.open.isEmpty {
                 Section {

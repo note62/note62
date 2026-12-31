@@ -57,7 +57,11 @@ private func issues(style: String, schema: Int = 2, latest: Int = Theme.builtInS
 @Test func theStyleDoesNotTouchTheColors() throws {
     let theme = try parse(style: ##"{"statusBar": "panels", "corners": "round"}"##)
     for appearance in Appearance.allCases {
-        #expect(theme.resolved(appearance) == Theme.note62.resolved(appearance))
+        let tokens = try #require(theme.resolved(appearance))
+        let plain = try #require(Theme.note62.resolved(appearance))
+        #expect(ColorToken.allCases.allSatisfy { tokens[$0] == plain[$0] })
+        #expect(tokens.gradientAreas == plain.gradientAreas && tokens.highlightBold == plain.highlightBold)
+        #expect(tokens.style == theme.style)
     }
 }
 

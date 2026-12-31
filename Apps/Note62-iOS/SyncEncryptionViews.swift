@@ -59,7 +59,7 @@ struct SyncEncryptionSection: View {
                 "The recovery key of this vault was not confirmed as saved.",
                 icon: .alert
             )
-            .foregroundStyle(.orange)
+            .foregroundStyle(.stateWarning)
             ActionButton(title: "Decide About the Recovery Key…") { model.askAboutRecoveryKey() }
         }
         ActionButton(title: "Change Password…") { passwordMode = .change }
@@ -85,7 +85,7 @@ struct SyncEncryptionSection: View {
                 Text(verbatim: notice.address).font(.caption.monospaced()).textSelection(.enabled)
             }
         } icon: {
-            AppIconView(.alert).foregroundStyle(.orange)
+            AppIconView(.alert).foregroundStyle(.stateWarning)
         }
         ActionButton(title: "Dismiss") { service.dismissInterruptedConversion() }
     }
@@ -99,7 +99,7 @@ struct SyncEncryptionSection: View {
                 "If you lose the password and the recovery key, nobody can read the data on the server, not even us. The notes on your devices stay as they are."
             )
         } icon: {
-            AppIconView(.alert).foregroundStyle(.orange)
+            AppIconView(.alert).foregroundStyle(.stateWarning)
         }
         Toggle("I understand that a lost password cannot be recovered", isOn: $model.understandsPasswordLoss)
     }

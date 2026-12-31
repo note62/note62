@@ -63,7 +63,7 @@ enum ThemeParser {
             if let colors = resolver.resolveAll() {
                 resolved[appearance] = ResolvedTokens(
                     appearance: appearance, colors: colors, highlightBold: set.highlightBold ?? false,
-                    gradientAreas: resolver.gradientAreas)
+                    gradientAreas: resolver.gradientAreas, own: resolver.ownSchema2, style: style)
             } else {
                 for issue in resolver.issues.issues { issues.add(issue.path, issue.message) }
             }

@@ -60,7 +60,7 @@ struct UnlockPanelView: View {
         VStack(spacing: 14) {
             content
             if let error = model.error {
-                Text(error).font(.callout).foregroundStyle(.red).multilineTextAlignment(.center)
+                Text(error).font(.callout).foregroundStyle(.stateDanger).multilineTextAlignment(.center)
             }
             if let hint = model.hint {
                 Text(hint).font(.callout).foregroundStyle(palette.muted).multilineTextAlignment(.center)
@@ -252,7 +252,7 @@ struct LockFlowSheet: View {
                 .disabled(model.busy)
         }
         if let error = model.error {
-            Text(error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            Text(error).font(.callout).foregroundStyle(.stateDanger).fixedSize(horizontal: false, vertical: true)
         }
         HistoryLossPrompt(model: model)
         if !model.isDone, model.historyLoss == nil {

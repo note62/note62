@@ -134,7 +134,7 @@ struct AgentAttachmentChips: View {
             }
         }
         if let notice = model.imageNotice {
-            Text(notice).font(.footnote).foregroundStyle(.red)
+            Text(notice).font(.footnote).foregroundStyle(.stateDanger)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

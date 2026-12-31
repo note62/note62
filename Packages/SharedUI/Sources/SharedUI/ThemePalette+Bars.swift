@@ -37,7 +37,7 @@ extension ThemePalette {
     public var bottomBar: BottomBar {
         guard Self.bottomBarTokens.contains(where: defined.contains) else {
             return BottomBar(
-                palette: self, background: chrome, active: accentText, tile: nil, failure: .red,
+                palette: self, background: chrome, active: accentText, tile: nil, failure: stateColors.danger,
                 activeRGBA: members.accentText)
         }
         let page = scoped(to: .page)
