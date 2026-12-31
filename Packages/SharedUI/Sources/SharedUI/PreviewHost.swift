@@ -273,26 +273,6 @@ public final class PreviewHost: PreviewControllerDelegate {
         refreshDiagramEmbeds()
     }
 
-    /// The links by name and path, and by alias when there is a resolver of the vault.
-    private static func links(
-        of resolver: LinkResolver?, index: NoteLinkIndex, from note: String
-    ) -> [String: PreviewLinkTarget] {
-        var links: [String: PreviewLinkTarget] = [:]
-        for (key, target) in resolver?.targets(from: note) ?? index.targets(from: note) {
-            // A diagram file is embedded as a note whose text is its diagram (``DiagramEmbeds``).
-            // A CSV file is embedded as a note whose text is its table (``CSVEmbeds``).
-            let shown = DiagramEmbeds.shownPath(target.path)
-            var path = target.path
-            if DiagramEmbeds.isDiagram(path) {
-                path = DiagramFile.embedPath(for: shown)
-            } else if CSVEmbeds.isCSV(path) {
-                path = CSVFile.embedPath(for: shown)
-            }
-            links[key] = PreviewLinkTarget(path: path, isAmbiguous: target.isAmbiguous)
-        }
-        return links
-    }
-
     /// An exporter for the open note: its own page with the given theme and the links of the
     /// vault, whatever the window shows (the preview may not even have been opened).
     ///
@@ -585,5 +565,27 @@ extension PreviewHost {
     public func preview(_ preview: PreviewController, openTag name: String) {
         // A file outside the vault has no notes to show with its tags.
         if session?.externalFile == nil { session?.tagOpener?(name) }
+    }
+}
+
+extension PreviewHost {
+    /// The links by name and path, and by alias when there is a resolver of the vault.
+    fileprivate static func links(
+        of resolver: LinkResolver?, index: NoteLinkIndex, from note: String
+    ) -> [String: PreviewLinkTarget] {
+        var links: [String: PreviewLinkTarget] = [:]
+        for (key, target) in resolver?.targets(from: note) ?? index.targets(from: note) {
+            // A diagram file is embedded as a note whose text is its diagram (``DiagramEmbeds``).
+            // A CSV file is embedded as a note whose text is its table (``CSVEmbeds``).
+            let shown = DiagramEmbeds.shownPath(target.path)
+            var path = target.path
+            if DiagramEmbeds.isDiagram(path) {
+                path = DiagramFile.embedPath(for: shown)
+            } else if CSVEmbeds.isCSV(path) {
+                path = CSVFile.embedPath(for: shown)
+            }
+            links[key] = PreviewLinkTarget(path: path, isAmbiguous: target.isAmbiguous)
+        }
+        return links
     }
 }
