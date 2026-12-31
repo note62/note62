@@ -359,7 +359,7 @@
   "Starting tests the connection first. The first run uploads the vault and downloads what is on the server.": "Beim Start wird zuerst die Verbindung getestet. Der erste Durchlauf lädt den Vault auf den Server hoch und lädt von dort, was bereits vorhanden ist.",
   "Status": "Status",
   "Stored in the Keychain": "Im Schlüsselbund gespeichert",
-  "Structure block outdated hint": "Die Ordnerrollen haben sich geändert, seit der Block „Vault structure“ in AGENTS.md geschrieben wurde. Die Taste schreibt den Block nach den neuen Rollen neu; Text außerhalb davon bleibt. Von selbst wird nichts geschrieben.",
+  "Structure block outdated hint": "Die Ordnerrollen haben sich geändert, seit der Block „Struktur des Vaults“ in AGENTS.md geschrieben wurde. Die Taste schreibt den Block nach den neuen Rollen neu; Text außerhalb davon bleibt. Von selbst wird nichts geschrieben.",
   "Switch your other devices to the new address and the password. Until then they must not synchronize with the old place: their changes would not reach the new one.": "Stellen Sie Ihre anderen Geräte auf die neue Adresse und das Passwort um. Bis dahin dürfen sie nicht mit dem alten Speicherort synchronisieren: Die Änderungen dieser Geräte würden den neuen Speicherort nicht erreichen.",
   "Switch your other devices to the new address. Until then they must not synchronize with the old place: their changes would not reach the new one.": "Stellen Sie Ihre anderen Geräte auf die neue Adresse um. Bis dahin dürfen sie nicht mit dem alten Speicherort synchronisieren: Die Änderungen dieser Geräte würden den neuen Speicherort nicht erreichen.",
   "Switching to the new place…": "Wechsel zum neuen Speicherort …",
