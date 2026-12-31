@@ -59,7 +59,6 @@ extension ThemePalette {
     /// The color of a small heading (TASKS): the one of the theme where it reads, else the muted color of the part.
     public var sectionHeading: Color {
         guard resolved.sets(.sectionFG) else { return muted }
-        let grounds = (paintsGradient ? gradientGrounds(of: .sidebar) : nil) ?? [base]
         let own = resolved[.sectionFG]
         return Self.worstRatio(own, on: grounds) >= Contrast.aaNormalText ? own.color : muted
     }

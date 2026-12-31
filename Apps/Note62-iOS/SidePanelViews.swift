@@ -150,6 +150,19 @@ private struct SidePanelColumn: View {
     @Environment(\.themePalette) private var palette
 
     var body: some View {
+        if let colored = palette.tabletInspector {
+            VStack(spacing: 0) {
+                ColoredPanelTabs(panel: panel)
+                WindowLine(palette: colored)
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .coloredPanel(colored, page: palette)
+        } else {
+            plain
+        }
+    }
+
+    private var plain: some View {
         VStack(spacing: 0) {
             HStack {
                 Picker("Panel", selection: Binding(get: { panel.part }, set: { panel.show($0) })) {
