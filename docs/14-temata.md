@@ -130,6 +130,7 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 | `newButton` | `plain`, `filled` | `plain` | the button for a new note or a new task |
 | `chips` | `rounded`, `capsule` | `rounded` | dates and tags; `rounded` is the shape each place has today |
 | `callout` | `frame`, `stripe` | `frame` | callouts |
+| `iconLines` | `thin`, `standard`, `bold` | `standard` | the lines of the icons, everywhere in the app and in the widgets; see [below](#lines-of-the-icons-iconlines) |
 | `rowHeight` | 22 to 28 pt | 24 | Mac: rows of the left panel |
 
 ```json
@@ -141,6 +142,15 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 - **`style` needs `"schemaVersion": 2`.** Without it the theme would work here and fail in an older app for no visible reason.
 - **A newer schema** is refused with one message (“this theme needs a newer Note62”), before any other key is checked.
 - **The person wins over the theme:** larger text, Increase Contrast and a narrow window limit these values when the window is drawn. No value changes the size of a touch target on the iPhone and the iPad.
+
+### Lines of the icons (`iconLines`)
+
+The icons stay the Lucide icons of `AppIcon` ([ADR 0011](adr/0011-ikony-lucide.md)); a theme only chooses how thick their lines are: 1.5 (`thin`), 2 (`standard`, as Lucide draws them) or 2.5 (`bold`) on the grid of 24.
+
+- **Small icons:** a thin line is never thinner than 0.75 pt, so the lines get thicker again below 12 pt and at 9 pt they are the standard ones.
+- **Increase Contrast** turns thin lines into standard ones.
+- **Where:** the windows, the menu bar window, the menus of the app, the keyboard bar and the widgets. Icons the system draws (its own items of the menus, the tiles of Control Center) do not change. The share extensions always have the look of the Note62 theme.
+- **How:** the root of every window hands the choice of its theme to `CurrentIconLines` (`appIconLines(of:_:)`). It is one value for the whole app and not a value of the environment, because the icon of a `Label` has to be a plain image to show in a menu. The widgets read it from the snapshot (`WidgetSnapshot.Colors.iconLines`) and set the environment value `iconLines`.
 
 ### Balíček `.note62theme`
 

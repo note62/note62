@@ -71,6 +71,7 @@ struct RootView: View {
         )
         // The theme: forced light or dark, and the accent color of the app (docs/14).
         .preferredColorScheme(appearance.preferredColorScheme)
+        .appIconLines(of: theme, contrast)
         .tint(theme.tint)
         .onChange(of: searchesAttachments) { model.setReadsAttachments(searchesAttachments) }
         // The folder comes with security-scoped access; the model turns it into a bookmark.
