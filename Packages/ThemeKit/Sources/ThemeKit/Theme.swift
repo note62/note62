@@ -16,6 +16,8 @@ public struct Theme: Sendable, Equatable {
     /// The version of the theme (`1.0.0`), not of the schema.
     public let version: String
     public let author: String?
+    /// The version of the schema the theme is written in. In version 1 `inspector.*` colors the Mac only.
+    public let schemaVersion: Int
     /// The appearances the theme defines, in the order light, dark.
     public let appearances: [Appearance]
     public let fonts: ThemeFonts
@@ -43,8 +45,9 @@ public struct Theme: Sendable, Equatable {
     init(
         id: String, name: String, version: String, author: String?, appearances: [Appearance], fonts: ThemeFonts,
         options: [ThemeOption], tokens: [Appearance: TokenSet], resolved: [Appearance: ResolvedTokens],
-        style: ThemeStyle = .standard, nameKey: String? = nil, fixedVariables: [String] = []
+        style: ThemeStyle = .standard, nameKey: String? = nil, fixedVariables: [String] = [], schemaVersion: Int = 1
     ) {
+        self.schemaVersion = schemaVersion
         self.id = id
         self.name = name
         self.version = version

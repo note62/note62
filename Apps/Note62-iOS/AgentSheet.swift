@@ -55,6 +55,7 @@ struct AgentSheet: View {
                     return true
                 }
             }
+            .clearPageOnColoredPanel()
             .navigationTitle("Agent")
             .flatBar()
             .navigationBarTitleDisplayMode(.inline)
@@ -85,7 +86,8 @@ struct AgentSheet: View {
         .presentationDragIndicator(.visible)
         .refactorSheet($rename, in: session)
         .sheet(isPresented: $showsHistory) {
-            AgentHistorySheet(model: model) { showsHistory = false }.onDialogPalette()
+            AgentHistorySheet(model: model) { showsHistory = false }
+                .onDialogPalette().dialogOfColoredPanel()
         }
         .sheet(
             isPresented: $showsSettings, onDismiss: { model.conform(to: .iOS) },
@@ -95,7 +97,7 @@ struct AgentSheet: View {
                     if isInPanel { showsSettings = false }
                     openNote(path)
                 }
-                .onDialogPalette()
+                .onDialogPalette().dialogOfColoredPanel()
             }
         )
         .task {
@@ -289,6 +291,7 @@ private struct AgentEmptyView: View {
 private struct AgentComposerView: View {
     @Bindable var model: AgentPanelModel
     let onTitle: @MainActor (_ path: String, _ name: String) -> Bool
+    @Environment(\.isOnColoredPanel) private var isOnColoredPanel
 
     var body: some View {
         let attached = model.attachedContext
@@ -337,7 +340,7 @@ private struct AgentComposerView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(.bar)
+        .background(isOnColoredPanel ? AnyShapeStyle(.clear) : AnyShapeStyle(.bar))
     }
 }
 

@@ -119,17 +119,18 @@ private struct InspectorTabButton: View {
     @State private var hovering = false
 
     var body: some View {
+        let active = chrome.activeInspectorTab
         Button(action: action) {
             AppIconView(item.symbol, size: 14.5)
                 .foregroundStyle(
                     isSelected
-                        ? chrome.parts.inspectorTabIconActive
+                        ? active.icon
                         : (hovering ? chrome.text : chrome.parts.inspectorTabIcon)
                 )
                 .frame(width: 28, height: 26)
                 .background(
                     chrome.rect(6)
-                        .fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
+                        .fill(isSelected ? active.tile : (hovering ? chrome.hover : .clear))
                 )
                 .contentShape(Rectangle())
         }
