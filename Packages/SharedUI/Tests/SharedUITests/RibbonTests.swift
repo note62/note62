@@ -49,10 +49,11 @@ import VaultKit
             let unit = try #require(localization["stringUnit"] as? [String: Any])
             let text = try #require(unit["value"] as? String)
             // The selected label is the widest one.
-            let font = NSFont.systemFont(ofSize: RibbonMetrics.labelSize, weight: .semibold)
+            let ribbon = RibbonMetrics(showsLabels: true)
+            let font = NSFont.systemFont(ofSize: ribbon.labelSize, weight: .semibold)
             let width = (text as NSString).size(withAttributes: [.font: font]).width
             let scale = ["en", "cs"].contains(language) ? 1 : 0.85
-            #expect(width * scale <= RibbonMetrics.labeledWidth - 2 * RibbonMetrics.labelInset, "\(language): \(text)")
+            #expect(width * scale <= ribbon.itemSize.width, "\(language): \(text)")
         }
     }
 }

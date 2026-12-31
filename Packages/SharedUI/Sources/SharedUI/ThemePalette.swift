@@ -64,6 +64,8 @@ public struct ThemePalette: Equatable, Sendable {
     public private(set) var divider: Color
     /// Hover background of buttons and rows (`hover.bg`).
     public var hover: Color
+    /// The measures and shapes of the theme (docs/14), the same in every part.
+    public private(set) var style: ThemeStyle
     /// The colors of the parts of the window that the general fields above do not cover (docs/14).
     public var parts: Parts
 
@@ -172,6 +174,7 @@ public struct ThemePalette: Equatable, Sendable {
         accentSoft = tokens[.dateBG].color
         accentText = tokens[.dateFG].color
         uiFont = active.theme.fonts.ui
+        style = active.theme.style
         priority = tokens[.syntaxPriority].color
         tag = tokens[.tagFG].color
         let dark = active.appearance == .dark

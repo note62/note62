@@ -44,8 +44,9 @@ enum LongLanguage {
     /// The ribbon of the Mac app (`RibbonView`, scale 0.8).
     @Test(arguments: RibbonItem.allCases) func theRibbonHoldsLongLabels(item: RibbonItem) throws {
         let text = LongLanguage.text(try english(item.labelKey, app: "macOS"))
-        let room = RibbonMetrics.labeledWidth - 2 * RibbonMetrics.labelInset
-        #expect(width(text, size: RibbonMetrics.labelSize) * 0.8 <= room, "\(text)")
+        let ribbon = RibbonMetrics(showsLabels: true)
+        #expect(
+            width(text, size: ribbon.labelSize) * ribbon.labelMinimumScale <= ribbon.itemSize.width, "\(text)")
     }
 
     /// The rail of the iPad (`TabletRail`, scale 0.7).

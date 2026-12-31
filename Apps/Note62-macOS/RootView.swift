@@ -52,7 +52,11 @@ struct RootView: View {
                     viewMode: shownMode, overlay: $overlay)
             }
         }
-        .frame(minWidth: RibbonMetrics(showsLabels: ribbonShowsLabels).windowMinWidth, minHeight: 440)
+        .frame(minWidth: ribbon.windowMinWidth, minHeight: 440)
+    }
+
+    private var ribbon: RibbonMetrics {
+        RibbonMetrics(showsLabels: ribbonShowsLabels, style: appearance.active(colorScheme, contrast).theme.style)
     }
 
     private func scene(_ content: some View) -> some View {
