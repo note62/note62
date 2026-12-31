@@ -202,4 +202,4 @@ Note62, note62d, n62, Markdown, Mermaid, PlantUML, Graphviz, Markmap, LaTeX, Web
 
 ## Plural forms
 
-French has `one` (0 and 1), `many` (whole millions) and `other`. `many` has the text of `other` with "de" before the noun when the number stands right before it: "%lld de notes".
+French has `one` (0 and 1), `many` (whole millions) and `other`. `many` has the text of `other`: the apps show digits, and "de" stands only after the word "million" ("1 000 000 notes").
