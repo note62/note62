@@ -47,6 +47,7 @@ import ThemeKit
             let rail = ThemePalette(ActiveTheme(theme: theme, appearance: appearance, accent: accent, options: [:]))
                 .scoped(to: .rail)
             #expect(rail.ribbonLit == rail.accentText)
+            #expect(rail.tabletRailLit == rail.accentText)
             let tile = rail.members.selectionTile.composited(over: rail.base)
             for entry in ThemePalette.selectionSet {
                 let color = rail.members[keyPath: entry.path]
@@ -148,6 +149,27 @@ import ThemeKit
         #expect(rail.members.accentText == RGBA(hex: "#12302D"))
         #expect(rail.ribbonLitRGBA == tile)
         #expect(rail.ribbonStripeRGBA == tile)
+    }
+
+    /// The rail of the iPad draws no tile: over the gradient of the sidebar, where it has the palette of the part, the
+    /// text of the tile would be dark on dark. Without the gradient it keeps the general palette and its color.
+    @Test func theRailOfTheTabletReadsWithoutATile() throws {
+        let json = ##"""
+            {"id": "ribbon", "name": "Ribbon", "version": "1.0.0", "appearances": ["light"],
+             "tokens": {"light": {"sidebar": {"bg": "#DFFAF6", "bgEnd": "#A0C8D8"},
+               "rail": {"bg": "#014E48", "icon": "#DDF6F2", "iconActive": "#12302D", "activeBg": "#FFC98F"}}}}
+            """##
+        let theme = try Theme(json: Data(json.utf8))
+        let window = ThemePalette(ActiveTheme(theme: theme, appearance: .light, accent: nil, options: [:]))
+        let rail = window.scoped(to: .rail)
+        #expect(WindowPartPaletteTests.drawnRatio(rail.members.accentText, rail.base) < 3, "the premise")
+        #expect(rail.tabletRailLit == RGBA(hex: "#FFC98F")?.color)
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Apps/Note62-iOS/TabletRail.swift"), encoding: .utf8)
+        #expect(source.contains("palette.tabletRailLit") && !source.contains("accentText"))
+        #expect(ThemePalette.fallback.tabletRailLit == ThemePalette.fallback.accentText)
     }
 
     /// A pair that does not read on its own tile is still replaced, and every mark holds on the ribbon.
