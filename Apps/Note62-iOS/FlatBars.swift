@@ -41,7 +41,7 @@ private struct FlatBar: ViewModifier {
                 .toolbarBackground(fill, for: .navigationBar, .bottomBar)
                 .toolbarBackgroundVisibility(.visible, for: .navigationBar, .bottomBar)
                 .toolbarColorScheme(palette.colorScheme, for: .navigationBar, .bottomBar)
-                .overlay(alignment: .top) { ThinDivider(palette: palette) }
+                .overlay(alignment: .top) { WindowLine(palette: palette) }
         }
     }
 }
@@ -159,8 +159,8 @@ private struct FlatSearchField: View {
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .onTapGesture { focus.wrappedValue = true }
-        .background(palette.control, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.border))
+        .background(palette.control, in: palette.rect(8))
+        .overlay(palette.rect(8).strokeBorder(palette.border))
     }
 
     private func button(_ icon: AppIcon, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {

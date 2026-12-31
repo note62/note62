@@ -87,7 +87,7 @@ struct RibbonView: View {
         // them. It is a divider of the window (the one of the line under the top bar and of the line to the note), not
         // a line of the rail: the rail would darken it to keep it visible on its own color.
         .overlay(alignment: .trailing) {
-            ThinDivider(.vertical, palette: palettes.frame)
+            WindowLine(.vertical, palette: palettes.frame)
                 .padding(.top, metrics.runsToTop ? 0 : WindowChrome.barHeight)
         }
         .accessibilityElement(children: .contain)
@@ -102,7 +102,7 @@ struct RibbonView: View {
             // The line under the top bar runs on to the edge of the window, as the status bar does at the bottom.
             // The bar over the ribbon has the color of the top bar of the sidebar (one band across both).
             WindowDragArea().frame(height: WindowChrome.barHeight)
-                .overlay(alignment: .bottom) { ThinDivider(palette: chrome) }
+                .overlay(alignment: .bottom) { WindowLine(palette: chrome) }
                 .chromeArea(.toolbar)
         }
     }
@@ -227,7 +227,7 @@ private struct RibbonButton: View {
         Button(action: action) {
             content
                 .foregroundStyle(color)
-                .background(RoundedRectangle(cornerRadius: 7).fill(tile))
+                .background(chrome.rect(7).fill(tile))
                 .frame(width: metrics.width)
                 .overlay(alignment: .leading) {
                     if isSelected, metrics.item == .stripe {
@@ -301,7 +301,7 @@ struct HeaderIcon: View {
             .foregroundStyle(chrome.muted.opacity(isEnabled ? 1 : 0.4))
             .frame(width: 20, height: 20)
             .frame(width: 26, height: 26)
-            .background(RoundedRectangle(cornerRadius: 6).fill(hovering && isEnabled ? chrome.hover : .clear))
+            .background(chrome.rect(6).fill(hovering && isEnabled ? chrome.hover : .clear))
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
     }

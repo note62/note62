@@ -131,11 +131,8 @@ private struct JournalListRow<Detail: View>: View {
             .font(palette.font(12.5, isSelected ? .semibold : .regular))
             .foregroundStyle(isSelected ? palette.accentText : palette.text)
             .padding(.horizontal, 8)
-            .frame(height: 24)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isSelected ? palette.accentSoft : (hovering ? palette.hover : .clear))
-            )
+            .frame(height: palette.style.rowHeight)
+            .background(RowTile(isSelected: isSelected, isHovered: hovering, palette: palette))
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }

@@ -93,7 +93,7 @@ struct WindowStatusBar: View {
         .monospacedDigit()
         .lineLimit(1)
         .frame(height: Self.height)
-        .overlay(alignment: .top) { ThinDivider(palette: chrome) }
+        .overlay(alignment: .top) { WindowLine(palette: chrome) }
         .coordinateSpace(.named(Self.space))
         .popover(item: $popover, attachmentAnchor: .rect(.rect(anchor)), arrowEdge: .top) { shown in
             // A window of its own: the palette of the page, not the colors of the status bar it opens from.
@@ -159,7 +159,7 @@ struct WindowStatusBar: View {
 
     /// The line beside a panel goes on to the bottom edge where the bar has its colors.
     @ViewBuilder private var panelLine: some View {
-        if look == .panels { ThinDivider(.vertical, palette: chrome) }
+        if look == .panels { WindowLine(.vertical, palette: chrome) }
     }
 
     private func row(_ parts: [StatusBarPart], at now: Date) -> some View {
@@ -461,7 +461,7 @@ struct StatusItemButton<Label: View>: View {
                 .opacity(isEnabled ? 1 : 0.5)
                 .padding(.horizontal, 5)
                 .frame(height: 20)
-                .background(RoundedRectangle(cornerRadius: 5).fill(hovering && isEnabled ? chrome.hover : .clear))
+                .background(chrome.rect(5).fill(hovering && isEnabled ? chrome.hover : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

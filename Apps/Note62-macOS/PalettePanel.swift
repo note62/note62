@@ -72,8 +72,8 @@ struct PalettePanel<Content: View, Footer: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(width: 620)
-        .background(chrome.chrome, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chrome.border))
+        .background(chrome.chrome, in: chrome.rect(12))
+        .overlay(chrome.rect(12).strokeBorder(chrome.border))
         .shadow(color: .black.opacity(0.25), radius: 24, y: 8)
         .onAppear { focused = true }
         .onExitCommand(perform: onClose)
@@ -97,6 +97,7 @@ struct PaletteList<Row: View>: View {
     let height: CGFloat
     let onSelect: (Int) -> Void
     @ViewBuilder let row: (Int) -> Row
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -113,8 +114,9 @@ struct PaletteList<Row: View>: View {
                                 .padding(.vertical, 6)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .fill(index == selected ? Color.accentColor.opacity(0.22) : .clear)
+                                    RowTile(
+                                        isSelected: index == selected, palette: chrome,
+                                        selection: .init(Color.accentColor.opacity(0.22), over: chrome.chrome))
                                 )
                                 .contentShape(Rectangle())
                         }

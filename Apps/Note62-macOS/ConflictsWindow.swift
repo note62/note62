@@ -175,8 +175,8 @@ private struct ConflictList: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 7).fill(selected ? chrome.accentSoft : .clear))
-                .contentShape(RoundedRectangle(cornerRadius: 7))
+                .background(RowTile(isSelected: selected, palette: chrome, radius: 7, inset: 10))
+                .contentShape(chrome.rect(7))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -382,7 +382,7 @@ private struct Notice: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(tint.opacity(0.12)))
+        .background(chrome.rect(8).fill(tint.opacity(0.12)))
     }
 }
 
@@ -545,6 +545,6 @@ private struct SizeOnlyComparison: View {
         .font(.callout)
         .padding(12)
         .frame(width: 210, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(chrome.control))
+        .background(chrome.rect(8).fill(chrome.control))
     }
 }
