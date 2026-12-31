@@ -1,0 +1,22 @@
+{
+  "%lld attachments used only by this note will be encrypted too.": {"one": "%lld attachment used only by this note will be encrypted too.", "other": "%lld attachments used only by this note will be encrypted too."},
+  "%lld changes": {"one": "%lld change", "other": "%lld changes"},
+  "%lld conflicts": {"one": "%lld conflict", "other": "%lld conflicts"},
+  "%lld files could not be synchronized.": {"one": "%lld file could not be synchronized.", "other": "%lld files could not be synchronized."},
+  "%lld files will be encrypted.": {"one": "%lld file will be encrypted.", "other": "%lld files will be encrypted."},
+  "%lld notes and %lld other files will be encrypted.": {"text": "%#@notes@ and %#@files@ will be encrypted.", "notes": {"one": "%arg note", "other": "%arg notes"}, "files": {"one": "%arg other file", "other": "%arg other files"}},
+  "%lld notes have names that differ only in letter case": {"one": "%lld note has a name that differs only in letter case", "other": "%lld notes have names that differ only in letter case"},
+  "%lld notes will be encrypted.": {"one": "%lld note will be encrypted.", "other": "%lld notes will be encrypted."},
+  "%lld unchanged lines": {"one": "%lld unchanged line", "other": "%lld unchanged lines"},
+  "Downloading: %lld of %lld files": "Downloading: %1$lld of %2$lld files",
+  "Files over 50 MB stay readable (%lld): %@": "Files over 50 MB stay readable (%1$lld): %2$@",
+  "Files that notes outside the folder use stay readable (%lld): %@": "Files that notes outside the folder use stay readable (%1$lld): %2$@",
+  "Files that only entries of a journal use move into its folder (%lld): %@": "Files that only entries of a journal use move into its folder (%1$lld): %2$@",
+  "Folder roles hint": "A role says what a folder is for. Tasks are grouped by it into areas and projects. Every subfolder of the folder with the role Areas is an area, every subfolder of the folder with the role Projects is a project. Daily notes are created in the folder with the role Daily Notes; “Don’t use” turns the daily notes off (existing files are not touched). New journals are created in the folder with the role Journals. A role follows its folder when it is renamed or moved.",
+  "Items stay here for %lld days, then they are deleted for good.": {"one": "Items stay here for %lld day, then they are deleted for good.", "other": "Items stay here for %lld days, then they are deleted for good."},
+  "PARA hint": "Creates the folders Inbox, Projects, Areas, Resources, Archive and Daily Notes (named in the language of the app) and gives them their roles. Existing folders are kept.",
+  "Search by meaning hint": "Notes are turned into vectors of meaning on this device, so that search also finds words that are not in the note. Everything happens on this computer, nothing is sent anywhere. A change applies at once. Turning it off deletes the vectors from the index. The text of attachments is set in Attachments.",
+  "Structure block outdated hint": "The folder roles changed since the “Vault structure” block in AGENTS.md was written. The button rewrites the block from the new roles; text outside it stays. Nothing is written on its own.",
+  "Touch ID is not available for this vault yet. Unlock with the password once.@@iOS": "Face ID or Touch ID is not available for this vault yet. Unlock with the password once.",
+  "and %lld more": {"one": "and %lld more", "other": "and %lld more"}
+}
