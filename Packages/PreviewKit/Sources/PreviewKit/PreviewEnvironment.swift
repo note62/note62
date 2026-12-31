@@ -173,8 +173,8 @@ public struct PreviewEnvironment: Sendable, Equatable {
     /// The JSON the page reads (`environment` of `window.note62.update`).
     var json: [String: Any] {
         var object: [String: Any] = [
-            "links": links.mapValues(\.json),
-            "noteLinks": noteLinks.mapValues { $0.mapValues(\.json) },
+            "links": Self.json(ofLinks: links),
+            "noteLinks": noteLinks.mapValues(Self.json(ofLinks:)),
             "notes": embeddedNotes,
             "taskViews": taskViews.mapValues(\.json),
             "viewBlocks": viewBlocks.mapValues(\.json),
@@ -183,6 +183,14 @@ public struct PreviewEnvironment: Sendable, Equatable {
         ]
         if let diagramIncludes { object["diagramIncludes"] = diagramIncludes.mapValues { $0.mapValues(\.json) } }
         return object
+    }
+
+    /// The names in NFC. The disk may spell a name decomposed: for Swift both forms are one key, for JavaScript they
+    /// are two, so the page looks a target up in NFC (`lookupLink`). The paths keep the spelling of the disk.
+    private static func json(ofLinks links: [String: PreviewLinkTarget]) -> [String: Any] {
+        Dictionary(
+            links.map { ($0.key.precomposedStringWithCanonicalMapping, $0.value.json) }, uniquingKeysWith: { a, _ in a }
+        )
     }
 }
 

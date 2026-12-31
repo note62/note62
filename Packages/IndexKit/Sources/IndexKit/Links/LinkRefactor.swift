@@ -539,8 +539,9 @@ extension VaultIndex {
                 db,
                 sql: """
                     SELECT DISTINCT n.path FROM links l JOIN notes n ON n.id = l.from_note
-                    WHERE l.target_attachment = ?
-                    """, arguments: [path])
+                    JOIN attachments a ON a.path = l.target_attachment
+                    WHERE a.path_key = ?
+                    """, arguments: [Keys.path(path)])
         }
     }
 }
