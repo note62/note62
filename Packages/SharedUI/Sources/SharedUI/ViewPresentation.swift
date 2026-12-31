@@ -33,9 +33,9 @@ public enum ViewMessages {
         guard let id else { return String(localized: "No value") }
         if case .state = grouping {
             switch id {
-            case "open": return String(localized: "Open")
+            case "open": return TaskGroupText.open
             case "in-progress": return String(localized: "In Progress")
-            case "done": return String(localized: "Done")
+            case "done": return TaskGroupText.done
             case "cancelled": return String(localized: "Cancelled")
             case "postponed": return String(localized: "Postponed")
             default: break
