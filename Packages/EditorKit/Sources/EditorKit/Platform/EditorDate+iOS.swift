@@ -1,6 +1,7 @@
 #if canImport(UIKit) && !canImport(AppKit)
 import SwiftUI
 import TasksKit
+import ThemeKit
 import UIKit
 
 // The date sheet of the iOS editor (docs/07, "Výběr data a času v editoru"): the "Pick Date" suggestion of the bar
