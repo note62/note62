@@ -56,7 +56,7 @@ import ThemeKit
     }
 
     /// The line between the rail and the sidebar is a divider of the window, like the others (issue #920). In the
-    /// Modern theme the rail is colored, so its own hairline is darkened to stay visible on it; the edge of the rail
+    /// theme Berlin the rail is colored, so its own hairline is darkened to stay visible on it; the edge of the rail
     /// must not take that one but the `divider` of the window, as the line to the note does.
     @Test(arguments: Appearance.allCases)
     func theEdgeOfTheRailUsesTheDividerOfTheWindow(appearance: Appearance) throws {
@@ -1077,7 +1077,7 @@ import ThemeKit
         }
     }
 
-    /// The Modern theme colors its parts and its own colors already hold: the rule changes none of them.
+    /// Berlin colors its parts and its own colors already hold: the rule changes none of them.
     @Test(arguments: Appearance.allCases)
     func theModernThemeKeepsItsOwnForegroundsInEveryPart(appearance: Appearance) {
         let base = palette(.studio, appearance)
