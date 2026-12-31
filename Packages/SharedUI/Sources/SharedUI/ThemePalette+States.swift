@@ -104,11 +104,12 @@ extension ThemePalette {
         palette.members.hoverTile = pointer.tile
         palette.hover = pointer.tile.color
         if let area, area != .page {
+            let onTileOnly = spec(for: area)?.selectedOnTileOnly ?? false
             let selected = Self.resolveState(
                 options: [(tile: members.selectionTile, foreground: members.accentText)]
                     + tiles([0.12, 0.06, 0.03]).map { (tile: $0, foreground: ink) },
                 minimum: selectionMinimum, on: bar, fallback: ink,
-                alsoOnTile: kept(Self.selectionSet))
+                alsoOnTile: onTileOnly ? [] : kept(Self.selectionSet), onTileOnly: onTileOnly)
             palette.members.selectionTile = selected.tile
             palette.members.accentText = selected.foreground
             palette.accentSoft = selected.tile.color

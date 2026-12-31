@@ -112,7 +112,7 @@ Téma je složka se souborem `theme.json` (a volitelně `preview.css` a náhledo
 
 The whole design is in #1641. `style` is an optional object beside `tokens`. It is shared by the light and the dark appearance, so switching between them moves nothing (`ThemeStyle`, `Theme.style`). A key that is missing keeps the look the app has without it. A theme chooses only from this table; it cannot move, reorder or hide a control.
 
-**State:** ThemeKit reads and checks `style`, for the themes of the app only. The apps draw it step by step (#1644 to #1652); `button`, `newButton` and `chips` are drawn (#1647). Until all of it is drawn, an imported theme stays at schema 1 (`Theme.supportedSchemaVersion`); #1654 opens schema 2 to it.
+**State:** ThemeKit reads and checks `style`, for the themes of the app only. The apps draw it step by step (#1644 to #1652); `ribbon.*` on the Mac, `toolbar.from`, `statusBar`, `button`, `newButton` and `chips` are drawn. Until all of it is drawn, an imported theme stays at schema 1 (`Theme.supportedSchemaVersion`); #1654 opens schema 2 to it.
 
 | Key | Values | Without it | Where |
 | --- | --- | --- | --- |
@@ -138,6 +138,8 @@ The whole design is in #1641. `style` is an optional object beside `tokens`. It 
 ```
 
 - **A wrong value is an error**, with the path and what is allowed (`style.ribbon.width: expected 64 to 120, found 140`). It is not clamped: the author would not learn about it, and a range that changes later would change the theme silently.
+- **The ribbon of the Mac** (`RibbonMetrics`, [09](09-gui.md#labels-of-the-ribbon-mac-1230)): `width`, `labelSize` and `iconSize` hold with labels. `toolbar.from: sidebar` needs a ribbon of 90 pt for the window buttons, otherwise the band stays over it (not in full screen, which has no buttons). `stripe` has the color of `rail.activeBg` where it stands out on the ribbon, else of `rail.iconActive`; `plain` without labels is drawn as `tile`.
+- **`rail.activeBg` with `rail.iconActive`** is a pair: the text has to read on its tile, not on the ribbon, so dark text on a light tile works on a dark ribbon. What has no tile (Home and Today while their note is open, `plain`) takes `rail.iconActive` when it reads on the ribbon, else `rail.activeBg`, else the accent.
 - **`style` needs `"schemaVersion": 2`.** Without it the theme would work here and fail in an older app for no visible reason.
 - **A newer schema** is refused with one message (“this theme needs a newer Note62”), before any other key is checked.
 - **The person wins over the theme:** larger text, Increase Contrast and a narrow window limit these values when the window is drawn. No value changes the size of a touch target on the iPhone and the iPad.
