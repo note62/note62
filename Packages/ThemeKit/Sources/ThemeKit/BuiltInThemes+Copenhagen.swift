@@ -35,7 +35,7 @@ extension BuiltInThemeSources {
               "state": { "dangerText": "#A82C1B" },
               "table": { "headBg": "#EAF6F4" },
               "checkbox": { "border": "#5F7C78" },
-              "calendar": { "todayFg": "background" },
+              "calendar": { "todayFg": "background", "entryBg": "#DDF3EF" },
               "control": { "bg": "#E3EFED" },
               "field": { "bg": "agent.composerBg" },
               "bottomBar": { "bg": "rail.bg", "icon": "rail.icon", "iconActive": "prominent.fg", "activeBg": "prominent.bg" }
@@ -66,7 +66,7 @@ extension BuiltInThemeSources {
               "state": { "danger": "#FF8A7A", "dangerText": "#FFB3A3" },
               "table": { "headBg": "#1C2A28" },
               "checkbox": { "border": "#8FA9A5" },
-              "calendar": { "todayFg": "background" },
+              "calendar": { "todayFg": "background", "entryBg": "#1D3632" },
               "control": { "bg": "#223533" },
               "field": { "bg": "agent.composerBg" },
               "bottomBar": { "bg": "rail.bg", "icon": "rail.icon", "iconActive": "prominent.fg", "activeBg": "prominent.bg" }

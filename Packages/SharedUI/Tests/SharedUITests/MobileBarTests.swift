@@ -33,7 +33,7 @@ import Testing
 
     // MARK: The five themes look as before
 
-    @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
+    @Test(arguments: Theme.ofSchemaOne.map(\.id), Appearance.allCases)
     func theBuiltInThemesKeepTheirBars(id: String, appearance: Appearance) throws {
         let theme = try #require(Theme.builtIn.first { $0.id == id })
         guard theme.supports(appearance) else { return }

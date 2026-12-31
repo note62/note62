@@ -67,6 +67,23 @@ func copenhagenIsReadableWithoutACorrection(appearance: Appearance) throws {
     }
 }
 
+/// The head of a table and an entry of the calendar in the preview keep the colors of the theme; nothing gives way to
+/// black or white. Lanes and cards have the colors of the frame and of the page.
+@Test(arguments: Appearance.allCases)
+func theSurfacesOfThePreviewKeepTheColorsOfCopenhagen(appearance: Appearance) throws {
+    let colors = try colors(appearance)
+    let rules = ThemeCSS.surfaceRules(.copenhagen, appearance: appearance).split(separator: "\n")
+    #expect(rules.map { $0.prefix { $0 != " " } } == ["th", ".view-entry"])
+    for rule in rules {
+        for (name, token) in [
+            ("text", ColorToken.text), ("text-muted", .textMuted), ("accent", .accent), ("danger", .stateDangerText),
+            ("chip-priority", .syntaxPriority), ("checkbox-border", .checkboxBorder),
+        ] {
+            #expect(rule.contains("--n62-\(name): \(colors[token].css);"), "\(name) in \(rule)")
+        }
+    }
+}
+
 /// The accent of the user moves what is green, never the orange of the prominent things.
 @Test func theOrangeOfCopenhagenDoesNotFollowTheAccentOfTheUser() throws {
     let own = try #require(Theme.copenhagen.resolved(.light, accent: RGBA(hex: "#8E44AD")))

@@ -46,7 +46,8 @@ extension ThemeCSS {
         // The colors of the stylesheet that are no tokens (`--n62-danger`, `.chip-priority`).
         let sheetDanger = RGBA(hex: tokens.appearance == .dark ? "#FF6B63" : "#C4251D") ?? tokens[.stateDangerText]
         let danger = tokens.sets(.stateDangerText) ? tokens[.stateDangerText] : sheetDanger
-        let priority = RGBA(hex: "#B25E00") ?? tokens[.syntaxPriority]
+        let ownsChips = tokens.sets(.overdueBG) || tokens.sets(.overdueFG)
+        let priority = ownsChips ? tokens[.syntaxPriority] : RGBA(hex: "#B25E00") ?? tokens[.syntaxPriority]
         // The mark of a finished check box lies on `checkbox.done`, or on the accent as this surface has it.
         func mark(accent: RGBA) -> RGBA {
             let done = tokens.sets(.checkboxDone) ? tokens[.checkboxDone] : accent

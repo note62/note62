@@ -50,6 +50,32 @@ extension Theme {
         #expect(frame.scoped(to: .sidebar).selectionStripeRGBA == frame.resolved[.treeSelectionStripe])
     }
 
+    /// The bottom bar of the iPhone and the rail of the iPad: dark green, with the active place on an orange tile.
+    @Test(arguments: Appearance.allCases) func theBarsOfThePhoneAndTheTablet(appearance: Appearance) {
+        let frame = palettes(appearance).frame
+        let bar = frame.bottomBar
+        #expect(bar.background == frame.resolved[.railBG].color && bar.tile == frame.resolved[.prominentBG].color)
+        #expect(bar.activeRGBA.hex == "#12302D" && bar.palette.members.muted == frame.resolved[.railIcon])
+        for columnShown in [false, true] {
+            let rail = frame.tabletRail(columnShown: columnShown)
+            #expect(rail.fill == .solid(frame.resolved[.railBG].color) && rail.startsBelowClock)
+            #expect(rail.tile == frame.resolved[.prominentBG].color && rail.stripe == nil)
+            #expect(rail.activeRGBA.hex == "#12302D" && rail.palette.members.muted == frame.resolved[.railIcon])
+            #expect(rail.top == frame.scoped(to: .toolbar).chrome)
+        }
+    }
+
+    /// Today, the entries and the check boxes have the colors of the theme without a correction.
+    @Test(arguments: Appearance.allCases) func theCalendarAndTheCheckBoxes(appearance: Appearance) throws {
+        let page = palettes(appearance).page.scoped(to: .page)
+        #expect(page.calendarToday.labelRGBA == page.resolved[.background])
+        #expect(page.checkboxBorder == page.resolved[.checkboxBorder].color)
+        for token in [ColorToken.calendarEntryBG, .tableHeadBG] {
+            let surface = try #require(page.ownSurface(token))
+            #expect(surface.members.text == page.members.text && surface.members.muted == page.members.muted)
+        }
+    }
+
     /// The small window of the settings shows the marks of the ribbon; the themes from before keep theirs.
     @Test(arguments: Appearance.allCases) func theThumbnailShowsTheRibbon(appearance: Appearance) {
         let own = ThemePreviewColors(theme: .copenhagen, appearance: appearance)

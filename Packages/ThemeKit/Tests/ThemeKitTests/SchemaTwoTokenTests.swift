@@ -257,7 +257,7 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
 /// The texts, the chips and the check boxes on a surface the theme colors read on it, also in the preview: a dark card in a
 /// light theme, a card of the page on a dark lane, a pale fill of a finished check box.
 @Test func theTextsOfThePreviewReadOnTheSurfacesOfTheTheme() throws {
-    for theme in Theme.builtIn {
+    for theme in Theme.ofSchemaOne {
         for look in Appearance.allCases { #expect(ThemeCSS.surfaceRules(theme, appearance: look).isEmpty) }
     }
     func css(_ tokens: String) throws -> String {

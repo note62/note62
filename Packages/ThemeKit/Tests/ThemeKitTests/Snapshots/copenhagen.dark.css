@@ -51,4 +51,9 @@
   --n62-chip-date-fg: #A5F2E9;
   --n62-chip-date-bg: #1B4843;
   --n62-chip-priority: #FFB070;
+  --n62-table-head-bg: #1C2A28;
+  --n62-checkbox-border: #8FA9A5;
+  --n62-calendar-entry-bg: #1D3632;
+  --n62-calendar-today-bg: #5FD6CB;
+  --n62-calendar-today-fg: #131B1A;
 }
