@@ -10,10 +10,28 @@
             "value": "Oblíbená položka Note62"
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62-Favorit"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Note62 favorite"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorito de Note62"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favori Note62"
           }
         }
       }
@@ -27,10 +45,28 @@
             "value": "Textový dokument Note62"
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62-Textdokument"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Note62 text document"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documento de texto de Note62"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Document texte Note62"
           }
         }
       }
@@ -44,10 +80,28 @@
             "value": "Téma Note62"
           }
         },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62-Theme"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Note62 theme"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tema de Note62"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thème Note62"
           }
         }
       }

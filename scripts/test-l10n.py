@@ -83,6 +83,10 @@ class Repository(unittest.TestCase):
             patch = mock.patch.object(l10n, name, value)
             patch.start()
             self.addCleanup(patch.stop)
+        # German is a language that is not switched on here, whatever the app has.
+        patch = mock.patch.object(l10n.strings, "LANGUAGES", ("en", "cs"))
+        patch.start()
+        self.addCleanup(patch.stop)
         self.unused = set()  # the small repository has no code to search
         patch = mock.patch.object(l10n, "unused_keys", lambda items: self.unused)
         patch.start()

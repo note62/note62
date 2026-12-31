@@ -4,6 +4,7 @@ import importlib.util
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location(
@@ -81,7 +82,16 @@ class FindTextsTests(unittest.TestCase):
             [("this Mac", {"Mac"}), ("this device", {"iOS"}), ("touch", {"iOS"}), ("both", BOTH)])
 
 
-class ProblemsTests(unittest.TestCase):
+class TwoLanguages(unittest.TestCase):
+    """The rules are tested with English and Czech, whatever languages the app has."""
+
+    def setUp(self):
+        patch = mock.patch.object(check, "LANGUAGES", ("en", "cs"))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+
+class ProblemsTests(TwoLanguages):
     texts = {"% of % (%)": {"Mac": "A.swift:1", "iOS": "A.swift:1"}, "Mac only": {"Mac": "B.swift:2"}}
 
     def test_missing_key_and_missing_czech_are_reported_per_app(self):
@@ -98,14 +108,12 @@ class ProblemsTests(unittest.TestCase):
         self.assertEqual(len(stale), 1)
 
     def test_every_language_but_the_source_is_asked_for(self):
-        self.assertEqual(check.LANGUAGES[0], "en")
-        self.assertIn("cs", check.LANGUAGES)
         self.assertEqual(check.missing_languages(entry()), set())
         self.assertEqual(check.missing_languages(entry(czech=False)), {"cs"})
         self.assertEqual(check.missing_languages({"shouldTranslate": False}), set())
 
 
-class LanguagesTests(unittest.TestCase):
+class LanguagesTests(TwoLanguages):
     def test_languages_are_those_the_app_has_not_the_prepared_ones(self):
         source = ('enum TextLanguage {\n    case english = "en"\n    case czech = "cs"\n    case german = "de"\n'
                   '    public static let allCases: [TextLanguage] = [.english, .czech]\n}\n')
@@ -146,6 +154,9 @@ class LanguagesTests(unittest.TestCase):
 
 
 class SourcesTests(unittest.TestCase):
+    def test_the_languages_of_the_app(self):
+        self.assertEqual(check.LANGUAGES, ("en", "cs", "de", "es", "fr"))
+
     def test_texts_of_the_apps_are_looked_up_in_the_catalogs_of_their_targets(self):
         texts = check.collect_texts()
         self.assertIn("Mac", texts["When Note62 Starts hint"])

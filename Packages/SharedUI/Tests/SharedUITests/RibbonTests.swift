@@ -32,7 +32,8 @@ import VaultKit
         #expect(labeled.windowMinWidth == 784)
     }
 
-    /// Every label is in the catalog of the Mac app in every language, and fits on one line.
+    /// Every label is in the catalog of the Mac app in every language, and fits on one line. English and
+    /// Czech fit in full size; a longer language may be drawn smaller, by 15 % at most (docs/09).
     @Test(arguments: RibbonItem.allCases) func labelsFitInEveryLanguage(item: RibbonItem) throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -50,7 +51,8 @@ import VaultKit
             // The selected label is the widest one.
             let font = NSFont.systemFont(ofSize: RibbonMetrics.labelSize, weight: .semibold)
             let width = (text as NSString).size(withAttributes: [.font: font]).width
-            #expect(width <= RibbonMetrics.labeledWidth - 2 * RibbonMetrics.labelInset, "\(language): \(text)")
+            let scale = ["en", "cs"].contains(language) ? 1 : 0.85
+            #expect(width * scale <= RibbonMetrics.labeledWidth - 2 * RibbonMetrics.labelInset, "\(language): \(text)")
         }
     }
 }

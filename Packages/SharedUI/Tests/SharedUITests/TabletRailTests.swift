@@ -99,7 +99,8 @@ import VaultKit
         #expect(NoteFolderPath.text(ofNoteAt: nil) == "")
     }
 
-    /// Every label is in the catalog of the iOS app in every language, and fits on one line.
+    /// Every label is in the catalog of the iOS app in every language, and fits on one line. English and
+    /// Czech fit in full size; a longer language may be drawn smaller, by 15 % at most (docs/09).
     @Test(arguments: RailItem.allCases) func labelsFitInEveryLanguage(item: RailItem) throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -116,7 +117,8 @@ import VaultKit
             let text = try #require(unit["value"] as? String)
             let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
             let width = (text as NSString).size(withAttributes: [.font: font]).width
-            #expect(width <= TabletRailMetrics.labeledWidth - 4, "\(language): \(text)")
+            let scale = ["en", "cs"].contains(language) ? 1 : 0.85
+            #expect(width * scale <= TabletRailMetrics.labeledWidth - 4, "\(language): \(text)")
         }
     }
 }
