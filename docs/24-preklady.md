@@ -13,7 +13,7 @@ The apps for the Mac, iPhone and iPad, their widgets, extensions and Shortcuts a
 | `tasks.json` | tasks, views, habits, journals, widgets, Shortcuts |
 | `sync.json` | synchronization, encryption, locks, passwords, vaults, conflicts, versions, trash |
 | `app.json` | settings, agent, themes, menus, sharing, everything else |
-| `source.json` | written by the tool: the English texts the translations were made from |
+| `source/<area>.json` | written by the tool: the English texts the translations of an area (`notes`, `tasks`, `sync`, `app`) were made from |
 
 A file is one object sorted by key, with one text per line. The key is the key of the catalog, the value is:
 
@@ -30,7 +30,7 @@ A key has one translation in all catalogs. When a word needs another one somewhe
 ```sh
 scripts/l10n.py export <folder> [--language de]   # work lists: English, Czech, catalogs, places in the code
 scripts/l10n.py format de                         # sorts the files, one text per line
-scripts/l10n.py accept de ["key" …]               # records the English texts in source.json
+scripts/l10n.py accept de ["key" …]               # records the English texts in source/
 scripts/l10n.py check [--strict] [de …]           # keys, placeholders, plural forms, order, changed English texts
 ```
 
@@ -38,7 +38,7 @@ scripts/l10n.py check [--strict] [de …]           # keys, placeholders, plural
 
 ## Changed English texts
 
-In the apps the English text is the key itself: a changed text is a new key, so the check reports the old translation as unknown and the new one as missing. The string tables of the packages, the usage texts of `Info.plist` and the plural texts have a key of another form. For them `source.json` holds the English text of the translation. When the two differ, the check fails until the text is translated again and accepted by its key: `scripts/l10n.py accept de "date.today"`. Without a key, `accept` records only new translations and never hides a changed text.
+In the apps the English text is the key itself: a changed text is a new key, so the check reports the old translation as unknown and the new one as missing. The string tables of the packages, the usage texts of `Info.plist` and the plural texts have a key of another form. For them `source/<area>.json` holds the English text of the translation. Every area has its own file, so the areas of a language can be translated in separate PRs. When the two differ, the check fails until the text is translated again and accepted by its key: `scripts/l10n.py accept de "date.today"`. Without a key, `accept` records only new translations and never hides a changed text.
 
 ## Adding a language
 

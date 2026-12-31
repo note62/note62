@@ -220,7 +220,26 @@ class CheckTests(Repository):
         self.translate(texts={"date.today": "Heute"}, accept=False)
         self.assertIn("not recorded", self.check()[0][0])
         self.translate(texts={"Zebra": "Zebra"})
-        self.assertEqual(self.get("l10n/de/source.json"), "{}\n")
+        self.assertFalse(os.path.exists(os.path.join(self.root, "l10n/de/source")))
+
+    def test_every_area_has_its_own_english_texts(self):
+        """An area is checked and accepted alone; a text that moves to another area takes its English text along."""
+        self.translate(texts={"date.today": "Heute"})
+        self.assertEqual(self.get("l10n/de/source/app.json"), '{\n  "date.today": "Today"\n}\n')
+        self.assertEqual(self.check()[0], [])
+        self.put("l10n/de/tasks.json", l10n.render({"n.days": GERMAN["n.days"]}))
+        self.assertIn("de/tasks.json: 'n.days': its English text is not recorded", self.check()[0][0])
+        app = self.get("l10n/de/source/app.json")
+        self.run_command(l10n.accept, code="de", keys=[])
+        self.assertEqual(self.get("l10n/de/source/app.json"), app)
+        self.assertEqual(self.check()[0], [])
+        self.put("l10n/de/app.json", "{}\n")
+        self.assertIn("de/source/app.json: 'date.today': has no translation in app.json", self.check()[0][0])
+        self.put("l10n/de/tasks.json", l10n.render({"date.today": "Heute", "n.days": GERMAN["n.days"]}))
+        self.put("Packages/Kit/en.lproj/Localizable.strings", ENGLISH_TABLE.replace("Today", "This day"))
+        self.run_command(l10n.accept, code="de", keys=[])
+        self.assertEqual(self.get("l10n/de/source/app.json"), "{}\n")
+        self.assertIn("has changed from Today to This day", self.check()[0][0])
 
     def test_order_twice_and_areas(self):
         self.put("l10n/de/app.json", '{"Zebra": "Zebra", "Open": "Öffnen"}')

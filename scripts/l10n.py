@@ -3,7 +3,8 @@
 
 A language is translated in `l10n/<code>/`, outside the catalogs, so that a half-finished one never reaches an app:
 - `notes.json`, `tasks.json`, `sync.json`, `app.json`: the translations, `{key: text}`, one text per line,
-- `source.json`: the English texts the translations were made from, only for the keys that are not the text itself,
+- `source/<area>.json`: the English texts the translations of an area were made from, only for the keys that are not
+  the text itself,
 - `glossary.md`: the words and the tone.
 
     scripts/l10n.py export <folder> [--language <code>]   work lists; with a language only what it still misses
@@ -212,7 +213,7 @@ class Language:
         self.code = code
         self.folder = os.path.join(ROOT, "l10n", code)
         self.areas = {area: self.read(area) for area in AREAS}
-        self.source = self.read("source")
+        self.sources = {area: self.read(os.path.join("source", area)) for area in AREAS}
         self.texts = {key: value for entries in self.areas.values() for key, value in entries.items()}
 
     def path(self, name):
@@ -229,6 +230,10 @@ class Language:
         if not isinstance(value, dict):
             raise SystemExit(f"l10n: {self.code}/{name}.json: not an object")
         return value
+
+    def files(self):
+        """{name of a file without `.json`: its entries}."""
+        return {**self.areas, **{os.path.join("source", area): entries for area, entries in self.sources.items()}}
 
     def write(self, name, entries):
         write_if_changed(self.path(name), render(entries))
@@ -334,14 +339,14 @@ def check_language(language, items, sources):
         return [f"{language.code}: add its plural forms to PLURAL_FORMS of scripts/l10n.py"], []
     forms = PLURAL_FORMS[language.code]
     errors, seen = [], {}
-    for name in (*AREAS, "source"):
-        entries = language.areas.get(name, language.source)
+    for name, entries in language.files().items():
         if os.path.exists(language.path(name)):
             with open(language.path(name), encoding="utf-8", newline="") as f:
                 if f.read() != render(entries):
                     errors.append(f"{language.code}/{name}.json: not sorted with one text per line, "
                                   f"run scripts/l10n.py format {language.code}")
     for area, entries in language.areas.items():
+        source = language.sources[area]
         for key, value in entries.items():
             place = f"{language.code}/{area}.json: {key!r}"
             if key in seen:
@@ -353,17 +358,17 @@ def check_language(language, items, sources):
                 continue
             errors += [f"{place}: {problem}" for problem in value_problems(key, value, item.english, forms)]
             if item.english != item.key:
-                if key not in language.source:
+                if key not in source:
                     errors.append(f"{place}: its English text is not recorded, "
                                   f"run scripts/l10n.py accept {language.code}")
-                elif language.source[key] != item.english:
-                    errors.append(f"{place}: the English text has changed from {show(language.source[key])} to "
+                elif source[key] != item.english:
+                    errors.append(f"{place}: the English text has changed from {show(source[key])} to "
                                   f"{show(item.english)}; translate it again, then run scripts/l10n.py accept "
                                   f"{language.code} with this key")
-    for key in language.source:
-        if key not in seen:
-            errors.append(f"{language.code}/source.json: {key!r}: has no translation, "
-                          f"run scripts/l10n.py accept {language.code}")
+        for key in source:
+            if key not in entries:
+                errors.append(f"{language.code}/source/{area}.json: {key!r}: has no translation in {area}.json, "
+                              f"run scripts/l10n.py accept {language.code}")
     return errors, sorted(key for key in items if key not in seen)
 
 
@@ -499,7 +504,7 @@ def check(arguments, items, sources):
 
 def format_files(arguments, _items, _sources):
     language = Language(arguments.code)
-    for name, entries in {**language.areas, "source": language.source}.items():
+    for name, entries in language.files().items():
         if os.path.exists(language.path(name)):
             language.write(name, entries)
 
@@ -508,12 +513,16 @@ def accept(arguments, items, sources):
     language = Language(arguments.code)
     if unknown := [key for key in arguments.keys if key not in language.texts]:
         raise SystemExit(f"l10n: {arguments.code} has no translation of {unknown[0]!r}")
-    source = {}
-    for key in language.texts:
-        item = base_item(key, items, sources)
-        if item and item.english != item.key:
-            source[key] = item.english if key in arguments.keys else language.source.get(key, item.english)
-    language.write("source", source)
+    recorded = {key: text for entries in language.sources.values() for key, text in entries.items()}
+    for area, entries in language.areas.items():
+        source = {}
+        for key in entries:
+            item = base_item(key, items, sources)
+            if item and item.english != item.key:
+                source[key] = item.english if key in arguments.keys else recorded.get(key, item.english)
+        name = os.path.join("source", area)
+        if source or os.path.exists(language.path(name)):
+            language.write(name, source)
 
 
 def main():
