@@ -180,11 +180,6 @@
 "recurrence.quick.monthly" = "Monthly";
 "recurrence.quick.yearly" = "Yearly";
 "recurrence.quick.custom" = "Custom…";
-"recurrence.custom.every" = "Every";
-"recurrence.custom.unit.day" = "days";
-"recurrence.custom.unit.week" = "weeks";
-"recurrence.custom.unit.month" = "months";
-"recurrence.custom.unit.year" = "years";
 "recurrence.custom.from" = "From";
 "recurrence.custom.from.due" = "Due date";
 "recurrence.custom.from.done" = "Completion";
@@ -194,7 +189,6 @@
 "recurrence.custom.ends.afterCount" = "After";
 "recurrence.custom.ends.until" = "Last day";
 "recurrence.custom.ends.count" = "Count";
-"recurrence.custom.times" = "times";
 "recurrence.custom.next" = "Next: %@";
 
 // The list of suggestions on iOS.
