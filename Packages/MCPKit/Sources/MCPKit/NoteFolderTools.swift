@@ -186,17 +186,10 @@ extension NoteWriter {
             try Task.checkCancellation()
             let text = try read(note)
             let prefix = hasBOM(note) ? "\u{FEFF}" : ""
-            let saved: String?
-            do {
-                saved = try await configuration.history.preserve(
-                    path: note, data: Data((prefix + text).utf8), tool: "delete_folder", client: actor.client,
-                    protecting: versions)
-            } catch {
-                configuration.log("history failed for delete_folder: \(error)")
-                throw ToolError("The version history is not available, so the folder was not deleted.")
-            }
+            let saved = try await keep(
+                Data((prefix + text).utf8), of: note, tool: "delete_folder", protecting: versions,
+                otherwise: "the folder was not deleted")
             if let saved { versions.append(saved) }
-            try await recheck(note, saved: saved)
             texts[note] = text
         }
         try Task.checkCancellation()

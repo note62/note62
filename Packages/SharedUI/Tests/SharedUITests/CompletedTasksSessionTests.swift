@@ -88,17 +88,19 @@ import VaultKit
         #expect(try await session.deleteCompletedTasks(inNote: "Secret.n62lock") == 0)
     }
 
-    @Test func aLockingThatStartsDuringTheReadGetsNoPlainTextIntoTheHistory() async throws {
+    @Test(arguments: [false, true])
+    func nothingIsKeptOfANoteWhoseLockingBeganAfterTheRead(isDone: Bool) async throws {
         let folder = try TempFolder()
         try folder.write("Plan.md", Self.note)
         let support = try TempFolder()
         let (session, directory) = try await session(folder, support)
         defer { session.stop() }
-        let cleanup = Task { try await session.deleteCompletedTasks(inNote: "Plan.md") }
-        await Task.yield()  // the cleanup now reads the note off the main thread
-        session.pathsBeingLocked = ["Plan.md"]
         defer { session.pathsBeingLocked = [] }
-        _ = try? await cleanup.value
+        let deleted = try await session.deleteCompletedTasks(inNote: "Plan.md") {
+            // The note was read and nothing is written yet: the locking begins now, or it is over already.
+            if isDone { try? folder.write("Plan.md.n62lock", "sealed") } else { session.pathsBeingLocked = ["Plan.md"] }
+        }
+        #expect(deleted == 0)
         let history = SharedVersionHistories.history(directory: directory, deviceName: SyncServices.deviceName())
         #expect(try await history.versions(of: "Plan.md").isEmpty)
         #expect(try bytes(folder, "Plan.md") == Data(Self.note.utf8))

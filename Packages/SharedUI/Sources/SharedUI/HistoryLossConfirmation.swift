@@ -46,14 +46,37 @@ extension VaultSession {
     /// deletes them. Throws `NoteLockFailure.cancelled` otherwise (what was encrypted stays encrypted, nothing is lost).
     func protectHistory(of paths: [String]) async throws {
         try await protectConversations(of: paths)
+        try await forgetVersions(of: paths)
+    }
+
+    /// The part of ``protectHistory(of:)`` that asks nobody. A locking runs it while it holds the notes in the lock
+    /// gate: what was being written to the history is there by then, and nothing more comes.
+    private func forgetVersions(of paths: [String]) async throws {
         // What the app keeps for the agent outside the vault: when it cannot be removed, the notes are not locked.
         for step in observers.steps.values {
             do { try await step(paths) } catch {
                 // The locking does not happen: the protection of the conversations registered above is taken back.
-                for observer in observers.guarded.values { _ = observer(paths, .retract) }
+                retractProtection(of: paths)
                 throw NoteLockFailure.failed("the version history of the agent cannot be cleaned")
             }
         }
+    }
+
+    /// The notes are not locked after all: the agent panel no longer takes them for protected.
+    func retractProtection(of paths: [String]) {
+        for observer in observers.guarded.values { _ = observer(paths, .retract) }
+    }
+
+    /// After a recovery ended a locking of an earlier run, while it still holds the files: a version that was kept
+    /// between the two runs goes too. It cannot refuse anything any more; what fails is cleaned at the next start.
+    func forgetVersionsAfterRecovery(of held: Set<String>) async {
+        let files = FileManager.default
+        let locked = held.filter { path in
+            guard let url = try? vault.url(for: path) else { return false }
+            return !files.fileExists(atPath: url.path) && files.fileExists(atPath: url.path + Vault.lockedSuffix)
+        }
+        guard !locked.isEmpty else { return }
+        for step in observers.steps.values { try? await step(Array(locked)) }
     }
 
     private func protectConversations(of paths: [String]) async throws {
@@ -74,9 +97,23 @@ extension VaultSession {
 }
 
 extension VaultSession {
-    /// `protectHistory(of:)` for a note that was open and is closed: it is shown again when the person cancels.
-    func protectHistory(of paths: [String], reopening reopened: String?) async throws {
-        do { try await protectHistory(of: paths) } catch {
+    /// `protectHistory(of:)` for notes that are locked now; it holds them in the lock gate (the caller releases them)
+    /// before their versions are forgotten. Nothing is held while the person is asked, nor after a failure. The note
+    /// that was open and is closed is shown again when the person cancels.
+    func holdAndProtectHistory(of paths: [String], reopening reopened: String?) async throws {
+        do {
+            try await protectConversations(of: paths)
+            let gate = vault.lockGate
+            gate.begin(paths)
+            do {
+                await OffMain.job { gate.waitForWriters(of: paths) }.value
+                await versionHistoryMove?.value  // versions on their way to the path the note has now
+                try await forgetVersions(of: paths)
+            } catch {
+                gate.end(paths)
+                throw error
+            }
+        } catch {
             if let reopened { startOpening(reopened, continuing: true) }
             throw error
         }

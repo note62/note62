@@ -21,6 +21,12 @@ extension VaultSession {
     ///   be kept (the note is then not written).
     @discardableResult
     public func deleteCompletedTasks(inNote path: String) async throws -> Int {
+        try await deleteCompletedTasks(inNote: path, afterReading: nil)
+    }
+
+    /// `afterReading` runs after a closed note was read and before anything is written (tests use it to change things
+    /// meanwhile).
+    func deleteCompletedTasks(inNote path: String, afterReading: (@MainActor () async -> Void)?) async throws -> Int {
         guard completedTaskSource(path) != nil else { return 0 }
         if let open = editor(holding: path) {
             guard let cleanup = CompletedTaskCleanup.make(in: open.editor.text) else { return 0 }
@@ -32,10 +38,11 @@ extension VaultSession {
             return CompletedTaskCleanup.make(in: current).map { (current, $0) }
         }.value
         guard let (current, cleanup) = read else { return 0 }
+        await afterReading?()
         // A locking that started while the note was read must not get its plain text back into the history: the
         // check and the registration below happen together on the main actor, so a locking either is seen here or
         // starts later and waits for the writes (it forgets the saved versions after them, docs/16).
-        guard !isHeldByMove(path), !isLockedPath(path) else { return 0 }
+        guard mayKeepReadableVersion(of: path) else { return 0 }
         guard let directory = versionHistoryDirectory else {
             try await OffMain.job {
                 try vault.replaceNoteKeepingForm(cleanup.text, at: path, ifUnchangedFrom: current)
