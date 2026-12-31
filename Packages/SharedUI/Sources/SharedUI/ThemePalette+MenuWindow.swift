@@ -15,9 +15,6 @@ public struct MenuWindowPalettes: Equatable, Sendable {
 
     /// How much the box differs from the window at least.
     static let boxMinimum = 1.03
-    /// How far the color of the box goes from the sidebar to the page: far enough for the colors the editor made for
-    /// the page to read in it.
-    private static let towardPage = 0.75
 
     public init(_ active: ActiveTheme) {
         let app = ThemePalette(active)
@@ -25,20 +22,6 @@ public struct MenuWindowPalettes: Equatable, Sendable {
         window = sidebar.keepingCheckBoxes(of: app)
         fill = sidebar.fill(of: .sidebar, inside: app)
         box = sidebar.boxPalette()
-    }
-
-    /// The color of the box: the sidebar brought close to the page. A sidebar that is the page is told apart by a
-    /// little of the text color.
-    fileprivate static func boxColor(of sidebar: ThemePalette) -> RGBA {
-        let grounds = sidebar.gradientGrounds(of: .sidebar) ?? [sidebar.base]
-        let middle = grounds.dropFirst().reduce(grounds[0]) { $0.mixed(with: $1, amount: 0.5) }
-        let page = sidebar.resolved[.background].withAlpha(1)
-        let text = sidebar.resolved[.text].withAlpha(1)
-        var color = middle.mixed(with: page, amount: towardPage)
-        for step in 1...10 where grounds.contains(where: { Contrast.ratio(color, $0) < boxMinimum }) {
-            color = page.mixed(with: text, amount: Double(step) * 0.015)
-        }
-        return color
     }
 }
 
@@ -74,7 +57,7 @@ extension ThemePalette {
     /// foregrounds that hold on the color of the box.
     fileprivate func boxPalette() -> ThemePalette {
         let page = scoped(to: .page)
-        let found = page.foregrounds(onOpaque: MenuWindowPalettes.boxColor(of: self), ownHover: true)
+        let found = page.foregrounds(onOpaque: resolved[.menuWindowBox].composited(over: base), ownHover: true)
         var palette = page
         palette.apply(found)
         palette.background = found.background.color

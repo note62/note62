@@ -35,7 +35,8 @@ enum ThemeParser {
         let schema = try parseSchema(object["schemaVersion"], latest: latest, issues: &issues)
         let header = parseHeader(object, issues: &issues)
         let appearances = parseAppearances(object["appearances"], issues: &issues)
-        let own = parseTokens(object["tokens"], declared: appearances, issues: &issues)
+        let own = parseTokens(
+            object["tokens"], declared: appearances, with: TokenParser(schema: schema, latest: latest), issues: &issues)
         let fonts = parseFonts(object["fonts"], base: base?.fonts, issues: &issues)
         var options: [ThemeOption] = []
         if let value = object["options"] { options = ThemeOptionParser.parse(value, path: "options", issues: &issues) }
@@ -186,7 +187,9 @@ enum ThemeParser {
         return Appearance.allCases.filter { found.contains($0) }
     }
 
-    private static func parseTokens(_ value: JSONValue?, declared: [Appearance], issues: inout Issues) -> TokenSets {
+    private static func parseTokens(
+        _ value: JSONValue?, declared: [Appearance], with parser: TokenParser, issues: inout Issues
+    ) -> TokenSets {
         guard let value else { return [:] }
         guard case .object(let object) = value else {
             issues.add("tokens", "expected an object, found \(value.kind)")
@@ -202,7 +205,7 @@ enum ThemeParser {
                 issues.add("tokens." + key, "the appearance is not listed in appearances")
                 continue
             }
-            sets[appearance] = TokenParser.parseSet(inner, path: "tokens." + key, issues: &issues)
+            sets[appearance] = parser.parseSet(inner, path: "tokens." + key, issues: &issues)
         }
         return sets
     }
