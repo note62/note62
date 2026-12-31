@@ -455,7 +455,7 @@
   "Text": "Texte",
   "That folder already has another role.": "Ce dossier a déjà un autre rôle.",
   "That folder is a journal or lies in one.": "Ce dossier est un journal ou se trouve dans un journal.",
-  "The Inbox folder is protected, so nothing is written to it from here.": "Le dossier Boîte de réception est protégé, donc rien n’y est écrit depuis ici.",
+  "The Inbox folder is protected, so nothing is written to it from here.": "Le dossier Inbox est protégé, donc rien n’y est écrit depuis ici.",
   "The JSON could not be formatted": "Impossible de mettre en forme le JSON",
   "The XML is not well formed": "Le XML n’est pas bien formé",
   "The answer was cut off because the text is too long for the provider. Select a shorter passage.": "La réponse a été coupée car le texte est trop long pour le fournisseur. Sélectionnez un passage plus court.",

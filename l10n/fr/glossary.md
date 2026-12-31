@@ -59,7 +59,7 @@ Rules for every French text of the apps. The same address and the same names as 
 | today's note | note du jour | |
 | scratchpad | bloc-notes | |
 | quick note, quick capture | note rapide, capture rapide | |
-| Inbox | Boîte de réception | |
+| Inbox (role of a folder, destination of a capture) | Boîte de réception | |
 | Projects, Areas, Resources, Archive (folders) | Projets, Domaines, Ressources, Archives | |
 | role (of a folder) | rôle | |
 | favorites | favoris | |
@@ -195,6 +195,8 @@ The person keeps the recovery key, not the app: "I saved the key" is "J’ai mis
 | Never | Jamais |
 
 ## Not translated
+
+Names of files and folders that the app writes into a vault stay English: `Scratchpad.md`, the folders `Inbox`, `Projects`, `Areas`, `Resources`, `Archive`, `Daily Notes`. A text about the folder says "le dossier Inbox"; the role of the folder is translated.
 
 Note62, note62d, n62, Markdown, Mermaid, PlantUML, Graphviz, Markmap, LaTeX, WebDAV, S3, MCP, ACP, API, Git, YAML, JSON, Raycast, Finder, Touch ID, Face ID, iCloud Drive, names of providers and models, names of files (`AGENTS.md`), keys of properties (`habit`, `id`, `due`) and texts that a person types in English for Note62 to read (`every day`, `3x week`).
 
