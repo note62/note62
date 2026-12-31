@@ -166,3 +166,40 @@ extension EnvironmentValues {
     /// Set on the sheets of forms: their buttons sit on the cards of the system.
     @Entry var buttonsOnCard = false
 }
+
+extension View {
+    /// The prominent button of the system in the prominent color of the theme, or in its accent when it sets none.
+    func prominentButton() -> some View { modifier(ProminentButton()) }
+
+    /// A round icon of the main action (Send) on the prominent color of the theme, or just the icon when it sets none.
+    func prominentIcon(_ isProminent: Bool) -> some View { modifier(ProminentIcon(isProminent: isProminent)) }
+}
+
+private struct ProminentButton: ViewModifier {
+    @Environment(\.themePalette) private var palette
+
+    func body(content: Content) -> some View {
+        if let prominent = palette.prominent {
+            content.buttonStyle(.borderedProminent).tint(prominent.fill).foregroundStyle(prominent.label)
+        } else {
+            content.buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+private struct ProminentIcon: ViewModifier {
+    let isProminent: Bool
+    @Environment(\.themePalette) private var palette
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        if isProminent, let prominent = palette.prominent {
+            content
+                .foregroundStyle(prominent.label)
+                .background(prominent.fill, in: Circle())
+                .opacity(isEnabled ? 1 : 0.4)
+        } else {
+            content
+        }
+    }
+}

@@ -24,7 +24,8 @@ struct ChangeLockPasswordSheet: View {
             SecureField("New password", text: $model.new)
             SecureField("Repeat the password", text: $model.repeated)
             if let error = model.error {
-                Text(verbatim: error).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: error).font(.callout).foregroundStyle(.stateDanger).fixedSize(
+                    horizontal: false, vertical: true)
             }
             HStack {
                 Spacer()

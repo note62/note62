@@ -334,7 +334,7 @@ extension EditorController {
         if hasAmbiguousColors || !ambiguous.isEmpty {
             manager.removeRenderingAttribute(.foregroundColor, for: document)
             for range in ambiguous {
-                manager.addRenderingAttribute(.foregroundColor, value: NSColor.systemOrange, for: range)
+                manager.addRenderingAttribute(.foregroundColor, value: core.style.stateColor(.stateWarning), for: range)
             }
             hasAmbiguousColors = !ambiguous.isEmpty
         }
@@ -352,7 +352,7 @@ extension EditorController {
             storage.addAttributes(
                 [
                     .underlineStyle: NSUnderlineStyle.single.union(.patternDash).rawValue,
-                    .underlineColor: NSColor.systemRed,
+                    .underlineColor: core.style.stateColor(.stateDanger),
                 ], range: range)
             storage.endEditing()
         }

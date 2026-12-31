@@ -187,7 +187,7 @@ private struct CollisionRows: View {
                 icon: .alert
             )
             .fontWeight(.medium)
-            .foregroundStyle(.orange)
+            .foregroundStyle(.stateWarning)
             Text(
                 // swiftlint:disable:next line_length
                 "These notes are skipped: some systems treat names that differ only in letter case as one file. Rename all but one in each group."
@@ -222,12 +222,12 @@ private struct ReportRows: View {
             count("Journal settings not synchronized", issue.count)
             if issue.needsServerUpdate {
                 Label("The server does not accept the settings of journals. Update Note62 on the server.", icon: .alert)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.stateWarning)
             }
         }
         if !report.failed.isEmpty {
             Label("\(report.failed.count) files could not be synchronized.", icon: .alert)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.stateWarning)
         }
     }
 

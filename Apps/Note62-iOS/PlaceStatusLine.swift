@@ -139,7 +139,7 @@ struct PlaceStatusLine: View {
                 AppIconView(.alert, size: 11)
                 Text(verbatim: part.text)
             }
-            .foregroundStyle(.red)
+            .foregroundStyle(.stateDanger)
         }
     }
 }

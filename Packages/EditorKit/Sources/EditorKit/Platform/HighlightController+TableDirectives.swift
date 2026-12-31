@@ -63,7 +63,7 @@ extension HighlightController {
                 storage.addAttributes(
                     [
                         .underlineStyle: NSUnderlineStyle.single.rawValue | NSUnderlineStyle.patternDot.rawValue,
-                        .underlineColor: PlatformColor.systemOrange,
+                        .underlineColor: style.stateColor(.stateWarning),
                     ], range: range)
                 #if canImport(AppKit)
                 storage.addAttribute(.toolTip, value: Self.reason(problem), range: range)

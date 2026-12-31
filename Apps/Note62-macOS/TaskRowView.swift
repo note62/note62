@@ -301,7 +301,8 @@ extension View {
     }
 }
 
-/// The due date as a chip (soft accent, red when overdue): in the list of tasks and on the cards of a board.
+/// The due date as a chip (soft accent; red or the overdue pair of the theme when overdue): in the list of tasks and on
+/// the cards of a board.
 struct TaskDueChip: View {
     let due: TaskDue
     let isOverdue: Bool
@@ -310,18 +311,27 @@ struct TaskDueChip: View {
     var body: some View {
         Text(verbatim: TaskDueText.text(due))
             .chromeFont(11.5, .medium)
-            .foregroundStyle(isOverdue ? chrome.onTint(.danger).dangerText : chrome.accentText)
+            .foregroundStyle(text)
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
             .background { chip }
     }
 
-    /// Overdue is the "danger" tint, composed over the background it lies on; otherwise the soft accent pair.
+    private var text: Color {
+        guard isOverdue else { return chrome.accentText }
+        return chrome.overdueChip?.label ?? chrome.onTint(.danger).dangerText
+    }
+
+    /// Overdue is the pair of the theme, or the "danger" tint, composed over the background it lies on; otherwise the
+    /// soft accent pair.
     @ViewBuilder private var chip: some View {
-        if isOverdue {
-            Color.clear.tintedSurface(in: RoundedRectangle(cornerRadius: 4), .danger)
+        let shape = RoundedRectangle(cornerRadius: chrome.chipRadius(4))
+        if isOverdue, let overdue = chrome.overdueChip {
+            shape.fill(overdue.fill)
+        } else if isOverdue {
+            Color.clear.tintedSurface(in: shape, .danger)
         } else {
-            RoundedRectangle(cornerRadius: 4).fill(chrome.accentSoft)
+            shape.fill(chrome.accentSoft)
         }
     }
 }

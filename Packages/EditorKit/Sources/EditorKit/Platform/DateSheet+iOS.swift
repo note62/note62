@@ -1,6 +1,7 @@
 #if os(iOS)
 import SwiftUI
 import TasksKit
+import ThemeKit
 
 /// The colors of the theme for the date sheet: the app and the editor each pass their own.
 public struct DateSheetColors: Sendable {
@@ -8,12 +9,14 @@ public struct DateSheetColors: Sendable {
     let bar: Color
     let accent: Color
     let scheme: ColorScheme
+    let states: StateColors
 
-    public init(background: Color, bar: Color, accent: Color, scheme: ColorScheme) {
+    public init(background: Color, bar: Color, accent: Color, scheme: ColorScheme, states: StateColors) {
         self.background = background
         self.bar = bar
         self.accent = accent
         self.scheme = scheme
+        self.states = states
     }
 }
 
@@ -173,7 +176,7 @@ public struct DateSheet: View {
                 ) { Text(verbatim: word("recurrence.custom.every", draft.interval)) }
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.trailing)
-                .foregroundStyle(Self.numberColor(intervalText))
+                .foregroundStyle(numberColor(intervalText))
                 Picker(
                     selection: Binding(get: { draft.unit }, set: { unit in state.editDraft { $0.unit = unit } })
                 ) {
@@ -233,7 +236,7 @@ public struct DateSheet: View {
                     ) { Text(verbatim: string("recurrence.custom.ends.count")) }
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
-                    .foregroundStyle(Self.numberColor(countText))
+                    .foregroundStyle(numberColor(countText))
                     Text(verbatim: word("recurrence.custom.times", draft.endCount)).foregroundStyle(.secondary)
                 }
             }
@@ -279,8 +282,8 @@ public struct DateSheet: View {
     private static func number(_ text: String) -> Int { Int(text.trimmingCharacters(in: .whitespaces)) ?? 0 }
 
     /// A number out of range (or no number) is red until it is fixed; "Set" waits for it.
-    private static func numberColor(_ text: String) -> Color {
-        RecurrenceDraft.numberRange.contains(number(text)) ? .primary : .red
+    private func numberColor(_ text: String) -> Color {
+        RecurrenceDraft.numberRange.contains(Self.number(text)) ? .primary : colors.states.danger
     }
 
     /// The day (at noon, so that a day more or less is never in doubt) or the day and the time as an instant of the

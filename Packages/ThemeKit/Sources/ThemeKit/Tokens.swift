@@ -353,6 +353,12 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
     }
     // swiftlint:enable cyclomatic_complexity
 
+    /// The color a token has in `appearance` when no theme sets it, for the tokens whose fallback is a fixed color.
+    public func fixedColor(for appearance: Appearance) -> RGBA? {
+        guard case .color(let color)? = fallback(for: appearance) else { return nil }
+        return color
+    }
+
     /// The name of the CSS custom property: `--n62-` and the path in kebab case (`--n62-syntax-link-target`).
     public var cssName: String { "--n62-" + ColorToken.kebab(rawValue) }
 
