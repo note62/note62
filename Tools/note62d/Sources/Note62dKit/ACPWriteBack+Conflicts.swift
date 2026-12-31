@@ -35,7 +35,7 @@ extension ACPWriteBack {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "UTC")
         formatter.dateFormat = "yyyy-MM-dd HHmm"
-        let label = "konflikt \(agentName) \(formatter.string(from: clock()))"
+        let label = "\(language.conflictWord) \(agentName) \(formatter.string(from: clock()))"
         // A name has at most 255 bytes: room is kept for the label, the largest number and the extension, and the
         // original name is shortened at the border of a character.
         let tail = " (\(label) 100).md"

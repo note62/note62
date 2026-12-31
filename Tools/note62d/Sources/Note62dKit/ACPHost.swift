@@ -1,5 +1,6 @@
 import Foundation
 import MCPKit
+import VaultKit
 
 /// What the instance needs for the remote ACP agents (docs/13): the limits of connections, where the working copies are
 /// made, the environment the agents are given and the agents that are running now (so they can all be ended when
@@ -145,6 +146,11 @@ struct ACPConfigure: Equatable {
     /// never gets it.
     var events: Set<String> = []
 
+    /// The language of the app (`language` of `configure`), for the names of the files the server makes for it.
+    var language = languageOfOlderClients
+    /// An older client does not send its language. The copies keep the word they always had.
+    static let languageOfOlderClients = TextLanguage.czech
+
     /// The event that tells the client a write of the agent ended in a conflict (docs/13).
     static let conflictEvent = "conflict"
     var wantsConflictEvents: Bool { events.contains(Self.conflictEvent) }
@@ -160,5 +166,6 @@ struct ACPConfigure: Equatable {
             guard let items = value.arrayValue, items.count <= Self.maxEvents else { return nil }
             events = Set(items.compactMap(\.stringValue))
         }
+        if let code = message["language"]?.stringValue { language = TextLanguage(code: code) }
     }
 }

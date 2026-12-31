@@ -13,10 +13,11 @@ private struct TurnResult {
 
 extension AgentLink {
     /// `configure` with the events the client wants to hear.
-    fileprivate func begin(events: [String]) async throws {
+    fileprivate func begin(events: [String], language: String? = nil) async throws {
         _ = try await next()
         let list = events.map { "\"\($0)\"" }.joined(separator: ",")
-        try await send(#"{"event":"configure","excludedFolders":[],"events":[\#(list)]}"#)
+        let extra = language.map { #","language":"\#($0)""# } ?? ""
+        try await send(#"{"event":"configure","excludedFolders":[],"events":[\#(list)]\#(extra)}"#)
     }
 
     /// A prompt for the fake agent; everything up to the response to it.
@@ -45,6 +46,41 @@ struct ACPConflictEventTests {
         #expect(ACPConfigure(#"{"event":"configure","events":"conflict"}"#) == nil)
         let tooMany = (0...ACPConfigure.maxEvents).map { "\"e\($0)\"" }.joined(separator: ",")
         #expect(ACPConfigure(#"{"event":"configure","events":[\#(tooMany)]}"#) == nil)
+    }
+
+    /// A client without the field (an older app) keeps the word it always had; a field this server does not know, or a
+    /// value it cannot use, never refuses the client (an older server sees `language` this way).
+    @Test func theConfigureMessageMayCarryTheLanguageOfTheClient() {
+        func word(_ fields: String) -> String? {
+            ACPConfigure(#"{"event":"configure"\#(fields)}"#)?.language.conflictWord
+        }
+        #expect(word("") == "konflikt")
+        #expect(word(#","language":"cs""#) == "konflikt")
+        #expect(word(#","language":"cs-CZ""#) == "konflikt")
+        for code in ["en", "de", "es", "fr", "xx"] { #expect(word(#","language":"\#(code)""#) == "conflict") }
+        #expect(word(#","language":7"#) == "konflikt")
+        #expect(word(#","later":{"a":[1]}"#) == "konflikt")
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: [("en", "conflict"), ("cs", "konflikt"), (nil, "konflikt")])
+    func theCopyIsNamedInTheLanguageOfTheClient(language: String?, word: String) async throws {
+        let env = try await Env.withAgent()
+        let root = env.root
+        let told = LineBox()
+        try await env.live { port in
+            try await connectAgent(port: port) { link in
+                try await link.begin(events: ["conflict"], language: language)
+                try await link.open()
+                try "# Plán\n\nsomebody else\n".write(
+                    to: root.appendingPathComponent("Plán.md"), atomically: false, encoding: .utf8)
+                let turn = try await link.turn("write Plán.md the agent changed it")
+                if let copy = turn.events.first?["copy"]?.stringValue { told.add(copy) }
+            }
+            try await env.sessionsEnded()
+        }
+        let copy = try #require(told.lines.first)
+        #expect(copy.hasPrefix("Plán (\(word) fake "))
+        #expect(vaultFiles(root)[copy] != nil)
     }
 
     @Test(.timeLimit(.minutes(1))) func aConflictIsToldToTheClientBeforeTheTurnEnds() async throws {

@@ -324,7 +324,7 @@ extension AgentSettingsModel {
     /// with `ACPClientConfiguration.isRemote`). `nil` when the agent does not exist or its address is not valid.
     public func remoteLink(
         for id: String, vault: UUID? = nil, connector: any ACPRemoteSocketConnector = RemoteAgentNetwork.connector,
-        options: ACPRemoteOptions = ACPRemoteOptions()
+        options: ACPRemoteOptions = .ofApp
     ) -> ACPRemoteLink? {
         guard let endpoint = remoteAgent(id, for: vault)?.endpoint else { return nil }
         // The token is asked for at every connection, so that a new connection after a drop carries the one of now.
