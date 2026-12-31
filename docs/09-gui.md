@@ -718,6 +718,8 @@ Logika je v `SharedUI` (`VaultSession+Links`, `VaultSession+Refactor`, `Refactor
 
 ## Ovládací prvky (Mac, #849)
 
+Since #1650 a theme may color them: segmented controls and the switch of the view mode with `control.*`, text fields with `field.*`, and dialogs, popovers, quick open, the settings and the sheets of iOS with `dialog.bg`; small headings with `section.fg` ([14](14-temata.md)). A bordered text field of the system is written `.formField()`, a dialog takes its colors from `ThemePalette.onDialog` (on the Mac `solidPopover()`, on iOS `onDialogPalette()`). Without the tokens they look as described here.
+
 Pravidla pro všechny ovládací prvky na Macu; platí pro nový i upravovaný kód. Aplikace nepoužívá systémové styly (`.bordered`, `.borderedProminent`), ale jeden vlastní, tematický styl `AppButtonStyle` (balíček `ThemeKit`, barvy z motivu, plné pozadí, výška 24 pt, poloměr 6 pt), a k němu `AppSegmentedControl` a `AppPopup` (`AppControls.swift`). Pravidla popisují to, co v aplikaci převládá (přes 100 míst s `AppButtonStyle`, jen ojedinělá systémová tlačítka) a co s tématy funguje v obou režimech; systémový vzhled je u stejné akce vždy odchylka. Vzor: tlačítko „Reset Appearance“ v Nastavení › Vzhled.
 
 | Účel | Prvek a styl |
