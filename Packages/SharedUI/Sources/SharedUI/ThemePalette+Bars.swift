@@ -6,9 +6,8 @@ extension ThemePalette {
     /// The color scheme of the bars of the system: it follows the color the bar is painted with, not the appearance of
     /// the theme, because the system draws the clock and the title in it.
     public var barColorScheme: ColorScheme {
-        // A part with the gradient of the sidebar paints no bar: the top of the gradient shows through.
-        guard paintsGradient, let top = resolved.gradientColors(of: .sidebar)?.top else { return paintedBarColorScheme }
-        return Self.colorScheme(on: top)
+        // A part with a gradient paints no bar: the top of the gradient (`base`) shows through.
+        paintsGradient ? Self.colorScheme(on: base) : paintedBarColorScheme
     }
 
     /// The color scheme of a bar that is painted with `toolbar.bg` everywhere, also when it is opened from a part with
