@@ -44,7 +44,7 @@ struct McpSettingsSection: View {
             }
             if let failure = failureText {
                 Label(failure, icon: .alert)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.stateWarning)
                     .font(.callout)
             }
             if mcp.isEnabled {

@@ -92,7 +92,7 @@ extension EditorStyle {
         DateSheetColors(
             background: Color(tokens[.background].platformColor), bar: Color(tokens[.chrome].platformColor),
             accent: Color(tokens[.accent].platformColor),
-            scheme: appearance == .dark ? .dark : .light)
+            scheme: appearance == .dark ? .dark : .light, states: StateColors(tokens))
     }
 }
 #endif

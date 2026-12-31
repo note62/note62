@@ -212,8 +212,8 @@ final class ChipLayoutFragment: NSTextLayoutFragment {
         case .badge: return chrome.style.color(.badgeBG).cgColor
         case .date:
             switch DateChip.urgency(ofText: text) {
-            case .overdue: return PlatformColor.systemRed.withAlphaComponent(0.22).cgColor
-            case .today: return PlatformColor.systemOrange.withAlphaComponent(0.30).cgColor
+            case .overdue: return chrome.style.stateColor(.stateDanger).withAlphaComponent(0.22).cgColor
+            case .today: return chrome.style.stateColor(.stateWarning).withAlphaComponent(0.30).cgColor
             case .later, nil: break
             }
             return chrome.style.color(.dateBG).cgColor

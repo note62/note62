@@ -403,6 +403,14 @@ public struct ThemePalette: Equatable, Sendable {
 }
 
 extension EnvironmentValues {
-    /// The palette of the window (set by the app from the active theme).
-    @Entry public var themePalette = ThemePalette.fallback
+    @Entry private var palette = ThemePalette.fallback
+
+    /// The palette of the window (set by the app from the active theme), with the colors of the states in it.
+    public var themePalette: ThemePalette {
+        get { palette }
+        set {
+            palette = newValue
+            stateColors = newValue.stateColors
+        }
+    }
 }

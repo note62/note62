@@ -45,6 +45,17 @@ extension ThemePalette {
     /// The look of the "N overdue" badge, for the environment of a part of the window.
     public var overdueBadge: OverdueBadgeLook { OverdueBadgeLook(pair: overdue, radius: chipRadius(5)) }
 
+    /// The colors of the texts and marks of a state on this background: the ones of the system, as before, until the
+    /// theme sets `state.*`.
+    public var stateColors: StateColors {
+        let system = StateColors.system
+        let hasDanger = resolved.sets(.stateDangerText) || resolved.sets(.stateDanger)
+        return StateColors(
+            danger: hasDanger ? members.dangerText.color : system.danger,
+            warning: resolved.sets(.stateWarning) ? members.warning.color : system.warning,
+            success: resolved.sets(.stateSuccess) ? members.success.color : system.success)
+    }
+
     /// The fill of a soft button: `control.bg` of the theme when the text of this part reads on it, else a tint of the
     /// text.
     var softButton: Color {

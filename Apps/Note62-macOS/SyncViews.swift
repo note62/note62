@@ -188,7 +188,7 @@ struct SyncPopover: View {
             }
             if let issue = service.vaultIDAdoptionIssue {
                 Label(Self.text(issue), icon: .alert)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.stateWarning)
             }
             if !service.collisions.isEmpty { CollisionRows(groups: service.collisions) }
             ListingIssueRows(groups: service.listingIssueGroups, service: service)
@@ -245,7 +245,7 @@ private struct CollisionRows: View {
                 icon: .alert
             )
             .fontWeight(.medium)
-            .foregroundStyle(.orange)
+            .foregroundStyle(.stateWarning)
             Text(
                 "These notes are skipped: a Mac treats names that differ only in letter case as one file. Rename all but one in each group."
             )
@@ -287,12 +287,12 @@ private struct ReportRows: View {
             count("Journal settings not synchronized", issue.count)
             if issue.needsServerUpdate {
                 Label("The server does not accept the settings of journals. Update Note62 on the server.", icon: .alert)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.stateWarning)
             }
         }
         if !report.failed.isEmpty {
             Label("\(report.failed.count) files could not be synchronized.", icon: .alert)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.stateWarning)
         }
     }
 
@@ -316,7 +316,7 @@ struct SyncFailureText: View {
             Label {
                 Text(message)
             } icon: {
-                AppIconView(.alert).foregroundStyle(.orange)
+                AppIconView(.alert).foregroundStyle(.stateWarning)
             }
             .fontWeight(.medium)
             if !failure.detail.isEmpty, failure.kind != .suspiciousDeletion, failure.kind != .firstSyncDecision {
@@ -460,7 +460,7 @@ private struct SyncSettingsForm: View {
         case .passed(let protection):
             VStack(alignment: .leading, spacing: 2) {
                 Label("The connection works.", icon: .checkCircle)
-                    .foregroundStyle(.green)
+                    .foregroundStyle(.stateSuccess)
                 Text(protectionText(protection)).font(.caption).foregroundStyle(.secondary)
             }
         case .failed(let failure):
@@ -495,7 +495,7 @@ struct SetupErrorText: View {
                 }
             }
         } icon: {
-            AppIconView(.alert).foregroundStyle(.orange)
+            AppIconView(.alert).foregroundStyle(.stateWarning)
         }
     }
 }

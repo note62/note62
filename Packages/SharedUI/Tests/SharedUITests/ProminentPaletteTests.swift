@@ -44,6 +44,7 @@ struct ProminentPaletteTests {
                 #expect(part.prominent == nil && part.newButton == nil && part.overdueChip == nil)
                 #expect(part.overdue.fillRGBA == hex("#FFB4A8"))
                 #expect(part.overdue.labelRGBA == hex("#8A1F14"))
+                #expect(part.stateColors == .system)
                 #expect(part.overdueBadge.radius == 5 && part.chipRadius(4) == 4)
                 let buttons = AppButtonColors(part)
                 #expect(buttons.accentFill == part.accentFill && buttons.onAccentFill == part.onAccentFill)
@@ -147,5 +148,23 @@ struct ProminentPaletteTests {
         for color in [bar.members.dangerText, bar.members.warning] {
             #expect(Contrast.ratio(color, bar.base) >= Contrast.aaNormalText)
         }
+    }
+
+    /// The texts and marks of a state are in the colors of the system until the theme sets them, and they follow the
+    /// palette of the part.
+    @Test func theStateColorsComeWithThePalette() throws {
+        let tokens = ##""state": {"dangerText": "#A82C1B", "warning": "#7A3E00"}, "sidebar": {"bg": "#000000"}"##
+        let page = palette(try theme(tokens), .light)
+        #expect(page.stateColors.danger == hex("#A82C1B").color && page.stateColors.warning == hex("#7A3E00").color)
+        #expect(page.stateColors.success == StateColors.system.success)
+        #expect(page.scoped(to: .sidebar).stateColors.danger != page.stateColors.danger)
+
+        var environment = EnvironmentValues()
+        #expect(StateStyle.stateDanger.resolve(in: environment) == .red)
+        environment.themePalette = page
+        #expect(environment.stateColors == page.stateColors)
+        #expect(StateStyle.stateDanger.resolve(in: environment) == hex("#A82C1B").color)
+        #expect(StateStyle.stateDanger.opacity(0.1).resolve(in: environment) == hex("#A82C1B").color.opacity(0.1))
+        #expect(StateColors(page.resolved).warning == hex("#7A3E00").color)
     }
 }

@@ -2,6 +2,7 @@ import AppKit
 import GitKit
 import SharedUI
 import SwiftUI
+import ThemeKit
 
 extension EnvironmentValues {
     /// The Git state of the window's vault (`nil` in a view that has none, e.g. a preview).
@@ -10,12 +11,12 @@ extension EnvironmentValues {
 
 extension GitFileState {
     /// The color of the mark in the tree.
-    var markColor: Color {
+    func markColor(_ states: StateColors) -> Color {
         switch self {
-        case .modified: .orange
-        case .added: .green
+        case .modified: states.warning
+        case .added: states.success
         case .deleted: .gray
-        case .conflicted: .red
+        case .conflicted: states.danger
         }
     }
 
@@ -66,10 +67,11 @@ struct GitStateFollowing: ViewModifier {
 struct GitMarkView: View {
     let state: GitFileState
     var isFolder = false
+    @Environment(\.stateColors) private var states
 
     var body: some View {
         AppIconView(.circleFilled, size: 7)
-            .foregroundStyle(state.markColor)
+            .foregroundStyle(state.markColor(states))
             .opacity(isFolder ? 0.6 : 1)
             .help(state.markDescription)
             .accessibilityLabel(state.markDescription)
@@ -106,7 +108,7 @@ struct GitStatusItem: View {
             AppIconView(.gitBranch, size: 11.5)
             Text(verbatim: snapshot.head.displayName).lineLimit(1)
             if counts.conflicted > 0 {
-                Text("\(counts.conflicted) conflicts").foregroundStyle(GitFileState.conflicted.markColor)
+                Text("\(counts.conflicted) conflicts").foregroundStyle(.stateDanger)
             }
             let changed = counts.total - counts.conflicted
             if changed > 0 { Text("\(changed) changes") }
