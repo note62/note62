@@ -379,13 +379,12 @@ extension VaultSession {
         // What other places keep of these notes (the agent history) is protected before the first file is encrypted,
         // and only once nothing can refuse the locking any more but the person (who may be asked about the
         // conversations that cannot be encrypted).
-        try await protectHistory(of: paths, reopening: reopened)
-        for observer in observers.protection.values { observer(paths) }
-        // Until the plain files are gone nothing may open or write them (a late autosave would bring one back); each
-        // window releases only its own hold.
+        // Until the plain files are gone nothing may open or write them (a late autosave would bring one back), nor keep
+        // their text in the history; each window releases only its own hold.
+        try await holdAndProtectHistory(of: paths, reopening: reopened)
         let locking = Set(paths.map(VaultPath.normalized))
         let vault = vault
-        vault.lockGate.begin(locking)
+        for observer in observers.protection.values { observer(paths) }
         let tree = root
         let device = lockDeviceID
         let unlocked = locks.currentSession
@@ -396,16 +395,16 @@ extension VaultSession {
         let names = shared == .copy ? copyNames(for: plan) : [:]
         // An attachment that only these notes use is encrypted and removed: its editor (a diagram file) is settled
         // first, as the editor of a note is, so that its text is not written as a readable copy afterwards.
-        let attachmentEditor: String?
+        let (held, attachmentEditor): (Set<String>, String?)
         do {
             try settleClosedNotes(in: plan.exclusive)
-            attachmentEditor = try await closeAndProtectHistory(ofAttachments: plan.exclusive)
+            (held, attachmentEditor) = try await closeAndHoldAttachments(of: plan, besides: locking)
         } catch {
             vault.lockGate.end(locking)
+            retractProtection(of: paths)
             if let reopened { startOpening(reopened) }  // nothing was changed
             throw error
         }
-        let held = holdExclusiveAttachments(of: plan, besides: locking)
         let job = await runningTransition {
             await OffMain.job {
                 vault.lockGate.waitForWriters(of: held)  // writes that began earlier finish first
@@ -418,6 +417,7 @@ extension VaultSession {
         vault.lockGate.end(held)
         scrubWanted = true
         guard case .done(let outcomes, let attachments) = job else {
+            retractProtection(of: paths)
             if let reopened { startOpening(reopened) }  // nothing was changed
             if let attachmentEditor { startOpening(attachmentEditor) }
             throw NoteLockFailure.failed("the transition journal cannot be written")

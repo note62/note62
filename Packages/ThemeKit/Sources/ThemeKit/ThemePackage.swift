@@ -38,7 +38,12 @@ public enum ThemePackage {
         guard let themeData = try? Data(contentsOf: themeFolder.appendingPathComponent(ThemeLoader.themeFileName))
         else { throw .fileSystem(ThemeLoader.themeFileName) }
         var files: [(name: String, data: Data)] = [(ThemeLoader.themeFileName, themeData)]
-        if let css = loaded.previewCSS { files.append((ThemeLoader.previewFileName, Data(css.utf8))) }
+        // The file of the folder, also when the app does not use it: an export loses nothing.
+        if loaded.previewCSS != nil || loaded.previewCSSProblem != nil {
+            let url = themeFolder.appendingPathComponent(ThemeLoader.previewFileName)
+            guard let css = try? Data(contentsOf: url) else { throw .fileSystem(ThemeLoader.previewFileName) }
+            files.append((ThemeLoader.previewFileName, css))
+        }
         let root = loaded.theme.id
         do {
             let archive = try Archive(data: Data(), accessMode: .create)

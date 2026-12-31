@@ -438,12 +438,20 @@ extension Vault {
     ///
     /// A note that does not exist is created (the editor keeps the text of a note that was deleted or renamed away
     /// and writes it again), but never over a file that appeared meanwhile.
+    /// - Parameter whenWritten: Runs with the text that was written as a part of the write: a locking that begins
+    ///   meanwhile waits for it too.
     /// - Returns: The normalized text that was written.
     /// - Throws: ``VaultError/conflict(_:)`` when the file differs from `expected`, ``VaultError/invalidPath(_:)``
     ///   when the path is a folder or a link, and what ``writeNote(_:to:)`` throws.
     @discardableResult
-    public func writeNote(_ text: String, to path: String, ifUnchangedFrom expected: String) throws -> String {
-        try lockGate.write(to: path) { try writeNoteUngated(text, to: path, ifUnchangedFrom: expected) }
+    public func writeNote(
+        _ text: String, to path: String, ifUnchangedFrom expected: String, whenWritten: (String) -> Void = { _ in }
+    ) throws -> String {
+        try lockGate.write(to: path) {
+            let written = try writeNoteUngated(text, to: path, ifUnchangedFrom: expected)
+            whenWritten(written)
+            return written
+        }
     }
 
     func writeNoteUngated(_ text: String, to path: String, ifUnchangedFrom expected: String) throws -> String {

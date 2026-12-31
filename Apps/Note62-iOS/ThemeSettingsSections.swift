@@ -129,11 +129,15 @@ struct ThemeSection: View {
         .contentShape(Rectangle())
     }
 
-    /// A theme folder that did not load: what is wrong, in words.
+    /// A theme folder that did not load, or only without its `preview.css`: what is wrong, in words.
     private func problemRow(_ problem: ThemeProblem) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label {
-                Text("The theme “\(problem.folder)” was not loaded.")
+                if let notice = problem.notice {
+                    Text(verbatim: notice)
+                } else {
+                    Text("The theme “\(problem.folder)” was not loaded.")
+                }
             } icon: {
                 AppIconView(.alert).foregroundStyle(.stateWarning)
             }
