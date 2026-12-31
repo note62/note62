@@ -67,7 +67,8 @@ import Testing
 
     /// A theme may set bars on which its own texts do not read.
     @Test func theTextsGiveWayOnACardTheyDoNotReadOn() throws {
-        let card = page(try theme(##""chrome": "#808080", "textMuted": "#1F2329", "accent": "#10233F", "syntax": {"marker": "#1F2329"}"##), .light).formCard()
+        let colors = ##""chrome": "#808080", "textMuted": "#1F2329", "accent": "#10233F", "syntax": {"marker": "#1F2329"}"##
+        let card = page(try theme(colors), .light).formCard()
         #expect(card.fillRGBA.hex == "#808080")
         for text in [card.palette.members.text, card.palette.members.muted, card.palette.members.dangerText] {
             #expect(Contrast.ratio(text, card.fillRGBA) >= Contrast.aaNormalText)
