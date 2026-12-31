@@ -27,9 +27,10 @@ extension Theme {
     /// The built-in themes: Výchozí (Default), Papír, Vysoký kontrast, Moderní (Modern), Ocean.
     public static let builtIn: [Theme] = [note62, paper, highContrast, studio, ocean]
 
-    private static func builtIn(_ source: String) -> Theme {
+    static func builtIn(_ source: String) -> Theme {
         do {
-            return try Theme(json: Data(source.utf8)).localizingBuiltIn()
+            return try ThemeParser.parse(Data(source.utf8), base: note62, latest: builtInSchemaVersion)
+                .localizingBuiltIn()
         } catch {
             fatalError("A built-in theme is invalid: \(error)")
         }
@@ -41,8 +42,8 @@ extension Theme {
     fileprivate func localizingBuiltIn() -> Theme {
         Theme(
             id: id, name: name, version: version, author: author, appearances: appearances, fonts: fonts,
-            options: options, tokens: tokens, resolved: resolvedTokens, nameKey: "theme.name." + id,
-            fixedVariables: Self.builtInFixedVariables[id] ?? [])
+            options: options, tokens: tokens, resolved: resolvedTokens, style: style,
+            nameKey: "theme.name." + id, fixedVariables: Self.builtInFixedVariables[id] ?? [])
     }
 
     /// What the built-in themes decide themselves (docs/14); the values the themes had as options before: the

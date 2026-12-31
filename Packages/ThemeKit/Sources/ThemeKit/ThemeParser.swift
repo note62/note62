@@ -8,11 +8,17 @@ enum ThemeParser {
     private static let topLevelKeys: Set<String> = [
         "schemaVersion", "id", "name", "version", "author", "appearances", "tokens", "fonts", "options",
     ]
+    /// The key of schema 2 (``ThemeStyle``).
+    private static let styleKey = "style"
     private static let idCharacters = Set("abcdefghijklmnopqrstuvwxyz0123456789-")
 
     /// - Parameter base: the theme that supplies missing tokens and fonts. `nil` for the default theme itself,
     ///   which must then be complete.
-    static func parse(_ data: Data, base: Theme?) throws(ThemeValidationError) -> Theme {
+    /// - Parameter latest: the newest schema that is accepted: the one of imported themes, or
+    ///   `Theme.builtInSchemaVersion` for the themes of the app.
+    static func parse(
+        _ data: Data, base: Theme?, latest: Int = Theme.supportedSchemaVersion
+    ) throws(ThemeValidationError) -> Theme {
         guard data.count <= maxSize else {
             throw ThemeValidationError(message: "theme.json is too large (at most \(maxSize / 1024) KiB)")
         }
@@ -26,13 +32,25 @@ enum ThemeParser {
             throw ThemeValidationError(message: "expected a JSON object, found \(root.kind)")
         }
         var issues = IssueCollector()
+        let schema = try parseSchema(object["schemaVersion"], latest: latest, issues: &issues)
         let header = parseHeader(object, issues: &issues)
         let appearances = parseAppearances(object["appearances"], issues: &issues)
-        let own = parseTokens(object["tokens"], declared: appearances, issues: &issues)
+        let own = parseTokens(
+            object["tokens"], declared: appearances, with: TokenParser(schema: schema, latest: latest), issues: &issues)
         let fonts = parseFonts(object["fonts"], base: base?.fonts, issues: &issues)
         var options: [ThemeOption] = []
         if let value = object["options"] { options = ThemeOptionParser.parse(value, path: "options", issues: &issues) }
-        reportUnknownKeys(object, allowed: topLevelKeys, path: "", issues: &issues)
+        var style = ThemeStyle.standard
+        var known = topLevelKeys
+        if latest >= 2 {
+            known.insert(styleKey)
+            if let value = object[styleKey] {
+                style = ThemeStyleParser.parse(value, path: styleKey, issues: &issues)
+                // It would work here and fail in an older app, which does not know the key, without a reason.
+                if schema < 2 { issues.add(styleKey, "needs \"schemaVersion\": 2") }
+            }
+        }
+        reportUnknownKeys(object, allowed: known, path: "", issues: &issues)
         try issues.throwIfNeeded()
 
         var merged: [Appearance: TokenSet] = [:]
@@ -56,7 +74,24 @@ enum ThemeParser {
         try issues.throwIfNeeded()
         return Theme(
             id: header.id, name: header.name, version: header.version, author: header.author, appearances: appearances,
-            fonts: fonts, options: options, tokens: merged, resolved: resolved)
+            fonts: fonts, options: options, tokens: merged, resolved: resolved, style: style)
+    }
+
+    /// The version of the schema (1 without the key). It is read first: a theme for a newer app is refused with this
+    /// one reason, not with every key this version does not know.
+    private static func parseSchema(
+        _ value: JSONValue?, latest: Int, issues: inout Issues
+    ) throws(ThemeValidationError) -> Int {
+        guard let value else { return 1 }
+        if case .number(let number) = value {
+            if let version = Int(exactly: number), (1...latest).contains(version) { return version }
+            if number > Double(latest) {
+                throw ThemeValidationError(
+                    path: "schemaVersion", message: "this theme needs a newer Note62 (this version reads \(latest))")
+            }
+        }
+        issues.add("schemaVersion", "unsupported schema version (this version reads \(latest))")
+        return 1
     }
 
     private static func merge(_ own: TokenSet, over base: TokenSet?) -> TokenSet {
@@ -76,10 +111,6 @@ enum ThemeParser {
 
     private static func parseHeader(_ object: JSONObject, issues: inout Issues) -> Header {
         var header = Header()
-        if let schema = object["schemaVersion"], schema != .number(Double(Theme.supportedSchemaVersion)) {
-            issues.add(
-                "schemaVersion", "unsupported schema version (this version reads \(Theme.supportedSchemaVersion))")
-        }
         if let id = requiredString(object["id"], path: "id", issues: &issues) {
             header.id = id
             if !isValidID(id) {
@@ -156,7 +187,9 @@ enum ThemeParser {
         return Appearance.allCases.filter { found.contains($0) }
     }
 
-    private static func parseTokens(_ value: JSONValue?, declared: [Appearance], issues: inout Issues) -> TokenSets {
+    private static func parseTokens(
+        _ value: JSONValue?, declared: [Appearance], with parser: TokenParser, issues: inout Issues
+    ) -> TokenSets {
         guard let value else { return [:] }
         guard case .object(let object) = value else {
             issues.add("tokens", "expected an object, found \(value.kind)")
@@ -172,7 +205,7 @@ enum ThemeParser {
                 issues.add("tokens." + key, "the appearance is not listed in appearances")
                 continue
             }
-            sets[appearance] = TokenParser.parseSet(inner, path: "tokens." + key, issues: &issues)
+            sets[appearance] = parser.parseSet(inner, path: "tokens." + key, issues: &issues)
         }
         return sets
     }

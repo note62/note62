@@ -116,6 +116,42 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
     case diffAddedFG = "diff.addedFg"
     case diffRemovedBG = "diff.removedBg"
     case diffRemovedFG = "diff.removedFg"
+    // The tokens of schema 2 (`isSchema2`, docs/14, #1641), optional like the ones above.
+    case prominentBG = "prominent.bg"
+    case prominentFG = "prominent.fg"
+    case overdueBG = "overdue.bg"
+    case overdueFG = "overdue.fg"
+    case stateDanger = "state.danger"
+    case stateDangerText = "state.dangerText"
+    case stateSuccess = "state.success"
+    case stateWarning = "state.warning"
+    case railBGEnd = "rail.bgEnd"
+    case tabletRailActiveBG = "tabletRail.activeBg"
+    case treeSelectionStripe = "tree.selection.stripe"
+    case sectionFG = "section.fg"
+    case inspectorBGEnd = "inspector.bgEnd"
+    case inspectorTabActiveBG = "inspector.tabActiveBg"
+    case editorHeading = "editor.heading"
+    case tableHeadBG = "table.headBg"
+    case checkboxBorder = "checkbox.border"
+    case checkboxDone = "checkbox.done"
+    case calendarTodayBG = "calendar.todayBg"
+    case calendarTodayFG = "calendar.todayFg"
+    case calendarEntryBG = "calendar.entryBg"
+    case kanbanLaneBG = "kanban.laneBg"
+    case cardBG = "card.bg"
+    case cardBorder = "card.border"
+    case controlBG = "control.bg"
+    case controlSelectedBG = "control.selectedBg"
+    case fieldBG = "field.bg"
+    case fieldBorder = "field.border"
+    case dialogBG = "dialog.bg"
+    case menuWindowBG = "menuWindow.bg"
+    case menuWindowBox = "menuWindow.box"
+    case bottomBarBG = "bottomBar.bg"
+    case bottomBarIcon = "bottomBar.icon"
+    case bottomBarIconActive = "bottomBar.iconActive"
+    case bottomBarActiveBG = "bottomBar.activeBg"
 
     /// The path of the only boolean token (`highlight.bold`: whether highlighted text is bold).
     static let highlightBoldPath = "highlight.bold"
@@ -125,11 +161,18 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
     static let retiredPaths: Set<String> = ["statusBar.border"]
 
     /// The names of the token groups (`tag`, `syntax`, `tree.selection`, …): every proper prefix of a path.
-    static let groups: Set<String> = Set(
-        allCases.flatMap { token -> [String] in
-            let parts = token.rawValue.split(separator: ".")
-            return parts.indices.dropFirst().map { parts[..<$0].joined(separator: ".") }
-        })
+    static let groups: Set<String> = groups(of: allCases)
+
+    /// The groups a theme of schema 1 may name.
+    static let schema1Groups: Set<String> = groups(of: allCases.filter { !$0.isSchema2 })
+
+    private static func groups(of tokens: [ColorToken]) -> Set<String> {
+        Set(
+            tokens.flatMap { token -> [String] in
+                let parts = token.rawValue.split(separator: ".")
+                return parts.indices.dropFirst().map { parts[..<$0].joined(separator: ".") }
+            })
+    }
 
     /// The tokens of the preview and the editor: the ones with a CSS variable. The tokens of the parts of the window
     /// (`isWindowPart`) are not in the CSS.
@@ -137,7 +180,49 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
 
     /// The optional tokens of the parts of the window (docs/14, "Tokeny částí okna"). A theme may leave each of
     /// them out; the value then comes from `fallback(for:)`.
-    public var isWindowPart: Bool { Self.windowParts.contains(self) }
+    public var isWindowPart: Bool { Self.windowParts.contains(self) || isSchema2 }
+
+    /// The tokens that need `"schemaVersion": 2`. Only the themes of the app may set them until the whole app draws
+    /// them (#1654).
+    public var isSchema2: Bool { Self.schema2.contains(self) }
+
+    private static let schema2: Set<ColorToken> = [
+        .prominentBG,
+        .prominentFG,
+        .overdueBG,
+        .overdueFG,
+        .stateDanger,
+        .stateDangerText,
+        .stateSuccess,
+        .stateWarning,
+        .railBGEnd,
+        .tabletRailActiveBG,
+        .treeSelectionStripe,
+        .sectionFG,
+        .inspectorBGEnd,
+        .inspectorTabActiveBG,
+        .editorHeading,
+        .tableHeadBG,
+        .checkboxBorder,
+        .checkboxDone,
+        .calendarTodayBG,
+        .calendarTodayFG,
+        .calendarEntryBG,
+        .kanbanLaneBG,
+        .cardBG,
+        .cardBorder,
+        .controlBG,
+        .controlSelectedBG,
+        .fieldBG,
+        .fieldBorder,
+        .dialogBG,
+        .menuWindowBG,
+        .menuWindowBox,
+        .bottomBarBG,
+        .bottomBarIcon,
+        .bottomBarIconActive,
+        .bottomBarActiveBG,
+    ]
 
     private static let windowParts: Set<ColorToken> = [
         .railBG,
@@ -226,9 +311,47 @@ public enum ColorToken: String, Sendable, CaseIterable, Hashable {
         case .diffAddedFG: return literal(0x1E6B3A, 0x7DD99E)
         case .diffRemovedBG: return literal(0xFDECEC, 0x452323)
         case .diffRemovedFG: return literal(0x9B1C1C, 0xFFA1A1)
+        default: return isSchema2 ? schema2Fallback(literal: literal) : nil
+        }
+    }
+
+    // swiftlint:disable cyclomatic_complexity
+    /// The fallbacks of the tokens of schema 2: the color the app draws in that place without them.
+    private func schema2Fallback(
+        literal: (UInt32, UInt32) -> TokenExpression
+    ) -> TokenExpression? {
+        switch self {
+        case .prominentBG, .checkboxDone, .treeSelectionStripe, .calendarTodayBG: return .reference(.accent)
+        case .prominentFG: return .label(on: .prominentBG)
+        case .overdueBG: return literal(0xFFB4A8, 0xFFB4A8)
+        case .overdueFG: return literal(0x8A1F14, 0x8A1F14)
+        case .stateDanger: return literal(0xD94A38, 0xF06A5C)
+        case .stateDangerText: return literal(0xB2382A, 0xFF8A7A)
+        // "Done" has always been the green of the diff.
+        case .stateSuccess: return .reference(.diffAddedFG)
+        case .stateWarning: return literal(0x8A5200, 0xF6C57E)
+        // Without an end color there is no gradient (a rail in the gradient of the sidebar: `TokenResolver`).
+        case .railBGEnd: return .reference(.railBG)
+        case .inspectorBGEnd: return .reference(.inspectorBG)
+        case .tabletRailActiveBG, .bottomBarActiveBG: return .color(RGBA(red: 0, green: 0, blue: 0, alpha: 0))
+        case .sectionFG: return .reference(.sidebarMuted)
+        case .inspectorTabActiveBG: return .reference(.treeSelectionBG)
+        case .editorHeading: return .reference(.text)
+        case .tableHeadBG, .kanbanLaneBG, .bottomBarBG: return .reference(.chrome)
+        case .checkboxBorder: return .reference(.syntaxMarker)
+        case .calendarTodayFG: return .color(.white)
+        case .calendarEntryBG: return .alpha(.reference(.text), alpha: 0.06)
+        case .cardBG, .controlSelectedBG, .dialogBG: return .reference(.background)
+        case .cardBorder, .fieldBorder: return .reference(.border)
+        case .controlBG, .fieldBG: return .alpha(.reference(.text), alpha: 0.08)
+        case .menuWindowBG: return .reference(.sidebarBG)
+        case .menuWindowBox: return .menuWindowBox
+        case .bottomBarIcon: return .reference(.textMuted)
+        case .bottomBarIconActive: return .reference(.dateFG)
         default: return nil
         }
     }
+    // swiftlint:enable cyclomatic_complexity
 
     /// The name of the CSS custom property: `--n62-` and the path in kebab case (`--n62-syntax-link-target`).
     public var cssName: String { "--n62-" + ColorToken.kebab(rawValue) }
@@ -259,6 +382,10 @@ indirect enum TokenExpression: Sendable, Equatable {
     case mix(TokenExpression, TokenExpression, amount: Double)
     /// `{ "alpha": [a, alpha] }`: a with its alpha replaced.
     case alpha(TokenExpression, alpha: Double)
+    /// White where it reads on the token, else black. Only in fallbacks, it cannot be written in a theme.
+    case label(on: ColorToken)
+    /// The boxes of the menu bar window: the sidebar brought close to the page. Only in fallbacks.
+    case menuWindowBox
 }
 
 /// The tokens of one appearance as written (or after being merged with the defaults).
