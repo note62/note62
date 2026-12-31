@@ -44,6 +44,8 @@ struct PlaceBar: View {
     @Environment(\.themePalette) private var palette
     @Environment(\.dynamicTypeSize) private var textSize
 
+    private var colors: ThemePalette.BottomBar { palette.bottomBar }
+
     var body: some View {
         HStack(spacing: 0) {
             ForEach(places, id: \.self) { place in
@@ -51,7 +53,7 @@ struct PlaceBar: View {
             }
         }
         .padding(.horizontal, 4)
-        .background(palette.chrome.ignoresSafeArea())
+        .background(colors.background.ignoresSafeArea())
         .overlay(alignment: .top) { WindowLine(palette: palette) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
@@ -73,10 +75,16 @@ struct PlaceBar: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 49)
+            // Inside the item, which keeps its height and stays a target as a whole.
+            .background {
+                if place == active, let tile = colors.tile {
+                    RoundedRectangle(cornerRadius: 8).fill(tile).padding(.horizontal, 2).padding(.vertical, 3)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(place == active ? palette.accentText : palette.muted)
+        .foregroundStyle(place == active ? colors.active : colors.palette.muted)
         .accessibilityLabel(Text(place.title))
         .accessibilityAddTraits(place == active ? .isSelected : [])
         .accessibilityShowsLargeContentViewer {
