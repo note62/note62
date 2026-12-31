@@ -109,6 +109,12 @@ final class EditorStyle {
         }
     }
 
+    /// The pair of an overdue date, of a theme that sets it (`overdue.*`). `nil`: the red over the color of a date.
+    var overdueChip: (background: PlatformColor, text: PlatformColor)? {
+        guard tokens.sets(.overdueBG) || tokens.sets(.overdueFG) else { return nil }
+        return (tokens[.overdueBG].platformColor, tokens[.overdueFG].platformColor)
+    }
+
     var backgroundColor: PlatformColor { (background ?? tokens[.background]).platformColor }
     var cursorColor: PlatformColor { tokens[.cursor].platformColor }
     var selectionColor: PlatformColor { tokens[.selection].platformColor }
