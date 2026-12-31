@@ -52,7 +52,7 @@ struct PlaceBar: View {
         }
         .padding(.horizontal, 4)
         .background(palette.chrome.ignoresSafeArea())
-        .overlay(alignment: .top) { ThinDivider(palette: palette) }
+        .overlay(alignment: .top) { WindowLine(palette: palette) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
     }

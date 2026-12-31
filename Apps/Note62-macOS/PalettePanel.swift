@@ -97,6 +97,7 @@ struct PaletteList<Row: View>: View {
     let height: CGFloat
     let onSelect: (Int) -> Void
     @ViewBuilder let row: (Int) -> Row
+    @Environment(\.chrome) private var chrome
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -113,8 +114,9 @@ struct PaletteList<Row: View>: View {
                                 .padding(.vertical, 6)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .fill(index == selected ? Color.accentColor.opacity(0.22) : .clear)
+                                    RowTile(
+                                        isSelected: index == selected, palette: chrome,
+                                        selection: .init(Color.accentColor.opacity(0.22), over: chrome.chrome))
                                 )
                                 .contentShape(Rectangle())
                         }

@@ -87,7 +87,7 @@ struct RibbonView: View {
         // them. It is a divider of the window (the one of the line under the top bar and of the line to the note), not
         // a line of the rail: the rail would darken it to keep it visible on its own color.
         .overlay(alignment: .trailing) {
-            ThinDivider(.vertical, palette: palettes.frame)
+            WindowLine(.vertical, palette: palettes.frame)
                 .padding(.top, metrics.runsToTop ? 0 : WindowChrome.barHeight)
         }
         .accessibilityElement(children: .contain)
@@ -102,7 +102,7 @@ struct RibbonView: View {
             // The line under the top bar runs on to the edge of the window, as the status bar does at the bottom.
             // The bar over the ribbon has the color of the top bar of the sidebar (one band across both).
             WindowDragArea().frame(height: WindowChrome.barHeight)
-                .overlay(alignment: .bottom) { ThinDivider(palette: chrome) }
+                .overlay(alignment: .bottom) { WindowLine(palette: chrome) }
                 .chromeArea(.toolbar)
         }
     }

@@ -138,7 +138,7 @@ private struct TagListRowView: View {
                 }
                 .chromeFont(12.5)
                 .foregroundStyle(chrome.text)
-                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: chrome.style.rowHeight, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -161,7 +161,7 @@ private struct TagListRowView: View {
             }
         }
         .padding(.horizontal, 8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? chrome.hover : .clear))
+        .background(RowTile(isSelected: false, isHovered: hovering, palette: chrome))
         .onHover { hovering = $0 }
         .contextMenu {
             Button("Show Notes") { search() }
@@ -226,10 +226,8 @@ private struct TaskViewListRow: View {
         .foregroundStyle(isSelected ? chrome.accentText : chrome.text)
         .padding(.leading, 8)
         .padding(.trailing, 8)
-        .frame(height: 24)
-        .background(
-            RoundedRectangle(cornerRadius: 6).fill(isSelected ? chrome.accentSoft : (hovering ? chrome.hover : .clear))
-        )
+        .frame(height: chrome.style.rowHeight)
+        .background(RowTile(isSelected: isSelected, isHovered: hovering, palette: chrome))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
