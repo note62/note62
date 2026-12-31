@@ -327,9 +327,9 @@ Stav ukazuje štítek ve stavovém pruhu: „Synchronizace vypnuta“, „Synchr
 
 ### Konflikty
 
-Když se poznámka změní na dvou zařízeních zároveň, Note62 se nejdřív pokusí změny sloučit po řádcích. Nejde-li to, vedle poznámky vznikne kopie `Název (konflikt Zařízení 2026-12-13 1530).md` a ve stavovém pruhu se objeví „Konflikty synchronizace“. „Vyřešit konflikty…“ (nebo Soubor › „Konflikty synchronizace…“) otevře okno se srovnáním „Moje verze“ a „Vzdálená verze“:
+Když se poznámka změní na dvou zařízeních zároveň, Note62 se nejdřív pokusí změny sloučit po řádcích. Nejde-li to, vedle poznámky vznikne kopie `Název (konflikt Zařízení 2026-12-13 1530).md` (v aplikaci v jiném jazyce než v češtině je v názvu „conflict“) a ve stavovém pruhu se objeví „Konflikty synchronizace“. „Vyřešit konflikty…“ (nebo Soubor › „Konflikty synchronizace…“) otevře okno se srovnáním „Moje verze“ a „Vzdálená verze“:
 
-- **„Ponechat obě“** – oba soubory zůstanou jako poznámky, kopie má v názvu „konflikt“.
+- **„Ponechat obě“** – oba soubory zůstanou jako poznámky, kopie má v názvu „konflikt“ (nebo „conflict“).
 - **„Ponechat vzdálené“** – vzdálená verze nahradí vaši, vaše zůstane v historii.
 - **„Ponechat moje“** – vaše verze zůstane, vzdálená půjde do koše a zůstane v historii.
 

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VaultKit
 
 @testable import SyncKit
 
@@ -137,7 +138,7 @@ import Testing
         let report = try await phone.sync()
         #expect(report.conflicts.count == 1)
         let copy = try #require(report.conflicts.first?.copyPath)
-        #expect(copy.hasPrefix("Notes/a (konflikt Phone 2027-"))
+        #expect(copy.hasPrefix("Notes/a (conflict Phone 2027-"))
         #expect(copy.hasSuffix(").md"))
         #expect(await phone.local.text("Notes/a.md") == "a\nPHONE\nc\n")
         #expect(await phone.local.text(copy) == "a\nMAC\nc\n")
@@ -160,7 +161,7 @@ import Testing
         try await mac.sync()
         let report = try await phone.sync()
         let copy = try #require(report.conflicts.first?.copyPath)
-        #expect(copy.hasPrefix("scan (konflikt Phone "))
+        #expect(copy.hasPrefix("scan (conflict Phone "))
         #expect(copy.hasSuffix(").pdf"))
         #expect(await phone.local.text(copy) == "mac")
         #expect(await phone.local.text("scan.pdf") == "phone")
@@ -394,11 +395,21 @@ import Testing
     @Test func conflictCopyNameFormat() async {
         let mac = device("Mac/Book")
         let name = await mac.engine.conflictCopyName(for: "Notes/Poznámka.md", counter: 1)
-        #expect(name.hasPrefix("Notes/Poznámka (konflikt Mac-Book "))
+        #expect(name.hasPrefix("Notes/Poznámka (conflict Mac-Book "))
         #expect(name.hasSuffix(").md"))
         let second = await mac.engine.conflictCopyName(for: ".hidden", counter: 2)
-        #expect(second.hasPrefix(".hidden (konflikt Mac-Book "))
+        #expect(second.hasPrefix(".hidden (conflict Mac-Book "))
         #expect(second.hasSuffix(" 2)"))
+    }
+
+    @Test(arguments: [
+        (TextLanguage.czech, "konflikt"), (.english, "conflict"), (.german, "conflict"), (.spanish, "conflict"),
+        (.french, "conflict"),
+    ])
+    func theWordInTheNameOfACopyFollowsTheLanguage(language: TextLanguage, word: String) async {
+        let mac = device("Mac") { $0.language = language }
+        let name = await mac.engine.conflictCopyName(for: "a.md", counter: 1)
+        #expect(name.hasPrefix("a (\(word) Mac "))
     }
 }
 

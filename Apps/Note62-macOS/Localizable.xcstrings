@@ -12372,7 +12372,7 @@
         }
       }
     },
-    "Both files stay as notes; the copy keeps “konflikt” in its name": {
+    "Both files stay as notes; the copy keeps “conflict” in its name": {
       "localizations": {
         "cs": {
           "stringUnit": {
@@ -12383,7 +12383,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Both files stay as notes; the copy keeps “konflikt” in its name"
+            "value": "Both files stay as notes; the copy keeps “conflict” in its name"
           }
         }
       }

@@ -49,7 +49,7 @@
   "Attachments that could not be processed stay as they were (%lld). First: %@": "Los adjuntos que no se han podido procesar se quedan como estaban (%lld). Primero: %@",
   "Attachments used by other notes too (%lld): %@": "Adjuntos que también usan otras notas (%lld): %@",
   "Before you start, update Note62 on all your devices and let them synchronize. Afterwards switch the other devices to the new address and the password.": "Antes de empezar, actualiza Note62 en todos tus dispositivos y deja que se sincronicen. Después, configura en los demás dispositivos la nueva dirección y la contraseña.",
-  "Both files stay as notes; the copy keeps “konflikt” in its name": "Los dos archivos se quedan como notas; la copia lleva “konflikt” en el nombre",
+  "Both files stay as notes; the copy keeps “conflict” in its name": "Los dos archivos se quedan como notas; la copia lleva “conflict” en el nombre",
   "Branch %@": "Rama %@",
   "Bringing the synchronization up to date and checking the new place…": "Actualizando la sincronización y comprobando la nueva ubicación…",
   "Bucket": "Bucket",

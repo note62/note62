@@ -53,7 +53,7 @@ extension LockJournalSyncTests {
         #expect(await mac.local.text("Secret.md") == nil)
         #expect(await server.data("Secret.md") == nil)
         var kept: [Data] = []
-        for path in await mac.local.paths() where path.contains("konflikt") {
+        for path in await mac.local.paths() where path.contains("conflict") {
             if let data = await mac.local.data(path) { kept.append(data) }
         }
         #expect(kept.contains(encrypted("late edit\n")))
@@ -74,7 +74,7 @@ extension LockJournalSyncTests {
         try await mac.sync()
         try await mac.sync()
         var kept: [Data] = []
-        for path in await mac.local.paths() where path.contains("konflikt") {
+        for path in await mac.local.paths() where path.contains("conflict") {
             if let data = await mac.local.data(path) { kept.append(data) }
         }
         #expect(kept.contains(encrypted("first edit\n")))
@@ -91,7 +91,7 @@ extension LockJournalSyncTests {
         await server.put("Secret.md", "first edit\n")
         try await mac.sync()
         #expect(await server.data("Secret.md") == Data("first edit\n".utf8), "first sight: nothing is deleted")
-        #expect(await mac.local.paths().filter { $0.contains("konflikt") }.isEmpty)
+        #expect(await mac.local.paths().filter { $0.contains("conflict") }.isEmpty)
         // Another write of the same size keeps the version: the newer content is never deleted unseen.
         await server.put("Secret.md", "other edit\n")
         try await mac.sync()
@@ -99,7 +99,7 @@ extension LockJournalSyncTests {
         try await mac.sync()
         #expect(await server.data("Secret.md") == nil)
         var kept: [Data] = []
-        for path in await mac.local.paths() where path.contains("konflikt") {
+        for path in await mac.local.paths() where path.contains("conflict") {
             if let data = await mac.local.data(path) { kept.append(data) }
         }
         #expect(kept == [encrypted("other edit\n")])
@@ -122,7 +122,7 @@ extension LockJournalSyncTests {
         #expect(await mac.local.text("Secret.md") == nil, "never downloaded readable")
         #expect(await server.data("Secret.md") == nil)
         var kept: [Data] = []
-        for path in await mac.local.paths() where path.contains("konflikt") {
+        for path in await mac.local.paths() where path.contains("conflict") {
             if let data = await mac.local.data(path) { kept.append(data) }
         }
         #expect(kept.contains(encrypted("late edit\n")))
@@ -226,7 +226,7 @@ extension LockJournalSyncTests {
         #expect(await server.data("Secret.md.n62lock") != nil)
         #expect(await mac.local.text("Secret.md") == nil, "not downloaded before the unlock is settled")
         #expect(
-            await mac.local.paths().filter { $0.contains("konflikt") }.isEmpty, "no conflict copy of the replacement")
+            await mac.local.paths().filter { $0.contains("conflict") }.isEmpty, "no conflict copy of the replacement")
         #expect(report.conflicts.isEmpty)
         // The phone finishes: the encrypted source goes, and the readable note arrives here.
         await server.remove("Secret.md.n62lock")
@@ -299,7 +299,7 @@ extension LockJournalSyncTests {
         hooks.setInterleave(nil)
         try await mac.sync()
         #expect(await server.data("Secret.md") == nil)
-        let kept = await mac.local.paths().filter { $0.contains("konflikt") }
+        let kept = await mac.local.paths().filter { $0.contains("conflict") }
         var contents: [Data] = []
         for path in kept { if let data = await mac.local.data(path) { contents.append(data) } }
         #expect(contents.contains(encrypted("edited again\n")))

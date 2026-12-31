@@ -41,4 +41,8 @@ public enum TextLanguage: String, CaseIterable, Sendable {
 
     /// The name of a file or a folder that the app makes in a vault: Czech in Czech, English in every other language.
     public func vaultName(en: String, cs: String) -> String { self == .czech ? cs : en }
+
+    /// The word in the name of a conflict copy, `Note (conflict Mac 2026-12-10 1530).md`. Nothing looks for a copy by
+    /// this word: devices in different languages share a vault, and older copies have the Czech word everywhere.
+    public var conflictWord: String { vaultName(en: "conflict", cs: "konflikt") }
 }
