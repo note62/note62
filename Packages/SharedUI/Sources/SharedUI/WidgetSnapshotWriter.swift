@@ -275,6 +275,7 @@ extension WidgetSnapshot.Colors {
         self.init(
             background: hex(palette.background), text: hex(palette.text), muted: hex(palette.muted),
             faint: hex(palette.faint), accent: hex(palette.accent), overdue: hex(palette.dangerText),
-            priority: hex(palette.priority), success: hex(palette.success), warning: hex(palette.warning))
+            priority: hex(palette.priority), success: hex(palette.success), warning: hex(palette.warning),
+            overdueChip: palette.overdueChip.map { Chip(fill: hex($0.fill), label: hex($0.label)) })
     }
 }
