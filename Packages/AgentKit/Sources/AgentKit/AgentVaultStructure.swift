@@ -95,7 +95,7 @@ public enum AgentVaultStructure {
                 cs: "| Složka | Role | Co do ní patří | Co v ní smíš |",
                 de: "| Ordner | Rolle | Was hineingehört | Was du darfst |",
                 es: "| Carpeta | Función | Qué va ahí | Qué puedes hacer |",
-                fr: "| Dossier | Rôle | Ce qu’il contient | Ce que tu peux faire |"),
+                fr: "| Dossier | Rôle | Ce qu’il doit contenir | Ce que tu peux faire |"),
             "|---|---|---|---|",
         ]
         lines += workRows(layout, language) + storageRows(layout, language)
@@ -109,23 +109,24 @@ public enum AgentVaultStructure {
     /// The folders of the things in progress.
     private static func workRows(_ layout: Layout, _ language: TextLanguage) -> [String] {
         var lines = row(
-            layout.inbox, "Inbox",
+            layout.inbox,
+            language.text(en: "Inbox", cs: "Inbox", de: "Inbox", es: "Bandeja de entrada", fr: "Boîte de réception"),
             language.text(
                 en: "unprocessed things", cs: "nezpracované věci", de: "Unbearbeitetes", es: "cosas sin procesar",
                 fr: "éléments non traités"),
             language.text(
                 en: "write here when you do not know where; delete nothing",
                 cs: "zapisovat, když nevíš kam; nic odtud nemazat",
-                de: "hierher schreiben, wenn du nicht weißt wohin; nichts löschen",
+                de: "hierher schreiben, wenn du nicht weißt, wohin; nichts löschen",
                 es: "escribir aquí cuando no sepas dónde; no eliminar nada",
-                fr: "écrire ici quand tu ne sais pas où ; ne rien supprimer"))
+                fr: "écrire ici quand tu ne sais pas où\u{202F}; ne rien supprimer"))
         lines += row(
             layout.projects,
             language.text(en: "Projects", cs: "Projekty", de: "Projekte", es: "Proyectos", fr: "Projets"),
             language.text(
                 en: "one note (or folder) per project with a goal and a deadline",
                 cs: "jedna poznámka (nebo složka) na projekt s cílem a termínem",
-                de: "eine Notiz (oder ein Ordner) pro Projekt mit Ziel und Termin",
+                de: "eine Notiz (oder ein Ordner) pro Projekt mit Ziel und Frist",
                 es: "una nota (o carpeta) por proyecto, con un objetivo y una fecha límite",
                 fr: "une note (ou un dossier) par projet, avec un objectif et une échéance"),
             language.text(
@@ -142,7 +143,8 @@ public enum AgentVaultStructure {
             language.text(
                 en: "read; extend the index note when asked", cs: "číst, doplňovat rozcestník na pokyn",
                 de: "lesen; die Übersichtsnotiz auf Anweisung ergänzen",
-                es: "leer; ampliar la nota índice cuando te lo pida", fr: "lire ; compléter la note d’index sur demande"
+                es: "leer; ampliar la nota índice cuando te lo pida",
+                fr: "lire\u{202F}; compléter la note d’index sur demande"
             ))
         return lines
     }
@@ -183,8 +185,9 @@ public enum AgentVaultStructure {
                 fr: "notes quotidiennes, nommées selon le format des réglages"),
             language.text(
                 en: "write to today's note when I ask", cs: "psát do dnešní poznámky, když o to požádám",
-                de: "in die heutige Notiz schreiben, wenn ich darum bitte",
-                es: "escribir en la nota de hoy cuando lo pida", fr: "écrire dans la note du jour quand je le demande"))
+                de: "in die Tagesnotiz von heute schreiben, wenn ich darum bitte",
+                es: "escribir en la nota de hoy cuando te lo pida",
+                fr: "écrire dans la note du jour quand je le demande"))
         if layout.hasRoles {
             lines += row(
                 layout.templates,
@@ -259,8 +262,8 @@ public enum AgentVaultStructure {
                     + "Weißt du nicht, wohin sie gehört, frag nach.",
                 es: "Escribe la tarea en el formato de la sección “Tasks” de este archivo "
                     + "(la herramienta `add_task` mantiene la línea válida). " + "Si no sabes dónde va, pregunta.",
-                fr: "Écris la tâche au format de la section « Tasks » de ce fichier "
-                    + "(l’outil `add_task` garde la ligne valide). " + "Si tu ne sais pas où elle va, demande.")
+                fr: "Écris la tâche au format de la section «\u{00A0}Tasks\u{00A0}» de ce fichier "
+                    + "(l’outil `add_task` garde la ligne valide). " + "Si tu ne sais pas où elle va, demande-le-moi.")
         )
         return lines + [""]
     }
@@ -283,13 +286,13 @@ public enum AgentVaultStructure {
                     + "Název je krátký a výstižný; cíl a termín patří na začátek textu.",
                 de: "- Ein Projekt ist eine Notiz \(ExcludedFoldersBlock.codeSpan(projects + "/Projektname.md")) "
                     + "(ein größeres Projekt kann einen Ordner mit einer gleichnamigen Notiz darin haben). "
-                    + "Der Name ist kurz und klar; Ziel und Termin stehen am Anfang des Textes.",
+                    + "Der Name ist kurz und klar; Ziel und Frist stehen am Anfang des Textes.",
                 es: "- Un proyecto es una nota \(ExcludedFoldersBlock.codeSpan(projects + "/Nombre del proyecto.md")) "
                     + "(un proyecto más grande puede tener una carpeta con una nota del mismo nombre dentro). "
                     + "El nombre es corto y claro; el objetivo y la fecha límite van al principio del texto.",
                 fr: "- Un projet est une note \(ExcludedFoldersBlock.codeSpan(projects + "/Nom du projet.md")) "
                     + "(un projet plus grand peut avoir un dossier contenant une note du même nom). "
-                    + "Le nom est court et clair ; l’objectif et l’échéance vont au début du texte.")
+                    + "Le nom est court et clair\u{202F}; l’objectif et l’échéance vont au début du texte.")
         )
         lines.append(
             language.text(
@@ -297,7 +300,7 @@ public enum AgentVaultStructure {
                 cs: "- Frontmatter: \(keys); po dokončení `status: done`.",
                 de: "- Frontmatter: \(keys); nach dem Abschluss `status: done`.",
                 es: "- Frontmatter: \(keys); `status: done` al terminar.",
-                fr: "- Frontmatter : \(keys) ; `status: done` une fois terminé."))
+                fr: "- Frontmatter\u{00A0}: \(keys)\u{202F}; `status: done` une fois terminé."))
         if let archive = layout.archive {
             lines.append(
                 language.text(
@@ -342,16 +345,18 @@ public enum AgentVaultStructure {
             language.text(
                 en: "When I ask for a review, go through: " + items.joined(separator: "; ") + ".",
                 cs: "Když tě požádám o revizi, projdi: " + items.joined(separator: "; ") + ".",
-                de: "Wenn ich um eine Durchsicht bitte, geh durch: " + items.joined(separator: "; ") + ".",
+                de: "Wenn ich um eine Durchsicht bitte, geh Folgendes durch: " + items.joined(separator: "; ") + ".",
                 es: "Cuando te pida una revisión, repasa: " + items.joined(separator: "; ") + ".",
-                fr: "Quand je demande une revue, passe en revue : " + items.joined(separator: " ; ") + "."))
+                fr: "Quand je demande une revue, vérifie\u{00A0}: " + items.joined(separator: "\u{202F}; ") + "."))
         lines.append(
             language.text(
                 en: "Delete or move nothing without my confirmation; propose what and where.",
                 cs: "Nic přitom nemaž ani nepřesouvej bez mého potvrzení; navrhni, co a kam.",
                 de: "Lösche und verschiebe dabei nichts ohne meine Bestätigung; schlage vor, was und wohin.",
                 es: "No elimines ni muevas nada sin mi confirmación; propón qué y adónde.",
-                fr: "Ne supprime et ne déplace rien sans ma confirmation ; propose quoi et où."))
+                fr:
+                    "Ne supprime et ne déplace rien sans ma confirmation\u{202F}; propose ce qu’il faut supprimer ou déplacer, et où."
+            ))
         return lines
     }
 

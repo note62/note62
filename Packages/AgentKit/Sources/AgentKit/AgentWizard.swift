@@ -99,14 +99,16 @@ public enum AgentWizard {
             language.text(
                 en: "## Personality and rules (Note62 wizard)", cs: "## Osobnost a pravidla (průvodce Note62)",
                 de: "## Persönlichkeit und Regeln (Note62-Assistent)",
-                es: "## Personalidad y reglas (asistente de Note62)", fr: "## Personnalité et règles (assistant Note62)"
+                es: "## Personalidad y reglas (asistente de configuración de Note62)",
+                fr: "## Personnalité et règles (assistant de configuration de Note62)"
             ), "",
         ]
         if !name.isEmpty {
             lines.append(
                 language.text(
                     en: "- Your name is \u{201C}\(name)\u{201D}.", cs: "- Jmenuješ se „\(name)“.",
-                    de: "- Du heißt „\(name)“.", es: "- Te llamas “\(name)”.", fr: "- Tu t’appelles « \(name) »."))
+                    de: "- Du heißt „\(name)“.", es: "- Te llamas “\(name)”.",
+                    fr: "- Tu t’appelles «\u{00A0}\(name)\u{00A0}»."))
         }
         lines += styleLines(a, language)
         lines += cautionLines(a, language)
@@ -163,7 +165,7 @@ public enum AgentWizard {
         case .friendly:
             language.text(
                 en: "- Answer in a friendly, relaxed tone.", cs: "- Odpovídej přátelsky a uvolněně.",
-                de: "- Antworte freundlich und locker.", es: "- Responde en un tono amable y relajado.",
+                de: "- Antworte freundlich und locker.", es: "- Responde en un tono cercano y relajado.",
                 fr: "- Réponds sur un ton amical et détendu.")
         case .formal:
             language.text(
@@ -219,8 +221,8 @@ public enum AgentWizard {
                 language.text(
                     en: "- Do not change notes unless I ask you to.", cs: "- Poznámky neměň, dokud o to nepožádám.",
                     de: "- Ändere Notizen nur, wenn ich dich darum bitte.",
-                    es: "- No cambies las notas si no te lo pido.",
-                    fr: "- Ne modifie pas les notes sans que je te le demande."))
+                    es: "- No modifiques notas si no te lo pido.",
+                    fr: "- Ne modifie pas les notes, sauf si je te le demande."))
         }
         if a.useNote62Tools {
             lines.append(
@@ -228,7 +230,7 @@ public enum AgentWizard {
                     en: "- Work with notes through the Note62 tools (MCP), not by editing the files on disk.",
                     cs: "- S poznámkami pracuj přes nástroje Note62 (MCP), ne přímo přes soubory na disku.",
                     de:
-                        "- Arbeite mit Notizen über die Werkzeuge von Note62 (MCP), nicht direkt mit den Dateien auf der Festplatte.",
+                        "- Arbeite mit Notizen über die Werkzeuge von Note62 (MCP), nicht durch direktes Bearbeiten der Dateien.",
                     es:
                         "- Trabaja con las notas mediante las herramientas de Note62 (MCP), no editando los archivos del disco.",
                     fr:
@@ -243,7 +245,7 @@ public enum AgentWizard {
                     cs: "- Do těchto složek nesahej (nečti je a nepiš do nich):",
                     de: "- Rühre diese Ordner nicht an (weder lesen noch schreiben):",
                     es: "- No toques estas carpetas (no las leas ni escribas en ellas):",
-                    fr: "- Ne touche pas à ces dossiers (ni lecture, ni écriture) :"))
+                    fr: "- Ne touche pas à ces dossiers (ni lecture, ni écriture)\u{00A0}:"))
             lines += folders.map { "  - " + ExcludedFoldersBlock.codeSpan($0) }
         }
         return lines

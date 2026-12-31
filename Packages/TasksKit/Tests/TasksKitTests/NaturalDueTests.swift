@@ -103,7 +103,12 @@ import Testing
         ("Treffen am Dienstag", "Treffen @2026-12-22"), ("Antworten in 3 Tagen", "Antworten @2026-12-21"),
         ("Prüfung in 2 Wochen", "Prüfung @2027-01-01"), ("Geschenk 24.12.", "Geschenk @2026-12-24"),
         ("Montag Morgen anrufen", "@2026-12-21 Morgen anrufen"), ("Kaffee am Morgen", nil), ("Müll jeden Montag", nil),
-        ("Guten Morgen sagen", nil), ("Bericht in 3 Teilen", nil),
+        ("Guten Morgen sagen", nil), ("Bericht in 3 Teilen", nil), ("Bericht uebermorgen", "Bericht @2026-12-20"),
+        ("Ab nächster Woche üben", "Ab @2026-12-25 üben"), ("Bericht in der nächsten Woche", "Bericht @2026-12-25"),
+        ("Treffen Montag 14.30 Uhr", "Treffen @2026-12-21 14.30 Uhr"),
+        ("Treffen am Freitag, 15.1.", "Treffen am Freitag, @2027-01-15"), ("Treffen am Freitag, 15. Januar", nil),
+        ("Treffen am Freitag, den 15. März", nil), ("Bericht vom letzten Montag", nil),
+        ("Müll jeden zweiten Montag", nil), ("Am nächsten Morgen lüften", nil),
     ])
     func german(text: String, expected: String?) {
         #expect(replaced(text, NaturalDue.german) == expected)
@@ -117,7 +122,13 @@ import Testing
         ("Responder dentro de 3 días", "Responder @2026-12-21"), ("Revisar en 2 semanas", "Revisar @2027-01-01"),
         ("Mañana por la mañana correr", "@2026-12-19 por la mañana correr"), ("Regalo 24/12", "Regalo @2026-12-24"),
         ("Correr por la mañana", nil), ("Basura cada lunes", nil), ("Clase los martes", nil),
-        ("Viaje a Santo Domingo", nil),
+        ("Viaje a Santo Domingo", nil), ("Informe la semana próxima", "Informe @2026-12-25"),
+        ("Llamar el lunes a las 10", "Llamar @2026-12-21 a las 10"), ("Acta de mañana", "Acta de @2026-12-19"),
+        ("Revisar el acta del lunes pasado", nil), ("Acta del pasado lunes", nil),
+        ("Gimnasio de lunes a viernes", nil), ("Comprar velas para Viernes Santo", nil),
+        ("Compras del Viernes Negro", nil), ("Café a media mañana", nil),
+        ("Reunión el viernes 15/1", "Reunión el viernes @2027-01-15"), ("Reunión el viernes 15 de enero", nil),
+        ("Llamar el martes, pasado mañana no", "Llamar @2026-12-22, pasado mañana no"),
     ])
     func spanish(text: String, expected: String?) {
         #expect(replaced(text, NaturalDue.spanish) == expected)
@@ -131,7 +142,18 @@ import Testing
         ("Réunion ce mardi", "Réunion @2026-12-22"), ("Réunion jeudi", "Réunion @2026-12-24"),
         ("Répondre dans 3 jours", "Répondre @2026-12-21"), ("Bilan dans 2 semaines", "Bilan @2027-01-01"),
         ("Cadeau 24/12", "Cadeau @2026-12-24"), ("Poubelles chaque lundi", nil), ("Lire la note d'aujourd'hui", nil),
-        ("Le lendemain", nil),
+        ("Le lendemain", nil), ("Appeler aujourdhui", "Appeler @2026-12-18"),
+        ("Rapport d'ici 3 jours", "Rapport @2026-12-21"), ("Rapport sous 8 jours", "Rapport @2026-12-26"),
+        ("Rapport dans quinze jours", "Rapport @2027-01-01"),
+        ("Réunion lundi en ville", "Réunion @2026-12-21 en ville"),
+        ("Réunion lundi de 9 h à 10 h", "Réunion @2026-12-21 de 9 h à 10 h"),
+        ("Réunion lundi 14 h", "Réunion @2026-12-21 14 h"), ("Réunion lundi 9h", "Réunion @2026-12-21 9h"),
+        ("Réunion vendredi 15/01", "Réunion vendredi @2027-01-15"), ("Réunion vendredi 15 janvier", nil),
+        ("Réunion vendredi 1er février", nil), ("Sortir les poubelles le lundi", nil),
+        ("Compte rendu de lundi dernier", nil),
+        ("Sport un lundi sur deux", nil), ("Sport du lundi au vendredi", nil), ("Réunion lundi en huit", nil),
+        ("Préparer la réunion de demain", nil), ("Crêpes Mardi gras", nil), ("Messe mercredi des Cendres", nil),
+        ("Poisson Vendredi saint", nil),
     ])
     func french(text: String, expected: String?) {
         #expect(replaced(text, NaturalDue.french) == expected)

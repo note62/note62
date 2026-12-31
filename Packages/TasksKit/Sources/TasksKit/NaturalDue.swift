@@ -20,8 +20,15 @@ public struct NaturalDueTable: Sendable {
     var joiners: Set<Character> = []
     /// Words that make a repeat of the day behind them, not a date (`jeden Montag`, `cada lunes`).
     var notAfter: Set<String> = []
-    /// Two words that are no date although one of them alone is (`am Morgen`, `la mañana`: the morning).
+    /// Words in front of a day of the week that make a range of it (`de lunes a viernes`).
+    var rangeWords: Set<String> = []
+    /// Phrases that make the day in front of them another one (`lunes pasado`, `Viernes Santo`, `lundi en huit`).
+    var notBefore: Set<[String]> = []
+    /// Phrases that are no date although their first or second word alone is (`am Morgen`, `la mañana`: the morning).
     var notDates: Set<[String]> = []
+    /// The months. With them, the date behind a day of the week counts and not the day (`vendredi 15/01`), and the
+    /// day is left alone when that date is written in words, which are not read (`Freitag, 15. Januar`).
+    var months: Set<String> = []
 
     /// A phrase as a list of its words, so that spaces and punctuation between them do not matter.
     static func words(_ phrase: String) -> [String] { phrase.split(separator: " ").map(String.init) }
@@ -83,6 +90,11 @@ public enum NaturalDue {
         offsets: [
             ["heute"]: 0, ["morgen"]: 1, ["ubermorgen"]: 2, ["in", "einem", "tag"]: 1,
             ["nachste", "woche"]: 7, ["kommende", "woche"]: 7, ["in", "einer", "woche"]: 7,
+            ["nachster", "woche"]: 7, ["kommender", "woche"]: 7, ["in", "der", "nachsten", "woche"]: 7,
+            ["in", "der", "kommenden", "woche"]: 7,
+            // Umlauts typed as two letters.
+            ["uebermorgen"]: 2, ["naechste", "woche"]: 7, ["naechster", "woche"]: 7,
+            ["in", "der", "naechsten", "woche"]: 7,
         ],
         weekdays: [
             "montag": .mon, "dienstag": .tue, "mittwoch": .wed, "donnerstag": .thu, "freitag": .fri,
@@ -90,18 +102,27 @@ public enum NaturalDue {
         ],
         inWords: [["in"]],
         units: ["tag": 1, "tage": 1, "tagen": 1, "woche": 7, "wochen": 7],
-        prefixes: ["am", "diesen"],
-        notAfter: ["jeden", "jeder"],
+        prefixes: ["am", "diesen", "dieser"],
+        notAfter: [
+            "jeden", "jeder", "jedem", "letzten", "letzter", "vergangenen", "vorigen", "ersten", "zweiten", "dritten",
+            "vierten",
+        ],
         notDates: [
             ["am", "morgen"], ["guten", "morgen"], ["der", "morgen"], ["den", "morgen"], ["diesen", "morgen"],
-            ["einen", "morgen"],
+            ["einen", "morgen"], ["nachsten", "morgen"], ["naechsten", "morgen"], ["fruhen", "morgen"],
+            ["spaten", "morgen"], ["gegen", "morgen"], ["schonen", "morgen"],
+        ],
+        months: [
+            "januar", "februar", "marz", "maerz", "april", "mai", "juni", "juli", "august", "september", "oktober",
+            "november", "dezember",
         ])
 
     static let spanish = NaturalDueTable(
         language: "es",
         offsets: [
             ["hoy"]: 0, ["manana"]: 1, ["pasado", "manana"]: 2,
-            ["proxima", "semana"]: 7, ["la", "proxima", "semana"]: 7, ["semana", "que", "viene"]: 7,
+            ["proxima", "semana"]: 7, ["la", "proxima", "semana"]: 7, ["semana", "proxima"]: 7,
+            ["la", "semana", "proxima"]: 7, ["semana", "que", "viene"]: 7,
             ["la", "semana", "que", "viene"]: 7, ["en", "una", "semana"]: 7, ["dentro", "de", "una", "semana"]: 7,
             ["en", "un", "dia"]: 1, ["dentro", "de", "un", "dia"]: 1,
         ],
@@ -112,26 +133,46 @@ public enum NaturalDue {
         inWords: [["en"], ["dentro", "de"]],
         units: ["dia": 1, "dias": 1, "semana": 7, "semanas": 7],
         prefixes: ["el", "este"],
-        notAfter: ["cada", "los"],
-        notDates: [["la", "manana"], ["esta", "manana"], ["una", "manana"], ["santo", "domingo"]])
+        notAfter: ["cada", "los", "pasado"],
+        rangeWords: ["de", "a"],
+        notBefore: [["pasado"], ["santo"]],
+        notDates: [
+            ["la", "manana"], ["esta", "manana"], ["una", "manana"], ["media", "manana"], ["santo", "domingo"],
+            ["viernes", "negro"],
+        ],
+        months: [
+            "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+            "noviembre", "diciembre",
+        ])
 
     static let french = NaturalDueTable(
         language: "fr",
         offsets: [
             ["aujourd", "hui"]: 0, ["demain"]: 1, ["apres", "demain"]: 2,
             ["semaine", "prochaine"]: 7, ["la", "semaine", "prochaine"]: 7, ["dans", "une", "semaine"]: 7,
-            ["dans", "un", "jour"]: 1,
+            ["dans", "un", "jour"]: 1, ["dans", "deux", "jours"]: 2, ["dans", "deux", "semaines"]: 14,
+            // Said of one week and of two.
+            ["dans", "huit", "jours"]: 7, ["dans", "quinze", "jours"]: 14,
+            ["aujourdhui"]: 0, ["auj"]: 0, ["ajd"]: 0,
         ],
         weekdays: [
             "lundi": .mon, "mardi": .tue, "mercredi": .wed, "jeudi": .thu, "vendredi": .fri, "samedi": .sat,
             "dimanche": .sun,
         ],
-        inWords: [["dans"]],
+        inWords: [["dans"], ["d", "ici"], ["sous"]],
         units: ["jour": 1, "jours": 1, "semaine": 7, "semaines": 7],
-        prefixes: ["le", "ce"],
+        prefixes: ["ce"],
         joiners: ["-", "'", "\u{2019}"],
-        notAfter: ["chaque"],
-        notDates: [["mardi", "gras"]])
+        // `le lundi` is every Monday, `du lundi au vendredi` a range.
+        notAfter: ["chaque", "le", "un", "du", "au"],
+        notBefore: [["dernier"], ["saint"], ["en", "huit"], ["en", "quinze"]],
+        notDates: [
+            ["mardi", "gras"], ["mercredi", "des", "cendres"], ["dimanche", "des", "rameaux"], ["de", "demain"],
+        ],
+        months: [
+            "janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre",
+            "decembre",
+        ])
 
     // MARK: Finding
 
@@ -145,15 +186,34 @@ public enum NaturalDue {
     ) -> NaturalDueMatch? {
         let words = Self.words(in: text)
         let protected = protectedRanges(in: text)
-        var candidates: [NaturalDueMatch] = []
+        let numeric = numericMatches(in: text, today: today, locale: locale, protected: protected)
+        var candidates = numeric
         for index in words.indices {
-            if let found = match(words, at: index, table: table, today: today, text: (text, protected)) {
+            guard let found = match(words, at: index, table: table, today: today, text: (text, protected)) else {
+                continue
+            }
+            if !isDayOfDate(found, word: words[index].folded, numeric: numeric, table: table, in: text) {
                 candidates.append(found)
             }
         }
-        candidates += numericMatches(in: text, today: today, locale: locale, protected: protected)
         candidates.sort { $0.range.lowerBound < $1.range.lowerBound }
         return candidates.first { hasBoundaries($0, in: text) && isSafe($0, in: text) }
+    }
+
+    /// Whether the match is a day of the week with its date behind it (`vendredi 15/01`, `Freitag, 15. Januar`).
+    private static func isDayOfDate(
+        _ found: NaturalDueMatch, word: String, numeric: [NaturalDueMatch], table: NaturalDueTable, in text: String
+    ) -> Bool {
+        guard !table.months.isEmpty, table.weekdays[word] != nil else { return false }
+        let rest = text[found.range.upperBound...]
+        guard let start = rest.firstIndex(where: { !$0.isWhitespace && $0 != "," }), start > rest.startIndex else {
+            return false
+        }
+        if numeric.contains(where: { $0.range.lowerBound == start }) { return true }
+        let date = rest[start...].prefix(40).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+        let months = table.months.sorted().joined(separator: "|")
+        return date.range(
+            of: #"^(den |dem )?\d{1,2}(\.|er)? ?(de )?("# + months + #")\b"#, options: .regularExpression) != nil
     }
 
     /// Whether the match stands alone: not glued to an address, a file name or an identifier (`tomorrow@a.cz`,
@@ -281,7 +341,7 @@ public enum NaturalDue {
             }
         }
         guard let date, adjacent(words, start, start + length, in: text, joiners: table.joiners),
-            !isOrdinary(words, start, length, table)
+            !isOrdinary(words, start, length, table, in: text)
         else { return nil }
         var first = start
         // The word in front (`v pátek`) is part of the date: the token replaces both.
@@ -293,13 +353,21 @@ public enum NaturalDue {
     }
 
     /// Whether one word that names a day means something else beside its neighbours (`am Morgen`, `cada lunes`).
-    private static func isOrdinary(_ words: [Word], _ start: Int, _ length: Int, _ table: NaturalDueTable) -> Bool {
+    private static func isOrdinary(
+        _ words: [Word], _ start: Int, _ length: Int, _ table: NaturalDueTable, in text: String
+    ) -> Bool {
         guard length == 1 else { return false }
+        func reads(_ phrase: [String], at index: Int) -> Bool {
+            index >= 0 && words[index...].map(\.folded).starts(with: phrase)
+                && adjacent(words, index, index + phrase.count, in: text)
+        }
+        if table.notDates.contains(where: { reads($0, at: start) || reads($0, at: start - 1) }) { return true }
         let word = words[start].folded
-        if start + 1 < words.count, table.notDates.contains([word, words[start + 1].folded]) { return true }
-        guard start > 0 else { return false }
+        if table.notBefore.contains(where: { reads([word] + $0, at: start) }) { return true }
+        guard start > 0, adjacent(words, start - 1, start + 1, in: text) else { return false }
         let before = words[start - 1].folded
-        return table.notAfter.contains(before) || table.notDates.contains([before, word])
+        return table.notAfter.contains(before)
+            || (table.weekdays[word] != nil && table.rangeWords.contains(before))
     }
 
     /// Whether a word at `index` is plain text: not behind `#` or `@`, not in a code span or a link target.
