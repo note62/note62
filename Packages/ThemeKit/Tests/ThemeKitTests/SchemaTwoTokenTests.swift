@@ -254,6 +254,43 @@ func theNewPairsReadInTheBuiltInThemes(id: String, appearance: Appearance) throw
     #expect(css.contains("  --n62-calendar-today-bg: #FFC98F;\n  --n62-calendar-today-fg: #000000;\n"))
 }
 
+/// The texts, the chips and the check boxes on a surface the theme colors read on it, also in the preview: a dark card in a
+/// light theme, a card of the page on a dark lane, a pale fill of a finished check box.
+@Test func theTextsOfThePreviewReadOnTheSurfacesOfTheTheme() throws {
+    #expect(try !#require(ThemeCSS.render(.note62, appearance: .light)).contains(":where("))
+    func css(_ tokens: String) throws -> String {
+        let page = ##""background": "#FFFFFF", "text": "#1F2329", "##
+        return try #require(ThemeCSS.render(try theme(light: page + tokens), appearance: .light))
+    }
+    func color(_ name: String, in element: String, _ css: String) throws -> RGBA {
+        let rule = try #require(css.split(separator: "\n").first { $0.hasPrefix(":where(:root) \(element) {") })
+        let value = try #require(rule.components(separatedBy: "--n62-\(name): ").dropFirst().first)
+        return try #require(RGBA(hex: String(value.prefix { $0 != ";" })))
+    }
+    let dark = try css(
+        ##""table": {"headBg": "#101010"}, "kanban": {"laneBg": "#12302D"}, "card": {"bg": "#202020"}, "##
+            + ##""calendar": {"entryBg": "#3A1010"}, "checkbox": {"border": "#303030"}"##)
+    for (element, hex) in [
+        ("th", "#101010"), (".view-lane", "#12302D"), (".view-card", "#202020"), (".view-entry", "#3A1010"),
+    ] {
+        let ground = try #require(RGBA(hex: hex))
+        let chip = try color("chrome", in: element, dark)
+        for name in ["text", "text-muted", "accent", "danger", "chip-priority"] {
+            let text = try color(name, in: element, dark)
+            #expect(Contrast.ratio(text, ground) >= 4.5 && Contrast.ratio(text, chip) >= 4.5, "\(element) \(name)")
+        }
+        #expect(Contrast.ratio(try color("checkbox-border", in: element, dark), ground) >= 2.4, "\(element)")
+    }
+    // Only the lane is colored: the card on it has the colors of the page.
+    let lane = try css(##""kanban": {"laneBg": "#12302D"}"##)
+    #expect(try color("text", in: ".view-card", lane).hex == "#1F2329")
+    #expect(!lane.contains(") th {") && !lane.contains(") .view-entry {"))
+    // The mark and the number of today on pale fills.
+    let pale = try css(##""checkbox": {"done": "#FFE0B0"}, "calendar": {"todayBg": "#FFC98F", "todayFg": "#FFFFFF"}"##)
+    #expect(
+        pale.contains("  --n62-checkbox-mark: #000000;\n") && pale.contains("  --n62-calendar-today-fg: #000000;\n"))
+}
+
 /// The look of callouts: `style.callout`, unless the theme has the option for it.
 @Test func theCalloutOfTheStyleGivesWayToTheOption() throws {
     let stripe = #""schemaVersion": 2, "style": {"callout": "stripe"}"#
