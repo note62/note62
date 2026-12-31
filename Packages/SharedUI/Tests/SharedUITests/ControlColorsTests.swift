@@ -34,7 +34,7 @@ struct ControlColorsTests {
                     == .init(
                         track: part.control, label: part.muted, hoveredLabel: part.text, selected: part.background,
                         selectedLabel: part.text))
-            #expect(part.field == .init(fill: part.control, border: part.border, text: part.text))
+            #expect(part.field == .init(fill: part.control, border: part.border, text: part.text, corners: .standard))
             #expect(part.formField == nil && part.sectionHeading == part.muted)
             #expect(part.onDialog() == page)
         }
@@ -47,9 +47,10 @@ struct ControlColorsTests {
         #expect(try page.segments.track == color("#DCE9E6") && page.segments.selected == color("#075E57"))
         // The text of the page does not read on the dark segment.
         #expect(page.segments.selectedLabel == RGBA.white.color && page.segments.hoveredLabel == page.text)
-        #expect(try page.field == .init(fill: color("#F4F8F7"), border: color("#5F7C78"), text: page.text))
+        #expect(
+            try page.field
+                == .init(fill: color("#F4F8F7"), border: color("#5F7C78"), text: page.text, corners: .standard))
         #expect(page.formField == page.field)
-        #expect(page.field.corners == page.style.corners)
         // A fill the text does not read on gives way; the border of the theme stays.
         let weak = try own(##""field": {"bg": "#202020", "border": "#5F7C78"}"##)
         #expect(try weak.field.fill == weak.control && weak.field.border == color("#5F7C78"))
