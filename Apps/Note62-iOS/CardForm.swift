@@ -61,7 +61,9 @@ private struct CardRowBackground: View {
         let shape = ConcentricRectangle()
         shape
             .fill(card.fill)
-            .overlay(shape.strokeBorder(card.line, lineWidth: lineWidth ?? 1 / displayScale))
+            // The outer half of the stroke is cut off, because the shape has no `strokeBorder`.
+            .overlay(shape.stroke(card.line, lineWidth: 2 * (lineWidth ?? 1 / displayScale)))
+            .clipShape(shape)
     }
 }
 
