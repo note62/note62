@@ -240,6 +240,8 @@ public final class VaultSession {
     @ObservationIgnored var indexedNotes: [IndexedNote] = []
     /// Folded alias to the notes that have it.
     @ObservationIgnored var linkAliases: [String: [String]] = [:]
+    /// The aliases as they are written, for the links of the preview.
+    @ObservationIgnored var linkAliasNames: Set<String> = []
     /// The tags of the index with their counts, for the suggestions after `#`.
     @ObservationIgnored var editorTags: [EditorTag] = []
     @ObservationIgnored var badgeUses: [BadgeUse] = [] { didSet { badgeRanking = nil } }

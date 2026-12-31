@@ -267,15 +267,18 @@ public final class PreviewHost: PreviewControllerDelegate {
         let index = NoteLinkIndex(root: root)
         linkIndex = index
         var environment = controller.environment
-        baseLinks = Self.links(of: index, from: note)
+        baseLinks = Self.links(of: session?.linkResolver(index: index), index: index, from: note)
         environment.links = baseLinks.merging(diagramLinks) { _, diagram in diagram }
         controller.environment = environment
         refreshDiagramEmbeds()
     }
 
-    private static func links(of index: NoteLinkIndex, from note: String) -> [String: PreviewLinkTarget] {
+    /// The links by name and path, and by alias when there is a resolver of the vault.
+    private static func links(
+        of resolver: LinkResolver?, index: NoteLinkIndex, from note: String
+    ) -> [String: PreviewLinkTarget] {
         var links: [String: PreviewLinkTarget] = [:]
-        for (key, target) in index.targets(from: note) {
+        for (key, target) in resolver?.targets(from: note) ?? index.targets(from: note) {
             // A diagram file is embedded as a note whose text is its diagram (``DiagramEmbeds``).
             // A CSV file is embedded as a note whose text is its table (``CSVEmbeds``).
             let shown = DiagramEmbeds.shownPath(target.path)
@@ -307,7 +310,8 @@ public final class PreviewHost: PreviewControllerDelegate {
         let (files, texts) = Self.embedFiles(
             in: text, from: note, index: index, vault: session.vault,
             session: opensProtected ? session.locks.currentSession : nil)
-        environment.links = Self.links(of: index, from: note).merging(files.links) { _, new in new }
+        environment.links = Self.links(of: session.linkResolver(index: index), index: index, from: note)
+            .merging(files.links) { _, new in new }
         environment.embeddedNotes = texts
         // The blocks the preview shows now (a block that was never evaluated is exported as a placeholder, like
         // a ```tasks block).

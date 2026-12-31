@@ -17,7 +17,7 @@ public struct NoteLinkTarget: Hashable, Sendable {
 
 /// Resolves link targets against the notes of the tree (docs/02: exact path, then unique file name, with
 /// several matches the nearest note by folder distance; case and Unicode normalization are ignored, an exact
-/// match of the case wins). Aliases need the index and are not covered yet.
+/// match of the case wins). Aliases need the index: `LinkResolver`.
 public struct NoteLinkIndex: Sendable {
     private struct Entry: Sendable {
         let path: String
