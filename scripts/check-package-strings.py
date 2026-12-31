@@ -20,7 +20,7 @@ parameter has to be added here; keeping to the ways above is enough.
 
 Besides the texts of the sources, every entry of every catalog in Apps (the names of the file types and the usage texts
 of `InfoPlist.xcstrings`, the phrases of the shortcuts, …) needs every language, and every string table of a package
-has to exist in every language with the same keys. The languages are the cases of `TextLanguage` (#1565).
+has to exist in every language with the same keys. The languages are `TextLanguage.allCases` (#1565).
 
 The compared keys ignore the kind of the format specifiers (`%@`, `%lld`, `%1$@`): the types of the interpolations
 cannot be read from the source.
@@ -38,11 +38,13 @@ LANGUAGE_FILE = "Packages/VaultKit/Sources/VaultKit/TextLanguage.swift"
 
 
 def languages_of(source):
-    """The codes of the cases of `TextLanguage`, the source language first."""
-    codes = re.findall(r'^    case \w+ = "([\w-]+)"$', source, re.MULTILINE)
-    if codes[:1] != ["en"] or len(codes) != len(re.findall(r"^    case ", source, re.MULTILINE)):
+    """The codes of `TextLanguage.allCases`, the source language first. A case that is not there is only prepared."""
+    codes = dict(re.findall(r'^    case (\w+) = "([\w-]+)"$', source, re.MULTILINE))
+    names = re.search(r"static let allCases: \[TextLanguage\] = \[([^\]]*)\]", source)
+    languages = [codes.get(name.strip().removeprefix(".")) for name in names.group(1).split(",")] if names else []
+    if languages[:1] != ["en"] or None in languages:
         raise SystemExit(f"check-package-strings: cannot read the languages of {LANGUAGE_FILE}")
-    return tuple(codes)
+    return tuple(languages)
 
 
 # The languages every text needs. The first one is the source: its text may be the key itself.
@@ -417,6 +419,9 @@ def problems(texts, catalogs, exceptions):
 
 
 def main():
+    if sys.argv[1:] == ["--languages"]:  # for scripts/check-ios-archive.sh
+        print("\n".join(LANGUAGES))
+        return
     catalogs = {target: load_catalog(path) for target, (_, path, _) in TARGETS.items()}
     folders = sorted(entry.name for entry in os.scandir(os.path.join(ROOT, "Apps")) if entry.is_dir())
     texts = collect_texts()

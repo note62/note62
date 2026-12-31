@@ -120,6 +120,20 @@ struct AgentVaultStructureTests {
         if case .damaged = AgentVaultStructure.markerRange(in: source) {} else { Issue.record("expected damaged") }
     }
 
+    /// The folders, the keys of the frontmatter and the tool are the same in every language.
+    @Test(arguments: [TextLanguage.german, .spanish, .french])
+    func aPreparedLanguageHasItsOwnTexts(language: TextLanguage) {
+        let block = AgentVaultStructure.block(layout: full, language: language)
+        let english = AgentVaultStructure.block(layout: full, language: .english)
+        let lines = block.components(separatedBy: "\n")
+        let englishLines = english.components(separatedBy: "\n")
+        #expect(lines.count == englishLines.count)
+        for (line, original) in zip(lines, englishLines) where original.contains(" ") && !original.hasPrefix("<!--") {
+            #expect(line != original)
+        }
+        for kept in ["`status: active`", "`status: done`", "`add_task`"] { #expect(block.contains(kept)) }
+    }
+
     @Test func theLanguageOfAnExistingBlockIsRecognised() {
         #expect(AgentVaultStructure.language(in: AgentVaultStructure.block(layout: full, language: .czech)) == .czech)
         #expect(

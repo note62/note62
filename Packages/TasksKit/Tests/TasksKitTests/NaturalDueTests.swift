@@ -88,6 +88,93 @@ import Testing
         #expect(NaturalDue.table(for: Locale(identifier: "en_GB")).language == "en")
     }
 
+    // MARK: Languages that are prepared (docs/24)
+
+    private func replaced(_ text: String, _ table: NaturalDueTable) -> String? {
+        let locale = Locale(identifier: table.language)
+        guard let found = NaturalDue.find(in: text, today: Self.today, locale: locale, table: table) else { return nil }
+        return text.replacingCharacters(in: found.range, with: "@\(found.date)")
+    }
+
+    @Test(arguments: [
+        ("Anna heute anrufen", "Anna @2026-12-18 anrufen"), ("Morgen Milch kaufen", "@2026-12-19 Milch kaufen"),
+        ("Putzen übermorgen", "Putzen @2026-12-20"), ("Bericht nächste Woche", "Bericht @2026-12-25"),
+        ("Bericht in einer Woche", "Bericht @2026-12-25"), ("Treffen am Montag", "Treffen @2026-12-21"),
+        ("Treffen am Dienstag", "Treffen @2026-12-22"), ("Antworten in 3 Tagen", "Antworten @2026-12-21"),
+        ("Prüfung in 2 Wochen", "Prüfung @2027-01-01"), ("Geschenk 24.12.", "Geschenk @2026-12-24"),
+        ("Montag Morgen anrufen", "@2026-12-21 Morgen anrufen"), ("Kaffee am Morgen", nil), ("Müll jeden Montag", nil),
+        ("Guten Morgen sagen", nil), ("Bericht in 3 Teilen", nil), ("Bericht uebermorgen", "Bericht @2026-12-20"),
+        ("Ab nächster Woche üben", "Ab @2026-12-25 üben"), ("Bericht in der nächsten Woche", "Bericht @2026-12-25"),
+        ("Treffen Montag 14.30 Uhr", "Treffen @2026-12-21 14.30 Uhr"),
+        ("Treffen am Freitag, 15.1.", "Treffen am Freitag, @2027-01-15"), ("Treffen am Freitag, 15. Januar", nil),
+        ("Treffen am Freitag, den 15. März", nil), ("Bericht vom letzten Montag", nil),
+        ("Müll jeden zweiten Montag", nil), ("Am nächsten Morgen lüften", nil),
+    ])
+    func german(text: String, expected: String?) {
+        #expect(replaced(text, NaturalDue.german) == expected)
+    }
+
+    @Test(arguments: [
+        ("Llamar a Ana hoy", "Llamar a Ana @2026-12-18"), ("Comprar leche mañana", "Comprar leche @2026-12-19"),
+        ("Limpiar pasado mañana", "Limpiar @2026-12-20"), ("Informe la próxima semana", "Informe @2026-12-25"),
+        ("Informe la semana que viene", "Informe @2026-12-25"), ("Reunión el lunes", "Reunión @2026-12-21"),
+        ("Reunión el miércoles", "Reunión @2026-12-23"), ("Reunión este sábado", "Reunión @2026-12-19"),
+        ("Responder dentro de 3 días", "Responder @2026-12-21"), ("Revisar en 2 semanas", "Revisar @2027-01-01"),
+        ("Mañana por la mañana correr", "@2026-12-19 por la mañana correr"), ("Regalo 24/12", "Regalo @2026-12-24"),
+        ("Correr por la mañana", nil), ("Basura cada lunes", nil), ("Clase los martes", nil),
+        ("Viaje a Santo Domingo", nil), ("Informe la semana próxima", "Informe @2026-12-25"),
+        ("Llamar el lunes a las 10", "Llamar @2026-12-21 a las 10"), ("Acta de mañana", "Acta de @2026-12-19"),
+        ("Revisar el acta del lunes pasado", nil), ("Acta del pasado lunes", nil),
+        ("Gimnasio de lunes a viernes", nil), ("Comprar velas para Viernes Santo", nil),
+        ("Compras del Viernes Negro", nil), ("Café a media mañana", nil),
+        ("Reunión el viernes 15/1", "Reunión el viernes @2027-01-15"), ("Reunión el viernes 15 de enero", nil),
+        ("Llamar el martes, pasado mañana no", "Llamar @2026-12-22, pasado mañana no"),
+    ])
+    func spanish(text: String, expected: String?) {
+        #expect(replaced(text, NaturalDue.spanish) == expected)
+    }
+
+    @Test(arguments: [
+        ("Appeler Anne aujourd'hui", "Appeler Anne @2026-12-18"), ("Appeler aujourd’hui", "Appeler @2026-12-18"),
+        ("Acheter du lait demain", "Acheter du lait @2026-12-19"), ("Ménage après-demain", "Ménage @2026-12-20"),
+        ("Ménage après demain", "Ménage @2026-12-20"), ("Rapport la semaine prochaine", "Rapport @2026-12-25"),
+        ("Rapport dans une semaine", "Rapport @2026-12-25"), ("Réunion lundi", "Réunion @2026-12-21"),
+        ("Réunion ce mardi", "Réunion @2026-12-22"), ("Réunion jeudi", "Réunion @2026-12-24"),
+        ("Répondre dans 3 jours", "Répondre @2026-12-21"), ("Bilan dans 2 semaines", "Bilan @2027-01-01"),
+        ("Cadeau 24/12", "Cadeau @2026-12-24"), ("Poubelles chaque lundi", nil), ("Lire la note d'aujourd'hui", nil),
+        ("Le lendemain", nil), ("Appeler aujourdhui", "Appeler @2026-12-18"),
+        ("Rapport d'ici 3 jours", "Rapport @2026-12-21"), ("Rapport sous 8 jours", "Rapport @2026-12-26"),
+        ("Rapport dans quinze jours", "Rapport @2027-01-01"),
+        ("Réunion lundi en ville", "Réunion @2026-12-21 en ville"),
+        ("Réunion lundi de 9 h à 10 h", "Réunion @2026-12-21 de 9 h à 10 h"),
+        ("Réunion lundi 14 h", "Réunion @2026-12-21 14 h"), ("Réunion lundi 9h", "Réunion @2026-12-21 9h"),
+        ("Réunion vendredi 15/01", "Réunion vendredi @2027-01-15"), ("Réunion vendredi 15 janvier", nil),
+        ("Réunion vendredi 1er février", nil), ("Sortir les poubelles le lundi", nil),
+        ("Compte rendu de lundi dernier", nil),
+        ("Sport un lundi sur deux", nil), ("Sport du lundi au vendredi", nil), ("Réunion lundi en huit", nil),
+        ("Préparer la réunion de demain", nil), ("Crêpes Mardi gras", nil), ("Messe mercredi des Cendres", nil),
+        ("Poisson Vendredi saint", nil),
+    ])
+    func french(text: String, expected: String?) {
+        #expect(replaced(text, NaturalDue.french) == expected)
+    }
+
+    /// "Next" before or behind a day changes nothing in any language: the day is the nearest one, the word stays.
+    @Test func nextFridayIsTheNearestOne() {
+        #expect(replaced("Meeting next Friday", Self.en) == "Meeting next @2026-12-25")
+        #expect(replaced("Schůzka příští pátek", Self.cs) == "Schůzka příští @2026-12-25")
+        #expect(replaced("Treffen nächsten Freitag", NaturalDue.german) == "Treffen nächsten @2026-12-25")
+        #expect(replaced("Reunión próximo viernes", NaturalDue.spanish) == "Reunión próximo @2026-12-25")
+        #expect(replaced("Réunion vendredi prochain", NaturalDue.french) == "Réunion @2026-12-25 prochain")
+        #expect(replaced("Meeting next Monday", Self.en) == "Meeting next @2026-12-21")
+        #expect(replaced("Treffen nächsten Montag", NaturalDue.german) == "Treffen nächsten @2026-12-21")
+    }
+
+    @Test func aPreparedLanguageIsNotRead() {
+        #expect(Set(NaturalDue.prepared.map(\.language)).isDisjoint(with: NaturalDue.tables.map(\.language)))
+        #expect(replaced("Anna morgen anrufen", Locale(identifier: "de_DE")) == nil)
+    }
+
     // MARK: What is left alone
 
     @Test func plainTextIsNotADate() {
