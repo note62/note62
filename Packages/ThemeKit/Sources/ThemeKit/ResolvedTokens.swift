@@ -49,6 +49,17 @@ public struct ResolvedTokens: Sendable, Equatable {
         colors[token] ?? .black
     }
 
+    /// The same colors for the window of the menu bar when the theme gives it a color of its own (`menuWindow.bg`): that
+    /// window is drawn as a sidebar of that one color.
+    public var withMenuWindowAsSidebar: ResolvedTokens {
+        var colors = colors
+        colors[.sidebarBG] = self[.menuWindowBG]
+        colors[.sidebarBGEnd] = self[.menuWindowBG]
+        return ResolvedTokens(
+            appearance: appearance, colors: colors, highlightBold: highlightBold,
+            gradientAreas: gradientAreas.subtracting([.sidebar]), own: own, style: style)
+    }
+
     /// Every token of the preview and the editor with its color, in the stable order of `ColorToken.allCases`
     /// (the tokens of the parts of the window are not included, see `windowParts`).
     public var all: [(token: ColorToken, color: RGBA)] {

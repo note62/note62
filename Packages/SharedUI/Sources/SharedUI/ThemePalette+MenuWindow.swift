@@ -2,7 +2,8 @@ import SwiftUI
 import ThemeKit
 
 /// The colors of the window under the icon in the menu bar (#1331, docs/09): the palette of the left panel, with its
-/// gradient, and one for the boxes in it (the note, the new task, the field of the search).
+/// gradient or on the color of the theme for this window (`menuWindow.bg`), and one for the boxes in it (the note, the
+/// new task, the field of the search).
 public struct MenuWindowPalettes: Equatable, Sendable {
     /// Everything that lies straight on the window: the palette of the sidebar.
     public let window: ThemePalette
@@ -17,7 +18,7 @@ public struct MenuWindowPalettes: Equatable, Sendable {
     static let boxMinimum = 1.03
 
     public init(_ active: ActiveTheme) {
-        let app = ThemePalette(active)
+        let app = ThemePalette(active).withMenuWindowAsSidebar()
         let sidebar = app.scoped(to: .sidebar)
         window = sidebar.keepingCheckBoxes(of: app)
         fill = sidebar.fill(of: .sidebar, inside: app)
@@ -39,6 +40,17 @@ extension ThemePalette {
     /// than the divider of the main window.
     public var menuWindowDivider: Color { menuWindowDividerRGBA.color }
     var menuWindowDividerRGBA: RGBA { members.text.withAlpha(0.25) }
+
+    /// With `menuWindow.bg` in the theme the sidebar of this palette is that window, so that every color of it is chosen
+    /// on the color that is really there.
+    fileprivate func withMenuWindowAsSidebar() -> ThemePalette {
+        guard defined.contains(.menuWindowBG) else { return self }
+        var palette = self
+        palette.resolved = resolved.withMenuWindowAsSidebar
+        palette.areas = Areas(palette.resolved)
+        palette.defined.insert(.sidebarBG)
+        return palette
+    }
 
     /// The outline of a check box is `faint`. A theme that leaves the sidebar alone keeps its faint marker on a
     /// chrome that may be much darker than the page; there the muted color outlines the box.
