@@ -129,6 +129,19 @@ import ThemeKit
         }
     }
 
+    /// A row with a fill of its own (the palettes of commands) measures the stripe against that fill.
+    @Test func theStripeShowsOnAFillOfItsOwn() throws {
+        var palette = Self.palette(try Self.theme(##""tree": {"selection": {"stripe": "#0000FF"}}"##))
+        palette.style.selection = .stripe
+        func stripe(on fill: Color) throws -> [UInt8] {
+            let row = RowTile(isSelected: true, palette: palette, selection: .init(fill, over: .white))
+            return try pixels(row, width: 40, height: 24)[12][1]
+        }
+        // The color of the theme where it shows, the text where it would be lost.
+        #expect(try stripe(on: Color.yellow.opacity(0.2)) == [0, 0, 255, 255])
+        #expect(try stripe(on: Color(.sRGB, red: 0, green: 0, blue: 0.9)) != [0, 0, 255, 255])
+    }
+
     /// No list draws its selected row by hand.
     @Test func everyListDrawsItsSelectionWithTheTile() throws {
         let lists = [

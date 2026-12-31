@@ -116,7 +116,7 @@ struct PaletteList<Row: View>: View {
                                 .background(
                                     RowTile(
                                         isSelected: index == selected, palette: chrome,
-                                        selection: Color.accentColor.opacity(0.22))
+                                        selection: .init(Color.accentColor.opacity(0.22), over: chrome.chrome))
                                 )
                                 .contentShape(Rectangle())
                         }

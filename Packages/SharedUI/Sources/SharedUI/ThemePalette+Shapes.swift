@@ -9,9 +9,13 @@ extension ThemePalette {
     /// `tree.selection.stripe` where it shows on the tile of the selected row (3 : 1), else the text of that row.
     var selectionStripeRGBA: RGBA {
         let grounds = paintsGradient ? resolved.backgrounds(of: .sidebar) : [base]
-        return Self.resolveForeground(
-            on: grounds.map { members.selectionTile.composited(over: $0) },
-            candidates: [resolved[.treeSelectionStripe], members.accentText], minimum: Contrast.aaLargeText)
+        return selectionStripeRGBA(
+            on: grounds.map { members.selectionTile.composited(over: $0) }, else: members.accentText)
+    }
+
+    func selectionStripeRGBA(on tiles: [RGBA], else text: RGBA) -> RGBA {
+        Self.resolveForeground(
+            on: tiles, candidates: [resolved[.treeSelectionStripe], text], minimum: Contrast.aaLargeText)
     }
 
     /// The line under the active tab (`style.tab` is `underline`), called on the palette of the bar of the tabs. A
