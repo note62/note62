@@ -1,6 +1,15 @@
 import AgentKit
 import Foundation
 
+extension ACPRemoteOptions {
+    /// The standard options with the language the app runs in.
+    public static var ofApp: ACPRemoteOptions {
+        var options = ACPRemoteOptions()
+        options.language = .ofApp
+        return options
+    }
+}
+
 /// What the panel needs to open the link to a remote agent: the socket, the timing and the pauses. The tests of the
 /// panel pass a fake socket and pauses they drive themselves, so no real network and no real time are involved.
 public struct RemoteLinkEnvironment: Sendable {
@@ -9,7 +18,7 @@ public struct RemoteLinkEnvironment: Sendable {
     public var sleep: @Sendable (TimeInterval) async -> Void
 
     public init(
-        connector: any ACPRemoteSocketConnector, options: ACPRemoteOptions = ACPRemoteOptions(),
+        connector: any ACPRemoteSocketConnector, options: ACPRemoteOptions = .ofApp,
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
     ) {
         self.connector = connector

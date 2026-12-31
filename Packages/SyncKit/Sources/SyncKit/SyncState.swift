@@ -362,6 +362,8 @@ public struct SyncFilter: Sendable, Equatable {
 public struct SyncOptions: Sendable, Equatable {
     /// Name of this device, used in the names of conflict copies.
     public var deviceName: String
+    /// The language of the app, for the word in the names of conflict copies (``TextLanguage/conflictWord``).
+    public var language: TextLanguage = .english
     /// Files over this size are not synchronized (`docs/06-sync.md`, "Limity a chyby").
     public var maximumFileSize: Int64
     public var filter: SyncFilter

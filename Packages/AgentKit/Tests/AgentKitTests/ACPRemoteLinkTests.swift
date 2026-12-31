@@ -39,6 +39,16 @@ private func waitForWaiters(_ link: ACPRemoteLink, _ count: Int = 1) async {
 
 @Suite("ACP remote link: connecting")
 struct ACPRemoteLinkConnectTests {
+    @Test func theServerIsToldTheLanguageOfTheApp() async throws {
+        var options = LinkRig.defaultOptions
+        options.language = .czech
+        let rig = try LinkRig.make(options: options)
+        let server = readyConnector(rig.connector)
+        let transport = try await rig.link.open()
+        #expect(server.configuration?["language"]?.stringValue == "cs")
+        await transport.close()
+    }
+
     @Test func connectsWithTheTokenInTheHeaderAndSendsTheConfiguration() async throws {
         let rig = try LinkRig.make(agent: "claude")
         let server = readyConnector(rig.connector)
@@ -57,6 +67,7 @@ struct ACPRemoteLinkConnectTests {
         #expect(configuration["excludedFolders"] == nil)
         // The client says which events it understands, so an older server is not asked for more.
         #expect(configuration["events"] == ["conflict"])
+        #expect(configuration["language"] == nil, "no language was given")
         #expect(server.sent.first == configuration.text)
         #expect(transport.serverInfo == ACPRemoteServerInfo(protocolVersion: 1))
         await transport.close()

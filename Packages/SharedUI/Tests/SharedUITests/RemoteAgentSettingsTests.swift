@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VaultKit
 
 @testable import AgentKit
 @testable import SharedUI
@@ -403,6 +404,8 @@ private func workingServer(version: Int = 1) -> ScriptedSocket {
         #expect(configuration["event"]?.stringValue == "configure")
         // Full rights: the excluded folders stay on this Mac (the agent is told in AGENTS.md), none goes to the server.
         #expect(configuration["excludedFolders"] == nil)
+        // The server names the conflict copies of the agent in the language of the app.
+        #expect(configuration["language"]?.stringValue == TextLanguage.ofApp.rawValue)
         await transport.close()
         await link.close()
         #expect(model.remoteLink(for: "nobody") == nil)

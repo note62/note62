@@ -58,14 +58,17 @@ struct ACPConflictNotice: Sendable, Equatable {
 /// Only Markdown notes are applied (the same rule as the write tools: a note path that is not hidden, not protected,
 /// not locked). A new note is created if nothing is there. A changed or deleted note is applied only if the vault
 /// still has the content the agent was given; otherwise it is a conflict: nothing in the vault is overwritten, and when
-/// the session ends the agent's version is saved next to the note as `<name> (konflikt <agent> <date>).md`, as the
-/// sync client does. Other files and folders are not applied (files are counted and left in the copy).
+/// the session ends the agent's version is saved next to the note as `<name> (conflict <agent> <date>).md`
+/// (`konflikt` for a client in Czech), as the sync client does. Other files and folders are not applied (files are
+/// counted and left in the copy).
 struct ACPWriteBack: Sendable {
     let service: VaultService
     let tokenName: String
     let agentName: String
     let limits: ACPConfiguration
     let log: @Sendable (String) -> Void
+    /// The language of the client, for the word in the names of conflict copies.
+    var language = ACPConfigure.languageOfOlderClients
     var clock: @Sendable () -> Date = { Date() }
     /// Called just before a note is committed (the place where another client can still get in between).
     /// Whether the agent may still change the vault (the token is valid and nothing was said to be discarded). Asked

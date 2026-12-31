@@ -33,7 +33,7 @@ public final class RemoteAgentTester {
 
     public init(
         settings: AgentSettingsModel, connector: any ACPRemoteSocketConnector = RemoteAgentNetwork.connector,
-        options: ACPRemoteOptions = ACPRemoteOptions(),
+        options: ACPRemoteOptions = .ofApp,
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
     ) {
         self.settings = settings

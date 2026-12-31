@@ -327,7 +327,7 @@ private struct ConflictDetailView: View {
             if row.isOpen {
                 Button("Keep Both") { Task { await model.resolve(.keepBoth) } }
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
-                    .help("Both files stay as notes; the copy keeps “konflikt” in its name")
+                    .help("Both files stay as notes; the copy keeps “conflict” in its name")
                 Button("Keep Remote") { Task { await model.resolve(.keepRemote) } }
                     .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
                     .help("The remote version replaces this one; yours stays in the history")

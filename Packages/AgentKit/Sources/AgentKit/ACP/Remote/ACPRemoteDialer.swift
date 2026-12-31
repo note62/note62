@@ -1,4 +1,5 @@
 import Foundation
+import VaultKit
 
 /// Opens one connection to a remote agent: the upgrade with the token in the header, then the hello of the server
 /// (docs/08, "Vzdálení agenti"). The result is a transport, or an error that says whether trying again makes sense.
@@ -34,7 +35,7 @@ enum ACPRemoteDialer {
             } onCancel: {
                 socket.close(code: ACPRemoteCloseCode.goingAway)
             }
-            try await socket.send(configuration())
+            try await socket.send(configuration(language: options.language))
         } catch {
             socket.close(code: ACPRemoteCloseCode.goingAway)
             if Task.isCancelled { throw CancellationError() }
@@ -66,12 +67,15 @@ enum ACPRemoteDialer {
     /// The first message of the client after the hello. The agent has full rights on the server (docs/08, "Plná
     /// práva"), so it carries no permission level and no excluded folders (a server that still reads them ignores
     /// what it is not sent; an older server asks for `permission`, so it is sent as `write`).
-    static func configuration() -> String {
-        JSONValue.object([
+    /// A server that does not know `language` ignores it.
+    static func configuration(language: TextLanguage?) -> String {
+        var message: [String: JSONValue] = [
             "event": "configure", "permission": "write",
             // The events this client understands; a server sends no other.
             "events": .array([.string(ACPRemoteConflict.eventName)]),
-        ]).text
+        ]
+        if let language { message["language"] = .string(language.rawValue) }
+        return JSONValue.object(message).text
     }
 
     /// Reads the first message, `{"event":"hello","protocol":1}` (other fields of an older or newer server are ignored), within
