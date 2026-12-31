@@ -85,7 +85,13 @@ Tyto hodnoty jsou ve výchozím tématu Note62 ([14](14-temata.md)); okno kolem 
 
 ### Status bar (Mac, #1645)
 
-The bar has three parts that stand under the parts of the window, the same in every theme. Under the ribbon there is nothing.
+The bar has three parts that stand under the parts of the window, the same in every theme. Under the ribbon there is nothing. What is behind the parts the theme chooses (`style.statusBar`, [14](14-temata.md#measures-and-shapes-style-schema-2), #1646):
+
+| Look | Behind the parts | Ribbon |
+| --- | --- | --- |
+| `full` (all current themes) | one band across the window | ends above the bar |
+| `besideRibbon` | one band from the left panel to the right edge | reaches the bottom edge |
+| `panels` | each part has the background and the text colors of its panel, the lines beside the panels go on to the bottom edge | reaches the bottom edge |
 
 | Part | Place | Items from the left |
 | --- | --- | --- |
@@ -96,7 +102,7 @@ The bar has three parts that stand under the parts of the window, the same in ev
 - **Words:** a click opens a popover with the words, lines and characters and says whether the note is saved. A newline at the end starts no line, an empty note has 0 lines. The bar itself does not say "Markdown" or "Saved".
 - **Saving:** "Saving…" appears only when a write takes longer than half a second, so typing does not make it blink. A failed write is the badge "Not saved" with the reason in the tooltip.
 - **Problems:** a problem of synchronization, an index error and "Not saved" are badges in the colors of danger with an icon and the whole text. While the index works, a synchronization without a problem shows only its icon.
-- **Hidden panels:** the part of a hidden left panel stands at the left end of the middle, before a short vertical line, the one of a hidden right panel at its right end. A panel shown as a layer over the note counts as hidden, so the bar does not jump. Full screen has the same rules.
+- **Hidden panels:** the part of a hidden left panel stands at the left end of the middle, before a short vertical line, the one of a hidden right panel at its right end. A panel shown as a layer over the note counts as hidden, so the bar does not jump; the layer ends above the bar in every look. In `panels` a part that moved has the colors of the middle. Full screen has the same rules.
 - **Narrow windows:** whole items leave, nothing is cut except the name of a branch or a tag. `StatusBarItem` holds the one order for all parts, also when they share the middle; `StatusBarRow` draws the first step that fits.
 
 | Part | Leaves in this order | Never leaves |

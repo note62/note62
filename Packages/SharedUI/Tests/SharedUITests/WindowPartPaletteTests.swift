@@ -543,9 +543,12 @@ import ThemeKit
         #expect(Set(ThemePalette.Area.allCases) == Set(Self.parents.keys))
         for area in ThemePalette.Area.allCases { #expect(area.parent == Self.parents[area] ?? nil, "\(area)") }
         let window = try appSource("MainWindowView.swift")
-        for area in ["rail", "sidebar", "inspector", "statusBar"] {
+        for area in ["rail", "sidebar", "inspector"] {
             #expect(window.contains(".chromeArea(.\(area))"), "\(area) is a part of the window")
         }
+        // The band of the status bar is not in every look of the bar.
+        #expect(window.contains(".modifier(StatusBarBand())"))
+        #expect(try appSource("StatusBarBand.swift").contains(".chromeArea(.statusBar)"))
         #expect(try appSource("NoteDetailView.swift").contains(".chromeArea(.tabBar)"))
         // The top bar is one band over the rail and the header of the sidebar: both draw it.
         #expect(try appSource("RibbonView.swift").contains(".chromeArea(.toolbar)"))

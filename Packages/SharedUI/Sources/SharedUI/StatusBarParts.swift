@@ -1,4 +1,5 @@
 import CoreGraphics
+import ThemeKit
 
 /// The three parts of the status bar of the Mac (docs/09), the same in every theme.
 public enum StatusBarPart: CaseIterable, Sendable {
@@ -13,13 +14,15 @@ public enum StatusBarPart: CaseIterable, Sendable {
 /// The widths of the window parts over the status bar. A hidden panel has none, and a panel shown only as a layer
 /// over the note counts as hidden, so the bar does not jump when the layer opens.
 public struct StatusBarPanels: Equatable, Sendable {
-    /// The room under the ribbon stays empty.
+    /// The room under the ribbon stays empty; none where the ribbon reaches the bottom and the bar starts beside it.
     public let ribbon: CGFloat
     public let sidebar: CGFloat?
     public let inspector: CGFloat?
 
-    public init(ribbon: CGFloat, sidebar: CGFloat?, inspector: CGFloat?) {
-        self.ribbon = ribbon
+    public init(
+        look: ThemeStyle.StatusBar = .full, ribbon: CGFloat, sidebar: CGFloat?, inspector: CGFloat?
+    ) {
+        self.ribbon = look.ribbonReachesBottom ? 0 : ribbon
         self.sidebar = sidebar
         self.inspector = inspector
     }
