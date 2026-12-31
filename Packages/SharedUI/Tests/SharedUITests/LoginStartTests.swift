@@ -46,21 +46,23 @@ import Testing
 
     @Test func restoredWindowsAreClosedWheneverTheyCome() {
         var before = LoginStart()
-        #expect(!before.windowsRestored())
-        #expect(before.launched(by: Self.atLogin))
+        let closesBefore = [before.windowsRestored(), before.launched(by: Self.atLogin)]
+        #expect(closesBefore == [false, true])
 
         var after = LoginStart()
-        #expect(!after.launched(by: Self.atLogin))
+        let closesAtLaunch = after.launched(by: Self.atLogin)
+        #expect(!closesAtLaunch)
         // A restored window that is in front already does not end the quiet start.
         after.mainWindowShown()
-        #expect(after.windowsRestored())
+        let closesAfter = after.windowsRestored()
+        #expect(closesAfter)
         #expect(after.isQuiet)
     }
 
     @Test func anyOtherStartKeepsItsWindows() {
         var start = LoginStart()
-        #expect(!start.windowsRestored())
-        #expect(!start.launched(by: Self.event(Int(kAEOpenApplication))))
+        let closes = [start.windowsRestored(), start.launched(by: Self.event(Int(kAEOpenApplication)))]
+        #expect(closes == [false, false])
         #expect(!start.isQuiet)
         #expect(start.quitsAfterLastWindowClosed(iconEnabled: false))
         #expect(!start.quitsAfterLastWindowClosed(iconEnabled: true))
