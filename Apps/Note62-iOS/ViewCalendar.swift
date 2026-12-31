@@ -162,11 +162,13 @@ private struct DayNumber: View {
         Text(verbatim: CalendarMonths.number(of: day.date, in: model.calendar).formatted())
             .font(.subheadline.weight(day.isToday ? .bold : .regular))
             .foregroundStyle(
-                day.isToday ? Color.white : (model.isInShownMonth(day.date) ? palette.text : palette.muted)
+                day.isToday
+                    ? palette.calendarToday.label
+                    : (model.isInShownMonth(day.date) ? palette.text : palette.muted)
             )
             .padding(4)
             .frame(minWidth: 30, minHeight: 30)
-            .background(day.isToday ? palette.accent : .clear, in: Circle())
+            .background(day.isToday ? palette.calendarToday.fill : .clear, in: Circle())
     }
 }
 
@@ -401,11 +403,13 @@ private struct CalendarEntryRow: View {
 
     private var label: some View {
         let shape = palette.rect(isCompact ? 5 : 8)
+        let own = palette.ownSurface(.calendarEntryBG)
+        let colors = own ?? palette
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 if look.showsRepeatIcon {
                     AppIconView(.recurrence, size: 12)
-                        .foregroundStyle(palette.muted)
+                        .foregroundStyle(colors.muted)
                         .accessibilityLabel(Text("Upcoming occurrence"))
                 }
                 if let time = entry.due?.time {
@@ -418,23 +422,23 @@ private struct CalendarEntryRow: View {
             .font(isCompact ? .caption : .body)
             if !isCompact {
                 Text(verbatim: TaskNoteLink(notePath: entry.notePath).text).font(.caption).foregroundStyle(
-                    palette.muted
+                    colors.muted
                 ).lineLimitForTextSize()
             }
         }
-        .foregroundStyle(look.isMuted ? palette.muted : palette.text)
+        .foregroundStyle(look.isMuted ? colors.muted : colors.text)
         .frame(maxWidth: .infinity, minHeight: isCompact ? 28 : 44, alignment: .leading)
         .padding(.leading, look.showsStripe ? 8 : 6)
         .padding(.trailing, 6)
         .padding(.vertical, 2)
-        .background(palette.chrome, in: shape)
+        .background(own?.background ?? palette.chrome, in: shape)
         .overlay(alignment: .leading) {
-            if look.showsStripe { Rectangle().fill(palette.accent).frame(width: 3) }
+            if look.showsStripe { Rectangle().fill(colors.accent).frame(width: 3) }
         }
         .clipShape(shape)
         .overlay {
             if look.hasDashedBorder {
-                shape.strokeBorder(palette.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                shape.strokeBorder(colors.muted, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
             } else {
                 shape.strokeBorder(palette.border)
             }
