@@ -53,6 +53,24 @@ import Testing
         #expect(chips(width: 215, isCentered: false).map(\.minY) == [0, 0, 32, 32])
     }
 
+    /// The target of a new task stands at the right end, or under the chips (#1624).
+    @Test func theLastChipStandsAtTheEndOfAFullRowOnly() {
+        func frames(width: CGFloat) -> [CGRect] {
+            let log = FrameLog()
+            lay(
+                FlowRows(spacing: 10, rowSpacing: 8, isLastAtEnd: true) {
+                    ForEach(0..<4, id: \.self) { index in
+                        logged(Color.clear.frame(width: 100, height: 24), "\(index)", log)
+                    }
+                }, width: width)
+            return (0..<4).compactMap { log.frames["\($0)"] }
+        }
+        #expect(frames(width: 500).map(\.minX) == [0, 110, 220, 400])
+        #expect(frames(width: 500).map(\.minY) == [0, 0, 0, 0])
+        #expect(frames(width: 429).map(\.minX) == [0, 110, 220, 0])
+        #expect(frames(width: 429).map(\.minY) == [0, 0, 0, 32])
+    }
+
     /// The name of a folder can be longer than the view is wide.
     @Test func aChipIsNeverWiderThanTheRow() throws {
         let log = FrameLog()

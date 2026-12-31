@@ -267,7 +267,7 @@ private struct MonthGridView: View {
 
 /// The column of the labels of the date picker and of the editor of the recurrence under it: one width for both.
 enum DateLabelColumn {
-    private static let keys = [
+    static let keys = [
         "date.time", "date.repeat", "recurrence.custom.from", "recurrence.custom.ends",
         "recurrence.custom.ends.until", "recurrence.custom.ends.count",
     ]
@@ -290,10 +290,14 @@ enum DateLabelColumn {
 
 /// The date picker (docs/07, "Výběr data a času"): the quick choices in a 2×2 grid, the calendar, a form with the
 /// time and the repeat in a column of labels, and the buttons at the bottom. The one component of the popover of
-/// the editor and of the popover of the due date of a task; it is as wide as its calendar.
+/// the editor and of the popover of the due date of a task; it is as wide as its calendar, or as its longest row.
 public struct DatePickerPanel: View {
-    /// The width of the whole panel: the seven columns of the calendar and the margins.
-    public static let width: CGFloat = 248
+    /// The width of the whole panel in the language of the app.
+    public static var width: CGFloat {
+        DatePickerWidth.width(labelColumn: DateLabelColumn.width) {
+            Bundle.module.localizedString(forKey: $0, value: nil, table: nil)
+        }
+    }
 
     @Bindable var model: DatePopupModel
     let palette: DatePanelPalette
@@ -322,7 +326,7 @@ public struct DatePickerPanel: View {
             }
             footer
         }
-        .padding(12)
+        .padding(DatePickerWidth.margin)
         .frame(width: Self.width)
         .background(framed ? palette.background : .clear)
         .clipShape(RoundedRectangle(cornerRadius: framed ? 10 : 0))
@@ -462,7 +466,7 @@ public struct DatePickerPanel: View {
         .fixedSize()
     }
 
-    private var footer: some View {
+    var footer: some View {
         HStack(spacing: 6) {
             if case .edit(let canRemove) = model.mode, canRemove {
                 Button {

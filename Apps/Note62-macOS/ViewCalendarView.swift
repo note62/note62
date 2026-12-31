@@ -42,23 +42,44 @@ struct ViewCalendarView: View {
         .background(chrome.background)
     }
 
+    /// One row, or the month above its controls when a narrow panel or a language with long words needs it: the
+    /// texts do not break into lines.
     private var navigation: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                monthName
+                Spacer(minLength: 0)
+                monthControls
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                monthName
+                monthControls
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    private var monthName: some View {
+        Text(ViewText.date(model.month, style: .dateTime.month(.wide).year()))
+            .chromeFont(16, .semibold)
+            .lineLimit(1)
+    }
+
+    private var monthControls: some View {
         HStack(spacing: 8) {
-            Text(ViewText.date(model.month, style: .dateTime.month(.wide).year()))
-                .chromeFont(16, .semibold)
-            Spacer(minLength: 0)
             Toggle("Show Done", isOn: $model.showsFinishedTasks)
                 .toggleStyle(.switch)
                 .controlSize(.mini)
                 .chromeFont(12)
+                .lineLimit(1)
                 .help("Show done and cancelled tasks in the calendar")
             AppIconButton(.chevronLeft, label: "Previous Month") { Task { await model.showMonth(offset: -1) } }
             Button("Today") { Task { await model.showCurrentMonth() } }
                 .buttonStyle(AppButtonStyle(.secondary, palette: chrome))
             AppIconButton(.chevronRight, label: "Next Month") { Task { await model.showMonth(offset: 1) } }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
     }
 
     private var weekdayHeader: some View {
