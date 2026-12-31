@@ -66,7 +66,8 @@ import Testing
             let grounds =
                 part == .content ? [panel.base] : panel.resolved.backgrounds(of: try #require(part.area.windowArea))
             #expect(ThemePalette.worstRatio(palette.members.muted, on: grounds) >= 4.5, "\(name)")
-            #expect(ThemePalette.worstRatio(palette.members.statusBarIcon, on: grounds) >= 3, "\(name)")
+            // The text of the items that can be clicked too, not only their icons.
+            #expect(ThemePalette.worstRatio(palette.members.statusBarIcon, on: grounds) >= 4.5, "\(name)")
             #expect(palette.muted == palette.members.muted.color, "\(name)")
         }
     }
@@ -90,7 +91,7 @@ import Testing
             try theme(##""sidebar": {"bg": "#FFFFFF", "fg": "#101010", "muted": "#8A8A8A"}"##))
         let palette = palettes.palette(for: .statusBarPart(.vault, .note))
         #expect(palette.muted == palette.text)
-        #expect(palette.members.statusBarIcon == RGBA(hex: "#8A8A8A"))
+        #expect(palette.parts.statusBarIcon == palette.text)
     }
 
     /// A dark window with a light page: the middle belongs to the page, unless it shows an attachment.
@@ -130,7 +131,10 @@ import Testing
         #expect(!palettes.frame.gradientRunsUnderStatusBar(.inspector, look: .besideRibbon))
         let palette = palettes.palette(for: .statusBarPart(.agent, .note))
         #expect(palette.statusBarFill(of: .agent) == .clear)
-        #expect(palette.muted == palette.text)
+        let grounds = palettes.frame.resolved.backgrounds(of: .inspector)
+        #expect(grounds.count == 3)
+        #expect(ThemePalette.worstRatio(palette.members.muted, on: grounds) >= 4.5)
+        #expect(palette.parts.statusBarIcon == palette.muted)
     }
 
     @Test func onlyThePartUnderTheSidebarShowsTheGradient() {
