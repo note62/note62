@@ -10,7 +10,7 @@ extension Theme {
 
 /// Copenhagen (#1653), Rio (#1678) and the cities of #1701 as the window draws them (docs/14).
 @Suite struct CopenhagenPaletteTests {
-    private static let themes = [Theme.copenhagen, .rio, .boston, .marrakesh]
+    private static let themes = [Theme.copenhagen, .rio, .boston, .marrakesh, .prague, .reykjavik]
 
     private func palettes(_ id: String, _ appearance: Appearance) throws -> WindowPalettes {
         let theme = try #require(Self.themes.first { $0.id == id })

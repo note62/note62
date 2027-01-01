@@ -8,10 +8,11 @@ extension Theme {
     static let ofSchemaOne = [note62, paper, highContrast, studio, ocean]
 }
 
-@Test func builtInThemesAreTheNineExpected() {
+@Test func builtInThemesAreTheElevenExpected() {
     #expect(
         Theme.builtIn.map(\.id) == [
-            "note62", "high-contrast", "studio", "boston", "copenhagen", "paper", "ocean", "marrakesh", "rio",
+            "note62", "high-contrast", "studio", "boston", "copenhagen", "paper", "ocean", "marrakesh", "prague",
+            "reykjavik", "rio",
         ])
     for theme in Theme.builtIn {
         #expect(theme.appearances == [.light, .dark])

@@ -21,11 +21,12 @@ import Testing
 @Test func theThemesAreNamedAfterCities() {
     let cities = [
         "paper": "Kyoto", "studio": "Berlin", "ocean": "Lisbon", "copenhagen": "Copenhagen", "rio": "Rio",
-        "boston": "Boston", "marrakesh": "Marrakesh",
+        "boston": "Boston", "marrakesh": "Marrakesh", "prague": "Prague", "reykjavik": "Reykjavik",
     ]
     #expect(
         Theme.builtIn.map(\.id) == [
-            "note62", "high-contrast", "studio", "boston", "copenhagen", "paper", "ocean", "marrakesh", "rio",
+            "note62", "high-contrast", "studio", "boston", "copenhagen", "paper", "ocean", "marrakesh", "prague",
+            "reykjavik", "rio",
         ])
     for theme in Theme.builtIn {
         let names = Set(ThemeText.languages.map { theme.localizedName(languages: [$0]) })

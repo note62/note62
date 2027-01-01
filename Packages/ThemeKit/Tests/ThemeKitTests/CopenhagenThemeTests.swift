@@ -5,7 +5,7 @@ import Testing
 
 // The themes with a `style` (docs/14): Copenhagen (#1653), Rio (#1678) and the cities of #1701.
 
-private let themes = [Theme.copenhagen, .rio, .boston, .marrakesh]
+private let themes = [Theme.copenhagen, .rio, .boston, .marrakesh, .prague, .reykjavik]
 
 @Test func copenhagenSetsItsShapes() {
     var expected = ThemeStyle.standard
@@ -27,7 +27,7 @@ private let themes = [Theme.copenhagen, .rio, .boston, .marrakesh]
 }
 
 @Test func theNewCitiesHaveTheShapesOfCopenhagen() {
-    for theme in [Theme.boston, .marrakesh] {
+    for theme in [Theme.boston, .marrakesh, .prague, .reykjavik] {
         #expect(theme.style == Theme.copenhagen.style, "\(theme.id)")
     }
 }
@@ -116,7 +116,7 @@ func theSurfacesOfThePreviewKeepTheColorsOfTheTheme(id: String, appearance: Appe
 
 /// The accent of the user moves neither the tile of the prominent things nor what is overdue.
 @Test func thePairsOfTheNewCitiesDoNotFollowTheAccentOfTheUser() throws {
-    for theme in [Theme.boston, .marrakesh] {
+    for theme in [Theme.boston, .marrakesh, .prague, .reykjavik] {
         for appearance in Appearance.allCases {
             let colors = try #require(theme.resolved(appearance))
             let own = try #require(theme.resolved(appearance, accent: RGBA(hex: "#8E44AD")))
