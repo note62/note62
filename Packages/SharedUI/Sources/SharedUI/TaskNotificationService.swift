@@ -75,6 +75,8 @@ public final class TaskNotificationService {
     @ObservationIgnored private weak var activeSession: VaultSession?
     /// Sessions opened without a window: they are planned for, but never show a note.
     @ObservationIgnored private var windowless = Set<ObjectIdentifier>()
+    /// Those of them that are attached only for the work in ``withWindowless(_:_:)``, until somebody else attaches them.
+    @ObservationIgnored private var passing = Set<ObjectIdentifier>()
     /// How many times each vault has been marked as unsent.
     @ObservationIgnored var sendNumbers: [UUID: Int] = [:]
     @ObservationIgnored private var again = false
@@ -131,8 +133,19 @@ public final class TaskNotificationService {
 
     // MARK: Vaults
 
-    /// Starts planning the tasks of `session`.
+    /// Starts planning the tasks of `session`, which a window shows (one that had no window so far, too).
     public func attach(_ session: VaultSession) {
+        let key = ObjectIdentifier(session)
+        passing.remove(key)
+        if windowless.remove(key) != nil, sessions[key] != nil {
+            flushWaiting()
+            refresh()
+        } else {
+            add(session)
+        }
+    }
+
+    private func add(_ session: VaultSession) {
         guard sessions.updateValue(session, forKey: ObjectIdentifier(session)) == nil else { return }
         attachOrder.append(session)
         watch(session)
@@ -143,9 +156,11 @@ public final class TaskNotificationService {
     /// Starts planning the tasks of a vault that stays open without a window (the Mac after a start at login). It never
     /// shows a note: a click waits for a window. ``detach(_:keepingFailures:)`` ends it.
     public func attachWithoutWindow(_ session: VaultSession) {
-        guard sessions[ObjectIdentifier(session)] == nil else { return }
-        windowless.insert(ObjectIdentifier(session))
-        attach(session)
+        let key = ObjectIdentifier(session)
+        passing.remove(key)
+        guard sessions[key] == nil else { return }
+        windowless.insert(key)
+        add(session)
     }
 
     /// The window of `session` is the one the user is looking at: of several windows of a vault, it shows the note of
@@ -164,6 +179,7 @@ public final class TaskNotificationService {
     public func detach(_ session: VaultSession, keepingFailures: Bool = false) {
         sessions[ObjectIdentifier(session)] = nil
         windowless.remove(ObjectIdentifier(session))
+        passing.remove(ObjectIdentifier(session))
         attachOrder.removeAll { $0 === session }
         // The last window of the vault is gone: a failure that nobody saw is not shown days later.
         if !keepingFailures, !attachOrder.contains(where: { $0.vault.id == session.vault.id }) {
@@ -234,14 +250,17 @@ public final class TaskNotificationService {
     }
 
     func withWindowless(_ session: VaultSession, _ work: () async -> Void) async {
-        // A vault that stays open without a window stays attached.
-        let stays = windowless.contains(ObjectIdentifier(session))
-        windowless.insert(ObjectIdentifier(session))
-        attach(session)
+        // A session that is attached already stays as it is, and so does one that a window takes over meanwhile.
+        let key = ObjectIdentifier(session)
+        if sessions[key] == nil {
+            windowless.insert(key)
+            passing.insert(key)
+            add(session)
+        }
         await work()
         await replanFromDisk()
         await tasksChanged(session)
-        if !stays { detach(session, keepingFailures: true) }
+        if passing.contains(key) { detach(session, keepingFailures: true) }
     }
 
     /// Reads what the system says about the permission (a settings screen shows it, also when nothing is planned).
@@ -349,35 +368,6 @@ public final class TaskNotificationService {
             stale.append(delivered)
         }
         if !stale.isEmpty { await center.removeDelivered(stale) }
-    }
-
-    /// The tasks of `session` that may need a reminder, from the index: the ones due today or earlier (only the
-    /// recurring ones of those that are late) and the ones due in the next year.
-    ///
-    /// There is no limit on the query: the order of the index puts tasks without a time first, so a limit could
-    /// cut off exactly the ones that may remind. The planner applies its own limit after it filtered.
-    static func candidates(
-        of session: VaultSession, now: Date, timeZone: TimeZone, settings: ReminderSettings
-    ) async -> [ReminderCandidate] {
-        guard let index = session.index, let context = TaskViewContext(now: now, timeZone: timeZone) else { return [] }
-        var upcoming = TaskQuery(view: .upcoming)
-        upcoming.upcomingDays = 366
-        let groups =
-            ((try? await index.tasks(TaskQuery(view: .today), context: context)) ?? [])
-            + ((try? await index.tasks(upcoming, context: context)) ?? [])
-        var seen = Set<String>()
-        var result: [ReminderCandidate] = []
-        for task in groups.flatMap(\.tasks) where seen.insert(task.id).inserted {
-            let item = task.task
-            // A date without a time and no default time: this task never reminds.
-            if item.due?.time == nil, settings.defaultTime == nil { continue }
-            result.append(
-                ReminderCandidate(
-                    id: task.id, notePath: task.notePath, line: task.line, source: item.source, text: item.text,
-                    state: item.state, due: item.due, recurrence: item.recurrence, priority: item.priority,
-                    isLocked: LockedNoteName.isLocked(VaultPath.name(of: task.notePath))))
-        }
-        return result
     }
 
     // MARK: Responses

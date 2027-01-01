@@ -310,5 +310,39 @@ import VaultKit
         await harness.service.replan()
         #expect(harness.center.asked == 1)
     }
+
+    @Test func workThatEndsAfterTheHandoverLeavesTheVaultToItsOwner() async throws {
+        let harness = try await Harness(["A.md": "- [ ] call @2026-12-11 14:30\n"])
+        defer { harness.stop() }
+        let (service, session) = (harness.service, harness.session)
+        func window() -> VaultSession? { service.session(of: session.vault.id) }
+        // An intent began in the background vault, a window took it over, and then the intent sends what it wrote.
+        service.attachWithoutWindow(session)
+        service.detach(session, keepingFailures: true)
+        service.attach(session)
+        await service.withWindowless(session) { #expect(window() === session) }
+        #expect(window() === session)
+
+        // The window comes while the intent works in a vault that only it had attached.
+        service.detach(session)
+        await service.withWindowless(session) { service.attach(session) }
+        #expect(window() === session)
+
+        // So does the vault opened at login: it stays without a window, and attached.
+        service.detach(session)
+        await service.withWindowless(session) { service.attachWithoutWindow(session) }
+        #expect(window() == nil)
+        let plans = harness.center.replaced.count
+        try harness.folder.write("B.md", "- [ ] pay @2026-12-11 15:30\n")
+        await service.replanFromDisk()
+        #expect(harness.center.replaced.count == plans + 1)
+
+        // Attached for the work only, it goes with it.
+        service.detach(session)
+        await service.withWindowless(session) {}
+        try harness.folder.write("C.md", "- [ ] send @2026-12-11 16:30\n")
+        await service.replanFromDisk()
+        #expect(harness.center.pending.count == 2)
+    }
 }
 #endif
