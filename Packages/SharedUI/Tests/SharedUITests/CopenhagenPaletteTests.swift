@@ -8,9 +8,9 @@ extension Theme {
     static let ofSchemaOne = [note62, paper, highContrast, studio, ocean]
 }
 
-/// Copenhagen (#1653) and Rio (#1678) as the window draws them (docs/14).
+/// Copenhagen (#1653), Rio (#1678) and the cities of #1701 as the window draws them (docs/14).
 @Suite struct CopenhagenPaletteTests {
-    private static let themes = [Theme.copenhagen, .rio]
+    private static let themes = [Theme.copenhagen, .rio, .boston, .marrakesh]
 
     private func palettes(_ id: String, _ appearance: Appearance) throws -> WindowPalettes {
         let theme = try #require(Self.themes.first { $0.id == id })

@@ -89,6 +89,8 @@ func builtInThemeCSSMatchesSnapshot(id: String, appearance: Appearance) throws {
         "ocean": [],
         "copenhagen": [],
         "rio": [],
+        "boston": [],
+        "marrakesh": [],
     ]
     for theme in Theme.builtIn {
         for appearance in Appearance.allCases {
