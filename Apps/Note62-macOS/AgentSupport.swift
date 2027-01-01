@@ -6,7 +6,10 @@ import VaultKit
 /// Creates the settings model of the agent: the key lives in the Keychain, everything else in the defaults.
 @MainActor
 enum AgentSetup {
-    static func makeSettings() -> AgentSettingsModel {
+    /// One for all windows and for the start at login.
+    static let settings = makeSettings()
+
+    private static func makeSettings() -> AgentSettingsModel {
         #if DEBUG
         // A run on a copy of a vault (screenshots, automation) must not touch the Keychain or the settings of the
         // user: the key and the choices live in memory. `-N62AgentDemo YES` puts a made-up key there, so the panel

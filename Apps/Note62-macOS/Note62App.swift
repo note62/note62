@@ -19,16 +19,16 @@ import ViewsKit
 struct Note62App: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var appearance = AppearanceSetup.shared
-    @State private var mcp = McpServerSetup.makeModel()
+    @State private var mcp = McpServerSetup.model
     @State private var activeSync = ActiveSync()
     @State private var taskNotifications = TaskNotifications.service
-    @State private var agentSettings = AgentSetup.makeSettings()
+    @State private var agentSettings = AgentSetup.settings
     @State private var updater = AppUpdater()
     @State private var support = SupportSetup.makeModel()
 
     var body: some Scene {
         WindowGroup(id: WindowID.main) {
-            RootView()
+            MainWindowRoot()
                 // An open window takes the file or link from outside, so the system opens no new one (#801).
                 .handlesExternalEvents(preferring: [], allowing: ["*"])
                 .modifier(OpenSettingsHandoff())
@@ -43,7 +43,6 @@ struct Note62App: App {
                     WindowAppearanceController.shared.start(model: appearance)
                     DockIconController.shared.start(model: appearance)
                     MenuBarController.shared.start(appearance: appearance)
-                    mcp.modelWithoutWindow = { await MenuBarController.shared.modelWithoutWindow() }
                 }
         }
         .defaultSize(width: 1100, height: 700)
@@ -106,9 +105,13 @@ enum WindowID {
 }
 
 enum McpServerSetup {
-    /// The MCP server of the app (docs/08); the token is kept in the Keychain.
-    @MainActor static func makeModel() -> McpServerModel {
+    /// The MCP server of the app (docs/08), one for all windows and for the start at login.
+    @MainActor static let model = makeModel()
+
+    /// The token is kept in the Keychain.
+    @MainActor private static func makeModel() -> McpServerModel {
         let model = makeStoredModel()
+        model.modelWithoutWindow = { await MenuBarController.shared.modelWithoutWindow() }
         // The bridge for agents that cannot connect over HTTP: only the direct version bundles it and starts agents.
         if BuildFlavor.isDirect {
             model.bridgeExecutable = Bundle.main.url(forAuxiliaryExecutable: "note62-mcp-bridge")

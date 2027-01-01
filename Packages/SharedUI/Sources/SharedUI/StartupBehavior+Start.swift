@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import VaultKit
 
 // What a window does when it starts (Settings › General, docs/09, #1206).
@@ -37,23 +38,54 @@ extension StartupBehavior {
 public enum VaultStart {
     /// Opened or switched to by hand: the tabs are restored and the home page is the active tab.
     case byHand
-    /// The tabs are restored and nothing else is opened (the desk of the menu bar, which has no window).
+    /// No window shows the vault and none will (an App Intent): the tabs are restored, nothing else is opened.
     case restoreTabs
+    /// No window shows the vault yet (``WindowlessVault``): the stored tabs are neither read nor changed until a
+    /// window takes the session over (``VaultSession/fillWindow(_:)``).
+    case withoutWindow
     /// A window starts: Settings › General decides.
     case window(UserDefaults, movesReopen: Bool)
+
+    var isWithoutWindow: Bool { if case .withoutWindow = self { true } else { false } }
 }
 
 extension AppModel {
-    /// What a window does when it starts: the vault used last, unless the choice is an empty window.
+    /// Waits for the vault that is being opened, and for the start of its session.
+    func waitWhileOpening() async {
+        while isOpening {
+            await withCheckedContinuation { continuation in
+                withObservationTracking {
+                    _ = phase
+                } onChange: {
+                    continuation.resume()
+                }
+            }
+            // The change comes before the new value is set.
+            await Task.yield()
+        }
+        await session?.waitForStart()
+    }
+
+    /// What a window does when it starts: the vault used last, unless the choice is an empty window. A vault that was
+    /// opened without a window is not opened again, only shown.
     public func startWindow(defaults: UserDefaults = .standard) async {
         let movesReopen = StartupBehavior.claimHomePageMigration(defaults)
         let stored = defaults.string(forKey: StartupBehavior.storageKey)
         guard StartupBehavior(stored: stored).restoresLastVault else { return }
-        await restoreLastVault(start: .window(defaults, movesReopen: movesReopen))
+        let start = VaultStart.window(defaults, movesReopen: movesReopen)
+        if let session { await session.fillWindow(start) } else { await restoreLastVault(start: start) }
     }
 }
 
 extension VaultSession {
+    /// A window shows the vault that was opened without one (``VaultStart/withoutWindow``); any other is filled already.
+    func fillWindow(_ start: VaultStart) async {
+        await waitForStart()
+        guard startMode.isWithoutWindow, !isStopped else { return }
+        startMode = start
+        if scanFailure == nil { await showNotesAtStart() }
+    }
+
     /// Fills the window when the vault was opened, as ``startMode`` says.
     func showNotesAtStart() async {
         switch startMode {
@@ -66,6 +98,8 @@ extension VaultSession {
             await homeStartTask?.value
         case .restoreTabs:
             restoreWorkspace()
+        case .withoutWindow:
+            break
         case .window(let defaults, let movesReopen):
             let choice = StartupBehavior.atStart(defaults, hasHomePage: homePage != .none, movesReopen: movesReopen)
             var path: String?

@@ -10,9 +10,13 @@ final class QuietStart {
 
     private var rules = LoginStart()
     private var observers: [NSObjectProtocol] = []
+    /// The background opening that is about to start.
+    private var openingSoon: Task<Void, Never>?
 
     /// The app was started at login and has shown no main window yet.
     var isQuiet: Bool { rules.isQuiet }
+
+    func mayAsk(hasWindow: Bool) -> Bool { rules.mayAsk(hasWindow: hasWindow) }
 
     /// Before the launch ends: the system may restore the windows of the last run before it tells how the app started.
     func prepare() {
@@ -23,7 +27,9 @@ final class QuietStart {
                 forName: NSApplication.didFinishRestoringWindowsNotification, object: nil, queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    if self?.rules.windowsRestored() == true { self?.closeWindows() }
+                    guard let self, self.rules.windowsRestored() else { return }
+                    self.closeWindows()
+                    self.openVaultSoon()
                 }
             },
             center.addObserver(
@@ -49,6 +55,19 @@ final class QuietStart {
         WindowAppearanceController.shared.start(model: appearance)
         DockIconController.shared.start(model: appearance)
         MenuBarController.shared.start(appearance: appearance)
+        openVaultSoon()
+    }
+
+    /// Opens the vault used last in the background, a moment later: a restored window that is being closed must be gone
+    /// by then. The system tells when it restored the windows; without that word it is not waited for for ever.
+    func openVaultSoon() {
+        guard rules.isQuiet else { return }
+        openingSoon?.cancel()
+        openingSoon = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(self?.rules.isSettled == true ? 1 : 5))
+            guard !Task.isCancelled, self?.rules.isQuiet == true else { return }
+            await BackgroundServices.shared.start()
+        }
     }
 
     func quitsAfterLastWindowClosed(iconEnabled: Bool) -> Bool {
