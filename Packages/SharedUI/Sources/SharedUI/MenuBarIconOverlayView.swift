@@ -1,17 +1,33 @@
 #if os(macOS)
 import AppKit
 
-/// Holds the colored badge over the template image of the menu bar icon (#930); it takes no clicks, they go to the
-/// button of the status item it sits in.
-public final class MenuBarIconOverlayView: NSImageView {
+/// Draws the colored badge over the template image of the menu bar icon (#930); it takes no clicks, they go to the
+/// button of the status item it sits in. It covers the whole button, so the badge may stand over the edge of the icon
+/// (#1699), and it draws itself, so the place of the badge follows the size the system gives the button.
+public final class MenuBarIconOverlayView: NSView {
+    private var badge: MenuBarTaskBadge?
+    private var icon = NSSize.zero
+
     override public func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// Shows `image` (the badge) centered over the icon of `button` in a box of `size`, in the one overlay of the
-    /// button; `nil` takes the overlay out of the button. Returns the overlay the button holds, `nil` when none.
+    override public func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsDisplay = true
+    }
+
+    override public func draw(_ dirtyRect: NSRect) {
+        guard let badge, let context = NSGraphicsContext.current?.cgContext else { return }
+        badge.draw(in: context, canvas: bounds.size, icon: icon)
+    }
+
+    /// Shows `badge` over the icon of `button` (a box of `icon` in its middle), in the one overlay of the button; `nil`
+    /// takes the overlay out of the button. Returns the overlay the button holds, `nil` when none.
     @discardableResult
-    public static func show(_ image: NSImage?, size: NSSize, in button: NSButton) -> MenuBarIconOverlayView? {
+    public static func show(
+        _ badge: MenuBarTaskBadge?, icon: NSSize, in button: NSButton
+    ) -> MenuBarIconOverlayView? {
         let overlays = button.subviews.compactMap { $0 as? MenuBarIconOverlayView }
-        guard let image else {
+        guard let badge else {
             // Not only hidden: while the button holds the overlay, the icon follows a change of the bar between dark
             // and light later than the system icons (#1069).
             overlays.forEach { $0.removeFromSuperview() }
@@ -22,14 +38,13 @@ public final class MenuBarIconOverlayView: NSImageView {
             view = existing
         } else {
             view = MenuBarIconOverlayView()
-            view.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
+            view.autoresizingMask = [.width, .height]
             button.addSubview(view)
         }
-        view.frame = NSRect(
-            x: (button.bounds.width - size.width) / 2, y: (button.bounds.height - size.height) / 2,
-            width: size.width, height: size.height)
-        view.image = image
-        view.isHidden = false
+        view.frame = button.bounds
+        view.badge = badge
+        view.icon = icon
+        view.needsDisplay = true
         return view
     }
 }

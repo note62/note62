@@ -18,7 +18,7 @@ import Testing
         return button
     }
 
-    private func badge() -> NSImage { NSImage(size: Self.size) }
+    private func badge(_ count: Int = 3) -> MenuBarTaskBadge { MenuBarTaskBadge(count: count, tone: .today) }
 
     private func overlays(_ button: NSButton) -> [MenuBarIconOverlayView] {
         button.subviews.compactMap { $0 as? MenuBarIconOverlayView }
@@ -26,29 +26,46 @@ import Testing
 
     @Test func withoutABadgeTheButtonHoldsNoOverlay() {
         let button = button()
-        #expect(MenuBarIconOverlayView.show(nil, size: Self.size, in: button) == nil)
+        #expect(MenuBarIconOverlayView.show(nil, icon: Self.size, in: button) == nil)
         #expect(overlays(button).isEmpty)
     }
 
     @Test func aBadgeThatIsHiddenAgainLeavesNoOverlay() {
         let button = button()
-        let shown = MenuBarIconOverlayView.show(badge(), size: Self.size, in: button)
+        let shown = MenuBarIconOverlayView.show(badge(), icon: Self.size, in: button)
         #expect(shown != nil)
         #expect(overlays(button).count == 1)
-        #expect(MenuBarIconOverlayView.show(nil, size: Self.size, in: button) == nil)
+        #expect(MenuBarIconOverlayView.show(nil, icon: Self.size, in: button) == nil)
         #expect(overlays(button).isEmpty)
         #expect(button.image?.isTemplate == true)
     }
 
-    @Test func aChangedBadgeReusesTheOneOverlayCentered() {
+    @Test func aChangedBadgeReusesTheOneOverlayOverTheWholeButton() {
         let button = button()
-        let first = MenuBarIconOverlayView.show(badge(), size: Self.size, in: button)
-        let image = badge()
-        let second = MenuBarIconOverlayView.show(image, size: Self.size, in: button)
+        let first = MenuBarIconOverlayView.show(badge(), icon: Self.size, in: button)
+        let second = MenuBarIconOverlayView.show(badge(12), icon: Self.size, in: button)
         #expect(first === second)
         #expect(overlays(button).count == 1)
-        #expect(second?.image === image)
-        #expect(second?.frame == NSRect(x: 3, y: 2, width: 18, height: 18))
+        #expect(second?.frame == button.bounds)
+    }
+
+    /// The system sizes the button after it is made; the badge is drawn in the size the button has then.
+    @Test func theBadgeFollowsTheSizeOfTheButton() throws {
+        let button = button()
+        let overlay = try #require(MenuBarIconOverlayView.show(badge(), icon: Self.size, in: button))
+        button.setFrameSize(NSSize(width: 34, height: 24))
+        #expect(overlay.frame == button.bounds)
+        let image = try #require(overlay.bitmapImageRepForCachingDisplay(in: overlay.bounds))
+        overlay.cacheDisplay(in: overlay.bounds, to: image)
+        let scale = CGFloat(image.pixelsWide) / overlay.bounds.width
+        // The badge is 10 pt wide from x = 22 (4 pt before the right edge of the icon); row 0 is the top.
+        func alpha(_ x: CGFloat, _ y: CGFloat) throws -> CGFloat {
+            try #require(image.colorAt(x: Int(x * scale), y: Int(y * scale))).alphaComponent
+        }
+        #expect(try alpha(23.5, 6) == 1)
+        #expect(try alpha(30.5, 6) == 1)
+        #expect(try alpha(20, 6) == 0)
+        #expect(try alpha(33, 6) == 0)
     }
 
     @Test func theOverlayTakesNoClicks() {
