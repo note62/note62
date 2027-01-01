@@ -36,7 +36,7 @@ private struct ConflictsContent: View {
     @Environment(\.themePalette) private var palette
 
     var body: some View {
-        List {
+        CardList {
             if let problem = model.problem {
                 Section { Text(problem.message).foregroundStyle(.stateWarning) }
             }
@@ -55,7 +55,6 @@ private struct ConflictsContent: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
         .overlay { empty }
         .navigationDestination(item: $opened) { route in
             ConflictDetailView(model: model, id: route.id)
@@ -70,7 +69,6 @@ private struct ConflictsContent: View {
         .onChange(of: service?.isRunning) { was, running in
             if was == true, running == false { Task { await model.reload() } }
         }
-        .background(palette.background)
     }
 
     private func link(_ row: ConflictRow) -> some View {

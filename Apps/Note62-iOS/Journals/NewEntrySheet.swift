@@ -19,7 +19,7 @@ struct NewEntrySheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            CardForm {
                 text
                 if !draft.otherJournals.isEmpty { otherJournals }
                 if draft.offersSuggestions, JournalSuggestions.isAvailable { suggestions }
@@ -33,7 +33,6 @@ struct NewEntrySheet: View {
                 }
             }
             .disabled(draft.isWorking)
-            .flatForm()
             .flatBar(title: Text(verbatim: JournalText.day(draft.date, today: JournalDate(.now), locale: locale)))
             .toolbar {
                 FlatToolbarItem(placement: .cancellationAction) {

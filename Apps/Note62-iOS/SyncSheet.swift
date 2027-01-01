@@ -74,10 +74,9 @@ struct SyncSheet: View {
 private struct SyncStatusList: View {
     let session: VaultSession
     let service: SyncService
-    @Environment(\.themePalette) private var palette
 
     var body: some View {
-        List {
+        CardList {
             Section {
                 Text(headline).font(.headline)
                 if service.account.isEnabled {
@@ -121,8 +120,6 @@ private struct SyncStatusList: View {
                 NavigationLink("Settings") { SyncSettingsView(service: service).flatBack() }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(palette.background)
     }
 
     private var headline: LocalizedStringKey {

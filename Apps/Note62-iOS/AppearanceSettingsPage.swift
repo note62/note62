@@ -20,7 +20,7 @@ struct AppearanceSettingsPage: View {
     // The setters of the bindings are closures, not method references: Swift 6.3 crashed in IR generation on the
     // reabstraction thunk of a method passed as the setter (iOS build).
     var body: some View {
-        Form {
+        CardForm {
             modeSection
             // Only the iPhone has the bottom bar to choose, only the iPad the rail.
             Section {

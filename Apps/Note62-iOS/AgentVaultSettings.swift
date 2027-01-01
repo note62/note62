@@ -56,7 +56,7 @@ struct AgentWizardForm: View {
     private var folders: [String] { session.allFolders.filter { !$0.hasPrefix(".") } }
 
     var body: some View {
-        Form {
+        CardForm {
             personality
             Section("Language") {
                 Picker("Replies in", selection: $answers.replyLanguage) {
@@ -94,7 +94,6 @@ struct AgentWizardForm: View {
                 }
             }
         }
-        .flatForm()
         .navigationTitle("Agent Instructions")
         .flatBar()
         .navigationBarTitleDisplayMode(.inline)

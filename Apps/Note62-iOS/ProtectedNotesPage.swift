@@ -17,7 +17,7 @@ struct ProtectedNotesPage: View {
     ]
 
     var body: some View {
-        Form {
+        CardForm {
             stateSection
             Section {
                 Picker("Lock After Inactivity", selection: $idleMinutes) {

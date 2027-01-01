@@ -87,7 +87,7 @@ private struct RemoteAgentEditor: View {
     private var agent: RemoteACPAgentSetting? { settings.remoteAgent(agentID, for: vaultID) }
 
     var body: some View {
-        Form {
+        CardForm {
             if let agent {
                 Section {
                     TextField("Name", text: $name).focused($focus, equals: .name)
@@ -134,7 +134,6 @@ private struct RemoteAgentEditor: View {
                 }
             }
         }
-        .flatForm()
         .navigationTitle(agent?.name ?? "")
         .flatBar()
         .navigationBarTitleDisplayMode(.inline)

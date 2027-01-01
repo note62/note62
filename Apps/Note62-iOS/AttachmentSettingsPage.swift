@@ -14,7 +14,7 @@ struct AttachmentSettingsPage: View {
         AttachmentInsertPreference.ask.rawValue
 
     var body: some View {
-        Form {
+        CardForm {
             Section {
                 Toggle(
                     "Show attachment folders in the tree",
