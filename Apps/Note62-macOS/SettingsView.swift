@@ -74,8 +74,8 @@ struct SettingsView: View {
             .frame(minWidth: Self.sidebarWidth, maxWidth: Self.sidebarMaxWidth)
             .fixedSize(horizontal: true, vertical: false)
             .frame(maxHeight: .infinity)
-            // No vertical hairline: the colour of the background divides.
-            .background(chrome.chrome)
+            // No vertical hairline: the colour of the background divides. It goes on under the title bar.
+            .settingsColumn(chrome.chrome)
     }
 
     private var sectionList: some View {

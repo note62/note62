@@ -9,6 +9,9 @@ public enum SettingsWindowLayout {
     public static let buttonsPitch: CGFloat = 20
     /// The space above the list and the pane of the Settings window, below the title bar.
     public static let paneTopInset: CGFloat = 16
+    /// How far the color of the list goes over the top edge of the content (`settingsColumn`): more than any title bar
+    /// is high, the window cuts the rest.
+    public static let columnOverhang: CGFloat = 100
 
     // The list of sections on the left (`SettingsView.sectionList`): a row is a 13 pt label with 6 pt above and
     // below, a group title a 11 pt label with 2 pt below, rows and the title are 2 pt apart, groups 16 pt, the
