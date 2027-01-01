@@ -146,9 +146,9 @@ private struct MenuWindowHeader: View {
             }
             AppIconButton(.newNote, label: "New Note", action: actions.newNote)
                 .keyboardShortcut("n", modifiers: .command)
-            AppIconButton(.openWindow, label: "Open Note62", action: actions.openApp)
             AppIconButton(.settings, label: "Settings", action: actions.openSettings)
                 .keyboardShortcut(",", modifiers: .command)
+            AppIconButton(.openWindow, label: "Open Note62", action: actions.openApp)
         }
         .padding(.leading, 16).padding(.trailing, 10)
         .padding(.vertical, 8)
