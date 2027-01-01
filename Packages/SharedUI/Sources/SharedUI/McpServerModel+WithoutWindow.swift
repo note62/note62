@@ -4,8 +4,8 @@ import VaultKit
 
 /// The server while no window is open (docs/08, "Without a window").
 extension McpServerModel {
-    /// The app runs without a window since its start (docs/09, "Open at Login"): the server starts when it is switched
-    /// on, and serves the vault that is open.
+    /// The app runs without a window (docs/09, "Open at Login"): the server starts when it is switched on, and serves the
+    /// vault that is open.
     public func startWithoutWindow() {
         startIfEnabled()
         windowsDidChange()
@@ -31,6 +31,17 @@ extension McpServerModel {
 
     private static func isServable(_ session: VaultSession, of model: AppModel) -> Bool {
         model.session === session && !session.isStopped && model.lastVaultID == session.vault.id
+    }
+
+    /// The window `owner` closed and its vault stays open: when it is the served one, it is served on. `false`: it is not.
+    func goesOnWithoutWindow(_ owner: AnyObject) -> Bool {
+        guard isEnabled, attached?.owner == ObjectIdentifier(owner), let model = owner as? AppModel,
+            let session = attached?.session.value, Self.isServable(session, of: model)
+        else { return false }
+        servesWithoutWindow = true
+        applyVault()
+        followWithoutWindow(model, session)
+        return true
     }
 
     /// The vault may end while it is served (its folder is gone, the host stops it): then nothing is served.

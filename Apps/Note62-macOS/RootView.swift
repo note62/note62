@@ -10,6 +10,8 @@ struct RootView: View {
     @Bindable var model: AppModel
     /// The window took over a vault that was open without one (``MainWindowRoot``): it is filled already.
     let isStarted: Bool
+    /// The window closes: its vault stays open in the background (`true`) or is closed. May be called more than once.
+    let close: @MainActor () -> Bool
     /// Shown after the installation; what the user chooses afterwards is kept, as with the sidebar.
     @AppStorage("agentPanelVisible") private var agentPanelVisible = true
     /// The tab the panel was left on; a vault with an agent set up opens it on the agent (`MainWindowView.makeAgent`).
@@ -60,9 +62,9 @@ struct RootView: View {
             .preferredColorScheme(appearance.preferredColorScheme)
             .appIconLines(of: appearance.active(colorScheme, contrast), contrast)
             .tint(appearance.active(colorScheme, contrast).tint)
-            .modifier(McpAttachment(model: model))
+            .modifier(McpAttachment(model: model, close: close))
             .modifier(
-                DockBadgeModifier(activeSync: activeSync, session: model.session, isWelcome: isWelcome)
+                DockBadgeModifier(activeSync: activeSync, session: model.session, isWelcome: isWelcome, close: close)
             )
             .taskNotifications(for: model)
             .noteLinks(for: model)
@@ -154,7 +156,7 @@ struct RootView: View {
                 model.confirmDiscard = { LeaveQuestion.discards($0) }
                 await start()
             }
-            .onDisappear { model.shutdown() }
+            .onDisappear { _ = close() }
     }
 
     /// The model of a window, also of a vault that is open without one until a window takes it (`WindowlessVault`).
@@ -188,12 +190,15 @@ struct RootView: View {
         return SyncServices.live()
     }
 
+    private func didStart() {
+        // Not a window that closed meanwhile: its model may live on in the background.
+        if !Task.isCancelled { NoteLinkOpener.shared.register(model) }
+        MenuBarController.shared.windowless.windowDidStart(model)
+    }
+
     private func start() async {
         // Links `note62://open?…` wait until the window has restored its vault (also after a debug run's return).
-        defer {
-            NoteLinkOpener.shared.register(model)
-            MenuBarController.shared.windowless.windowDidStart(model)
-        }
+        defer { didStart() }
         guard !isStarted else { return }
         #if DEBUG
         DebugScreenshot.scheduleIfRequested()
@@ -304,6 +309,7 @@ struct RootView: View {
 /// The MCP server works on the vault (and its live index) of the window that was in front last (docs/08).
 private struct McpAttachment: ViewModifier {
     let model: AppModel
+    let close: @MainActor () -> Bool
     @Environment(McpServerModel.self) private var mcp
     @Environment(AgentSettingsModel.self) private var agentSettings
     @Environment(\.controlActiveState) private var controlActiveState
@@ -322,6 +328,6 @@ private struct McpAttachment: ViewModifier {
             .onChange(of: controlActiveState) {
                 if controlActiveState == .key { mcp.attach(session: model.session, owner: model) }
             }
-            .onDisappear { mcp.detach(owner: model) }
+            .onDisappear { mcp.detach(owner: model, staysOpen: close()) }
     }
 }

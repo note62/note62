@@ -359,7 +359,10 @@ public final class McpServerModel {
     }
 
     /// A window is going away.
-    public func detach(owner: AnyObject) {
+    /// - Parameter staysOpen: its vault goes on without a window (``WindowlessVault``). When it is the served one, the
+    ///   clients notice nothing.
+    public func detach(owner: AnyObject, staysOpen: Bool = false) {
+        if staysOpen, goesOnWithoutWindow(owner) { return }
         if attached?.owner == ObjectIdentifier(owner) { attached = nil }
         // The window may have served an agent without serving the endpoint: its vault is gone with it.
         applyVault()
