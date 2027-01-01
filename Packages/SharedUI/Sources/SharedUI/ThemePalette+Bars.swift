@@ -59,7 +59,8 @@ extension ThemePalette {
         palette.origin = .palette(page)
 
         let tile = resolved[.bottomBarActiveBG]
-        let drawsTile = style.ribbon.item == .tile && tile.alpha > 0
+        // A tile from edge to edge would touch the edges of the bar: `full` is the usual tile here.
+        let drawsTile = [.tile, .full].contains(style.ribbon.item) && tile.alpha > 0
         let active =
             drawsTile
             ? Self.resolveForeground(on: tile.composited(over: bar), candidates: [resolved[.bottomBarIconActive]])
@@ -116,14 +117,14 @@ extension ThemePalette {
             active: lit.color, tile: nil, stripe: nil, activeRGBA: lit)
         let tile = resolved[.tabletRailActiveBG]
         switch style.ribbon.item {
-        case .tile where tile.alpha > 0:
+        case .tile where tile.alpha > 0, .full where tile.alpha > 0:
             let grounds = (palette.gradientGrounds(of: .rail) ?? [palette.base]).map { tile.composited(over: $0) }
             rail.activeRGBA = Self.resolveForeground(on: grounds, candidates: [resolved[.railIconActive]])
             rail.tile = tile.color
         case .stripe:
             rail.activeRGBA = palette.members.muted
             rail.stripe = isColored ? palette.ribbonStripe : page.accent
-        case .tile, .plain:
+        case .tile, .full, .plain:
             break
         }
         rail.active = rail.activeRGBA.color

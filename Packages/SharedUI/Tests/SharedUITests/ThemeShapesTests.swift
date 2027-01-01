@@ -107,6 +107,31 @@ import ThemeKit
         #expect(image.allSatisfy { $0.allSatisfy { $0 == color } })
     }
 
+    // MARK: - The tile of the ribbon
+
+    /// With and without labels; the height of the item does not change.
+    @Test(arguments: [true, false]) func theFullItemRunsAcrossTheRibbon(showsLabels: Bool) throws {
+        let boston = Self.palette(.boston)
+        let usual = Self.palette(.boston) { $0.ribbon.item = .tile }
+        let metrics = RibbonMetrics(showsLabels: showsLabels, style: boston.style)
+        let size = metrics.itemSize
+        #expect(size == RibbonMetrics(showsLabels: showsLabels, style: usual.style).itemSize)
+        func image(_ palette: ThemePalette) throws -> [[[UInt8]]] {
+            try pixels(
+                RibbonTile(.red, palette: palette, radius: 7, inset: metrics.tileInset)
+                    .frame(width: size.width, height: size.height),
+                width: Int(metrics.width), height: Int(size.height) + 2)
+        }
+        let full = try image(boston)
+        let color = full[10][Int(metrics.width) / 2]
+        #expect(color[3] == 255)
+        #expect(full.dropFirst().dropLast().allSatisfy { $0.allSatisfy { $0 == color } })
+        #expect(full[0].allSatisfy { $0[3] == 0 } && full[full.count - 1].allSatisfy { $0[3] == 0 })
+        let tile = try image(usual)
+        #expect(tile[10][0][3] == 0 && tile[10][Int(metrics.tileInset)] == color)
+        #expect(tile[1][Int(metrics.tileInset)][3] < 255, "the corner is round")
+    }
+
     /// The stripe shows on its tile in every theme and part (3 : 1), also when the theme picks a color that does not.
     @Test func theStripeIsVisible() throws {
         var palettes = Theme.builtIn.flatMap { theme in

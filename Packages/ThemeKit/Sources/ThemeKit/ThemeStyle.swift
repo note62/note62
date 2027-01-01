@@ -5,8 +5,9 @@
 /// A theme only chooses from what is here. It cannot move, reorder or hide a control. What the window needs at run
 /// time (a narrow window, larger text, Increase Contrast) wins over these values.
 public struct ThemeStyle: Sendable, Equatable {
-    /// How the active item of the ribbon, of the rail of the iPad and of the bottom bar of the iPhone is marked.
-    public enum RibbonItem: String, Sendable, CaseIterable { case tile, stripe, plain }
+    /// How the active item of the ribbon, of the rail of the iPad and of the bottom bar of the iPhone is marked: a tile, a
+    /// stripe at the edge, the color only, or a tile from edge to edge (the bottom bar keeps the usual tile).
+    public enum RibbonItem: String, Sendable, CaseIterable { case tile, stripe, plain, full }
     /// Where the band at the top of the window starts: over the ribbon, or beside it.
     public enum ToolbarStart: String, Sendable, CaseIterable { case rail, sidebar }
     /// One band under the whole window, one band beside the ribbon, or a part under each panel in its colors.

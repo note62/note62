@@ -26,8 +26,16 @@ private let themes = [Theme.copenhagen, .rio, .boston, .marrakesh, .prague, .rey
     #expect(Theme.copenhagen.style.iconLines != .bold)
 }
 
+/// The active item of the ribbon from edge to edge sets Boston apart (#1716); no other theme has it.
+@Test func onlyBostonHasTheFullItemOfTheRibbon() {
+    var expected = Theme.copenhagen.style
+    expected.ribbon.item = .full
+    #expect(Theme.boston.style == expected)
+    #expect(Theme.builtIn.filter { $0.style.ribbon.item == .full }.map(\.id) == ["boston"])
+}
+
 @Test func theNewCitiesHaveTheShapesOfCopenhagen() {
-    for theme in [Theme.boston, .marrakesh, .prague, .reykjavik] {
+    for theme in [Theme.marrakesh, .prague, .reykjavik] {
         #expect(theme.style == Theme.copenhagen.style, "\(theme.id)")
     }
 }

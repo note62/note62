@@ -170,6 +170,16 @@ import Testing
         #expect(stripe.active == stripe.palette.muted)
         let plain = try palette(darkRail + tile, item: "plain").tabletRail(columnShown: true)
         #expect(plain.tile == nil && plain.stripe == nil && plain.active == plain.lit)
+        // `full` is a tile of another shape, which the bottom bar does not take over.
+        let full = try palette(darkRail + tile, item: "full")
+        let usual = try palette(darkRail + tile)
+        for shown in [true, false] {
+            #expect(full.tabletRail(columnShown: shown).tile == usual.tabletRail(columnShown: shown).tile)
+            #expect(full.tabletRail(columnShown: shown).active == usual.tabletRail(columnShown: shown).active)
+        }
+        #expect(full.tabletRail(columnShown: true).tile != nil)
+        #expect(try palette(dark, item: "full").bottomBar.tile == palette(dark).bottomBar.tile)
+        #expect(try palette(dark, item: "full").bottomBar.active == palette(dark).bottomBar.active)
         // The tile of the Mac is not the one of the iPad.
         #expect(try palette(darkRail).tabletRail(columnShown: true).tile == nil)
         // Without colors for the rail.
