@@ -9,7 +9,7 @@ extension Theme {
 }
 
 @Test func builtInThemesAreTheSevenExpected() {
-    #expect(Theme.builtIn.map(\.id) == ["note62", "paper", "high-contrast", "studio", "ocean", "copenhagen", "rio"])
+    #expect(Theme.builtIn.map(\.id) == ["note62", "high-contrast", "studio", "copenhagen", "paper", "ocean", "rio"])
     for theme in Theme.builtIn {
         #expect(theme.appearances == [.light, .dark])
         #expect(theme.version == "1.0.0")

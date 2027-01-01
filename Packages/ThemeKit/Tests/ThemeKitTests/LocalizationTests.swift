@@ -20,7 +20,7 @@ import Testing
 /// in every language (#1676). The ids are from before the names: they hold the choice of the person.
 @Test func theThemesAreNamedAfterCities() {
     let cities = ["paper": "Kyoto", "studio": "Berlin", "ocean": "Lisbon", "copenhagen": "Copenhagen", "rio": "Rio"]
-    #expect(Theme.builtIn.map(\.id) == ["note62", "paper", "high-contrast", "studio", "ocean", "copenhagen", "rio"])
+    #expect(Theme.builtIn.map(\.id) == ["note62", "high-contrast", "studio", "copenhagen", "paper", "ocean", "rio"])
     for theme in Theme.builtIn {
         let names = Set(ThemeText.languages.map { theme.localizedName(languages: [$0]) })
         if let city = cities[theme.id] {
