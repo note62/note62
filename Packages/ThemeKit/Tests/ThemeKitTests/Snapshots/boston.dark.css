@@ -1,14 +1,14 @@
 :root {
   color-scheme: dark;
-  --n62-accent: #FF9C8F;
+  --n62-accent: #8EC2FF;
   --n62-background: #111825;
   --n62-chrome: #1A2536;
   --n62-text: #E6EDF7;
   --n62-text-muted: #9FB0C8;
   --n62-heading: #E6EDF7;
   --n62-border: #2A3C58;
-  --n62-selection: rgba(255, 156, 143, 0.35);
-  --n62-cursor: #FF9C8F;
+  --n62-selection: rgba(142, 194, 255, 0.35);
+  --n62-cursor: #8EC2FF;
   --n62-tag-fg: #A9CDFB;
   --n62-tag-bg: #1C3A63;
   --n62-date-fg: #A9CDFB;
@@ -27,15 +27,15 @@
   --n62-syntax-strikethrough: #8DA0BC;
   --n62-syntax-code: #FF7B72;
   --n62-syntax-code-language: #9FB0C8;
-  --n62-syntax-link: #FF9C8F;
+  --n62-syntax-link: #8EC2FF;
   --n62-syntax-link-target: #9FB0C8;
   --n62-syntax-quote: #9FB0C8;
-  --n62-syntax-callout: #FF9C8F;
+  --n62-syntax-callout: #8EC2FF;
   --n62-syntax-math: #D2A8FF;
   --n62-syntax-comment: #9FB0C8;
   --n62-syntax-frontmatter: #8B949E;
   --n62-syntax-frontmatter-key: #B79CF2;
-  --n62-syntax-priority: #FFB070;
+  --n62-syntax-priority: #FFA3A9;
   --n62-syntax-block-id: #9FB0C8;
   --n62-syntax-keyword: #FF7EC8;
   --n62-syntax-operator: #F0A35E;
@@ -45,15 +45,15 @@
   --n62-font-ui: system-ui, -apple-system, sans-serif;
   --n62-font-editor: ui-monospace, SFMono-Regular, Menlo, monospace;
   --n62-font-preview: system-ui, -apple-system, sans-serif;
-  --n62-danger: #FFB3A3;
-  --n62-overdue-bg: #FF9180;
-  --n62-overdue-fg: #2A0D0A;
+  --n62-danger: #FFB5BA;
+  --n62-overdue-bg: #64263A;
+  --n62-overdue-fg: #FFC9CE;
   --n62-chip-date-fg: #A9CDFB;
   --n62-chip-date-bg: #1C3A63;
-  --n62-chip-priority: #FFB070;
+  --n62-chip-priority: #FFA3A9;
   --n62-table-head-bg: #1A2536;
   --n62-checkbox-border: #8DA0BC;
   --n62-calendar-entry-bg: #1B2C47;
-  --n62-calendar-today-bg: #FF9C8F;
+  --n62-calendar-today-bg: #8EC2FF;
   --n62-calendar-today-fg: #111825;
 }

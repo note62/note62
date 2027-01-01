@@ -1,5 +1,5 @@
 /// Boston (docs/14, #1701): the shapes of Copenhagen with
-/// a deep navy ribbon beside icy blue panels, with coral for the prominent things.
+/// a deep navy ribbon beside icy blue panels, with sky blue for the prominent things.
 extension BuiltInThemeSources {
     static let boston = #"""
         {
@@ -11,7 +11,7 @@ extension BuiltInThemeSources {
           "appearances": ["light", "dark"],
           "tokens": {
             "light": {
-              "accent": "#C0392B",
+              "accent": "#1A5FC4",
               "background": "#FFFFFF",
               "text": "#16243A",
               "textMuted": "#50617A",
@@ -21,19 +21,19 @@ extension BuiltInThemeSources {
               "tag": { "fg": "#17498A", "bg": "#DCEAFA" },
               "date": { "fg": "tag.fg", "bg": "tag.bg" },
               "badge": { "fg": "tag.fg", "bg": "tag.bg" },
-              "syntax": { "link": "accent", "priority": "#A83208" },
+              "syntax": { "link": "accent", "priority": "#A3202E" },
               "rail": { "bg": "#12284C", "icon": "#DCE8F7", "iconActive": "prominent.fg", "activeBg": "prominent.bg" },
               "tabletRail": { "activeBg": "prominent.bg" },
               "sidebar": { "bg": "#E6EFF9", "fg": "#14233B", "muted": "#4A5D78" },
-              "tree": { "icon": "#2A5FA5", "selection": { "bg": "#C3DAF5", "fg": "#0F2A52", "stripe": "#D8412F" } },
+              "tree": { "icon": "#2A5FA5", "selection": { "bg": "#C3DAF5", "fg": "#0F2A52", "stripe": "#2272DE" } },
               "tabBar": { "bg": "#D6E3F2", "fg": "sidebar.muted" },
               "tab": { "active": { "indicator": "tree.selection.stripe" } },
               "inspector": { "bg": "#F0F6FC", "fg": "sidebar.fg", "tabIcon": "sidebar.muted" },
               "agent": { "composerBg": "#FFFFFF" },
               "statusBar": { "bg": "sidebar.bg", "fg": "sidebar.muted" },
-              "prominent": { "bg": "#FF9180", "fg": "#2A0D0A" },
-              "overdue": { "bg": "prominent.bg", "fg": "prominent.fg" },
-              "state": { "dangerText": "#A82C1B" },
+              "prominent": { "bg": "#8FCBFF", "fg": "#0B2347" },
+              "overdue": { "bg": "#F8D3D6", "fg": "#96192A" },
+              "state": { "dangerText": "#A3202E" },
               "code": { "bg": "#EAF1F9" },
               "table": { "headBg": "#EAF1F9" },
               "checkbox": { "border": "#62758F" },
@@ -43,7 +43,7 @@ extension BuiltInThemeSources {
               "bottomBar": { "bg": "rail.bg", "icon": "rail.icon", "iconActive": "prominent.fg", "activeBg": "prominent.bg" }
             },
             "dark": {
-              "accent": "#FF9C8F",
+              "accent": "#8EC2FF",
               "background": "#111825",
               "text": "#E6EDF7",
               "textMuted": "#9FB0C8",
@@ -53,19 +53,19 @@ extension BuiltInThemeSources {
               "tag": { "fg": "#A9CDFB", "bg": "#1C3A63" },
               "date": { "fg": "tag.fg", "bg": "tag.bg" },
               "badge": { "fg": "tag.fg", "bg": "tag.bg" },
-              "syntax": { "link": "accent", "priority": "#FFB070", "marker": "#8DA0BC", "strikethrough": "syntax.marker" },
+              "syntax": { "link": "accent", "priority": "#FFA3A9", "marker": "#8DA0BC", "strikethrough": "syntax.marker" },
               "rail": { "bg": "#17366B", "icon": "#D3E2F7", "iconActive": "prominent.fg", "activeBg": "prominent.bg" },
               "tabletRail": { "activeBg": "prominent.bg" },
               "sidebar": { "bg": "#15223A", "fg": "#E4EDFA", "muted": "#A3B6D2" },
-              "tree": { "icon": "#86B4F0", "selection": { "bg": "#26477A", "fg": "#F2F7FF", "stripe": "#FF8D7D" } },
+              "tree": { "icon": "#86B4F0", "selection": { "bg": "#26477A", "fg": "#F2F7FF", "stripe": "#7CBBFF" } },
               "tabBar": { "bg": "#0F192B", "fg": "sidebar.muted" },
               "tab": { "active": { "indicator": "tree.selection.stripe" } },
               "inspector": { "bg": "#172338", "fg": "sidebar.fg", "tabIcon": "sidebar.muted" },
               "agent": { "composerBg": "#0D131E" },
               "statusBar": { "bg": "sidebar.bg", "fg": "sidebar.muted" },
-              "prominent": { "bg": "#FF9180", "fg": "#2A0D0A" },
-              "overdue": { "bg": "prominent.bg", "fg": "prominent.fg" },
-              "state": { "danger": "#FF8A7A", "dangerText": "#FFB3A3" },
+              "prominent": { "bg": "#8FCBFF", "fg": "#0B2347" },
+              "overdue": { "bg": "#64263A", "fg": "#FFC9CE" },
+              "state": { "danger": "#FF8A93", "dangerText": "#FFB5BA" },
               "code": { "bg": "#1A2536" },
               "table": { "headBg": "#1A2536" },
               "checkbox": { "border": "#8DA0BC" },

@@ -30,7 +30,7 @@ extension Theme {
     /// The colors of a carnival (violet, pink, yellow and turquoise) in the shapes of Copenhagen.
     public static let rio: Theme = builtIn(BuiltInThemeSources.rio)
 
-    /// A deep navy ribbon beside icy blue panels, with coral for the prominent things.
+    /// A deep navy ribbon beside icy blue panels, with sky blue for the prominent things.
     public static let boston: Theme = builtIn(BuiltInThemeSources.boston)
 
     /// A burnt terracotta ribbon beside panels of warm sand, with Majorelle blue marks.
