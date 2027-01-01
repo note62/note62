@@ -107,6 +107,8 @@ struct DockBadgeModifier: ViewModifier {
     let session: VaultSession?
     /// This window shows the welcome screen: the app has no vault to open here.
     let isWelcome: Bool
+    /// The window closes: whether its vault stays open in the background.
+    let close: @MainActor () -> Bool
 
     /// Everything after which the plan of the coming days may be another, also when today's number is the same.
     private struct Plan: Equatable {
@@ -131,6 +133,8 @@ struct DockBadgeModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onDisappear {
+                // The vault in the background keeps the badge (`BackgroundServices`).
+                guard !close() else { return }
                 // A closed window shuts its session down, so its counts no longer change; another window that is
                 // brought to the front takes the badge over (`ActiveSync`).
                 if let session, activeSync.session === session {

@@ -27,7 +27,7 @@ enum IntentPlatform {
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// For the intents that show nothing. The vault opened at login is used when it is the one; any other gets a model
+    /// For the intents that show nothing. The vault in the background is used when it is the one; any other gets a model
     /// of its own. The system does not end the app while something is left to be sent.
     static let background = IntentVaults(
         service: TaskNotifications.service,

@@ -40,7 +40,7 @@ public enum VaultStart {
     case byHand
     /// No window shows the vault and none will (an App Intent): the tabs are restored, nothing else is opened.
     case restoreTabs
-    /// No window shows the vault yet (``WindowlessVault``): the stored tabs are neither read nor changed until a
+    /// No window shows the vault yet, or any more (``WindowlessVault``): the stored tabs are neither read nor changed until a
     /// window takes the session over (``VaultSession/fillWindow(_:)``).
     case withoutWindow
     /// A window starts: Settings › General decides.
@@ -81,7 +81,8 @@ extension VaultSession {
     /// A window shows the vault that was opened without one (``VaultStart/withoutWindow``); any other is filled already.
     func fillWindow(_ start: VaultStart) async {
         await waitForStart()
-        guard startMode.isWithoutWindow, !isStopped else { return }
+        // Cancelled: the window closed meanwhile.
+        guard startMode.isWithoutWindow, !isStopped, !Task.isCancelled else { return }
         startMode = start
         if scanFailure == nil { await showNotesAtStart() }
     }
@@ -105,8 +106,8 @@ extension VaultSession {
             var path: String?
             // Looked for before the tabs are dropped: without a usable home page they are restored.
             if choice == .homePage, managesTabs, externalFile == nil { path = await homePagePath() }
-            // Stopped while the daily note was made: the stored tabs stay as they were.
-            guard !isStopped else { return }
+            // Stopped, or the window closed, while the daily note was made: the stored tabs stay as they were.
+            guard !isStopped, !startMode.isWithoutWindow else { return }
             if let path, externalFile == nil {
                 restoreWorkspace(withTabs: false)
                 open(path)

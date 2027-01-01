@@ -391,15 +391,7 @@ public final class VaultSession {
         commitPendingForms()
         stopped = true
         isStopped = true
-        homeStartTask?.cancel()
-        recordCaret()
-        persistWorkspace()
-        // Before the note is closed and the notes are locked: what protects a drawing is judged as it was drawn.
-        for keep in openDrawings.values { keep() }
-        closeEntryDrafts()
-        openNote?.close(finally: true)
-        for kept in unsavedClosedNotes { kept.close(finally: true) }
-        unsavedClosedNotes = []
+        putWindowAway()
         lockNotesOfClosingWindow()
         if syncAttached { sync?.detach() }
         syncAttached = false

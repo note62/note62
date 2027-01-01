@@ -33,7 +33,8 @@ final class MenuBarController: NSObject {
     private let deskModel = CaptureDeskModel()
     /// What the window shows, apart from the note (`deskModel`).
     private let windowState = MenuWindowState()
-    /// The vault that is open while no window shows it: for the desk, the MCP server and the start at login.
+    /// The vault that is open while no window shows it: for the desk, the MCP server, the start at login
+    /// and after the last window closed.
     let windowless = WindowlessVault { RootView.makeModel() }
     private var standalone: AppModel? { windowless.model }
     /// How many times a window opened a vault.
@@ -415,8 +416,10 @@ final class MenuBarController: NSObject {
     /// `nil` while a window is open, also one without a vault, and without the icon (the app then ends with its windows,
     /// unless it was started at login and has shown none yet).
     func modelWithoutWindow() async -> AppModel? {
-        // A window that is closing stopped its session, whether or not it is off the list already.
-        let isWindowOpen = NoteLinkOpener.shared.openModels.contains { $0.session?.isStopped != true }
+        // A window that is closing stopped its session or left it here, whether or not it is off the list already.
+        let isWindowOpen = NoteLinkOpener.shared.openModels.contains {
+            $0 !== standalone && $0.session?.isStopped != true
+        }
         let isQuiet = QuietStart.shared.isQuiet
         guard !isWindowOpen, isQuiet || CaptureDesk.isIconEnabled() else { return nil }
         let openings = windowOpenings
@@ -424,6 +427,14 @@ final class MenuBarController: NSObject {
         // A window came up with a vault while this one was opening.
         if openings != windowOpenings { retireStandalone() }
         return session != nil && standalone?.session === session ? standalone : nil
+    }
+
+    /// The last window closes: its vault stays open here while the app goes on with the icon (`WindowlessVault.keep`).
+    func keep(_ model: AppModel, isLastWindow: Bool) -> Bool {
+        let quits = QuietStart.shared.quitsAfterLastWindowClosed(iconEnabled: CaptureDesk.isIconEnabled())
+        // An open desk may still write to a session of its own, which ends now.
+        if isLastWindow, !quits, let standalone, standalone !== model { closeDesk() }
+        return windowless.keep(model, isLastWindow: isLastWindow, appKeepsRunning: !quits)
     }
 
     /// A window opened the vault `id`: the session without a window ends (the same vault must not be synchronized twice,

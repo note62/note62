@@ -8,7 +8,7 @@ enum TaskNotifications {
     static let service: TaskNotificationService = {
         let service = TaskNotificationService.system()
         service.mayAskPermission = { BackgroundServices.shared.mayAsk }
-        // A button of a notification works in the vault opened at login; without it, it waits for a window.
+        // A button of a notification works in the vault in the background; without it, it waits for a window.
         service.openForAction = { await BackgroundServices.shared.vault($0) }
         return service
     }()

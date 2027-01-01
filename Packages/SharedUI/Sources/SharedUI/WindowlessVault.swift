@@ -3,15 +3,16 @@ import Foundation
 import VaultKit
 
 /// The one owner of the vault that is open while no window shows it (docs/09, "Open at Login" and the window of the
-/// icon): opened at the start at login, for the window under the icon or for the MCP server. The first window that
+/// icon): opened at the start at login, for the window under the icon or for the MCP server, or left by the last window
+/// that closed (``keep(_:isLastWindow:appKeepsRunning:)``). The first window that
 /// starts takes the model over (``handOver(defaults:)``), also while it still opens the vault, so the vault has one
 /// session, one index and one synchronization.
 @MainActor
 public final class WindowlessVault {
     /// The model without a window; `nil` when nothing was opened or a window took it.
     public private(set) var model: AppModel?
-    /// The vault was opened at login: everything that runs with a window runs for it.
-    public private(set) var isFromLogin = false
+    /// The vault was opened at login or left by the last window: everything that runs with a window runs for it.
+    public private(set) var isInBackground = false
     private var opening: Task<Void, Never>?
     /// What a window took and has not finished starting with.
     private var starting: HandOver?
@@ -71,8 +72,9 @@ public final class WindowlessVault {
     }
 
     /// Opens the vault used last after a quiet start at login, when there is one that can be opened
-    /// (``LoginStart/vaultToOpen(isQuiet:lastVault:recents:canOpen:)``). Nothing is asked, shown or created.
-    public func openAtLogin(isQuiet: Bool) async -> VaultSession? {
+    /// (``LoginStart/vaultToOpen(isQuiet:lastVault:recents:canOpen:)``). Nothing is asked, shown or created. A vault that
+    /// is in the background already is given after any start.
+    public func openInBackground(isQuiet: Bool) async -> VaultSession? {
         if model == nil {
             let model = make()
             model.opensQuietly = true
@@ -81,14 +83,14 @@ public final class WindowlessVault {
                 canOpen: { model.isFolderAvailable(of: $0) })
             guard vault != nil else { return nil }
             self.model = model
-        } else if !isQuiet {
+        } else if !isQuiet, !isInBackground {
             return nil
         }
-        isFromLogin = true
+        isInBackground = true
         let session = await open(quietly: true)
         // A window took it meanwhile, or it did not open.
-        guard isFromLogin, let session, session === self.session else {
-            if self.session == nil { isFromLogin = false }
+        guard isInBackground, let session, session === self.session else {
+            if self.session == nil { isInBackground = false }
             return nil
         }
         return session
@@ -111,6 +113,37 @@ public final class WindowlessVault {
     }
 
     // MARK: Windows
+
+    /// Whether the vault of a window that closes stays open in the background: only the one of the last window, when
+    /// the app goes on without windows (the icon in the menu bar). A vault that is not in the list of vaults could not
+    /// be opened again by the next window, so it closes.
+    public nonisolated static func staysOpen(
+        _ vault: UUID?, isLastWindow: Bool, appKeepsRunning: Bool, remembered: [UUID]
+    ) -> Bool {
+        guard let vault else { return false }
+        return isLastWindow && appKeepsRunning && remembered.contains(vault)
+    }
+
+    /// Takes the open vault of a window that closes. Nothing is closed and opened again: the session writes what was
+    /// typed, locks its notes and goes on without the window. `false`: the vault does not stay
+    /// (``staysOpen(_:isLastWindow:appKeepsRunning:remembered:)``), the window shuts its model down. A repeated call
+    /// gives the same answer.
+    public func keep(_ model: AppModel, isLastWindow: Bool, appKeepsRunning: Bool) -> Bool {
+        if self.model === model { return true }
+        guard let session = model.session, !session.isStopped,
+            Self.staysOpen(
+                session.vault.id, isLastWindow: isLastWindow, appKeepsRunning: appKeepsRunning,
+                remembered: model.store.recents.map(\.id))
+        else { return false }
+        windowDidStart(model)
+        // Another one that was opened for the desk: one vault at a time.
+        close()
+        session.leaveWindow()
+        model.windowDidClose(leaving: session)
+        self.model = model
+        isInBackground = true
+        return true
+    }
 
     /// Gives the model to a window that starts. `nil`: the window makes its own, because nothing is open, another vault
     /// was opened last since, or the window is to start empty (Settings › General).
@@ -135,10 +168,10 @@ public final class WindowlessVault {
         if starting?.model === model { starting = nil }
     }
 
-    /// A window is about to make a session of the vault `id` (one that started empty): the one opened at login ends
+    /// A window is about to make a session of the vault `id` (one that started empty): the one in the background ends
     /// first, so the vault is not open twice.
     public func windowWillOpen(_ id: UUID) {
-        guard isFromLogin, let model, model.isOpening || model.session?.vault.id == id else { return }
+        guard isInBackground, let model, model.isOpening || model.session?.vault.id == id else { return }
         close()
     }
 
@@ -152,7 +185,7 @@ public final class WindowlessVault {
     private func forget() {
         model = nil
         opening = nil
-        isFromLogin = false
+        isInBackground = false
     }
 }
 #endif

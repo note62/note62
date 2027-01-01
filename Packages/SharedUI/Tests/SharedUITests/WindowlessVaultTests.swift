@@ -59,13 +59,14 @@ import VaultKit
     // MARK: The owner
 
     /// The app around the owner: the remembered vaults, the models it makes and the synchronization.
-    @MainActor private final class Host {
+    @MainActor final class Host {
         let rig: Rig
         let store = InMemoryVaultStore()
         let workspaces = MemoryWorkspaceStore()
         let preferences = TestDefaults("windowless")
         let asked = Asked()
         let indexes: TempFolder
+        let locks: LockServices
         private(set) var made: [AppModel] = []
         /// Called in the middle of an opening.
         var willOpen: @MainActor () -> Void = {}
@@ -78,7 +79,11 @@ import VaultKit
             func note() { lock.withLock { loud = true } }
         }
 
-        init(_ files: [String: String] = ["A.md": "# A\n- [ ] pay @2026-12-12\n", "B.md": "# B\n"]) async throws {
+        init(
+            _ files: [String: String] = ["A.md": "# A\n- [ ] pay @2026-12-12\n", "B.md": "# B\n"],
+            locks: LockServices = LockServices()
+        ) async throws {
+            self.locks = locks
             rig = try await Rig(files: files)
             indexes = try TempFolder()
             store.recents = [
@@ -104,7 +109,7 @@ import VaultKit
                 welcomeNote: { WelcomeNote(fileName: "Welcome.md", text: "# Welcome\n") },
                 watcherBackend: .polling(interval: 0.1),
                 indexLocation: .directory(indexes.url.appendingPathComponent(UUID().uuidString)),
-                workspaceStore: workspaces, syncServices: rig.services)
+                workspaceStore: workspaces, lockServices: locks, syncServices: rig.services)
             model.vaultWillOpen = { [weak self] _ in self?.willOpen() }
             made.append(model)
             return model
@@ -122,9 +127,9 @@ import VaultKit
     @Test func aWindowOpenedLaterTakesTheOpenVault() async throws {
         let host = try await Host()
         defer { host.stop() }
-        let session = try #require(await host.vault.openAtLogin(isQuiet: true))
+        let session = try #require(await host.vault.openInBackground(isQuiet: true))
         await session.waitForIndex()
-        #expect(host.vault.isFromLogin)
+        #expect(host.vault.isInBackground)
         #expect(!host.asked.happened, "nothing that may ask the user")
         #expect(session.tabs.isEmpty)
         #expect(await eventually { session.sync?.indicator == .synced })
@@ -140,7 +145,7 @@ import VaultKit
         #expect(host.synchronizations == 1)
         #expect(session.sync?.runCount == runs)
         // Nothing is left behind, and a second window makes its own.
-        #expect(host.vault.model == nil && !host.vault.isFromLogin)
+        #expect(host.vault.model == nil && !host.vault.isInBackground)
         #expect(host.vault.handOver(defaults: host.defaults) == nil)
     }
 
@@ -153,7 +158,7 @@ import VaultKit
             #expect(host.vault.model?.isOpening == true)
             taken = host.vault.handOver(defaults: host.defaults)
         }
-        let background = Task { await host.vault.openAtLogin(isQuiet: true) }
+        let background = Task { await host.vault.openInBackground(isQuiet: true) }
         #expect(await eventually { taken != nil })
         let handOver = try #require(taken)
         // The desk and the MCP server ask in between: they wait for the same opening.
@@ -179,9 +184,9 @@ import VaultKit
         before.shutdown()
 
         // Opened and closed without a window: the stored tabs stay.
-        _ = try #require(await host.vault.openAtLogin(isQuiet: true))
+        _ = try #require(await host.vault.openInBackground(isQuiet: true))
         host.vault.close()
-        let session = try #require(await host.vault.openAtLogin(isQuiet: true))
+        let session = try #require(await host.vault.openInBackground(isQuiet: true))
         #expect(session.tabs.isEmpty)
         let handOver = try #require(host.vault.handOver(defaults: host.defaults))
         await handOver.start(defaults: host.defaults)
@@ -197,8 +202,8 @@ import VaultKit
         let host = try await Host()
         defer { host.stop() }
         try FileManager.default.removeItem(at: host.rig.folder.url)
-        #expect(await host.vault.openAtLogin(isQuiet: true) == nil)
-        #expect(host.vault.model == nil && !host.vault.isFromLogin)
+        #expect(await host.vault.openInBackground(isQuiet: true) == nil)
+        #expect(host.vault.model == nil && !host.vault.isInBackground)
         #expect(!FileManager.default.fileExists(atPath: host.rig.folder.url.path))
         // The window finds the same state as after any start and says what is wrong.
         #expect(host.vault.handOver(defaults: host.defaults) == nil)
@@ -214,9 +219,9 @@ import VaultKit
         let config = host.rig.folder.url.appendingPathComponent(".note62/vault.json")
         let good = try Data(contentsOf: config)
         try Data(#"{"formatVersion": 9999}"#.utf8).write(to: config)
-        #expect(await host.vault.openAtLogin(isQuiet: true) == nil)
+        #expect(await host.vault.openInBackground(isQuiet: true) == nil)
         #expect(host.vault.model?.failure == nil)
-        #expect(!host.vault.isFromLogin)
+        #expect(!host.vault.isInBackground)
         #expect(host.vault.handOver(defaults: host.defaults) == nil)
         try good.write(to: config)
         // The desk opens it for the user later.
@@ -226,7 +231,7 @@ import VaultKit
     @Test func aNormalStartOpensNothing() async throws {
         let host = try await Host()
         defer { host.stop() }
-        #expect(await host.vault.openAtLogin(isQuiet: false) == nil)
+        #expect(await host.vault.openInBackground(isQuiet: false) == nil)
         #expect(host.vault.model == nil)
     }
 
@@ -234,7 +239,7 @@ import VaultKit
         let host = try await Host()
         defer { host.stop() }
         host.defaults.set(StartupBehavior.empty.rawValue, forKey: StartupBehavior.storageKey)
-        let background = try #require(await host.vault.openAtLogin(isQuiet: true))
+        let background = try #require(await host.vault.openInBackground(isQuiet: true))
         #expect(host.vault.handOver(defaults: host.defaults) == nil)
         #expect(!background.isStopped)
 
@@ -268,7 +273,7 @@ import VaultKit
         }
         defer { model.setEnabled(false) }
 
-        let session = try #require(await host.vault.openAtLogin(isQuiet: true))
+        let session = try #require(await host.vault.openInBackground(isQuiet: true))
         model.startWithoutWindow()
         #expect(await eventually { model.servedVaultName != nil })
         let server = try #require(model.externalServer)

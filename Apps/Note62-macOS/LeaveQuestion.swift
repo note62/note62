@@ -32,7 +32,9 @@ struct WindowCloseGuard: NSViewRepresentable {
 
     /// The window that shows `model`.
     static func window(of model: AppModel) -> NSWindow? {
-        NSApp.windows.first { ($0.delegate as? CloseDelegate)?.model === model }
+        // A closed window may still be listed, and its model shown in a new one.
+        let windows = NSApp.windows.filter { ($0.delegate as? CloseDelegate)?.model === model }
+        return windows.first { $0.isVisible || $0.isMiniaturized } ?? windows.first
     }
 
     final class Probe: NSView {

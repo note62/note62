@@ -480,6 +480,19 @@ public final class AppModel {
         session?.stop()
     }
 
+    /// The window is gone and `session` stays open without one (``WindowlessVault``): nothing of the window is called or
+    /// shown any more, and the vault is the one the next window opens, also when another window opened one after it.
+    func windowDidClose(leaving session: VaultSession) {
+        confirmDiscard = { _ in false }
+        vaultWillOpen = { _ in }
+        failure = nil
+        linkFailure = nil
+        fileFailure = nil
+        isCreatingVault = false
+        carriedExternalFile = nil
+        if store.lastVaultID != session.vault.id { store.lastVaultID = session.vault.id }
+    }
+
     /// Names of the notes of the open vault whose typed text quitting would lose (nowhere to keep a copy of it).
     public func notesAtRiskOnQuit() -> [String] {
         session?.notesAtRiskOnQuit() ?? []
