@@ -298,7 +298,7 @@ JS strana (`Web/src/`): markdown-it s pluginy pro wikiodkazy, tagy, callouty, ú
 | `ThemeParser`, `TokenResolver`, `ThemeCSS` | Parsování, výpočet tokenů, CSS. |
 | `ThemeLoader`, `LoadedTheme` | Načtení složky `<id>/theme.json` (+ volitelně `preview.css`, max. 512 KiB), bez symbolických odkazů. |
 | `ThemePackage` | Import a export `.note62theme` (max. 1 MiB, 8 položek). Import je v aplikaci (`SharedUI/ThemeInstaller.swift`), export zatím UI nemá. |
-| `Theme.builtIn` | Vestavěná témata Výchozí (`note62`), Vysoký kontrast, Berlin (`studio`), Copenhagen (`copenhagen`), Kyoto (`paper`), Lisbon (`ocean`) a Rio (`rio`) (`BuiltInThemes.swift`). |
+| `Theme.builtIn` | Vestavěná témata Výchozí (`note62`), Vysoký kontrast, Berlin (`studio`), Boston (`boston`), Copenhagen (`copenhagen`), Kyoto (`paper`), Lisbon (`ocean`), Marrakesh (`marrakesh`), Prague (`prague`), Reykjavik (`reykjavik`) a Rio (`rio`) (`BuiltInThemes.swift`). |
 
 Vlastní `preview.css` tématu použije náhled (`SharedUI/AppearanceModel.swift`, `PreviewHost.swift`).
 

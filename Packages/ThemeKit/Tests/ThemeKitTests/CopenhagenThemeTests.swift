@@ -3,9 +3,9 @@ import Testing
 
 @testable import ThemeKit
 
-// The themes with a `style` (docs/14): Copenhagen (#1653) and Rio (#1678).
+// The themes with a `style` (docs/14): Copenhagen (#1653), Rio (#1678) and the cities of #1701.
 
-private let themes = [Theme.copenhagen, .rio]
+private let themes = [Theme.copenhagen, .rio, .boston, .marrakesh, .prague, .reykjavik]
 
 @Test func copenhagenSetsItsShapes() {
     var expected = ThemeStyle.standard
@@ -24,6 +24,12 @@ private let themes = [Theme.copenhagen, .rio]
     expected.iconLines = .bold
     #expect(Theme.rio.style == expected)
     #expect(Theme.copenhagen.style.iconLines != .bold)
+}
+
+@Test func theNewCitiesHaveTheShapesOfCopenhagen() {
+    for theme in [Theme.boston, .marrakesh, .prague, .reykjavik] {
+        #expect(theme.style == Theme.copenhagen.style, "\(theme.id)")
+    }
 }
 
 /// Text at 4.5 : 1 and shapes at 3 : 1, by the colors of the theme alone. The window corrects an unreadable color when
@@ -106,4 +112,18 @@ func theSurfacesOfThePreviewKeepTheColorsOfTheTheme(id: String, appearance: Appe
     #expect(own[.accent].hex == "#1D63D8")
     #expect(own[.prominentBG].hex == "#FFD166" && own[.railActiveBG].hex == "#FFD166")
     #expect(own[.overdueBG].hex == "#D6246E")
+}
+
+/// The accent of the user moves neither the tile of the prominent things nor what is overdue.
+@Test func thePairsOfTheNewCitiesDoNotFollowTheAccentOfTheUser() throws {
+    for theme in [Theme.boston, .marrakesh, .prague, .reykjavik] {
+        for appearance in Appearance.allCases {
+            let colors = try #require(theme.resolved(appearance))
+            let own = try #require(theme.resolved(appearance, accent: RGBA(hex: "#8E44AD")))
+            #expect(own[.accent] != colors[.accent])
+            for token in [ColorToken.prominentBG, .prominentFG, .railActiveBG, .overdueBG, .treeSelectionStripe] {
+                #expect(own[token] == colors[token], "\(theme.id) \(appearance) \(token.rawValue)")
+            }
+        }
+    }
 }

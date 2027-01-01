@@ -232,7 +232,7 @@ import ThemeKit
     }
 
     /// A lit note icon of the ribbon (#1208) is the accent text of the ribbon without its tile, on the ribbon itself
-    /// and on the tile under the pointer. Copenhagen and Rio, whose tile is light on a dark
+    /// and on the tile under the pointer. The themes of schema 2, whose tile is light on a dark
     /// ribbon, have a color of its own for it (`ribbonLit`).
     @Test(arguments: Theme.builtIn.map(\.id), Appearance.allCases)
     func aLitIconOfTheRibbonIsReadableWithoutItsTile(id: String, appearance: Appearance) throws {
@@ -240,7 +240,7 @@ import ThemeKit
         let base = palette(theme, appearance)
         let tokens = try #require(theme.resolved(appearance) ?? theme.resolved(.light))
         let found = base.foregrounds(for: .rail)
-        let lit = ["copenhagen", "rio"].contains(theme.id) ? base.scoped(to: .rail).ribbonLitRGBA : found?.accentText
+        let lit = theme.schemaVersion == 2 ? base.scoped(to: .rail).ribbonLitRGBA : found?.accentText
         let icon = lit ?? tokens[.railIconActive]
         let ribbon = found?.background ?? tokens[.railBG].composited(over: tokens[.background].withAlpha(1))
         let pointer = (found?.hover ?? tokens[.hoverBG]).composited(over: ribbon)
