@@ -125,9 +125,15 @@ final class MenuBarController: NSObject {
     }
 
     private func showBadge() {
-        guard let button = item?.button else { return }
+        guard let item, let button = item.button else { return }
+        // Wider only while a badge is shown, so that the badge has room beside the icon (#1699).
+        let length =
+            badge == nil
+            ? NSStatusItem.squareLength
+            : MenuBarTaskBadge.itemLength(icon: MenuBarIcon.size, thickness: NSStatusBar.system.thickness)
+        if item.length != length { item.length = length }
         // The overlay is in the button only while a badge is shown (#1069).
-        MenuBarIconOverlayView.show(badge.map(MenuBarIcon.badgeImage), size: MenuBarIcon.size, in: button)
+        MenuBarIconOverlayView.show(badge, icon: MenuBarIcon.size, in: button)
         button.setAccessibilityValue(badge?.label)
     }
 
