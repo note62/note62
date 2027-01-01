@@ -5,8 +5,8 @@ import UIKit
 
 extension UIApplication: @retroactive AppIconSystem {}
 
-/// The icon of the app in Settings › Appearance (#1314): a card with a preview for every style of the Mac. A tap
-/// changes the icon at once and the system says so with a message of its own.
+/// The icon of the app in Settings › Appearance (#1314): a card with a preview for every style of the Mac, the
+/// playful ones (#1715) in a group of their own. A tap changes the icon at once and the system says so with a message of its own.
 struct AppIconSection: View {
     @Environment(\.themePalette) private var palette
     @State private var model = AppIconModel(system: UIApplication.shared)
@@ -15,8 +15,14 @@ struct AppIconSection: View {
     var body: some View {
         if model.isAvailable {
             Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: iconSize + 16), spacing: 12)], spacing: 12) {
-                    ForEach(DockIconStyle.gridOrder, id: \.self) { style in card(style) }
+                // One row: both grids stay loaded with the alert and the refresh, however far the page is scrolled.
+                VStack(alignment: .leading, spacing: 12) {
+                    grid(DockIconStyle.gridOrder)
+                    Text("Playful")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.muted)
+                        .accessibilityAddTraits(.isHeader)
+                    grid(DockIconStyle.playfulOrder)
                 }
                 .padding(.vertical, 4)
             } header: {
@@ -26,6 +32,12 @@ struct AppIconSection: View {
             .alert("The icon could not be changed", isPresented: $model.changeFailed) {
                 Button("OK", role: .cancel) {}
             }
+        }
+    }
+
+    private func grid(_ styles: [DockIconStyle]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: iconSize + 16), spacing: 12)], spacing: 12) {
+            ForEach(styles, id: \.self) { style in card(style) }
         }
     }
 
@@ -49,7 +61,7 @@ struct AppIconSection: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("\(Text(style.color.title)), \(Text(style.motif.title))"))
+        .accessibilityLabel(style.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

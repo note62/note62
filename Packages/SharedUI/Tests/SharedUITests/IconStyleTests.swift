@@ -61,10 +61,52 @@ import Testing
         #expect(DockIconStyle(color: .followMode, motif: .heart).followsAppearance)
     }
 
-    /// 7 colors x 3 motifs, the color that follows the mode in both appearances: 24 images, all in the catalog.
+    /// The playful icons (#1715) are pictures of their own, the same in both appearances.
+    @Test func playfulIconsHaveOneImage() {
+        #expect(
+            DockIconStyle.playfulOrder.map { $0.imageName(for: .light) } == [
+                "DockIconWhale", "DockIconOctopus", "DockIconCrow", "DockIconErmine", "DockIconFirefly",
+                "DockIconPushpin", "DockIconPaperclip",
+            ])
+        for style in DockIconStyle.playfulOrder {
+            #expect(style.imageName(for: .dark) == style.imageName(for: .light))
+            #expect(!style.followsAppearance)
+            #expect(style != DockIconStyle())
+        }
+    }
+
+    @Test func thePlayfulChoiceIsSavedAndRestored() throws {
+        for style in DockIconStyle.playfulOrder {
+            let data = try JSONEncoder().encode(style)
+            #expect(try JSONDecoder().decode(DockIconStyle.self, from: data) == style)
+            // What an older version reads: the color and the motif of the default icon.
+            let stored = try #require(try JSONSerialization.jsonObject(with: data) as? [String: String])
+            #expect(stored["color"] == "followMode" && stored["motif"] == "circle")
+        }
+    }
+
+    /// The colors and motifs are stored as before the playful icons.
+    @Test func aColorIsStoredWithoutThePlayfulIcon() throws {
+        let data = try JSONEncoder().encode(DockIconStyle(color: .rose, motif: .heart))
+        let stored = try #require(try JSONSerialization.jsonObject(with: data) as? [String: String])
+        #expect(stored == ["color": "rose", "motif": "heart"])
+        #expect(
+            try JSONDecoder().decode(DockIconStyle.self, from: data) == DockIconStyle(color: .rose, motif: .heart))
+    }
+
+    @Test func aPlayfulIconHasNoColorAndAnUnknownOneIsSkipped() throws {
+        let mixed = #"{"color": "rose", "motif": "heart", "playful": "crow"}"#
+        #expect(
+            try JSONDecoder().decode(DockIconStyle.self, from: Data(mixed.utf8)) == DockIconStyle(playful: .crow))
+        let unknown = #"{"color": "followMode", "motif": "circle", "playful": "unicorn"}"#
+        #expect(try JSONDecoder().decode(DockIconStyle.self, from: Data(unknown.utf8)) == DockIconStyle())
+    }
+
+    /// 7 colors x 3 motifs, the color that follows the mode in both appearances, and 7 playful icons: 31 images, all
+    /// in the catalog.
     @Test func everyImageIsInTheAssetCatalog() {
         let names = DockIconStyle.allImageNames
-        #expect(names.count == 24)
+        #expect(names.count == 31)
         let catalog = Self.root.appendingPathComponent("Apps/Note62-macOS/Assets.xcassets")
         for name in names {
             let folder = catalog.appendingPathComponent("\(name).imageset")

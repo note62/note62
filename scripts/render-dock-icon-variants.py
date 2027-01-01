@@ -14,6 +14,7 @@ DockIconStyle.imageName in SharedUI.
     python3 -I scripts/render-dock-icon-variants.py                 (the variants)
     python3 -I scripts/render-dock-icon-variants.py --shrink-icon   (DockIconLight, DockIconDark to 512 px)
     python3 -I scripts/render-dock-icon-variants.py --ios           (the icons of the iPhone and iPad app)
+    python3 -I scripts/render-dock-icon-variants.py --playful       (the playful icons of both apps)
 
 The icons of iOS (#1314) are the same colors and motifs in Apps/Note62-iOS/Assets.xcassets: square and opaque 1024 px
 images without the tile and the margin of the Mac, because iOS masks the icon itself, rendered with rsvg-convert alone.
@@ -21,7 +22,14 @@ Each style has an app icon set (AppIcon...) and a small image for its card in Se
 "followMode" has a light, a dark and a tinted image; the other colors look the same in every appearance. The light
 image of the default icon (AppIcon.appiconset/icon-1024.png) is kept as it is. The names must match
 DockIconStyle.appIconSetName and iconPreviewName in SharedUI.
+
+The playful icons (#1715) are pictures, not a color and a motif. The sources are in Brand/playful-icons (1024 px, sRGB,
+square, opaque). From each the script makes the image for the Dock (the picture is a layer over the whole tile of
+AppIcon.icon, so the margin and the corners are the ones of the other variants), the app icon set of iOS and the small
+image for its card. The set has every size iOS shows instead of one image of 1024 px: Xcode stores that one twice (for
+the iPhone and the iPad) and such a picture would take 2 MB. The metadata of all files are removed.
 """
+import concurrent.futures
 import json
 import os
 import re
@@ -196,21 +204,14 @@ def optimize_png(path, opaque=False):
         open(path, "wb").write(out)
 
 
-def render(work, color, motif, rendition):
-    tile, gradient, fill, shadow = COLORS[color]
+def export_dock_icon(work, doc, layer, name, rendition):
+    """Renders AppIcon.icon with the document `doc` and the image `layer` instead of the dot into the image set."""
     icon = os.path.join(work, "AppIcon.icon")
     shutil.rmtree(icon, ignore_errors=True)
     os.makedirs(os.path.join(icon, "Assets"))
-    svg = os.path.join(work, "motif.svg")
-    open(svg, "w").write(motif_svg(motif, fill, shadow))
-    subprocess.run(["rsvg-convert", "-w", "1024", "-h", "1024", "-o", os.path.join(icon, "Assets/dot.png"),
-                    svg], check=True)
-    doc = json.loads(json.dumps(ICON))
-    if tile:
-        doc["fill"] = {"linear-gradient": [srgb(tile), srgb(gradient)]} if gradient else {"solid": srgb(tile)}
-        doc.pop("fill-specializations", None)
-    json.dump(doc, open(os.path.join(icon, "icon.json"), "w"), indent=2)
-    name = image_name(color, motif, rendition)
+    shutil.copyfile(layer, os.path.join(icon, "Assets/dot.png"))
+    with open(os.path.join(icon, "icon.json"), "w") as out:
+        json.dump(doc, out, indent=2)
     folder = os.path.join(CATALOG, name + ".imageset")
     os.makedirs(folder, exist_ok=True)
     png = os.path.join(folder, file_name(name))
@@ -220,11 +221,22 @@ def render(work, color, motif, rendition):
     subprocess.run(["sips", "-Z", str(TILE), png], check=True, stdout=subprocess.DEVNULL)
     subprocess.run(["sips", "--padToHeightWidth", str(SIZE), str(SIZE), png], check=True, stdout=subprocess.DEVNULL)
     optimize_png(png)
-    contents = {"images": [{"filename": os.path.basename(png), "idiom": "universal"}],
-                "info": {"author": "xcode", "version": 1}}
-    with open(os.path.join(folder, "Contents.json"), "w") as out:
-        json.dump(contents, out, indent=2)
-        out.write("\n")
+    write_set(folder, [{"filename": os.path.basename(png), "idiom": "universal"}])
+
+
+def render(work, color, motif, rendition):
+    tile, gradient, fill, shadow = COLORS[color]
+    svg = os.path.join(work, "motif.svg")
+    with open(svg, "w") as out:
+        out.write(motif_svg(motif, fill, shadow))
+    layer = os.path.join(work, "motif.png")
+    subprocess.run(["rsvg-convert", "-w", "1024", "-h", "1024", "-o", layer, svg], check=True)
+    doc = json.loads(json.dumps(ICON))
+    if tile:
+        doc["fill"] = {"linear-gradient": [srgb(tile), srgb(gradient)]} if gradient else {"solid": srgb(tile)}
+        doc.pop("fill-specializations", None)
+    name = image_name(color, motif, rendition)
+    export_dock_icon(work, doc, layer, name, rendition)
     print(name)
 
 
@@ -299,10 +311,49 @@ def render_ios(work, color, motif):
     print("AppIcon" + name)
 
 
+# The names of PlayfulIcon in SharedUI, with a capital.
+PLAYFUL = ["Whale", "Octopus", "Crow", "Ermine", "Firefly", "Pushpin", "Paperclip"]
+
+# The sizes of an app icon set of iOS with "All Sizes" in Xcode, in points, and their scales.
+IOS_SIZES = [(20, (2, 3)), (29, (2, 3)), (38, (2, 3)), (40, (2, 3)), (60, (2, 3)), (64, (2, 3)), (68, (2,)),
+             (76, (2,)), (83.5, (2,))]
+
+
+def scaled(source, folder, name, size):
+    png = os.path.join(folder, name)
+    subprocess.run(["sips", "-Z", str(size), source, "--out", png], check=True, stdout=subprocess.DEVNULL)
+    optimize_png(png, opaque=True)
+
+
+def render_playful(name):
+    source = os.path.join(ROOT, "Brand/playful-icons", name.lower() + ".png")
+    icon_set = os.path.join(IOS_CATALOG, f"AppIcon{name}.appiconset")
+    os.makedirs(icon_set, exist_ok=True)
+    images = [(points, scale, f"icon-{round(points * scale)}.png") for points, scales in IOS_SIZES for scale in scales]
+    for size in sorted({round(points * scale) for points, scale, _ in images}):
+        scaled(source, icon_set, f"icon-{size}.png", size)
+    write_set(icon_set, [{"filename": file, "idiom": "universal", "platform": "ios", "scale": f"{scale}x",
+                          "size": f"{points}x{points}"} for points, scale, file in images])
+
+    preview_set = os.path.join(IOS_CATALOG, f"IconPreview{name}.imageset")
+    os.makedirs(preview_set, exist_ok=True)
+    scaled(source, preview_set, "preview.png", PREVIEW)
+    write_set(preview_set, [{"filename": "preview.png", "idiom": "universal"}])
+
+    with tempfile.TemporaryDirectory() as work:
+        export_dock_icon(work, ICON, source, "DockIcon" + name, "Default")
+    return "DockIcon" + name
+
+
 def main():
     if sys.argv[1:2] == ["--shrink-icon"]:
         for name in ("DockIconLight", "DockIconDark"):
             shrink(os.path.join(CATALOG, name + ".imageset", file_name(name)))
+        return
+    if sys.argv[1:2] == ["--playful"]:
+        with concurrent.futures.ProcessPoolExecutor(max_workers=4) as pool:
+            for name in pool.map(render_playful, PLAYFUL):
+                print(name)
         return
     if sys.argv[1:2] == ["--ios"]:
         with tempfile.TemporaryDirectory() as work:

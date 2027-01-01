@@ -310,41 +310,50 @@ struct AppearanceSettingsView: View {
 // MARK: - Icons
 
 extension AppearanceSettingsView {
-    /// The icon the Dock shows while the app runs (#927): a card for every color and motif.
+    /// The icon the Dock shows while the app runs (#927): a card for every color and motif, then the group of the
+    /// playful icons (#1715).
     var dockIconSection: some View {
         SettingsBox("Dock Icon") {
             VStack(alignment: .leading, spacing: 12) {
-                LazyVGrid(
-                    columns: SelectionCardGrid.columns(SelectionCardGrid.dockIcon, spacing: 12), alignment: .leading,
-                    spacing: 12
-                ) {
-                    ForEach(DockIconStyle.gridOrder, id: \.self) { style in
-                        let name = Text("\(Text(style.color.title)), \(Text(style.motif.title))")
-                        SelectionCard(
-                            title: nil, isSelected: appearance.isSelected(dockIcon: style),
-                            previewHeight: SelectionCardGrid.dockIcon.previewHeight,
-                            width: SelectionCardGrid.dockIcon.width
-                        ) {
-                            appearance.setDockIcon(style)
-                        } preview: {
-                            Image(
-                                style.previewImageName(
-                                    mode: appearance.settings.mode, system: colorScheme == .dark ? .dark : .light)
-                            )
-                            .resizable()
-                            .scaledToFit()
-                            .padding(4)
-                        }
-                        .help(name)
-                        .accessibilityLabel(name)
-                    }
-                }
+                dockIconGrid(DockIconStyle.gridOrder)
+                Text("Playful")
+                    .font(chrome.font(12, .semibold))
+                    .foregroundStyle(chrome.text)
+                    .accessibilityAddTraits(.isHeader)
+                dockIconGrid(DockIconStyle.playfulOrder)
                 Text("Dock icon hint")
                     .font(chrome.font(11))
                     .foregroundStyle(chrome.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(14)
+        }
+    }
+
+    private func dockIconGrid(_ styles: [DockIconStyle]) -> some View {
+        LazyVGrid(
+            columns: SelectionCardGrid.columns(SelectionCardGrid.dockIcon, spacing: 12), alignment: .leading,
+            spacing: 12
+        ) {
+            ForEach(styles, id: \.self) { style in
+                SelectionCard(
+                    title: nil, isSelected: appearance.isSelected(dockIcon: style),
+                    previewHeight: SelectionCardGrid.dockIcon.previewHeight,
+                    width: SelectionCardGrid.dockIcon.width
+                ) {
+                    appearance.setDockIcon(style)
+                } preview: {
+                    Image(
+                        style.previewImageName(
+                            mode: appearance.settings.mode, system: colorScheme == .dark ? .dark : .light)
+                    )
+                    .resizable()
+                    .scaledToFit()
+                    .padding(4)
+                }
+                .help(style.title)
+                .accessibilityLabel(style.title)
+            }
         }
     }
 }

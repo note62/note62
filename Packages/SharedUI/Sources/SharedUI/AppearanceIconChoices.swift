@@ -8,6 +8,9 @@ extension DockIconStyle {
         IconMotif.allCases.flatMap { motif in DockIconColor.allCases.map { DockIconStyle(color: $0, motif: motif) } }
     }
 
+    /// The cards of the group Playful (#1715), after the colors and motifs.
+    public static var playfulOrder: [DockIconStyle] { PlayfulIcon.allCases.map { DockIconStyle(playful: $0) } }
+
     /// The image of the card: the one the Dock would show now, so the color that follows the mode shows the light
     /// or the dark icon as the app looks (a forced mode wins over the system).
     public func previewImageName(mode: AppearanceMode, system: Appearance) -> String {
