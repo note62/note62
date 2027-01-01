@@ -2,6 +2,7 @@
 import AppKit
 import Observation
 import SwiftUI
+import ThemeKit
 
 /// The login item of the app as the system has it.
 public enum LoginItemState: Equatable, Sendable {
@@ -76,6 +77,7 @@ public struct LoginItemSection: View {
             Toggle("Open at Login", isOn: Binding(get: { model.isOn }, set: { model.setOn($0) }))
             if model.state == .requiresApproval {
                 Button("Open System Settings") { model.openSettings() }
+                    .buttonStyle(AppButtonStyle(.secondary, palette: palette))
             }
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
