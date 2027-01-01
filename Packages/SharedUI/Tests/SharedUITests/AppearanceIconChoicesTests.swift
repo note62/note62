@@ -13,6 +13,18 @@ import ThemeKit
         #expect(grid.first == DockIconStyle())
     }
 
+    @Test func thePlayfulIconsAreAGroupOfTheirOwn() {
+        #expect(
+            DockIconStyle.playfulOrder.map(\.playful) == [
+                .whale, .octopus, .crow, .ermine, .firefly, .pushpin, .paperclip,
+            ])
+        #expect(DockIconStyle.gridOrder.allSatisfy { $0.playful == nil })
+        let model = AppearanceModel(store: MemoryAppearanceStore())
+        model.setDockIcon(DockIconStyle(playful: .crow))
+        let all = DockIconStyle.gridOrder + DockIconStyle.playfulOrder
+        #expect(all.filter { model.isSelected(dockIcon: $0) } == [DockIconStyle(playful: .crow)])
+    }
+
     @Test func theDockGridListsCirclesThenHeartsThenNumbers() {
         let grid = DockIconStyle.gridOrder
         let colors = DockIconColor.allCases.count
@@ -48,7 +60,7 @@ import ThemeKit
 
     @Test func everyPreviewIsAnImageOfTheCatalog() {
         let names = Set(DockIconStyle.allImageNames)
-        for style in DockIconStyle.gridOrder {
+        for style in DockIconStyle.gridOrder + DockIconStyle.playfulOrder {
             for appearance in Appearance.allCases {
                 #expect(names.contains(style.previewImageName(mode: .system, system: appearance)))
             }

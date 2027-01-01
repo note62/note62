@@ -6,6 +6,7 @@ import ThemeKit
 @Suite struct DockTileChoiceTests {
     private static var allStyles: [DockIconStyle] {
         DockIconColor.allCases.flatMap { color in IconMotif.allCases.map { DockIconStyle(color: color, motif: $0) } }
+            + PlayfulIcon.allCases.map { DockIconStyle(playful: $0) }
     }
 
     @Test func storedValuesReadBackAsTheSameChoice() {
@@ -32,6 +33,18 @@ import ThemeKit
             DockTileChoice.modeKey: "Dark",
         ]
         #expect(DockTileChoice(read: { stored[$0] }) == DockTileChoice())
+    }
+
+    /// A playful icon (#1715) is stored in place of the color, which an older version does not know and reads as the
+    /// default, so its name may never be a color.
+    @Test func playfulIconsAreStoredInPlaceOfTheColor() {
+        let choice = DockTileChoice(style: DockIconStyle(playful: .whale), mode: .dark)
+        #expect(
+            choice.storedValues == [
+                DockTileChoice.colorKey: "whale", DockTileChoice.motifKey: "circle", DockTileChoice.modeKey: "dark",
+            ])
+        #expect(choice.imageName(systemIsDark: false) == "DockIconWhale")
+        for icon in PlayfulIcon.allCases { #expect(DockIconColor(rawValue: icon.rawValue) == nil) }
     }
 
     @Test func oneUnknownValueKeepsTheOthers() {

@@ -7,6 +7,7 @@ import ThemeKit
 extension DockIconStyle {
     /// The part of the names for the style: empty for the default one.
     private var assetSuffix: String {
+        if let playful { return playful.assetSuffix }
         let color = color == .followMode ? "" : color.rawValue.prefix(1).uppercased() + color.rawValue.dropFirst()
         let motif =
             switch motif {
@@ -28,7 +29,8 @@ extension DockIconStyle {
 
     /// The style of the icon the system shows. A name the app does not know counts as the default.
     public init(alternateIconName: String?) {
-        self = Self.gridOrder.first { $0.alternateIconName == alternateIconName } ?? DockIconStyle()
+        let styles = Self.gridOrder + Self.playfulOrder
+        self = styles.first { $0.alternateIconName == alternateIconName } ?? DockIconStyle()
     }
 }
 
@@ -53,6 +55,28 @@ extension IconMotif {
         case .heart: "Heart"
         case .digits: "Digits 62"
         }
+    }
+}
+
+extension PlayfulIcon {
+    public var title: LocalizedStringKey {
+        switch self {
+        case .whale: "Whale with a pen nib"
+        case .octopus: "Octopus with a pencil"
+        case .crow: "Crow with a star"
+        case .ermine: "Ermine with a pencil"
+        case .firefly: "Firefly"
+        case .pushpin: "Blue pushpin"
+        case .paperclip: "Heart-shaped paperclip"
+        }
+    }
+}
+
+extension DockIconStyle {
+    /// The name of the card in Settings, for VoiceOver and the help tag.
+    public var title: Text {
+        if let playful { return Text(playful.title) }
+        return Text("\(Text(color.title)), \(Text(motif.title))")
     }
 }
 
