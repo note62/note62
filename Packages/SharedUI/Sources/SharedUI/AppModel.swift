@@ -37,7 +37,15 @@ public final class AppModel {
     public var isCreatingVault = false
 
     @ObservationIgnored let store: any VaultStore
-    @ObservationIgnored private let bookmarks: BookmarkService
+    @ObservationIgnored private let allBookmarks: BookmarkService
+    private var bookmarks: BookmarkService {
+        guard opensQuietly else { return allBookmarks }
+        return BookmarkService(make: allBookmarks.make, resolve: allBookmarks.resolveQuietly)
+    }
+    /// Nothing may ask the user for anything while a vault opens (the start at login, docs/09).
+    @ObservationIgnored public var opensQuietly = false
+    /// Called with the ID of a vault right before its session is made.
+    @ObservationIgnored public var vaultWillOpen: @MainActor (UUID) -> Void = { _ in }
     @ObservationIgnored private let trash: TrashLocation
     @ObservationIgnored private let welcomeNote: @MainActor () -> WelcomeNote
     @ObservationIgnored private let watcherBackend: VaultWatchBackend
@@ -104,7 +112,7 @@ public final class AppModel {
     ) {
         self.store = store
         self.container = container
-        self.bookmarks = container?.bookmarks(bookmarks) ?? bookmarks
+        allBookmarks = container?.bookmarks(bookmarks) ?? bookmarks
         self.trash = trash
         self.welcomeNote = welcomeNote
         self.watcherBackend = watcherBackend
@@ -273,6 +281,7 @@ public final class AppModel {
                 return
             }
             if let bookmark { remember(vault, bookmark: bookmark) }
+            vaultWillOpen(vault.id)
             let session = VaultSession(
                 vault: vault, scope: scope, watcherBackend: watcherBackend, indexLocation: indexLocation,
                 recentsStore: recentsStore, workspaceStore: workspaceStore, trashSweepStore: trashSweepStore,
@@ -402,6 +411,11 @@ public final class AppModel {
     /// folder is gone (moved or deleted). Never creates the folder.
     public func existingFolder(of recent: RecentVault) -> URL? {
         rememberedFolder(of: recent).flatMap(VaultLocation.existingFolder)
+    }
+
+    /// Whether the folder of a remembered vault is there, and not in the Trash. Never creates it.
+    public func isFolderAvailable(of recent: RecentVault) -> Bool {
+        existingFolder(of: recent).map { !trash.contains($0) } ?? false
     }
 
     /// The folder path of a remembered vault for a tooltip (home folder shown as `~`); `nil` when it cannot be resolved.

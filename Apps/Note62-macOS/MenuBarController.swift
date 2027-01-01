@@ -33,10 +33,9 @@ final class MenuBarController: NSObject {
     private let deskModel = CaptureDeskModel()
     /// What the window shows, apart from the note (`deskModel`).
     private let windowState = MenuWindowState()
-    /// The vault of the desk when no window has it open (the app runs without windows).
-    private var standalone: AppModel?
-    /// The vault of ``standalone`` is being opened: whoever needs it meanwhile waits for the same opening.
-    private var standaloneOpening: Task<VaultSession?, Never>?
+    /// The vault that is open while no window shows it: for the desk, the MCP server and the start at login.
+    let windowless = WindowlessVault { RootView.makeModel() }
+    private var standalone: AppModel? { windowless.model }
     /// How many times a window opened a vault.
     private var windowOpenings = 0
     private var observer: NSObjectProtocol?
@@ -58,7 +57,7 @@ final class MenuBarController: NSObject {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 _ = self?.deskModel.flushForQuit()
-                self?.standalone?.shutdown()
+                self?.windowless.close()
             }
         }
         // Daily notes can be turned on or off, or another vault brought forward: looked at again when the window
@@ -76,7 +75,9 @@ final class MenuBarController: NSObject {
     /// the start and whenever the extension leaves another one.
     private func startShareClips() {
         guard shareClips == nil, let mailbox = ShareClipMailbox.shared() else { return }
-        let intake = ShareClipIntake(mailbox: mailbox, writer: { [weak self] in await self?.deskSession() })
+        let intake = ShareClipIntake(
+            mailbox: mailbox,
+            writer: { [weak self] in await self?.deskSession(quietly: QuietStart.shared.isQuiet) })
         shareClips = intake
         intake.start()
     }
@@ -85,6 +86,7 @@ final class MenuBarController: NSObject {
         // The session of the desk without a window follows the search settings like a window does (#907).
         standalone?.setEnrichment(SearchSettings.enrichment)
         standalone?.setReadsAttachments(SearchSettings.readsAttachments)
+        BackgroundServices.shared.settingsDidChange()
         applyShortcuts()
         if CaptureDesk.isIconEnabled() {
             // The mark chosen in the appearance settings (#927); its change is saved to the defaults, so it lands here.
@@ -350,7 +352,8 @@ final class MenuBarController: NSObject {
         Task {
             for _ in 0..<50 {
                 if let model = NoteLinkOpener.shared.activeModel ?? NoteLinkOpener.shared.openModels.first {
-                    await model.open(recent: recent)
+                    // Not again when the window took the vault over from the desk.
+                    if model.session?.vault.id != id { await model.open(recent: recent) }
                     if let window = model.session, window.vault.id == id { await body(window) }
                     return
                 }
@@ -383,8 +386,7 @@ final class MenuBarController: NSObject {
             CaptureDesk.isStale(standaloneVault: standalone.session?.vault.id, lastVault: standalone.lastVaultID)
         else { return }
         CaptureDesk.log.info("standalone session dropped: another vault was opened last")
-        standalone.shutdown()
-        self.standalone = nil
+        windowless.close()
     }
 
     /// A window that has the vault of the standalone session open takes over (its session synchronizes): the
@@ -393,38 +395,26 @@ final class MenuBarController: NSObject {
         guard let standalone, let id, standalone.session?.vault.id == id,
             NoteLinkOpener.shared.openModels.contains(where: { $0 !== standalone && $0.session?.vault.id == id })
         else { return }
-        standalone.shutdown()
-        self.standalone = nil
+        windowless.close()
     }
 
     /// The session the desk writes to; without a window the vault is opened by the icon itself.
-    private func deskSession() async -> VaultSession? {
+    private func deskSession(quietly: Bool = false) async -> VaultSession? {
         retireStandalone(ifOpenInWindow: standalone?.session?.vault.id)
         if let session = deskSessionNow() { return session }
-        if let standaloneOpening { return await standaloneOpening.value }
-        let opening = Task { await openStandalone() }
-        standaloneOpening = opening
-        defer { standaloneOpening = nil }
-        return await opening.value
-    }
-
-    private func openStandalone() async -> VaultSession? {
-        let model = standalone ?? Self.makeWindowless()
-        standalone = model
-        model.refreshRecents()
-        // No window: the stored tabs are not changed, the start of a window decides about them.
-        await model.restoreLastVault(start: .restoreTabs)
-        return model.session
+        return await windowless.open(quietly: quietly)
     }
 
     /// The vault opened last, for the MCP server while no window is open (docs/08); the desk uses the same session.
-    /// `nil` while a window is open, also one without a vault, and without the icon (the app then ends with its windows).
+    /// `nil` while a window is open, also one without a vault, and without the icon (the app then ends with its windows,
+    /// unless it was started at login and has shown none yet).
     func modelWithoutWindow() async -> AppModel? {
         // A window that is closing stopped its session, whether or not it is off the list already.
         let isWindowOpen = NoteLinkOpener.shared.openModels.contains { $0.session?.isStopped != true }
-        guard !isWindowOpen, CaptureDesk.isIconEnabled() else { return nil }
+        let isQuiet = QuietStart.shared.isQuiet
+        guard !isWindowOpen, isQuiet || CaptureDesk.isIconEnabled() else { return nil }
         let openings = windowOpenings
-        let session = await deskSession()
+        let session = await deskSession(quietly: isQuiet)
         // A window came up with a vault while this one was opening.
         if openings != windowOpenings { retireStandalone() }
         return session != nil && standalone?.session === session ? standalone : nil
@@ -439,19 +429,17 @@ final class MenuBarController: NSObject {
     }
 
     private func retireStandalone() {
-        guard panel == nil, let standalone, standalone.session != nil else { return }
-        standalone.shutdown()
-        self.standalone = nil
+        guard panel == nil, standalone?.session != nil else { return }
+        windowless.close()
     }
 
-    /// A model without a window, for the desk and for the App Intents.
+    /// A model that never gets a window, for the App Intents.
     static func makeWindowless() -> AppModel {
         AppModel(
             store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
             enrichment: SearchSettings.enrichment, readsAttachments: SearchSettings.readsAttachments,
             recentsStore: UserDefaultsNoteRecentsStore(),
             trashSweepStore: UserDefaultsTrashSweepStore(), gitSyncNoticeStore: UserDefaultsGitSyncNoticeStore(),
-            // The same synchronization as in a window: text typed into the desk without a window goes out at once.
             lockServices: .app, syncServices: RootView.syncServices,
             applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
             agentTokens: .live)

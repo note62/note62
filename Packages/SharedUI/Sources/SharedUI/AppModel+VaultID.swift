@@ -83,6 +83,8 @@ extension AppModel {
             return false
         }
         let root = session.vault.rootURL
+        // A vault that no window shows stays so: no tabs, no home page.
+        let start = session.startMode.isWithoutWindow ? VaultStart.withoutWindow : .byHand
         let token = beginOpening()
         // The last run may still be writing the state that moves, and a save its version into the history.
         await sync.waitForLastRun()
@@ -111,7 +113,8 @@ extension AppModel {
         Self.endAdoption(of: [from, to])
         guard token == openRequest else { return failure == nil }
         // The window had to be closed for the move: it opens again either way.
-        await open(scope: scope, name: recent.name, bookmark: recent.bookmark, welcome: false, token: token)
+        await open(
+            scope: scope, name: recent.name, bookmark: recent.bookmark, welcome: false, token: token, start: start)
         if let failure { self.session?.sync?.reportVaultIDAdoption(.failed(reason: failure)) }
         return failure == nil
     }

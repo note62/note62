@@ -25,11 +25,15 @@ public struct VaultBookmark: Sendable, Equatable {
 
     /// Resolves the bookmark. `isStale` means the folder moved or was renamed: create a new bookmark from
     /// the returned URL and store it.
-    public func resolve() throws -> (url: URL, isStale: Bool) {
+    /// - Parameter quietly: never asks the user and connects no disk or server (macOS); a folder on one that is not
+    ///   connected then does not resolve.
+    public func resolve(quietly: Bool = false) throws -> (url: URL, isStale: Bool) {
         var stale = false
         #if os(macOS)
+        let options: URL.BookmarkResolutionOptions =
+            quietly ? [.withSecurityScope, .withoutUI, .withoutMounting] : .withSecurityScope
         let url = try URL(
-            resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale)
+            resolvingBookmarkData: data, options: options, relativeTo: nil, bookmarkDataIsStale: &stale)
         #else
         let url = try URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
         #endif

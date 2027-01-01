@@ -140,6 +140,14 @@ public final class TaskNotificationService {
         refresh()
     }
 
+    /// Starts planning the tasks of a vault that stays open without a window (the Mac after a start at login). It never
+    /// shows a note: a click waits for a window. ``detach(_:keepingFailures:)`` ends it.
+    public func attachWithoutWindow(_ session: VaultSession) {
+        guard sessions[ObjectIdentifier(session)] == nil else { return }
+        windowless.insert(ObjectIdentifier(session))
+        attach(session)
+    }
+
     /// The window of `session` is the one the user is looking at: of several windows of a vault, it shows the note of
     /// a notification.
     /// A window that just switched vaults says so before it attaches the new session.
@@ -226,12 +234,14 @@ public final class TaskNotificationService {
     }
 
     func withWindowless(_ session: VaultSession, _ work: () async -> Void) async {
+        // A vault that stays open without a window stays attached.
+        let stays = windowless.contains(ObjectIdentifier(session))
         windowless.insert(ObjectIdentifier(session))
         attach(session)
         await work()
         await replanFromDisk()
         await tasksChanged(session)
-        detach(session, keepingFailures: true)
+        if !stays { detach(session, keepingFailures: true) }
     }
 
     /// Reads what the system says about the permission (a settings screen shows it, also when nothing is planned).

@@ -62,7 +62,8 @@ enum DockBadgeController {
         var actions = DockBadgePolicy.actions(
             count: count, authorization: current, alreadyAsked: defaults.bool(forKey: askedKey), enabled: dockEnabled,
             menuBarWantsPermission: menuBarWants)
-        if actions == [.requestAuthorization] {
+        // Nothing is asked after a start at login; the first window updates the badge again.
+        if actions == [.requestAuthorization], BackgroundServices.shared.mayAsk {
             defaults.set(true, forKey: askedKey)
             _ = try? await center.requestAuthorization(options: [.badge])
             current = await authorization(center)
