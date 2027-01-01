@@ -5,16 +5,11 @@ import SharedUI
 import SwiftUI
 import SyncKit
 
-/// Content of one window: the welcome screen until a vault is open, then the three column window.
+/// Content of one window (made by `MainWindowRoot`): the welcome screen until a vault is open, then the three column window.
 struct RootView: View {
-    @State private var model = AppModel(
-        store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
-        enrichment: SearchSettings.enrichment, readsAttachments: SearchSettings.readsAttachments,
-        recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: Self.workspaceStore,
-        trashSweepStore: UserDefaultsTrashSweepStore(), gitSyncNoticeStore: UserDefaultsGitSyncNoticeStore(),
-        lockServices: .app, syncServices: Self.syncServices,
-        applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
-        agentTokens: .live)
+    @Bindable var model: AppModel
+    /// The window took over a vault that was open without one (``MainWindowRoot``): it is filled already.
+    let isStarted: Bool
     /// Shown after the installation; what the user chooses afterwards is kept, as with the sidebar.
     @AppStorage("agentPanelVisible") private var agentPanelVisible = true
     /// The tab the panel was left on; a vault with an agent set up opens it on the agent (`MainWindowView.makeAgent`).
@@ -162,6 +157,18 @@ struct RootView: View {
             .onDisappear { model.shutdown() }
     }
 
+    /// The model of a window, also of a vault that is open without one until a window takes it (`WindowlessVault`).
+    static func makeModel() -> AppModel {
+        AppModel(
+            store: UserDefaultsVaultStore(), welcomeNote: { WelcomeNote.localized() }, indexLocation: .standard,
+            enrichment: SearchSettings.enrichment, readsAttachments: SearchSettings.readsAttachments,
+            recentsStore: UserDefaultsNoteRecentsStore(), workspaceStore: workspaceStore,
+            trashSweepStore: UserDefaultsTrashSweepStore(), gitSyncNoticeStore: UserDefaultsGitSyncNoticeStore(),
+            lockServices: .app, syncServices: syncServices,
+            applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+            agentTokens: .live)
+    }
+
     /// Tabs and expanded folders are remembered per vault. Debug runs on a folder given with `-N62OpenVault` leave
     /// no trace (a copy of a vault has the same ID as the original).
     private static var workspaceStore: (any WorkspaceStore)? {
@@ -183,7 +190,11 @@ struct RootView: View {
 
     private func start() async {
         // Links `note62://open?…` wait until the window has restored its vault (also after a debug run's return).
-        defer { NoteLinkOpener.shared.register(model) }
+        defer {
+            NoteLinkOpener.shared.register(model)
+            MenuBarController.shared.windowless.windowDidStart(model)
+        }
+        guard !isStarted else { return }
         #if DEBUG
         DebugScreenshot.scheduleIfRequested()
         DebugSync.openSettingsIfRequested()

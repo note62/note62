@@ -65,7 +65,7 @@ public final class LoginItemModel {
     public func openSettings() { service.openSettings() }
 }
 
-/// The section with the switch in Settings › Menu Bar. The colors come from the `themePalette` of the environment.
+/// The section with the switch in Settings › General. The colors come from the `themePalette` of the environment.
 public struct LoginItemSection: View {
     private let model: LoginItemModel
     @Environment(\.themePalette) private var palette

@@ -80,19 +80,24 @@ public final class InMemoryVaultStore: VaultStore {
 public struct BookmarkService: Sendable {
     public var make: @Sendable (URL) throws -> Data
     public var resolve: @Sendable (Data) throws -> (url: URL, isStale: Bool)
+    /// ``resolve`` that asks the user for nothing and connects no disk.
+    public var resolveQuietly: @Sendable (Data) throws -> (url: URL, isStale: Bool)
 
     public init(
         make: @escaping @Sendable (URL) throws -> Data,
-        resolve: @escaping @Sendable (Data) throws -> (url: URL, isStale: Bool)
+        resolve: @escaping @Sendable (Data) throws -> (url: URL, isStale: Bool),
+        resolveQuietly: (@Sendable (Data) throws -> (url: URL, isStale: Bool))? = nil
     ) {
         self.make = make
         self.resolve = resolve
+        self.resolveQuietly = resolveQuietly ?? resolve
     }
 
     /// Security-scoped bookmarks through VaultKit.
     public static let live = BookmarkService(
         make: { try VaultBookmark(folder: $0).data },
-        resolve: { try VaultBookmark(data: $0).resolve() }
+        resolve: { try VaultBookmark(data: $0).resolve() },
+        resolveQuietly: { try VaultBookmark(data: $0).resolve(quietly: true) }
     )
 }
 

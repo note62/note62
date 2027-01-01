@@ -42,6 +42,23 @@ public struct LoginStart: Equatable, Sendable {
         if hasRestoredWindows { isQuiet = false }
     }
 
+    /// The restored windows are closed: a vault opened from now on is not taken by one of them.
+    public var isSettled: Bool { hasRestoredWindows }
+
+    /// Whether a dialog of the system (the permission of notifications and badges) may come up: not before a window
+    /// that stays is there.
+    public func mayAsk(hasWindow: Bool) -> Bool { !isQuiet || (hasRestoredWindows && hasWindow) }
+
+    /// The vault that opens in the background, without a window: the one used last, after a quiet start only. `nil`
+    /// when there is none or its folder cannot be reached (`canOpen`); the window then shows the usual state or error.
+    public static func vaultToOpen(
+        isQuiet: Bool, lastVault: UUID?, recents: [RecentVault], canOpen: (RecentVault) -> Bool
+    ) -> RecentVault? {
+        guard isQuiet, let lastVault, let recent = recents.first(where: { $0.id == lastVault }), canOpen(recent)
+        else { return nil }
+        return recent
+    }
+
     /// Whether the app quits now that it has no window: never while it is started quietly, else by the icon in the
     /// menu bar.
     public func quitsAfterLastWindowClosed(iconEnabled: Bool) -> Bool {

@@ -288,10 +288,10 @@ A program that is not an agent, such as the extension for Raycast ([10](10-integ
 
 ### Without a window
 
-With the icon in the menu bar the app runs without windows. While no window is open and the server is on for external programs, it serves the vault opened last. The vault is opened without a window, with its index and synchronization, by the icon (`MenuBarController.modelWithoutWindow`, the same session its window uses).
+With the icon in the menu bar the app runs without windows. While no window is open and the server is on for external programs, it serves the vault opened last. The vault is opened without a window, with its index and synchronization, by the icon (`MenuBarController.modelWithoutWindow`, the same session its window uses). After a start at login the vault is open already ([09](09-gui.md), “Open at Login”), and the server runs also without the icon until the first window was shown.
 
 - **Closing a window** is not closing the vault: the vault opened last is served a moment later. **A vault the user closed** (Close Vault) or removed from the list is not opened, the server answers 503 “No vault is open”.
-- **A window that comes up** ends it at once, also a window without a vault: from then on the rule of the windows holds (the one in front last). Until its vault has an index, the server answers 503. The session without a window stops when the window has a vault, so no vault is synchronized twice.
+- **A window that comes up** ends it at once, also a window without a vault: from then on the rule of the windows holds (the one in front last). Until its vault has an index, the server answers 503. A main window that starts takes the open vault over (`WindowlessVault`): the server goes on with the same session, and the connected clients notice nothing. In a window with another vault the session without a window stops, so no vault is synchronized twice.
 - With the switch off nothing is opened, and without the icon the app ends with its last window.
 
 ### Interface for programs (#1046)

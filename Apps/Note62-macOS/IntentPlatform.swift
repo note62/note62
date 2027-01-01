@@ -27,11 +27,14 @@ enum IntentPlatform {
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// For the intents that show nothing. The vault gets a model of its own, as for the icon in the menu bar; the
-    /// system does not end the app while something is left to be sent.
+    /// For the intents that show nothing. The vault opened at login is used when it is the one; any other gets a model
+    /// of its own. The system does not end the app while something is left to be sent.
     static let background = IntentVaults(
         service: TaskNotifications.service,
-        open: { await MenuBarController.makeWindowless().openWindowless($0) },
+        open: { id in
+            if let background = await BackgroundServices.shared.vault(id) { return background }
+            return await MenuBarController.makeWindowless().openWindowless(id)
+        },
         finish: { work in
             let activity = ProcessInfo.processInfo.beginActivity(
                 options: [
