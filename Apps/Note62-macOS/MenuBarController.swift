@@ -482,10 +482,14 @@ final class MenuBarController: NSObject {
 
     private func showSettings() {
         showApp(window: false)
-        // The supported way is the `openSettings` action of SwiftUI, handed over by a window of the app; the
-        // responder action of the system is only the fallback.
+        // The supported way is the `openSettings` action of SwiftUI, handed over by a window of the app. Without a
+        // window so far (a start at login) the item of the app menu (⌘,) does the same; the responder action of the
+        // system is only the last fallback.
+        let items = NSApp.mainMenu?.items.first?.submenu?.items ?? []
         if let openSettings {
             openSettings()
+        } else if let item = items.first(where: { $0.keyEquivalent == "," }), let action = item.action {
+            NSApp.sendAction(action, to: item.target, from: item)
         } else {
             NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         }

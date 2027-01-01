@@ -69956,6 +69956,142 @@
         }
       }
     },
+    "Open at Login": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spouštět po přihlášení"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei der Anmeldung öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open at Login"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir al iniciar sesión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir avec la session"
+          }
+        }
+      }
+    },
+    "Note62 starts in the background, without a window.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 se spustí na pozadí, bez okna."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 startet im Hintergrund, ohne Fenster."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 starts in the background, without a window."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 se inicia en segundo plano, sin ventana."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note62 démarre en arrière-plan, sans fenêtre."
+          }
+        }
+      }
+    },
+    "macOS does not let Note62 open at login. Allow it in System Settings under “Login Items & Extensions”.": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS nedovoluje spouštět Note62 po přihlášení. Povolte to v Nastavení systému v části „Aktivace položek a rozšíření při přihlášení“."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS lässt nicht zu, dass Note62 bei der Anmeldung geöffnet wird. Erlauben Sie es in den Systemeinstellungen unter „Anmeldeobjekte & Erweiterungen“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS does not let Note62 open at login. Allow it in System Settings under “Login Items & Extensions”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS no permite que Note62 se abra al iniciar sesión. Permítelo en Ajustes del Sistema, en “Ítems de inicio y extensiones”."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS n’autorise pas l’ouverture de Note62 avec la session. Autorisez-la dans Réglages Système, sous « Ouverture et extensions »."
+          }
+        }
+      }
+    },
+    "Open at Login could not be changed: %@": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spouštění po přihlášení se nepodařilo změnit: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Bei der Anmeldung öffnen“ konnte nicht geändert werden: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open at Login could not be changed: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo cambiar “Abrir al iniciar sesión”: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de modifier « Ouvrir avec la session » : %@"
+          }
+        }
+      }
+    },
     "Show Icon in the Menu Bar": {
       "localizations": {
         "cs": {

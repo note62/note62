@@ -18,7 +18,7 @@ import ViewsKit
 @main
 struct Note62App: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var appearance = AppearanceSetup.makeModel()
+    @State private var appearance = AppearanceSetup.shared
     @State private var mcp = McpServerSetup.makeModel()
     @State private var activeSync = ActiveSync()
     @State private var taskNotifications = TaskNotifications.service

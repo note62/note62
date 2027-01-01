@@ -11,7 +11,10 @@ enum AppearanceSetup {
         AppearanceModel.deviceThemesFolder
     }
 
-    static func makeModel() -> AppearanceModel {
+    /// The one of the app: the windows show it, and a start without a window needs it too.
+    static let shared = makeModel()
+
+    private static func makeModel() -> AppearanceModel {
         #if DEBUG
         // A run on a copy of a vault (screenshots, automation) must not touch the settings of the user, so
         // the choice lives in memory; `-N62Mode system|light|dark`, `-N62Surface followApp|light|dark`, `-N62Theme <id>` and `-N62Accent <#hex>` set it.

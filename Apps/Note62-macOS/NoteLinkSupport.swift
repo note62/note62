@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// "Merge All Windows" is offered, and a window opened by Finder does not join the one that is open (#801).
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
+        QuietStart.shared.prepare()
         // Readable pages of a journal whose export did not end with the app (docs/04).
         TemporaryExports().removeLeftovers()
     }
@@ -30,11 +31,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel.prompt = String(localized: "Allow")
             return panel.runModal() == .OK ? panel.url : nil
         }
+        QuietStart.shared.launched()
     }
 
     /// With the icon in the menu bar on, the app keeps running without windows (the icon stays); with it off, it quits.
+    /// Started at login, it stays until a window was shown.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        CaptureDesk.quitsAfterLastWindowClosed(iconEnabled: CaptureDesk.isIconEnabled())
+        QuietStart.shared.quitsAfterLastWindowClosed(iconEnabled: CaptureDesk.isIconEnabled())
     }
 
     /// Typed text that could not be written anywhere, neither to the note nor to a copy beside it (a full disk, a
@@ -128,7 +131,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 $0.isVisible && ($0.identifier?.rawValue.hasPrefix(WindowID.main) ?? false)
             }
             guard NoteLinkOpener.shared.openModels.isEmpty, !hasWindow else { return }
-            if forIntent {
+            // Nor has any after a start at login.
+            if forIntent || QuietStart.shared.isQuiet {
                 MenuBarController.shared.openMainWindowScene()
             } else {
                 MenuBarController.shared.openMainWindow?()
