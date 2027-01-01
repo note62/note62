@@ -105,6 +105,8 @@ public struct RibbonMetrics: Equatable, Sendable {
         !showsLabels && style.ribbon.item == .plain ? .tile : style.ribbon.item
     }
     public static let stripeWidth: CGFloat = 3
+    /// The space between the tile of an item and each edge of the ribbon, with labels and without them.
+    public var tileInset: CGFloat { (width - itemSize.width) / 2 }
 
     // MARK: The window
 

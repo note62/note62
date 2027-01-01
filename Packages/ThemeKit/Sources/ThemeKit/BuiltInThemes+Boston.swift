@@ -1,5 +1,6 @@
 /// Boston (docs/14, #1701): the shapes of Copenhagen with
-/// a deep navy ribbon beside icy blue panels, with sky blue for the prominent things.
+/// a deep navy ribbon beside icy blue panels, with sky blue for the prominent things;
+/// the active item of the ribbon runs from edge to edge (#1716).
 extension BuiltInThemeSources {
     static let boston = #"""
         {
@@ -76,7 +77,7 @@ extension BuiltInThemeSources {
             }
           },
           "style": {
-            "ribbon": { "width": 90, "labelSize": 11, "iconSize": 18, "item": "tile" },
+            "ribbon": { "width": 90, "labelSize": 11, "iconSize": 18, "item": "full" },
             "toolbar": { "from": "sidebar" },
             "statusBar": "panels",
             "selection": "stripe",

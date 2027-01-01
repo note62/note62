@@ -111,7 +111,10 @@ private func issues(style: String, schema: Int = 2) -> [String] {
     for (key, words) in choices {
         for word in words { #expect(issues(style: "{\"\(key)\": \"\(word)\"}").isEmpty, "\(key) \(word)") }
     }
-    for word in ["tile", "stripe", "plain"] { #expect(issues(style: "{\"ribbon\": {\"item\": \"\(word)\"}}").isEmpty) }
+    for word in ["tile", "stripe", "plain", "full"] {
+        #expect(issues(style: "{\"ribbon\": {\"item\": \"\(word)\"}}").isEmpty)
+    }
+    #expect(issues(style: ##"{"ribbon": {"item": "wide"}}"##).count == 1)
     for word in ["rail", "sidebar"] { #expect(issues(style: "{\"toolbar\": {\"from\": \"\(word)\"}}").isEmpty) }
 }
 

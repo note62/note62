@@ -26,8 +26,26 @@ private let themes = [Theme.copenhagen, .rio, .boston, .marrakesh, .prague, .rey
     #expect(Theme.copenhagen.style.iconLines != .bold)
 }
 
+/// The active item of the ribbon from edge to edge sets Boston and Reykjavik apart (#1716); no other theme has it.
+@Test func onlyBostonAndReykjavikHaveTheFullItemOfTheRibbon() {
+    var expected = Theme.copenhagen.style
+    expected.ribbon.item = .full
+    #expect(Theme.boston.style == expected && Theme.reykjavik.style == expected)
+    #expect(Theme.builtIn.filter { $0.style.ribbon.item == .full }.map(\.id) == ["boston", "reykjavik"])
+}
+
+/// The selected row of Reykjavik is yellow (#1716), the line of the active tab stays turquoise.
+@Test func theSelectedRowOfReykjavikIsYellow() throws {
+    let light = try #require(Theme.reykjavik.resolved(.light))
+    #expect(light[.treeSelectionBG] == light[.prominentBG] && light[.treeSelectionFG] == light[.prominentFG])
+    #expect(light[.tabActiveIndicator].hex == "#0B7F98")
+    let dark = try #require(Theme.reykjavik.resolved(.dark))
+    #expect(dark[.treeSelectionBG].hex == "#4F4E0E" && dark[.treeSelectionStripe] == dark[.prominentBG])
+    #expect(dark[.tabActiveIndicator].hex == "#5FD0E3")
+}
+
 @Test func theNewCitiesHaveTheShapesOfCopenhagen() {
-    for theme in [Theme.boston, .marrakesh, .prague, .reykjavik] {
+    for theme in [Theme.marrakesh, .prague] {
         #expect(theme.style == Theme.copenhagen.style, "\(theme.id)")
     }
 }

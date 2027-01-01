@@ -188,9 +188,9 @@ struct RibbonView: View {
 }
 
 /// An item of the ribbon: the icon, with its short name under it unless the labels are off. Muted, with a hover tile;
-/// the selected one has the soft accent tile, or what the theme chose instead (`ribbon.item`: a stripe at the edge, or
-/// the accent color only). A lit one (its note is on screen) has the accent color only: the mark stays the sign of the
-/// section shown in the panel.
+/// the selected one has the soft accent tile, or what the theme chose instead (`ribbon.item`: a tile from edge to
+/// edge, a stripe at the edge, or the accent color only). A lit one (its note is on screen) has the accent color only:
+/// the mark stays the sign of the section shown in the panel.
 private struct RibbonButton: View {
     let symbol: AppIcon
     /// The short name under the icon.
@@ -210,7 +210,7 @@ private struct RibbonButton: View {
     private var color: Color {
         if isSelected {
             switch metrics.item {
-            case .tile: return chrome.accentText
+            case .tile, .full: return chrome.accentText
             case .stripe: return chrome.muted
             case .plain: return chrome.ribbonLit
             }
@@ -219,7 +219,7 @@ private struct RibbonButton: View {
     }
 
     private var tile: Color {
-        if isSelected { return metrics.item == .tile ? chrome.accentSoft : .clear }
+        if isSelected { return [.tile, .full].contains(metrics.item) ? chrome.accentSoft : .clear }
         return hovering ? chrome.hover : .clear
     }
 
@@ -227,7 +227,7 @@ private struct RibbonButton: View {
         Button(action: action) {
             content
                 .foregroundStyle(color)
-                .background(chrome.rect(7).fill(tile))
+                .background(RibbonTile(tile, palette: chrome, radius: 7, inset: metrics.tileInset))
                 .frame(width: metrics.width)
                 .overlay(alignment: .leading) {
                     if isSelected, metrics.item == .stripe {

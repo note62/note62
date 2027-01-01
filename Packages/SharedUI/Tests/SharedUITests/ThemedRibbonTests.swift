@@ -126,6 +126,7 @@ import ThemeKit
         #expect(RibbonMetrics(showsLabels: false, style: style(item: .plain)).item == .tile)
         for labels in [true, false] {
             #expect(RibbonMetrics(showsLabels: labels, style: style(item: .stripe)).item == .stripe)
+            #expect(RibbonMetrics(showsLabels: labels, style: style(item: .full)).item == .full)
         }
     }
 

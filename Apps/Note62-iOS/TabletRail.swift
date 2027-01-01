@@ -37,6 +37,9 @@ struct TabletRail: View {
 
     private var colors: ThemePalette.TabletRail { palette.tabletRail(columnShown: columnShown) }
 
+    /// The space between an item and each edge of the rail.
+    private let inset: CGFloat = 2
+
     private var width: CGFloat { TabletRailMetrics.width(showsLabels: showsLabels) }
 
     private var syncState: MenuSyncState? {
@@ -107,15 +110,17 @@ struct TabletRail: View {
                         .minimumScaleFactor(0.7)
                 }
             }
-            .frame(width: width - 4)
+            .frame(width: width - 2 * inset)
             .frame(minHeight: TabletRailMetrics.minItemHeight + (showsLabels ? 8 : 0))
             .background {
-                if active, let tile = colors.tile { palette.rect(8).fill(tile) }
+                if active, let tile = colors.tile {
+                    RibbonTile(tile, palette: palette, radius: 8, inset: inset)
+                }
             }
             .overlay(alignment: .leading) {
                 // At the edge of the rail, which the item does not reach.
                 if active, let stripe = colors.stripe {
-                    Rectangle().fill(stripe).frame(width: RibbonMetrics.stripeWidth).offset(x: -2)
+                    Rectangle().fill(stripe).frame(width: RibbonMetrics.stripeWidth).offset(x: -inset)
                 }
             }
             .contentShape(Rectangle())
