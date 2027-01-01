@@ -177,18 +177,16 @@ import Testing
 
     // MARK: Pictures
 
-    /// The top of Settings › Menu Bar. `NOTE62_PICTURES=<folder>` writes the pictures there to be looked at.
+    /// The end of Settings › General. `NOTE62_PICTURES=<folder>` writes the pictures there to be looked at.
     private func render(_ name: String, model: LoginItemModel?, dark: Bool) throws -> NSBitmapImageRep {
         let palette = ThemePalette(
             ActiveTheme(theme: .note62, appearance: dark ? .dark : .light, accent: nil, options: [:]))
         let form = Form {
             Group {
-                if let model { LoginItemSection(model: model) }
                 Section {
-                    Toggle("Show Icon in the Menu Bar", isOn: .constant(true))
-                } header: {
-                    Text("Menu Bar Icon")
+                    LabeledContent("When Note62 Starts") { Text("Reopen Last Vault and Tabs") }
                 }
+                if let model { LoginItemSection(model: model) }
             }
             .listRowBackground(palette.chrome)
         }

@@ -72,7 +72,8 @@ enum AppLanguage: Hashable {
     }
 }
 
-/// Settings › General: the language of the app, the mode notes open in and what the app does at the start.
+/// Settings › General: the language of the app, the mode notes open in, what the app does at the start and whether
+/// it opens at login.
 struct GeneralSettingsView: View {
     @Environment(\.chrome) private var chrome
     @Environment(ActiveSync.self) private var active
@@ -127,8 +128,9 @@ struct GeneralSettingsView: View {
                 Text("When Note62 Starts hint")
                     .foregroundStyle(.secondary)
             }
+            LoginItemSection(model: LoginItem.model)
+                .environment(\.themePalette, chrome)
         }
-        .scrollDisabled(true)
     }
 }
 
