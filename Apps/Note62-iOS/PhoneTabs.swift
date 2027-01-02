@@ -371,6 +371,10 @@ struct PhoneTasksTab: View {
                 open: { openNote($0.notePath, line: $0.line, under: [route]) },
                 openHabit: { open(.habit($0.path)) }
             )
+            .environment(\.taskLinkOpenedNote) {
+                place.path = [route, .note]
+                memory.record(session.openNotePath, for: .tasks)
+            }
             .id(kind)
             .quickCapture(session: session, newNote: newNote, place: .tasks)
         case .fixed(let kind): view(route, title: TaskViewTitle.string(kind))

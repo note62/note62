@@ -82,6 +82,9 @@ public struct TaskViewRow: Identifiable, Hashable, Sendable {
         let open = indexed.task.state == .open || indexed.task.state == .inProgress
         isOverdue = open && (indexed.task.due.map { context.isOverdue($0) } ?? false)
     }
+
+    /// Whether the task can be moved to tomorrow: it is still to do (the swipe and the long press of the phone).
+    public var offersTomorrow: Bool { task.state == .open || task.state == .inProgress }
 }
 
 /// The group of a grouped view: a folder, an area or a project.
@@ -522,5 +525,18 @@ extension TaskViewModel {
     /// Opens what a link in the text of the task of `row` points to, as a ⌘-click in the note would.
     public func openLink(_ link: EditorLink, of row: TaskViewRow) {
         _ = session.openLink(link, from: row.notePath, inNewTab: false)
+    }
+
+    /// The same from a list of the phone or the tablet (`openFromList`). `true` when a note is open now, which the
+    /// list then shows; a file opens over the list.
+    public func openLinkFromList(_ link: EditorLink, of row: TaskViewRow, besideList: Bool) -> Bool {
+        guard let path = session.resolve(link, from: row.notePath)?.path,
+            let item = session.root.item(at: path), item.kind == .note
+        else {
+            openLink(link, of: row)
+            return false
+        }
+        session.openFromList(item.id, besideList: besideList) { openLink(link, of: row) }
+        return session.openNotePath.map(VaultPath.normalized) == VaultPath.normalized(item.id)
     }
 }
