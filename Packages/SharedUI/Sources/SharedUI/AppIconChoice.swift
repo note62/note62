@@ -68,6 +68,13 @@ extension PlayfulIcon {
         case .firefly: "Firefly"
         case .pushpin: "Blue pushpin"
         case .paperclip: "Heart-shaped paperclip"
+        case .fox: "Fox with a book"
+        case .owl: "Owl with a book"
+        case .snail: "Snail"
+        case .chameleon: "Chameleon on a pencil"
+        case .panda: "Panda with a note"
+        case .penguin: "Penguin with a fountain pen"
+        case .bee: "Bee with a pencil tip"
         }
     }
 }

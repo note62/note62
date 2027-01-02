@@ -32,7 +32,12 @@ struct AppIconChoiceTests {
             #expect(DockIconStyle(alternateIconName: style.alternateIconName) == style)
         }
         #expect(Set(Self.all.map(\.appIconSetName)).count == Self.all.count)
-        #expect(DockIconStyle(playful: .whale).alternateIconName == "AppIconWhale")
+        #expect(
+            DockIconStyle.playfulOrder.map(\.alternateIconName) == [
+                "AppIconWhale", "AppIconOctopus", "AppIconCrow", "AppIconErmine", "AppIconFirefly", "AppIconPushpin",
+                "AppIconPaperclip", "AppIconFox", "AppIconOwl", "AppIconSnail", "AppIconChameleon", "AppIconPanda",
+                "AppIconPenguin", "AppIconBee",
+            ])
         #expect(DockIconStyle().alternateIconName == nil)
         #expect(DockIconStyle().appIconSetName == "AppIcon")
         #expect(rose.alternateIconName == "AppIconRoseHeart")

@@ -562,6 +562,7 @@
   "The version is in the editor, but it could not be saved yet.": "Die Version ist im Editor, konnte aber noch nicht gesichert werden.",
   "The view cannot be shown": "Die Ansicht kann nicht angezeigt werden",
   "Theme: %@": "Theme: %@",
+  "There are no journals in this vault yet. Tap New Journal to make the first one.": "In diesem Vault gibt es noch keine Tagebücher. Tippen Sie auf „Neues Tagebuch“, um das erste zu erstellen.",
   "There are no notes in this vault yet. Tap New Note to make the first one.": "In diesem Vault gibt es noch keine Notizen. Tippen Sie auf „Neue Notiz“, um die erste zu erstellen.",
   "There is no note with the ID “%@” in the vault “%@”.": "Es gibt keine Notiz mit der ID „%@“ im Vault „%@“.",
   "This action works on a whole note, not on a selection.": "Diese Aktion funktioniert mit einer ganzen Notiz, nicht mit einer Auswahl.",
