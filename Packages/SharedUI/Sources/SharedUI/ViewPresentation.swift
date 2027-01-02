@@ -131,9 +131,34 @@ extension VaultSession {
         return model
     }
 
-    /// Evaluates a model kept by the caller again, with the index that may have been opened since.
+    /// The same for a saved view: a copy of it, not the view of a tab. `nil` when it cannot be read.
+    public func detachedViewModel(saved name: String) -> ViewPanelModel? {
+        guard let saved = try? SavedViewStore(vault: vault).load(name: name),
+            case .success(let definition) = saved.parsedDefinition()
+        else { return nil }
+        let model = ViewPanelModel(
+            vault: vault, index: index, definition: definition, name: name.precomposedStringWithCanonicalMapping,
+            sourceText: saved.definition, now: now)
+        model.isBeingLocked = { [weak self] in self?.isHeldByMove($0) ?? false }
+        return model
+    }
+
+    /// Evaluates a model kept by the caller again, with the index that may have been opened since. A saved view
+    /// follows its file; one that was deleted stays shown as not saved.
     public func reload(detached model: ViewPanelModel) async {
         model.index = index
+        if let name = model.name {
+            do {
+                let current = try SavedViewStore(vault: vault).load(name: name).definition
+                if let saved = model.savedText, !current.utf8.elementsEqual(saved.utf8) {
+                    await model.adoptFileText(current)
+                }
+            } catch SavedViewError.notFound {
+                model.didDelete()
+            } catch {
+                // A file that cannot be read now: the view stays as it was.
+            }
+        }
         await model.reload()
     }
 }

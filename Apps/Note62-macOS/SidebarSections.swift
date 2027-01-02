@@ -13,34 +13,23 @@ struct TaskViewsSection: View {
     @Environment(\.chrome) private var chrome
     @State private var renaming: String?
 
-    private var counts: TaskViewCounts { session.taskCounts }
     private var shown: TaskViewKind? { session.taskView?.kind }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 1) {
                 SidebarHeading(title: "Tasks").padding(.horizontal, 8)
-                row("Today", .today, count: counts.today)
-                row("By Area", .byArea, count: counts.byArea)
-                row("By Priority", .byPriority, count: counts.byPriority)
-                row("Overdue", .overdue, count: counts.overdue)
-                row("In Progress", .inProgress, count: counts.inProgress)
-                row("Upcoming", .upcoming, count: counts.upcoming)
-                row("No Date", .noDate, count: counts.noDate)
-                row("Postponed", .postponed, count: counts.postponed)
-                row("task.group.done", .done, count: counts.done)
+                ForEach(TaskViewKind.listed, id: \.self) { row($0) }
                 HabitsSidebarSection(session: session)
                 SidebarHeading(title: "Task Views").padding(.horizontal, 8)
-                fixedRow("Kanban", .taskBoard, symbol: .kanban)
-                fixedRow("Calendar", .calendar, symbol: .calendar)
+                ForEach(NewViewKind.listedTaskViews, id: \.self) { fixedRow($0) }
                 // The saved views over tasks (docs/09); the Views section lists all of them.
                 let saved = session.savedTaskViews.filter(\.isReadable)
                 if !saved.isEmpty {
                     ThinDivider(palette: chrome).padding(.horizontal, 8).padding(.vertical, 6)
                     ForEach(saved) { item in
                         SavedViewRow(
-                            session: session, item: item, symbol: item.layout.map(ViewText.symbol(of:)) ?? .views,
-                            renaming: $renaming)
+                            session: session, item: item, symbol: TaskViewTitle.symbol(item), renaming: $renaming)
                     }
                 }
             }
@@ -50,20 +39,20 @@ struct TaskViewsSection: View {
         .renameViewSheet(session: session, renaming: $renaming)
     }
 
-    private func row(
-        _ title: LocalizedStringKey, _ kind: TaskViewKind, count: Int?
-    ) -> some View {
+    private func row(_ kind: TaskViewKind) -> some View {
         TaskViewListRow(
-            title: Text(title), count: count, symbol: TaskViewTitle.symbol(kind),
+            title: TaskViewTitle.text(kind), count: session.taskCounts.count(of: kind),
+            symbol: TaskViewTitle.symbol(kind),
             isSelected: shown == kind
         ) {
             session.showTaskView(kind)
         }
     }
 
-    private func fixedRow(_ title: LocalizedStringKey, _ kind: NewViewKind, symbol: AppIcon) -> some View {
+    private func fixedRow(_ kind: NewViewKind) -> some View {
         TaskViewListRow(
-            title: Text(title), count: nil, symbol: symbol,
+            title: Text(verbatim: TaskViewTitle.string(kind)), count: nil,
+            symbol: TaskViewTitle.symbol(kind),
             isSelected: shown == nil && session.isFixedViewActive(kind)
         ) {
             session.openFixedView(kind)

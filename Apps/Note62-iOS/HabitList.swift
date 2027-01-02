@@ -2,27 +2,6 @@ import SharedUI
 import SwiftUI
 import ThemeKit
 
-/// The list of all habits (#1052), behind the chip Habits of the tasks. The order does not follow the states.
-struct HabitList: View {
-    let session: VaultSession
-    /// The path of the habit whose detail is beside the list.
-    var selected: String?
-    let open: (Habit) -> Void
-    @Environment(\.themePalette) private var palette
-
-    var body: some View {
-        List {
-            ForEach(session.habits) { habit in
-                HabitListRow(
-                    session: session, habit: habit, detail: HabitText.progress(habit),
-                    isSelected: habit.path == selected, open: open)
-            }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-    }
-}
-
 /// The check box of today, the name and the detail; a tap beside the box opens the habit.
 struct HabitListRow: View {
     let session: VaultSession

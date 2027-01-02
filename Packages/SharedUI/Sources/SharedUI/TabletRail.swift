@@ -137,15 +137,13 @@ public enum TabletColumnArrangement {
     }
 
     /// What a tap on an item of the rail does with a column over the note: a place shows it, the place on screen hides
-    /// it again (as a tap beside it), and an item that opens a note or a sheet closes it. `tasks` is the view of the
-    /// column of tasks, `habits` says that the list of habits is in its place: a tap on Tasks while anything else than
-    /// Today is there keeps the column and goes to Today (#1330).
+    /// it again (as a tap beside it), and an item that opens a note or a sheet closes it. A tap on Tasks while its column
+    /// shows anything else than Today (another view, the list of views) keeps the column and goes to Today (#1330).
     public static func isShown(
-        afterChoosing item: RailItem, shown: Bool, section: ContentSection, tasks: TaskViewKind = .today,
-        habits: Bool = false
+        afterChoosing item: RailItem, shown: Bool, section: ContentSection, tasks: TasksPlace = TasksPlace()
     ) -> Bool {
         guard let target = item.column else { return false }
-        if item == .tasks && (tasks != .today || habits) { return true }
+        if item == .tasks && !tasks.showsToday { return true }
         return !shown || target != section
     }
 

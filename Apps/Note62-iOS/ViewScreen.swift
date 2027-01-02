@@ -69,18 +69,24 @@ private struct OpenViewScreen: View {
 struct DetachedViewScreen: View {
     let session: VaultSession
     let model: ViewPanelModel
+    /// The name of the row it was opened from.
+    let title: String
     let open: (String, Int?) -> Void
 
     var body: some View {
-        ViewContent(model: model, open: open)
+        ViewContent(model: model, title: title, open: open)
             // A new day changes what is overdue and the date a task is completed on.
-            .task(id: [session.indexRevision, session.dayRevision]) { await session.reload(detached: model) }
+            .task(id: [session.indexRevision, session.dayRevision, session.savedViewsRevision]) {
+                await session.reload(detached: model)
+            }
     }
 }
 
 /// The header of a view, its failures and its table, board or calendar.
 struct ViewContent: View {
     let model: ViewPanelModel
+    /// The title of the bar, the one of the view without it.
+    var title: String?
     /// Opens the note at the path, on the line of the task when there is one.
     let open: (String, Int?) -> Void
     @Environment(\.themePalette) private var palette
@@ -109,7 +115,7 @@ struct ViewContent: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(palette.background)
-        .navigationTitle(model.title)
+        .navigationTitle(title ?? model.title)
         .flatBar()
         .navigationBarTitleDisplayMode(.inline)
         // A saved view deleted elsewhere stays shown, as on the Mac.

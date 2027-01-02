@@ -38,10 +38,8 @@ struct TabletLayout: View {
     @Binding var column: NavigationSplitViewColumn
     /// A column that lies over the note is on screen.
     @Binding var columnShown: Bool
-    /// The view the column of tasks shows.
-    @Binding var tasksKind: TaskViewKind
-    /// The column of tasks shows the list of habits in place of the view.
-    @Binding var habitsChosen: Bool
+    /// What the column of tasks shows.
+    @Binding var tasksPlace: TasksPlace
     /// The column beside the note is hidden (kept with the window).
     @Binding var columnHidden: Bool
     /// Told to the window, whose menu of the hardware keyboard can hide a column only when it is beside the note.
@@ -194,7 +192,7 @@ struct TabletLayout: View {
                 TabletNotesFooter(session: session, model: model)
             }
         case .tasks:
-            NavigationStack { tasks.clearPageOverGradient() }
+            tasks
         case .journals:
             NavigationStack {
                 JournalsColumn(
@@ -229,29 +227,58 @@ struct TabletLayout: View {
         }
     }
 
+    /// The list of the views; the tasks of a view open over it, inside the column. Everything else opens beside it.
     private var tasks: some View {
-        TasksView(
-            session: session,
-            open: { row in
-                session.openFromList(row.notePath, besideList: isBeside) {
-                    session.open(row.notePath, line: .disk(DiskLine(row.line)))
+        NavigationStack(path: $tasksPlace.path) {
+            TaskViewsList(session: session, selected: selectedInTasks, open: openInTasks)
+                .quickCapture(session: session, newNote: newNotePlace)
+                .clearPageOverGradient()
+                .navigationDestination(for: TasksRoute.self) { route in
+                    if case .view(let kind) = route {
+                        TasksView(
+                            session: session, kind: kind,
+                            open: { row in
+                                session.openFromList(row.notePath, besideList: isBeside) {
+                                    session.open(row.notePath, line: .disk(DiskLine(row.line)))
+                                }
+                                chosen.wrappedValue = .detail
+                            },
+                            openHabit: { openInTasks(.habit($0.path)) },
+                            selectedHabit: habit?.path
+                        )
+                        .id(kind)
+                        .quickCapture(session: session, newNote: newNotePlace)
+                        .clearPageOverGradient()
+                        .flatBack()
+                    }
                 }
-                chosen.wrappedValue = .detail
-            },
-            show: { kind in
-                session.openFixedView(kind)
-                chosen.wrappedValue = .detail
-            },
-            openHabit: {
-                journal = nil
-                habit = HabitShown(path: $0.path)
-                chosen.wrappedValue = .detail
-            },
-            selectedHabit: habit?.path,
-            chosen: $tasksKind,
-            habitsChosen: $habitsChosen
-        )
-        .quickCapture(session: session, newNote: newNotePlace)
+        }
+        .modifier(TasksDayChange(session: session, place: $tasksPlace))
+    }
+
+    /// The row of what is beside the column, otherwise the view opened last in it.
+    private var selectedInTasks: TasksRoute {
+        if let habit { return .habit(habit.path) }
+        if let name = session.openView?.name { return .saved(name) }
+        return NewViewKind.listedTaskViews.first(where: session.isFixedViewActive).map(TasksRoute.fixed)
+            ?? tasksPlace.marked
+    }
+
+    private func openInTasks(_ route: TasksRoute) {
+        switch route {
+        case .view: tasksPlace.path = [route]
+        case .fixed(let kind):
+            session.openFixedView(kind)
+            chosen.wrappedValue = .detail
+        case .saved(let name):
+            session.openSavedView(name)
+            chosen.wrappedValue = .detail
+        case .habit(let path):
+            journal = nil
+            habit = HabitShown(path: path)
+            chosen.wrappedValue = .detail
+        case .note: break
+        }
     }
 
     private var newNotePlace: NewNotePlace {
