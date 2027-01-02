@@ -44,7 +44,11 @@ import ThemeKit
                 DockTileChoice.colorKey: "whale", DockTileChoice.motifKey: "circle", DockTileChoice.modeKey: "dark",
             ])
         #expect(choice.imageName(systemIsDark: false) == "DockIconWhale")
-        for icon in PlayfulIcon.allCases { #expect(DockIconColor(rawValue: icon.rawValue) == nil) }
+        for icon in PlayfulIcon.allCases {
+            let stored = DockTileChoice(style: DockIconStyle(playful: icon)).storedValues
+            #expect(stored[DockTileChoice.colorKey] == icon.rawValue && stored[DockTileChoice.motifKey] == "circle")
+            #expect(DockIconColor(rawValue: icon.rawValue) == nil)
+        }
     }
 
     @Test func oneUnknownValueKeepsTheOthers() {

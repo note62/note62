@@ -16,7 +16,8 @@ import ThemeKit
     @Test func thePlayfulIconsAreAGroupOfTheirOwn() {
         #expect(
             DockIconStyle.playfulOrder.map(\.playful) == [
-                .whale, .octopus, .crow, .ermine, .firefly, .pushpin, .paperclip,
+                .whale, .octopus, .crow, .ermine, .firefly, .pushpin, .paperclip, .fox, .owl, .snail, .chameleon,
+                .panda, .penguin, .bee,
             ])
         #expect(DockIconStyle.gridOrder.allSatisfy { $0.playful == nil })
         let model = AppearanceModel(store: MemoryAppearanceStore())
