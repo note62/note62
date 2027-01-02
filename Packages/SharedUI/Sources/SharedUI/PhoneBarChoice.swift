@@ -6,43 +6,44 @@ public struct PhoneBarChoice: Equatable, Sendable {
     public static let storageKey = "phone.bottomBar"
     /// The most places the bar holds; More, which always ends it, is not one of them.
     public static let limit = 5
+    /// Stored for a bar without places, because an empty text is no choice. An older version does not know it and shows
+    /// the bar of the start.
+    private static let emptyBar = "none"
 
-    /// A row of the list of the settings: the places of the bar, the heading of the others, the others.
+    /// A row of the list of the settings: the places of the bar, More, the heading of the others, the others.
     public enum Row: Hashable, Sendable {
         case place(AppPlace)
-        case menuHeading
+        case more
+        case othersHeading
     }
 
-    /// The chosen places of the bar, also those the vault cannot show now. Notes is always one of them.
+    /// The chosen places of the bar, also those the vault cannot show now. It may be empty: then only More is there.
     public private(set) var bar: [AppPlace]
 
     /// A stored choice of another version of the app: a place this one does not know is left out, a place it does
-    /// not name is not in the bar. Without Notes it gets Notes, without any known place the standard one.
+    /// not name is not in the bar. Without any known place it is the bar of the start.
     public init(stored: String = "") {
         var places: [AppPlace] = []
         for key in stored.split(separator: ",") {
             guard let place = AppPlace(key: String(key)), !places.contains(place) else { continue }
             places.append(place)
         }
-        guard !places.isEmpty else {
-            bar = AppPlace.shown(hasHomePage: true, dailyNotes: true)
-            return
-        }
-        if !places.contains(.notes) {
-            places.insert(.notes, at: min(places.count, Self.limit - 1))
-        } else if let notes = places.firstIndex(of: .notes), notes >= Self.limit {
-            places.remove(at: notes)
-            places.insert(.notes, at: Self.limit - 1)
+        if places.isEmpty, stored != Self.emptyBar {
+            places = AppPlace.shown(hasHomePage: true, dailyNotes: true)
         }
         bar = Array(places.prefix(Self.limit))
     }
 
-    public var stored: String { bar.map(\.key).joined(separator: ",") }
+    public var stored: String { bar.isEmpty ? Self.emptyBar : bar.map(\.key).joined(separator: ",") }
 
-    /// All the other places, in the order of the app.
-    public var menu: [AppPlace] { AppPlace.allCases.filter { !bar.contains($0) } }
+    /// All the other places: those that More lists in its order, then those of the strip of Notes in the order of the
+    /// strip.
+    public var others: [AppPlace] {
+        (AppPlace.allCases.filter { NotesSection(place: $0) == nil } + NotesSection.allCases.compactMap(\.place))
+            .filter { !bar.contains($0) }
+    }
 
-    public var rows: [Row] { bar.map(Row.place) + [.menuHeading] + menu.map(Row.place) }
+    public var rows: [Row] { bar.map(Row.place) + [.more, .othersHeading] + others.map(Row.place) }
 
     /// The bar on screen: Home only with a home page, Today only with daily notes on.
     public func bar(hasHomePage: Bool, dailyNotes: Bool) -> [AppPlace] {
@@ -54,30 +55,31 @@ public struct PhoneBarChoice: Equatable, Sendable {
         AppPlace.more(bar: bar, hasHomePage: hasHomePage, dailyNotes: dailyNotes)
     }
 
-    /// A row dragged from `source` to before the row at `destination` (as `onMove` of a list says it). Returns
-    /// `false`, and changes nothing, when Notes would leave the bar or the bar would hold too many places. The menu
-    /// keeps its own order.
+    /// A row dragged from `source` to before the row at `destination` (as `onMove` of a list says it). What is above the
+    /// heading is in the bar, also below More, which stays the last one. Returns `false`, and changes nothing, when the
+    /// bar would hold too many places. The others keep their own order.
     @discardableResult
     public mutating func moveRow(from source: Int, to destination: Int) -> Bool {
         var rows = rows
-        guard rows.indices.contains(source), (0...rows.count).contains(destination), rows[source] != .menuHeading
+        guard rows.indices.contains(source), (0...rows.count).contains(destination), case .place = rows[source]
         else { return false }
         let row = rows.remove(at: source)
         rows.insert(row, at: destination > source ? destination - 1 : destination)
-        let places = rows.prefix { $0 != .menuHeading }.compactMap { row -> AppPlace? in
+        let places = rows.prefix { $0 != .othersHeading }.compactMap { row -> AppPlace? in
             if case .place(let place) = row { place } else { nil }
         }
-        guard places.contains(.notes), places.count <= Self.limit, places != bar else { return false }
+        guard places.count <= Self.limit, places != bar else { return false }
         bar = places
         return true
     }
 
-    /// One step up or down in the list of the settings (the actions of VoiceOver). A step over the heading of the
-    /// menu takes the place out of the bar or into it.
+    /// One step up or down in the list of the settings (the actions of VoiceOver). A step over More and the heading of
+    /// the others takes the place out of the bar or into it.
     @discardableResult
     public mutating func move(_ place: AppPlace, up: Bool) -> Bool {
         guard let index = rows.firstIndex(of: .place(place)) else { return false }
-        return moveRow(from: index, to: up ? index - 1 : index + 2)
+        if up { return moveRow(from: index, to: index - 1) }
+        return moveRow(from: index, to: place == bar.last ? index + 3 : index + 2)
     }
 
     /// Puts a place at the end of the bar, or takes it out of the bar.
@@ -87,7 +89,7 @@ public struct PhoneBarChoice: Equatable, Sendable {
             guard !bar.contains(place), bar.count < Self.limit else { return false }
             bar.append(place)
         } else {
-            guard bar.contains(place), place != .notes else { return false }
+            guard bar.contains(place) else { return false }
             bar.removeAll { $0 == place }
         }
         return true
