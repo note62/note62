@@ -23,7 +23,7 @@ Each style has an app icon set (AppIcon...) and a small image for its card in Se
 image of the default icon (AppIcon.appiconset/icon-1024.png) is kept as it is. The names must match
 DockIconStyle.appIconSetName and iconPreviewName in SharedUI.
 
-The playful icons (#1715) are pictures, not a color and a motif. The sources are in Brand/playful-icons (1024 px, sRGB,
+The playful icons (#1715, #1721) are pictures, not a color and a motif. The sources are in Brand/playful-icons (1024 px, sRGB,
 square, opaque). From each the script makes the image for the Dock (the picture is a layer over the whole tile of
 AppIcon.icon, so the margin and the corners are the ones of the other variants), the app icon set of iOS and the small
 image for its card. The set has every size iOS shows instead of one image of 1024 px: Xcode stores that one twice (for
@@ -312,7 +312,8 @@ def render_ios(work, color, motif):
 
 
 # The names of PlayfulIcon in SharedUI, with a capital.
-PLAYFUL = ["Whale", "Octopus", "Crow", "Ermine", "Firefly", "Pushpin", "Paperclip"]
+PLAYFUL = ["Whale", "Octopus", "Crow", "Ermine", "Firefly", "Pushpin", "Paperclip",
+           "Fox", "Owl", "Snail", "Chameleon", "Panda", "Penguin", "Bee"]
 
 # The sizes of an app icon set of iOS with "All Sizes" in Xcode, in points, and their scales.
 IOS_SIZES = [(20, (2, 3)), (29, (2, 3)), (38, (2, 3)), (40, (2, 3)), (60, (2, 3)), (64, (2, 3)), (68, (2,)),

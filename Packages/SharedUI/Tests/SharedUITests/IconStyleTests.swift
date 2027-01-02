@@ -66,7 +66,8 @@ import Testing
         #expect(
             DockIconStyle.playfulOrder.map { $0.imageName(for: .light) } == [
                 "DockIconWhale", "DockIconOctopus", "DockIconCrow", "DockIconErmine", "DockIconFirefly",
-                "DockIconPushpin", "DockIconPaperclip",
+                "DockIconPushpin", "DockIconPaperclip", "DockIconFox", "DockIconOwl", "DockIconSnail",
+                "DockIconChameleon", "DockIconPanda", "DockIconPenguin", "DockIconBee",
             ])
         for style in DockIconStyle.playfulOrder {
             #expect(style.imageName(for: .dark) == style.imageName(for: .light))
@@ -102,11 +103,11 @@ import Testing
         #expect(try JSONDecoder().decode(DockIconStyle.self, from: Data(unknown.utf8)) == DockIconStyle())
     }
 
-    /// 7 colors x 3 motifs, the color that follows the mode in both appearances, and 7 playful icons: 31 images, all
+    /// 7 colors x 3 motifs, the color that follows the mode in both appearances, and 14 playful icons: 38 images, all
     /// in the catalog.
     @Test func everyImageIsInTheAssetCatalog() {
         let names = DockIconStyle.allImageNames
-        #expect(names.count == 31)
+        #expect(names.count == 38)
         let catalog = Self.root.appendingPathComponent("Apps/Note62-macOS/Assets.xcassets")
         for name in names {
             let folder = catalog.appendingPathComponent("\(name).imageset")

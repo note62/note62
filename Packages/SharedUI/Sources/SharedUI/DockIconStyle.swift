@@ -32,7 +32,7 @@ public enum DockIconColor: String, Sendable, Codable, CaseIterable, Identifiable
     public var id: String { rawValue }
 }
 
-/// The playful icons (#1715), in the order of the settings: whole pictures without a color and a motif, the same in
+/// The playful icons (#1715, #1721), in the order of the settings: whole pictures without a color and a motif, the same in
 /// both appearances. No name may be the name of a color, `DockTileChoice` stores both under one key.
 public enum PlayfulIcon: String, Sendable, Codable, CaseIterable, Identifiable {
     case whale
@@ -42,6 +42,13 @@ public enum PlayfulIcon: String, Sendable, Codable, CaseIterable, Identifiable {
     case firefly
     case pushpin
     case paperclip
+    case fox
+    case owl
+    case snail
+    case chameleon
+    case panda
+    case penguin
+    case bee
 
     public var id: String { rawValue }
 
