@@ -163,7 +163,7 @@ struct MainWindowView: View {
         }
         .focusedSceneValue(\.sidebarVisible, dockedBinding)
         .sidebarRequests(session, revealAction)
-        .onChange(of: contentKey) {
+        .onChange(of: session.sidebarContentKey) {
             if ribbonOpensToday { ribbonOpensToday = false } else { changeSidebar { $0.contentChanged() } }
             followContent(afterClick: false)
             // A file from outside the vault shows the tree of notes, a hidden panel opens its layer (#820).
@@ -196,6 +196,7 @@ struct MainWindowView: View {
         .environment(\.newItemBinding, $newItem)
         .trashBrowser(of: session)
         .itemManagement(session, model: trashing, refactor: $refactor, lockFlow: $lockFlow, newItem: $newItem)
+        .environment(\.panelActivity, activity)
         .lockLifecycle(session: session)
         // Again over everything: the panels laid over the window (search, palette), the undo bar and the sheets
         // are outside the first one and would fall back to the light colors (docs/09).

@@ -312,6 +312,7 @@ struct TrashUndoBar: View {
     let session: VaultSession
     let undo: () -> Void
     @Environment(\.chrome) private var chrome
+    @Environment(\.panelActivity) private var activity
 
     var body: some View {
         if let trashed = session.lastTrashed, session.showsTrashBar {
@@ -334,6 +335,7 @@ struct TrashUndoBar: View {
                 .accessibilityLabel("Dismiss")
                 .holdsUndoBarUnderVoiceOver(session, part: 2)
             }
+            .marksTrashNotice(for: activity, margin: 8)
             .undoToast()
             .holdsUndoBarUnderPointer(session)
             .transition(.move(edge: .bottom).combined(with: .opacity))

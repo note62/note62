@@ -27,10 +27,9 @@ extension SidebarSection {
 extension SidebarFollow {
     /// The area the panel moves to for what the middle column shows now; `nil` keeps the panel as it is.
     @MainActor func target(in session: VaultSession, current: SidebarArea?, afterClick: Bool) -> SidebarArea? {
-        let content = session.activeContent
-        return afterClick
-            ? areaAfterContentClick(content, current: current)
-            : areaAfterContentChange(content, current: current, at: Date())
+        afterClick
+            ? areaAfterContentClick(session.activeContent, current: current)
+            : areaAfterContentChange(in: session, current: current, at: Date())
     }
 }
 
@@ -43,6 +42,8 @@ final class PanelActivityMonitor {
     fileprivate weak var panel: NSView?
     fileprivate weak var content: NSView?
     fileprivate weak var tabBar: NSView?
+    /// The notice of the trash with Undo, while it is shown: it lies over the content and is no part of it (#1754).
+    fileprivate weak var trashNotice: NSView?
     private var token: Any?
 
     /// `overlayActive` tells that the search or the palette covers the window: its clicks are not content clicks.
@@ -69,7 +70,9 @@ final class PanelActivityMonitor {
                 }
                 let hit = PanelHit.classify(
                     event.locationInWindow, panel: panelFrame, content: Self.frame(of: content),
-                    excluded: self.tabBar.map { [Self.frame(of: $0)] } ?? [], overlayActive: overlayActive())
+                    excluded: [self.tabBar, self.trashNotice].compactMap { $0 }.filter { $0.window === window }
+                        .map(Self.frame(of:)),
+                    overlayActive: overlayActive())
                 switch hit {
                 case .panel: panelUsed()
                 case .content: contentClicked()
@@ -88,9 +91,14 @@ final class PanelActivityMonitor {
     private static func frame(of view: NSView) -> CGRect { view.convert(view.bounds, to: nil) }
 }
 
+extension EnvironmentValues {
+    /// The monitor of the window, for what lies over its content (the notice of the trash).
+    @Entry var panelActivity: PanelActivityMonitor?
+}
+
 /// A view without picture that tells the monitor where the panel or the content is.
 private struct ActivityAnchor: NSViewRepresentable {
-    enum Role { case panel, content, tabBar }
+    enum Role { case panel, content, tabBar, trashNotice }
 
     let monitor: PanelActivityMonitor
     let role: Role
@@ -108,6 +116,7 @@ private struct ActivityAnchor: NSViewRepresentable {
         case .panel: monitor.panel = view
         case .content: monitor.content = view
         case .tabBar: monitor.tabBar = view
+        case .trashNotice: monitor.trashNotice = view
         }
     }
 }
@@ -128,6 +137,14 @@ extension View {
     /// Marks the bar of the tabs: a click there activates a tab, and the content is followed after that.
     func marksTabBar(for monitor: PanelActivityMonitor) -> some View {
         background { ActivityAnchor(monitor: monitor, role: .tabBar) }
+    }
+
+    /// Marks the notice of the trash: a click on its Undo is no click into the content under it. `margin` is how far
+    /// the card reaches around the view.
+    func marksTrashNotice(for monitor: PanelActivityMonitor?, margin: CGFloat) -> some View {
+        background {
+            if let monitor { ActivityAnchor(monitor: monitor, role: .trashNotice).padding(-margin) }
+        }
     }
 }
 
