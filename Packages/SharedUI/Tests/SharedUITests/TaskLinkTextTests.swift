@@ -79,6 +79,11 @@ import Testing
         #expect(areas == [TaskLinkArea(index: 1, rect: CGRect(x: 92, y: -7, width: 36, height: 34))])
     }
 
+    @Test func forThePointerOnlyTheLettersOpenTheLink() {
+        let letters = [TaskLinkArea(index: 1, rect: CGRect(x: 100, y: 0, width: 20, height: 20))]
+        #expect(TaskLinkArea.areas(around: letters, reach: .zero) == letters)
+    }
+
     @Test func twoLinksNeverShareAPlace() throws {
         let areas = TaskLinkArea.areas(around: [
             TaskLinkArea(index: 0, rect: CGRect(x: 0, y: 0, width: 40, height: 20)),

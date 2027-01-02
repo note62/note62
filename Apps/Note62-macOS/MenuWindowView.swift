@@ -46,12 +46,22 @@ struct MenuWindowActions {
     var openNoteInApp: () -> Void
     /// Shows the note a new task went to.
     var openTaskNote: (String, VaultSession) -> Void
-    /// Shows a task of the list in its note.
-    var openTask: (TaskViewRow, VaultSession) -> Void
+    /// Shows a task in its note, or what a link in its text points to.
+    var openTask: (TaskViewRow, EditorLink?, VaultSession) -> Void
     var showTodayTasks: (VaultSession) -> Void
     /// Shows a list of notes in the sidebar of the app.
     var showList: (MenuWindow.ListSection, VaultSession) -> Void
     var close: () -> Void
+
+    /// Opens what the link `part` of the text of `row` points to. The window would stay over it, so it closes.
+    func openLink(_ part: TaskTextPart, of row: TaskViewRow, in session: VaultSession) {
+        if let url = part.url {
+            close()
+            NSWorkspace.shared.open(url)
+        } else if let link = part.link {
+            openTask(row, link, session)
+        }
+    }
 }
 
 /// The window under the icon in the menu bar: the header, the note, the tasks and the favorite and recent notes (docs/09,
@@ -97,10 +107,12 @@ struct MenuWindowView: View {
             MenuWindowHeader(session: state.session, actions: actions)
             // The results of a search stand in place of what is in here.
             MenuWindowSearchArea(
-                state: state, desk: desk, open: actions.openFile, close: actions.close
-            ) {
-                noteAndTasks
-            }
+                state: state, desk: desk, open: actions.openFile,
+                openLink: { part, row in
+                    if let session = state.session { actions.openLink(part, of: row, in: session) }
+                },
+                close: actions.close,
+                content: { noteAndTasks })
             if let session = state.session {
                 MenuWindowFiles(session: session, state: state, actions: actions)
                     .id(session.vault.id)

@@ -86,8 +86,9 @@ struct MenuWindowTasks: View {
                 VStack(spacing: 0) {
                     ForEach(rows) { row in
                         MenuWindowTaskRow(
-                            row: row, isHighlighted: added?.matches(row) == true,
-                            toggle: { tasks.toggle(row) }, open: { actions.openTask(row, session) }
+                            row: row, parts: session.textParts(of: row), isHighlighted: added?.matches(row) == true,
+                            toggle: { tasks.toggle(row) }, open: { actions.openTask(row, nil, session) },
+                            openLink: { actions.openLink($0, of: row, in: session) }
                         )
                         .frame(height: Self.rowHeight)
                     }
@@ -100,6 +101,20 @@ struct MenuWindowTasks: View {
     }
 }
 
+extension View {
+    /// The links of `TaskLinkText` in the button of a row: a click on one opens it, a click beside it is for the
+    /// button. VoiceOver has them as actions of the button.
+    func menuWindowTaskLinks(_ parts: [TaskTextPart], open: @escaping (TaskTextPart) -> Void) -> some View {
+        accessibilityActions {
+            ForEach(parts.linkIndices, id: \.self) { index in
+                Button("Open \(parts[index].text)") { open(parts[index]) }
+            }
+        }
+        .taskLinkButtons(lettersOnly: true) { index in if parts.indices.contains(index) { open(parts[index]) } }
+        .help(Text(verbatim: parts.spokenText))
+    }
+}
+
 /// The task just written: the note and the text of its line.
 private struct AddedTask: Equatable {
     var path: String
@@ -108,12 +123,14 @@ private struct AddedTask: Equatable {
     func matches(_ row: TaskViewRow) -> Bool { row.notePath == path && row.task.source.contains(line) }
 }
 
-/// A square check box, the text (a click opens the note) and when the task is due.
+/// A square check box, the text (a click opens the note, or the link it is on) and when the task is due.
 private struct MenuWindowTaskRow: View {
     let row: TaskViewRow
+    let parts: [TaskTextPart]
     let isHighlighted: Bool
     let toggle: () -> Void
     let open: () -> Void
+    let openLink: (TaskTextPart) -> Void
     @Environment(\.chrome) private var chrome
 
     private var isDone: Bool { row.task.state == .done }
@@ -122,7 +139,7 @@ private struct MenuWindowTaskRow: View {
         HStack(spacing: 10) {
             TaskCircle(state: row.task.state, label: stateLabel, action: toggle)
             Button(action: open) {
-                Text(verbatim: row.task.text)
+                TaskLinkText(parts, linkColor: chrome.accentText, underlined: false)
                     .strikethrough(isDone)
                     .chromeFont(13)
                     .foregroundStyle(isDone ? chrome.muted : chrome.text)
@@ -131,7 +148,7 @@ private struct MenuWindowTaskRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(Text(verbatim: row.task.text))
+            .menuWindowTaskLinks(parts, open: openLink)
             if let due {
                 let chip = row.isOverdue ? chrome.overdueChip : nil
                 Text(verbatim: due).chromeFont(12)

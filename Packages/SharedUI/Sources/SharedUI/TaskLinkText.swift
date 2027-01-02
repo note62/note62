@@ -5,17 +5,19 @@ private struct TaskLinkMark: TextAttribute {
     let index: Int
 }
 
-/// The text of a task with its links shown by their labels, in the accent color and underlined (docs/09).
+/// The text of a task with its links shown by their labels, in the accent color and, on the phone, underlined (docs/09).
 ///
 /// The links are not links of SwiftUI: inside the button of a row those get no taps, and their long press shows a
 /// preview instead of the menu of the row. `taskLinkButtons` puts the buttons over them.
 public struct TaskLinkText: View {
     private let parts: [TaskTextPart]
     private let linkColor: Color
+    private let underlined: Bool
 
-    public init(_ parts: [TaskTextPart], linkColor: Color) {
+    public init(_ parts: [TaskTextPart], linkColor: Color, underlined: Bool = true) {
         self.parts = parts
         self.linkColor = linkColor
+        self.underlined = underlined
     }
 
     public var body: some View {
@@ -25,7 +27,8 @@ public struct TaskLinkText: View {
             let piece = Text(verbatim: part.text)
             line.appendInterpolation(
                 part.isLink
-                    ? piece.foregroundStyle(linkColor).underline().customAttribute(TaskLinkMark(index: index)) : piece)
+                    ? piece.foregroundStyle(linkColor).underline(underlined)
+                        .customAttribute(TaskLinkMark(index: index)) : piece)
         }
         return Text(LocalizedStringKey(stringInterpolation: line))
     }
@@ -42,7 +45,7 @@ struct TaskLinkArea: Equatable {
 
     /// `letters` (one for every line a link is on) made larger by `reach`, but never over another link: the room
     /// between two links is split in the middle.
-    static func areas(around letters: [TaskLinkArea]) -> [TaskLinkArea] {
+    static func areas(around letters: [TaskLinkArea], reach: CGSize = reach) -> [TaskLinkArea] {
         letters.enumerated().map { position, own in
             let rect = own.rect
             var (left, right) = (rect.minX - reach.width, rect.maxX + reach.width)
@@ -89,11 +92,15 @@ struct TaskLinkArea: Equatable {
 
 extension View {
     /// Buttons over the links of every `TaskLinkText` in the view; a tap anywhere else goes to the view. VoiceOver
-    /// does not see them: the row offers the links as its actions.
-    public func taskLinkButtons(open: @escaping (_ part: Int) -> Void) -> some View {
+    /// does not see them: the row offers the links as its actions. For a finger the buttons reach around the letters;
+    /// `lettersOnly` is for the pointer.
+    public func taskLinkButtons(
+        lettersOnly: Bool = false, open: @escaping (_ part: Int) -> Void
+    ) -> some View {
         overlayPreferenceValue(Text.LayoutKey.self) { texts in
             GeometryReader { proxy in
-                let areas = TaskLinkArea.areas(around: TaskLinkArea.letters(in: texts, proxy))
+                let areas = TaskLinkArea.areas(
+                    around: TaskLinkArea.letters(in: texts, proxy), reach: lettersOnly ? .zero : TaskLinkArea.reach)
                 ForEach(areas.indices, id: \.self) { position in
                     let area = areas[position]
                     Button {
@@ -102,6 +109,11 @@ extension View {
                         Color.clear.contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    #if os(macOS)
+                    // Nothing to see, so no stop for the Tab key either.
+                    .focusable(false)
+                    .pointerStyle(.link)
+                    #endif
                     .frame(width: area.rect.width, height: area.rect.height)
                     .offset(x: area.rect.minX, y: area.rect.minY)
                 }
