@@ -18,4 +18,15 @@ import Testing
         let raw = text.components(separatedBy: "\n").filter { $0.contains("task.text") }
         #expect(raw.isEmpty, "task.text is Markdown: \(raw)")
     }
+
+    /// The same in the window under the icon in the menu bar: under Today and in the results of its search (#1743).
+    @Test(arguments: ["MenuWindowTasks", "MenuWindowSearch"])
+    func theMenuWindowNeverUsesTheMarkdownOfTheText(file: String) throws {
+        let url = ControlRulesSourceTests.repositoryRoot.appendingPathComponent("Apps/Note62-macOS/\(file).swift")
+        let text = try String(contentsOf: url, encoding: .utf8)
+        #expect(text.contains(".textParts(of: row)") && text.contains("TaskLinkText(parts"))
+        #expect(text.contains(".menuWindowTaskLinks(parts"), "a click on a label opens the link")
+        let raw = text.components(separatedBy: "\n").filter { $0.contains("task.text") }
+        #expect(raw.isEmpty, "task.text is Markdown: \(raw)")
+    }
 }

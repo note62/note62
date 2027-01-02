@@ -223,6 +223,32 @@ extension TempFolder {
         #expect(model.isLoaded)
     }
 
+    /// The rows under Today and the found ones show the labels of links, and a label opens what it points to (#1743).
+    @Test func theLinksOfARowAreTheirLabelsAndOpen() async throws {
+        let folder = try TempFolder()
+        let text = "Pay the bill – [mail](https://mail.example.com/u/0/42) by [[Garden plan|the plan]] or [[Nobody]]"
+        try folder.write("Home/Tasks.md", "- [ ] \(text) @\(try Self.day(0))\n")
+        try folder.write("Garden plan.md", "# Garden plan\n")
+        let session = try await makeIndexedSession(folder)
+        defer { session.stop() }
+        let tasks = MenuWindowTasksModel(session: session)
+        await tasks.reload()
+        let row = try #require(tasks.list.rows.first)
+        let parts = session.textParts(of: row)
+        #expect(parts.spokenText == "Pay the bill – mail by the plan or Nobody")
+        #expect(parts.linkIndices.map { parts[$0].text } == ["mail", "the plan"])
+
+        let search = MenuWindowSearchModel(session: session, debounce: .zero)
+        search.query = "bill"
+        await search.settle()
+        #expect(search.textParts(of: try #require(search.tasks.first)) == parts)
+
+        session.openTask(row, link: try #require(parts.compactMap(\.link).first))
+        #expect(session.openNotePath == "Garden plan.md")
+        session.openTask(row)
+        #expect(session.openNotePath == "Home/Tasks.md")
+    }
+
     @Test func atMostFiveRowsAndTheCountOfAll() async throws {
         let folder = try TempFolder()
         let today = try Self.day(0)

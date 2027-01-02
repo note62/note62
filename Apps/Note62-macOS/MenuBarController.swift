@@ -220,9 +220,9 @@ final class MenuBarController: NSObject {
             },
             openNoteInApp: { [weak self] in self?.openCaptureInApp() },
             openTaskNote: { [weak self] path, session in self?.openInDeskVault(path, in: session) },
-            openTask: { [weak self] row, session in
+            openTask: { [weak self] row, link, session in
                 self?.closeDesk()
-                self?.inWindow(of: session) { $0.open(row.notePath, line: .disk(DiskLine(row.line))) }
+                self?.inWindow(of: session) { $0.openTask(row, link: link) }
             },
             showTodayTasks: { [weak self] session in
                 self?.closeDesk()

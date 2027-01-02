@@ -15,6 +15,8 @@ struct MenuWindowSearchArea<Content: View>: View {
     let desk: CaptureDeskModel
     /// Opens the note at this path in the main window.
     let open: (String) -> Void
+    /// Opens a link in the text of a task.
+    let openLink: (TaskTextPart, TaskViewRow) -> Void
     let close: () -> Void
     @ViewBuilder let content: Content
     @Environment(\.chrome) private var chrome
@@ -38,7 +40,7 @@ struct MenuWindowSearchArea<Content: View>: View {
                 .accessibilityHidden(isSearching)
             if let search, isSearching {
                 ThinDivider(color: chrome.menuWindowDivider)
-                MenuWindowResults(model: search, open: open)
+                MenuWindowResults(model: search, open: open, openLink: openLink)
                     // The keyboard may be on a result; Esc empties the search from there too.
                     .onExitCommand { if !search.clear() { close() } }
             }
@@ -82,6 +84,7 @@ struct MenuWindowSearchArea<Content: View>: View {
 private struct MenuWindowResults: View {
     let model: MenuWindowSearchModel
     let open: (String) -> Void
+    let openLink: (TaskTextPart, TaskViewRow) -> Void
     @State private var contentHeight: CGFloat = 0
     @Environment(\.chrome) private var chrome
 
@@ -151,6 +154,7 @@ private struct MenuWindowResults: View {
 
     private func taskRow(_ row: TaskViewRow) -> some View {
         let hit = MenuWindowHit.task(row)
+        let parts = model.textParts(of: row)
         return HStack(spacing: 8) {
             TaskCircle(state: row.task.state, label: row.task.state == .inProgress ? "Task in progress" : "Task open") {
                 model.toggle(row)
@@ -159,7 +163,8 @@ private struct MenuWindowResults: View {
                 open(row.notePath)
             } label: {
                 HStack(spacing: 8) {
-                    Text(verbatim: row.task.text).chromeFont(13).foregroundStyle(chrome.text).lineLimit(1)
+                    TaskLinkText(parts, linkColor: chrome.accentText, underlined: false)
+                        .chromeFont(13).foregroundStyle(chrome.text).lineLimit(1)
                     Spacer(minLength: 8)
                     Text(verbatim: row.noteName).chromeFont(11.5).foregroundStyle(chrome.muted).lineLimit(1)
                 }
@@ -167,7 +172,7 @@ private struct MenuWindowResults: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(Text(verbatim: row.task.text))
+            .menuWindowTaskLinks(parts) { openLink($0, row) }
         }
         .modifier(MenuWindowSelection(isSelected: model.selected == hit))
         .id(hit.id)

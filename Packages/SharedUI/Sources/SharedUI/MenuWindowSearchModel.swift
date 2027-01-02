@@ -135,6 +135,9 @@ public final class MenuWindowSearchModel {
         session.open(row.notePath, line: .disk(DiskLine(row.line)))
     }
 
+    /// The text of a found task with its links shown by their labels.
+    public func textParts(of row: TaskViewRow) -> [TaskTextPart] { session.textParts(of: row) }
+
     private func refreshTasks() {
         task?.cancel()
         let parsed = SearchQuery(query)

@@ -470,7 +470,7 @@ public final class TaskViewModel {
     public func setText(_ text: String, of row: TaskViewRow) { apply(.setText(text), to: row) }
 
     /// Opens the note with the caret on the line of the task.
-    public func open(_ row: TaskViewRow) { session.open(row.notePath, line: .disk(DiskLine(row.line))) }
+    public func open(_ row: TaskViewRow) { session.openTask(row) }
 
     /// Writes the change; returns whether the note was changed.
     @discardableResult
@@ -516,15 +516,32 @@ public final class TaskViewModel {
     }
 }
 
+extension VaultSession {
+    /// The text of the task of `row` with its links shown by their labels; a link that points nowhere is its label.
+    public func textParts(of row: TaskViewRow) -> [TaskTextPart] {
+        TaskTextParts.parts(of: row.task.text) { resolve($0, from: row.notePath) != nil }
+    }
+
+    /// Opens the note of `row` at the line of the task, or what `link` in its text points to, as a ⌘-click in the note
+    /// would.
+    public func openTask(_ row: TaskViewRow, link: EditorLink? = nil) {
+        if let link {
+            _ = openLink(link, from: row.notePath, inNewTab: false)
+        } else {
+            open(row.notePath, line: .disk(DiskLine(row.line)))
+        }
+    }
+}
+
 extension TaskViewModel {
     /// The text of the task of `row` with its links shown by their labels; a link that points nowhere is its label.
     public func textParts(of row: TaskViewRow) -> [TaskTextPart] {
-        TaskTextParts.parts(of: row.task.text) { session.resolve($0, from: row.notePath) != nil }
+        session.textParts(of: row)
     }
 
     /// Opens what a link in the text of the task of `row` points to, as a ⌘-click in the note would.
     public func openLink(_ link: EditorLink, of row: TaskViewRow) {
-        _ = session.openLink(link, from: row.notePath, inNewTab: false)
+        session.openTask(row, link: link)
     }
 
     /// The same from a list of the phone or the tablet (`openFromList`). `true` when a note is open now, which the
