@@ -81,6 +81,23 @@ import VaultKit
         #expect(!shown(.settings, true, .notes))
     }
 
+    /// Tasks in the rail shows Today from every other state of its column (#1330); only while Today is there the tap
+    /// hides a column over the note again.
+    @Test func aTapOnTasksShowsTodayFromEveryOtherState() {
+        let isShown = { (place: TasksPlace) in
+            TabletColumnArrangement.isShown(afterChoosing: .tasks, shown: true, section: .tasks, tasks: place)
+        }
+        #expect(!isShown(TasksPlace()))
+        let others = TaskViewKind.listed.dropFirst().map(TasksRoute.view) + [.habit("Habits/Reading.md")]
+        for path in others.map({ [$0] }) + [[]] {
+            var place = TasksPlace()
+            place.path = path
+            #expect(isShown(place), "\(path)")
+            place.showToday()
+            #expect(place.path == [.view(.today)] && !isShown(place))
+        }
+    }
+
     @Test func aResizedWindowKeepsTheNoteOrThePlace() {
         #expect(TabletResize.place(for: .tasks, showsNote: true) == .notes)
         #expect(TabletResize.place(for: .tasks, showsNote: false) == .tasks)

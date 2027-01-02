@@ -40,7 +40,7 @@ import ThemeKit
     /// names the palette of a dialog, which starts from the page; a row is never lifted or given a menu by hand.
     private static let columnFiles = [
         "TabletColumns", "TabletRail", "NotesTree", "NoteRow", "NoteMoves", "FavoritesSection", "TaskRowView",
-        "TasksView", "TagsColumn", "SearchResultsList", "SavedViewsSection",
+        "TasksView", "TaskViewsList", "TagsColumn", "SearchResultsList", "SavedViewsSection",
     ]
 
     private func source(_ path: String) throws -> [String] {

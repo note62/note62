@@ -323,7 +323,7 @@ extension PhoneTabs {
     }
 }
 
-/// Tasks: the views of the Mac; a tap on a task opens its note on the line of the task.
+/// Tasks: the list of the views of the Mac, the tasks of one over it, and the note of a task over those.
 struct PhoneTasksTab: View {
     let session: VaultSession
     let host: PreviewHost
@@ -332,85 +332,100 @@ struct PhoneTasksTab: View {
     @Binding var memory: NoteTabMemory<AppPlace>
     let newNote: NewNotePlace
     let returned: Int
-    @State private var path: [PhoneTasksRoute] = []
-    /// The board and the calendar of tasks, kept so that they come back as they were left.
-    @State private var views: [NewViewKind: ViewPanelModel] = [:]
+    @State private var place = TasksPlace()
+    /// The board, the calendar and the saved views, kept so that they come back as they were left.
+    @State private var views: [TasksRoute: ViewPanelModel] = [:]
     @State private var missing = false
+    @State private var unreadable = false
 
     var body: some View {
-        NavigationStack(path: $path) {
-            TasksView(
-                session: session,
-                open: { row in openNote(row.notePath, line: row.line, under: []) },
-                show: { kind in
-                    views[kind] = views[kind] ?? session.detachedViewModel(kind)
-                    path = [.view(kind)]
-                },
-                openHabit: { path = [.habit($0.path)] },
-                viewButtons: .topBarTrailing
-            )
-            .environment(\.taskLinkOpenedNote) {
-                path = [.note]
-                memory.record(session.openNotePath, for: .tasks)
-            }
-            .placeMenuButton()
-            .quickCapture(session: session, newNote: newNote, place: .tasks)
-            .navigationDestination(for: PhoneTasksRoute.self) { route in
-                Group {
-                    switch route {
-                    case .view(let kind):
-                        if let model = views[kind] {
-                            DetachedViewScreen(session: session, model: model) { notePath, line in
-                                openNote(notePath, line: line, under: [.view(kind)])
-                            }
-                        }
-                    case .note:
-                        PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
-                    case .habit(let habit):
-                        HabitDetailView(session: session, path: habit) { notePath in
-                            openNote(notePath, line: nil, under: [.habit(habit)])
-                        }
-                        .id(habit)
-                        .navigationTitle("Habit")
-                        .navigationBarTitleDisplayMode(.inline)
-                        .flatBar()
-                    }
+        NavigationStack(path: $place.path) {
+            TaskViewsList(session: session, selected: place.marked, open: open)
+                .placeMenuButton()
+                .quickCapture(session: session, newNote: newNote, place: .tasks)
+                .navigationDestination(for: TasksRoute.self) { route in
+                    destination(route).flatBack()
                 }
-                .flatBack()
-            }
         }
-        .onChange(of: returned) { path = [] }
-        .onChange(of: path.last) { if path.last != .note { memory.record(nil, for: .tasks) } }
+        .modifier(TasksDayChange(session: session, place: $place))
+        .onChange(of: returned) { place.showList() }
+        .onChange(of: place.path.last) { if place.path.last != .note { memory.record(nil, for: .tasks) } }
         .onChange(of: isActive) {
-            if isActive, memory.path(for: .tasks) != nil, path.last != .note { path.append(.note) }
+            if isActive, memory.path(for: .tasks) != nil, place.path.last != .note { place.path.append(.note) }
         }
         // The note of the place is gone: back to where it was opened from.
         .onChange(of: memory.path(for: .tasks)) {
-            if memory.path(for: .tasks) == nil, path.last == .note { path.removeLast() }
+            if memory.path(for: .tasks) == nil, place.path.last == .note { place.path.removeLast() }
         }
         .alert("The note no longer exists.", isPresented: $missing) { Button("OK", role: .cancel) {} }
+        .alert("This view cannot be read by this version of Note62.", isPresented: $unreadable) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    @ViewBuilder private func destination(_ route: TasksRoute) -> some View {
+        switch route {
+        case .view(let kind):
+            TasksView(
+                session: session, kind: kind,
+                open: { openNote($0.notePath, line: $0.line, under: [route]) },
+                openHabit: { open(.habit($0.path)) }
+            )
+            .environment(\.taskLinkOpenedNote) {
+                place.path = [route, .note]
+                memory.record(session.openNotePath, for: .tasks)
+            }
+            .id(kind)
+            .quickCapture(session: session, newNote: newNote, place: .tasks)
+        case .fixed(let kind): view(route, title: TaskViewTitle.string(kind))
+        case .saved(let name): view(route, title: name)
+        case .habit(let habit):
+            HabitDetailView(session: session, path: habit) { openNote($0, line: nil, under: [route]) }
+                .id(habit)
+                .navigationTitle("Habit")
+                .navigationBarTitleDisplayMode(.inline)
+                .flatBar()
+        case .note:
+            PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
+        }
+    }
+
+    @ViewBuilder private func view(_ route: TasksRoute, title: String) -> some View {
+        if let model = views[route] {
+            DetachedViewScreen(session: session, model: model, title: title) { openNote($0, line: $1, under: [route]) }
+                .id(model.id)
+                .quickCapture(session: session, newNote: newNote, place: .tasks)
+        }
+    }
+
+    private func open(_ route: TasksRoute) {
+        switch route {
+        case .fixed(let kind):
+            views[route] = views[route] ?? session.detachedViewModel(kind)
+        case .saved(let name):
+            // A view that was deleted and saved again is another one.
+            if views[route]?.name == nil { views[route] = session.detachedViewModel(saved: name) }
+            guard views[route] != nil else {
+                unreadable = true
+                return
+            }
+        case .view, .habit, .note: break
+        }
+        place.path = [route]
     }
 
     /// Pushes the note on top of `below`; one note at a time, so a second tap does not push a second editor.
-    private func openNote(_ notePath: String, line: Int?, under below: [PhoneTasksRoute]) {
+    private func openNote(_ notePath: String, line: Int?, under below: [TasksRoute]) {
         session.openFromList(notePath, besideList: false) {
             session.open(notePath, line: line.map { .disk(DiskLine($0)) })
         }
         if opened(notePath, in: session) {
-            path = below + [.note]
+            place.path = below + [.note]
             memory.record(session.openNotePath, for: .tasks)
         } else {
             missing = true
         }
     }
-}
-
-/// What the tasks of the phone push.
-enum PhoneTasksRoute: Hashable {
-    case view(NewViewKind)
-    case note
-    /// The detail of the habit of a note.
-    case habit(String)
 }
 
 /// Whether the note at `path` is the open one (a path that is not a note in the vault is refused by the session).

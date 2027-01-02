@@ -45,26 +45,33 @@ import VaultKit
     @Test func theRailKeepsAColumnOverTheNoteWhileAnotherViewIsChosen() {
         let shown = { (column: Bool, view: TaskViewKind) in
             TabletColumnArrangement.isShown(
-                afterChoosing: .tasks, shown: column, section: .tasks, tasks: view)
+                afterChoosing: .tasks, shown: column, section: .tasks, tasks: Self.place(.view(view)))
         }
         #expect(shown(true, .overdue))
         #expect(shown(false, .overdue))
         #expect(!shown(true, .today))
         #expect(shown(false, .today))
         // The view of tasks says nothing about the other places.
-        #expect(!TabletColumnArrangement.isShown(afterChoosing: .tags, shown: true, section: .tags, tasks: .overdue))
+        let overdue = Self.place(.view(.overdue))
+        #expect(!TabletColumnArrangement.isShown(afterChoosing: .tags, shown: true, section: .tags, tasks: overdue))
     }
 
-    /// The list of habits takes the place of Today, whose name stays chosen under it: Tasks brings Today back.
-    @Test func theRailLeavesTheListOfHabits() {
-        let shown = { (column: Bool, habits: Bool) in
-            TabletColumnArrangement.isShown(
-                afterChoosing: .tasks, shown: column, section: .tasks, tasks: .today, habits: habits)
+    /// The list of views and the detail of a habit are not Today either: Tasks brings Today back.
+    @Test func theRailLeavesTheListOfViewsAndAHabit() {
+        for place in [Self.place(), Self.place(.habit("Habits/Reading.md"))] {
+            let shown = { (item: RailItem, column: Bool, section: ContentSection) in
+                TabletColumnArrangement.isShown(afterChoosing: item, shown: column, section: section, tasks: place)
+            }
+            #expect(shown(.tasks, true, .tasks))
+            #expect(shown(.tasks, false, .tasks))
+            #expect(!shown(.tags, true, .tags))
         }
-        #expect(shown(true, true))
-        #expect(shown(false, true))
-        #expect(!shown(true, false))
-        #expect(!TabletColumnArrangement.isShown(afterChoosing: .tags, shown: true, section: .tags, habits: true))
+    }
+
+    private static func place(_ path: TasksRoute...) -> TasksPlace {
+        var place = TasksPlace()
+        place.path = path
+        return place
     }
 
     /// A view asked for by name opens as named, and a restored window keeps the view it had.
