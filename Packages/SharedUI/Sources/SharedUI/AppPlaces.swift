@@ -1,6 +1,6 @@
 /// The places of the app on the iPhone: those of the bar at the bottom, in its order, then those of the menu
-/// (docs/09). The rail of the iPad takes its items from them. Favorites and Recent have no screen of their own on the
-/// iPhone: they open Notes with their section (``NotesSection``).
+/// (docs/09). The rail of the iPad takes its items from them. Favorites, Recent, Tags, Views and Search have no screen of
+/// their own on the iPhone: they open Notes with their section (``NotesSection``).
 public enum AppPlace: Hashable, CaseIterable, Sendable {
     case home
     case today
@@ -11,9 +11,10 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
     case search
     case recent
     case tags
+    case views
 
-    /// The places of the menu, which are not in the bar.
-    public static let menu: [AppPlace] = [.journals, .search, .recent, .tags]
+    /// The places that are not in the bar at first.
+    public static let menu: [AppPlace] = [.journals, .search, .recent, .tags, .views]
 
     /// The places of the bar: Home only with a home page that can be opened, Today only with daily notes on.
     public static func shown(hasHomePage: Bool, dailyNotes: Bool) -> [AppPlace] {
@@ -36,7 +37,7 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
         switch self {
         case .home: hasHomePage
         case .today: dailyNotes
-        case .notes, .tasks, .journals, .favorites, .search, .recent, .tags: true
+        case .notes, .tasks, .journals, .favorites, .search, .recent, .tags, .views: true
         }
     }
 
@@ -52,6 +53,7 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
         case .search: "search"
         case .recent: "recent"
         case .tags: "tags"
+        case .views: "views"
         }
     }
 
@@ -65,7 +67,7 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
         switch self {
         case .search: "search"
         case .tags: "tags"
-        case .home, .today, .notes, .tasks, .journals, .favorites, .recent: ""
+        case .home, .today, .notes, .tasks, .journals, .favorites, .recent, .views: ""
         }
     }
 
@@ -80,7 +82,7 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
         switch self {
         case .notes: .newNote
         case .tasks: .newTask
-        case .home, .today, .journals, .favorites, .search, .recent, .tags: nil
+        case .home, .today, .journals, .favorites, .search, .recent, .tags, .views: nil
         }
     }
 }

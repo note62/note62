@@ -1,8 +1,34 @@
 import SharedUI
 import SwiftUI
 
+/// What came of a tap on a result in a list of the phone.
+enum ResultOpening {
+    /// The note is the open one.
+    case shown
+    /// It was deleted or renamed meanwhile: the results stay.
+    case missing
+    /// Nothing to do in the list: a file is shown in Quick Look over it, or the place is not on screen any more.
+    case elsewhere
+}
+
+extension VaultSearchModel {
+    /// Opens a result tapped in a list of the phone. `owner` is the place of the list: when it is not on screen any more
+    /// once the line is found, the note is only remembered by it.
+    func open(
+        _ result: SearchResult, in session: VaultSession, owner: OpenOwner?, besideList: Bool
+    ) async -> ResultOpening {
+        let opening = session.beginListOpening(besideList: besideList)
+        await OpenOwner.run(owner) { await open(result) }
+        let isActive = owner?.isActive() ?? true
+        if isActive { session.endListOpening(opening, of: result.path) }
+        if session.opensInViewer(result.path) { return .elsewhere }
+        if opened(result.path, in: session) { return .shown }
+        return isActive ? .missing : .elsewhere
+    }
+}
+
 /// The results of the vault search (full text in the index, with `tag:` and `path:`) as rows of a `List`: the
-/// first column of the tablet and the search tab of the phone show them.
+/// first column of the tablet and the list of Search in Notes of the phone show them.
 struct SearchResultsList: View {
     let search: VaultSearchModel
     /// A tap on a result.

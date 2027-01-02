@@ -17,6 +17,7 @@ extension AppPlace {
         case .favorites: "Favorites"
         case .recent: "Recent"
         case .tags: "Tags"
+        case .views: "Views"
         case .search: "Search"
         }
     }
@@ -31,6 +32,7 @@ extension AppPlace {
         case .favorites: .favorite
         case .recent: .history
         case .tags: .tag
+        case .views: .views
         case .search: .search
         }
     }

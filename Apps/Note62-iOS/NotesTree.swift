@@ -215,8 +215,8 @@ struct VaultStatusLabel: View {
 }
 
 /// The first screen of Notes on the iPhone and the column of Notes on the iPad: the tree with its bar (menu on the
-/// phone, sort order, New Note) and what the rows ask for; on the phone with the strip of icons, which puts Favorites or
-/// Recent in the place of the tree. The selection of notes replaces the whole screen, bar and strip included.
+/// phone, sort order, New Note) and what the rows ask for; on the phone with the strip of icons, which puts another
+/// list in the place of the tree. The selection of notes replaces the whole screen, bar and strip included.
 struct PhoneNotesTreeScreen: View {
     let session: VaultSession
     @Binding var folder: String
@@ -225,28 +225,39 @@ struct PhoneNotesTreeScreen: View {
     /// The menu of New Note also offers the root of the vault: the phone layout, where the tree has no other way
     /// to it.
     var offersRoot = true
-    /// The list chosen in the strip; without it (the column of the iPad) there is the tree alone.
-    var list: Binding<NotesSection>?
+    /// The lists of the strip; without them (the column of the iPad) there is the tree alone.
+    var lists: NotesListsState?
+    /// The notes of this tag, pushed over the tags.
+    var tag: String?
     @Environment(NotesDialogsModel.self) private var dialogs
     @Environment(\.isPlaceShown) private var isPlaceShown
     @Environment(\.openOwner) private var owner
     @Environment(\.scenePhase) private var scenePhase
 
-    private var shown: NotesSection { list?.wrappedValue ?? .files }
+    private var shown: NotesSection { lists?.strip.selected ?? .files }
 
     private var hasFavorites: Bool {
         if case .list = session.favoritesSectionContent { true } else { false }
     }
 
     var body: some View {
+        if let lists, let tag {
+            NotesOfTagScreen(session: session, name: tag, selected: lists.selected, showNote: showNote)
+                .quickCapture(session: session, newNote: newNotePlace(in: session.treeNewNoteFolder), place: .notes)
+        } else {
+            list
+        }
+    }
+
+    private var list: some View {
         Group {
-            if let list {
-                NotesLists(session: session, selected: list, showNote: showNote) { tree }
+            if let lists {
+                NotesLists(session: session, state: lists, showNote: showNote) { tree }
             } else {
                 tree
             }
         }
-        .navigationTitle(list == nil ? "Notes" : shown.title)
+        .navigationTitle(lists == nil ? "Notes" : shown.title)
         .navigationBarTitleDisplayMode(.inline)
         .placeMenuButton()
         .quickCapture(session: session, newNote: newNotePlace(in: session.treeNewNoteFolder), place: .notes)
@@ -254,6 +265,8 @@ struct PhoneNotesTreeScreen: View {
         .toolbar {
             if shown == .files {
                 FlatToolbarItem(placement: .topBarTrailing) { TreeSortMenu() }
+            } else if shown == .tags {
+                FlatToolbarItem(placement: .topBarTrailing) { TagSortMenu() }
             } else if shown == .favorites && hasFavorites {
                 FlatToolbarItem(placement: .topBarTrailing) {
                     Menu {

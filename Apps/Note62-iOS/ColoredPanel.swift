@@ -10,6 +10,17 @@ extension EnvironmentValues {
     @Entry var isOnColoredPanel = false
 }
 
+/// The size of the icons of a strip.
+enum IconStripSize {
+    /// The panel of the iPad: a tile of 44 x 44 pt, which is the touch area too.
+    case panel
+    /// A strip over the width of the phone, 48 pt high: the icons share the width, and the tile of 56 x 34 pt gets
+    /// narrower before it would touch its neighbour.
+    case phone
+
+    static let phoneHeight: CGFloat = 48
+}
+
 /// An icon of a strip that chooses what is under it: the right panel of the iPad and the lists of Notes on the iPhone.
 struct IconStripTab: View {
     let symbol: AppIcon
@@ -18,13 +29,14 @@ struct IconStripTab: View {
     let color: Color
     /// The icon and the tile while it is selected.
     let active: (icon: Color, tile: Color)
+    var size = IconStripSize.panel
     let choose: () -> Void
-    @Environment(\.themePalette) private var palette
 
     var body: some View {
         Button(action: choose) {
-            IconStripIcon(symbol: symbol, color: isSelected ? active.icon : color)
-                .background { if isSelected { palette.rect(8).fill(active.tile) } }
+            IconStripIcon(
+                symbol: symbol, color: isSelected ? active.icon : color, tile: isSelected ? active.tile : nil,
+                size: size)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(title))
@@ -35,12 +47,26 @@ struct IconStripTab: View {
 private struct IconStripIcon: View {
     let symbol: AppIcon
     let color: Color
+    var tile: Color?
+    var size = IconStripSize.panel
+    @Environment(\.themePalette) private var palette
 
     var body: some View {
-        AppIconView(symbol)
-            .foregroundStyle(color)
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
+        let icon = AppIconView(symbol).foregroundStyle(color)
+        switch size {
+        case .panel:
+            icon.frame(width: 44, height: 44).background { shape }.contentShape(Rectangle())
+        case .phone:
+            icon.frame(maxWidth: 56, minHeight: 34)
+                .background { shape }
+                .padding(.horizontal, 2)
+                .frame(maxWidth: .infinity, minHeight: IconStripSize.phoneHeight)
+                .contentShape(Rectangle())
+        }
+    }
+
+    @ViewBuilder private var shape: some View {
+        if let tile { palette.rect(8).fill(tile) }
     }
 }
 

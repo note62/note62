@@ -135,6 +135,28 @@ private func text(_ folder: TempFolder, _ path: String) throws -> String {
         #expect(memory.restoration(whenChoosing: "notes", current: "Plan.md") { _ in true } == .nothing)
     }
 
+    /// The notes of a tag have a search of their own (#1725); the phone asks it and never the one of Search.
+    @Test func theNotesOfATagDoNotTouchTheQueryOfSearch() async throws {
+        let folder = try TempFolder()
+        try folder.write("Garden plan.md", "# Garden plan\n\nCompost for the beds #garden\n")
+        let session = try await phoneSession(folder)
+        defer { session.stop() }
+        let search = VaultSearchModel(session: session, debounce: .zero)
+        search.query = "hnojivo"
+        await search.settle()
+        let ofTag = VaultSearchModel(session: session, debounce: .zero)
+        ofTag.query = TagSearch.query(for: "garden")
+        await ofTag.settle()
+        #expect(ofTag.results.map(\.path) == ["Garden plan.md"])
+        #expect(search.query == "hnojivo" && search.results.map(\.path) == ["Plan.md"])
+
+        let app = ControlRulesSourceTests.repositoryRoot.appendingPathComponent("Apps/Note62-iOS")
+        for file in ["PhoneTabs", "NotesLists", "NotesSplitView", "NotesTree"] {
+            let text = try String(contentsOf: app.appendingPathComponent("\(file).swift"), encoding: .utf8)
+            #expect(!text.contains("TagSearch.query"), "\(file).swift")
+        }
+    }
+
     @Test func theBoardOfTheTasksTabIsNotOpenedInTheSession() async throws {
         let folder = try TempFolder()
         let session = try await phoneSession(folder)

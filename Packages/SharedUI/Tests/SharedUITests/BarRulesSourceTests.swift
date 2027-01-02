@@ -95,7 +95,7 @@ import Testing
     @Test func theTreeHasSortBeforeNewNote() throws {
         let tree = try #require(try Self.sources()["NotesTree.swift"])
         let capture = try #require(tree.range(of: ".quickCapture(session: session, newNote: newNotePlace("))
-        for sort in ["{ TreeSortMenu() }", "FavoritesSortPicker()"] {
+        for sort in ["{ TreeSortMenu() }", "FavoritesSortPicker()", "{ TagSortMenu() }"] {
             #expect(tree[capture.upperBound...].contains(sort))
             #expect(!tree[..<capture.lowerBound].contains(sort))
         }
