@@ -29,4 +29,22 @@ import Testing
         let raw = text.components(separatedBy: "\n").filter { $0.contains("task.text") }
         #expect(raw.isEmpty, "task.text is Markdown: \(raw)")
     }
+
+    /// A link in the text is underlined on the Mac too, in the main window and in the window of the menu bar (#1752).
+    /// Only the color is hard to see in some themes.
+    @Test func theLinksOfTheTextAreUnderlinedOnTheMac() throws {
+        let row = try Self.source("Note62-macOS")
+        let start = try #require(row.range(of: "if part.isLink"))
+        let end = try #require(row.range(of: "result += piece", range: start.upperBound..<row.endIndex))
+        let link = row[start.upperBound..<end.lowerBound]
+        #expect(link.contains("underlineStyle = .single"), "the main window: \(link)")
+        #expect(link.contains("foregroundColor = chrome.accentText"), "the color stays")
+        #expect(row.components(separatedBy: "underlineStyle").count == 2, "only links are underlined")
+
+        for file in ["MenuWindowTasks", "MenuWindowSearch"] {
+            let url = ControlRulesSourceTests.repositoryRoot.appendingPathComponent("Apps/Note62-macOS/\(file).swift")
+            let text = try String(contentsOf: url, encoding: .utf8)
+            #expect(text.contains("TaskLinkText(parts, linkColor: chrome.accentText)"), "\(file)")
+        }
+    }
 }
