@@ -251,6 +251,7 @@ struct TabletLayout: View {
             chosen: $tasksKind,
             habitsChosen: $habitsChosen
         )
+        .environment(\.taskLinkOpenedNote) { chosen.wrappedValue = .detail }
         .quickCapture(session: session, newNote: newNotePlace)
     }
 

@@ -349,6 +349,10 @@ struct PhoneTasksTab: View {
                 openHabit: { path = [.habit($0.path)] },
                 viewButtons: .topBarTrailing
             )
+            .environment(\.taskLinkOpenedNote) {
+                path = [.note]
+                memory.record(session.openNotePath, for: .tasks)
+            }
             .placeMenuButton()
             .quickCapture(session: session, newNote: newNote, place: .tasks)
             .navigationDestination(for: PhoneTasksRoute.self) { route in
