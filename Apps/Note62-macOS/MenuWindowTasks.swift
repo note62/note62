@@ -139,7 +139,7 @@ private struct MenuWindowTaskRow: View {
         HStack(spacing: 10) {
             TaskCircle(state: row.task.state, label: stateLabel, action: toggle)
             Button(action: open) {
-                TaskLinkText(parts, linkColor: chrome.accentText, underlined: false)
+                TaskLinkText(parts, linkColor: chrome.accentText)
                     .strikethrough(isDone)
                     .chromeFont(13)
                     .foregroundStyle(isDone ? chrome.muted : chrome.text)

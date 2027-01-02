@@ -5,19 +5,17 @@ private struct TaskLinkMark: TextAttribute {
     let index: Int
 }
 
-/// The text of a task with its links shown by their labels, in the accent color and, on the phone, underlined (docs/09).
+/// The text of a task with its links shown by their labels, in the accent color and underlined (docs/09).
 ///
 /// The links are not links of SwiftUI: inside the button of a row those get no taps, and their long press shows a
 /// preview instead of the menu of the row. `taskLinkButtons` puts the buttons over them.
 public struct TaskLinkText: View {
     private let parts: [TaskTextPart]
     private let linkColor: Color
-    private let underlined: Bool
 
-    public init(_ parts: [TaskTextPart], linkColor: Color, underlined: Bool = true) {
+    public init(_ parts: [TaskTextPart], linkColor: Color) {
         self.parts = parts
         self.linkColor = linkColor
-        self.underlined = underlined
     }
 
     public var body: some View {
@@ -27,7 +25,7 @@ public struct TaskLinkText: View {
             let piece = Text(verbatim: part.text)
             line.appendInterpolation(
                 part.isLink
-                    ? piece.foregroundStyle(linkColor).underline(underlined)
+                    ? piece.foregroundStyle(linkColor).underline()
                         .customAttribute(TaskLinkMark(index: index)) : piece)
         }
         return Text(LocalizedStringKey(stringInterpolation: line))
