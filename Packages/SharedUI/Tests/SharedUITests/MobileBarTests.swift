@@ -71,6 +71,12 @@ import Testing
         // The warnings of the status line.
         #expect(ratio(bar.palette.members.dangerText, bar.palette.base) >= 4.5)
         #expect(bar.failure == bar.palette.dangerText)
+        // The dot of More is red on the bar and on the tile.
+        for (dot, ground) in [(bar.dotRGBA, "#014E48"), (bar.activeDotRGBA, "#FFC98F")] {
+            let dot = try #require(dot)
+            #expect(ratio(dot, try #require(RGBA(hex: ground))) >= 3)
+            #expect(dot.red > dot.green + 0.2 && dot.red > dot.blue + 0.2)
+        }
     }
 
     @Test(arguments: ["stripe", "plain"])
@@ -78,6 +84,7 @@ import Testing
         let bar = try palette(dark, item: item).bottomBar
         #expect(bar.tile == nil)
         #expect(bar.active == RGBA(hex: "#FFC98F")?.color)
+        #expect(bar.activeDot == bar.dot)
     }
 
     @Test func colorsThatDoNotReadAreReplaced() throws {

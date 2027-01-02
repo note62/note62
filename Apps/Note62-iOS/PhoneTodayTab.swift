@@ -36,7 +36,6 @@ struct PhoneTodayTab: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .placeMenuButton()
             .quickCapture(session: session, newNote: newNote, place: .today)
             .flatBar()
         }

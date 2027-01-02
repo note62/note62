@@ -1,4 +1,4 @@
-/// The places of the app on the iPhone: those of the bar at the bottom, in its order, then those of the menu
+/// The places of the app on the iPhone: those of the bar at the bottom at first, in its order, then the others
 /// (docs/09). The rail of the iPad takes its items from them. Favorites, Recent, Tags, Views and Search have no screen of
 /// their own on the iPhone: they open Notes with their section (``NotesSection``).
 public enum AppPlace: Hashable, CaseIterable, Sendable {
@@ -6,19 +6,19 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
     case today
     case notes
     case tasks
-    case favorites
     case journals
+    case favorites
     case search
     case recent
     case tags
     case views
 
-    /// The places that are not in the bar at first.
-    public static let menu: [AppPlace] = [.journals, .search, .recent, .tags, .views]
+    /// The places that are not in the bar at first: the strip of Notes has them (``NotesSection``).
+    public static let outsideBar: [AppPlace] = [.favorites, .search, .recent, .tags, .views]
 
     /// The places of the bar: Home only with a home page that can be opened, Today only with daily notes on.
     public static func shown(hasHomePage: Bool, dailyNotes: Bool) -> [AppPlace] {
-        allCases.filter { !menu.contains($0) }.filter {
+        allCases.filter { !outsideBar.contains($0) }.filter {
             switch $0 {
             case .home: hasHomePage
             case .today: dailyNotes
@@ -32,7 +32,16 @@ public enum AppPlace: Hashable, CaseIterable, Sendable {
         isOffered(hasHomePage: hasHomePage, dailyNotes: dailyNotes) ? self : .notes
     }
 
-    /// Whether the vault has the place at all, in the bar or in the menu.
+    /// The places that More lists: those the vault has that are neither in `bar` nor in the strip of Notes. So no place
+    /// gets lost, whatever is in the bar; without Notes in it Notes is here.
+    public static func more(bar: [AppPlace], hasHomePage: Bool, dailyNotes: Bool) -> [AppPlace] {
+        allCases.filter {
+            !bar.contains($0) && NotesSection(place: $0) == nil
+                && $0.isOffered(hasHomePage: hasHomePage, dailyNotes: dailyNotes)
+        }
+    }
+
+    /// Whether the vault has the place at all, in the bar or somewhere else.
     public func isOffered(hasHomePage: Bool, dailyNotes: Bool) -> Bool {
         switch self {
         case .home: hasHomePage
@@ -97,7 +106,7 @@ public struct PlaceVisits: Equatable, Sendable {
 
     public mutating func visit(_ place: AppPlace) { visited.insert(place) }
 
-    /// A tap on a place in the bar or in the menu. `false`: it is another place than `active`, which is to be shown
+    /// A tap on a place in the bar or in More. `false`: it is another place than `active`, which is to be shown
     /// as it was left. `true`: it is on screen already and goes back to its first screen.
     public mutating func choose(_ place: AppPlace, active: AppPlace) -> Bool {
         visit(place)
@@ -113,7 +122,7 @@ public enum PlaceCapture: Hashable, Sendable {
     case newTask
 }
 
-/// What the menu says about the synchronization of the vault.
+/// What More says about the synchronization of the vault.
 public enum MenuSyncState: Equatable, Sendable {
     case off
     case synced
@@ -140,7 +149,7 @@ public enum MenuSyncState: Equatable, Sendable {
             }
     }
 
-    /// Something is wrong or waits for the person: the menu button has a dot.
+    /// Something is wrong or waits for the person: More has a dot.
     public var needsAttention: Bool {
         switch self {
         case .needsDecision, .failed, .conflicts, .incomplete: true

@@ -2,7 +2,7 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-// What the menu of the iPhone opens in a sheet (docs/09, "iPhone"): the list of the vaults.
+// What More and the switch of the vaults of the iPad open in a sheet (docs/09): the list of the vaults.
 
 /// "Manage Vaults…": the vaults, and what makes, opens, closes or removes one.
 struct ManageVaultsSheet: View {

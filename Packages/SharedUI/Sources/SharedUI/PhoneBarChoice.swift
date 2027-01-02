@@ -1,13 +1,13 @@
 import Foundation
 
-/// The places the person chose for the bottom bar of the iPhone, in their order; all others are in the menu
-/// (docs/09, "iPhone"). Kept on the device under `storageKey`. The rail of the iPad does not follow it.
+/// The places the person chose for the bottom bar of the iPhone, in their order; all others are in the
+/// strip of Notes or in More (docs/09, "iPhone"). Kept on the device under `storageKey`. The rail of the iPad does not follow it.
 public struct PhoneBarChoice: Equatable, Sendable {
     public static let storageKey = "phone.bottomBar"
-    /// The most places the bar holds.
+    /// The most places the bar holds; More, which always ends it, is not one of them.
     public static let limit = 5
 
-    /// A row of the list of the settings: the places of the bar, the heading of the menu, the places of the menu.
+    /// A row of the list of the settings: the places of the bar, the heading of the others, the others.
     public enum Row: Hashable, Sendable {
         case place(AppPlace)
         case menuHeading
@@ -17,7 +17,7 @@ public struct PhoneBarChoice: Equatable, Sendable {
     public private(set) var bar: [AppPlace]
 
     /// A stored choice of another version of the app: a place this one does not know is left out, a place it does
-    /// not name is in the menu. Without Notes it gets Notes, without any known place the standard one.
+    /// not name is not in the bar. Without Notes it gets Notes, without any known place the standard one.
     public init(stored: String = "") {
         var places: [AppPlace] = []
         for key in stored.split(separator: ",") {
@@ -49,11 +49,9 @@ public struct PhoneBarChoice: Equatable, Sendable {
         bar.filter { $0.isOffered(hasHomePage: hasHomePage, dailyNotes: dailyNotes) }
     }
 
-    /// The places of the menu on screen: not those that are in the strip of Notes.
-    public func menu(hasHomePage: Bool, dailyNotes: Bool) -> [AppPlace] {
-        menu.filter {
-            $0.isOffered(hasHomePage: hasHomePage, dailyNotes: dailyNotes) && NotesSection(place: $0) == nil
-        }
+    /// The places that More lists (``AppPlace/more(bar:hasHomePage:dailyNotes:)``).
+    public func more(hasHomePage: Bool, dailyNotes: Bool) -> [AppPlace] {
+        AppPlace.more(bar: bar, hasHomePage: hasHomePage, dailyNotes: dailyNotes)
     }
 
     /// A row dragged from `source` to before the row at `destination` (as `onMove` of a list says it). Returns
@@ -82,7 +80,7 @@ public struct PhoneBarChoice: Equatable, Sendable {
         return moveRow(from: index, to: up ? index - 1 : index + 2)
     }
 
-    /// Puts a place of the menu at the end of the bar, or takes a place of the bar to the menu.
+    /// Puts a place at the end of the bar, or takes it out of the bar.
     @discardableResult
     public mutating func setInBar(_ place: AppPlace, _ inBar: Bool) -> Bool {
         if inBar {

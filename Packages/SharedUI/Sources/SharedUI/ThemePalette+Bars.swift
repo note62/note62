@@ -31,6 +31,11 @@ extension ThemePalette {
         public var tile: Color?
         /// A save that failed, in the status line.
         public var failure: Color
+        /// The dot of More: a red that shows on the bar, and one that shows on the tile of the active item.
+        public var dot: Color { dotRGBA?.color ?? failure }
+        public var activeDot: Color { activeDotRGBA?.color ?? dot }
+        var dotRGBA: RGBA?
+        var activeDotRGBA: RGBA?
         var activeRGBA: RGBA
     }
 
@@ -49,6 +54,11 @@ extension ThemePalette {
                 activeRGBA: members.accentText)
         }
         let page = scoped(to: .page)
+        // Not text, so less contrast is enough; it stays red where the red of the theme does not show.
+        func dot(on ground: RGBA) -> RGBA {
+            let reds = [page.members.dangerText] + ["#FF8A80", "#B3261E"].compactMap { RGBA(hex: $0) }
+            return Self.resolveForeground(on: ground, candidates: reds, minimum: 3)
+        }
         let bar = resolved[.bottomBarBG].composited(over: resolved[.background].withAlpha(1))
         var palette = page
         palette.apply(page.foregrounds(onOpaque: bar, ownHover: true, muted: resolved[.bottomBarIcon]))
@@ -70,7 +80,9 @@ extension ThemePalette {
                     + [palette.members.accent])
         return BottomBar(
             palette: palette, background: bar.color, active: active.color, tile: drawsTile ? tile.color : nil,
-            failure: palette.dangerText, activeRGBA: active)
+            failure: palette.dangerText,
+            dotRGBA: dot(on: bar), activeDotRGBA: drawsTile ? dot(on: tile.composited(over: bar)) : nil,
+            activeRGBA: active)
     }
 
     /// The rail of the iPad (`rail.*`, `tabletRail.activeBg`, `style.ribbon.item`).

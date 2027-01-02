@@ -41,12 +41,13 @@ struct PhoneTabs: View {
     /// after a restart.
     @State private var todayChosen = 0
     @State private var keyboardShown = false
-    @State private var menuShown = false
+    @State private var moreShown = false
+    @State private var barHeight: CGFloat = 0
     @State private var noteScreens = PhoneNoteScreens()
     @State private var network = PhoneNetwork()
     @State private var bottomInset: CGFloat = 0
-    @State private var menuSheet: MenuSheet?
-    /// What a sheet of the menu asked for, done once it is gone.
+    @State private var managingVaults = false
+    /// What the sheet of the vaults asked for, done once it is gone.
     @State private var afterSheet: (() -> Void)?
     @State private var trashBrowser: TrashModel?
     @State private var lockFlow: LockFlow?
@@ -55,25 +56,19 @@ struct PhoneTabs: View {
     @Environment(WindowSheets.self) private var sheets
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    private enum MenuSheet: String, Identifiable {
-        case vaults
-        var id: String { rawValue }
-    }
-
     private var places: [AppPlace] {
         PhoneBarChoice(stored: barChoice)
             .bar(hasHomePage: session.homeButtonPath != nil, dailyNotes: session.dailyNotesEnabled)
     }
 
-    private var menuButton: PlaceMenuButton {
-        let state = session.sync.map {
-            MenuSyncState(indicator: $0.indicator, needsDecision: $0.firstSyncQuestion != nil)
-        }
-        return PlaceMenuButton(needsAttention: state?.needsAttention == true) {
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            model.refreshRecents()
-            withAnimation { menuShown = true }
-        }
+    private var placesOfMore: [AppPlace] {
+        PhoneBarChoice(stored: barChoice)
+            .more(hasHomePage: session.homeButtonPath != nil, dailyNotes: session.dailyNotesEnabled)
+    }
+
+    private var syncNeedsAttention: Bool {
+        guard let sync = session.sync else { return false }
+        return MenuSyncState(indicator: sync.indicator, needsDecision: sync.firstSyncQuestion != nil).needsAttention
     }
 
     /// The bar is on screen: not under the keyboard, and the selection of notes has a bar of its own at the bottom.
@@ -90,26 +85,30 @@ struct PhoneTabs: View {
                     }
                 }
                 if showsBar {
-                    PlaceBar(places: places, active: strip.marked(on: tab, bar: places), choose: choose)
-                        // Below the bar, in the space of the home indicator: the bar keeps its height.
-                        .overlay(alignment: .bottom) {
-                            if showsStatus {
-                                PlaceStatusLine(
-                                    session: session, showsNote: noteScreens.showsNote(in: tab), place: tab,
-                                    network: network
-                                )
-                                .offset(y: PlaceStatusLine.height)
-                            }
+                    PlaceBar(
+                        places: places, active: moreShown ? nil : strip.marked(on: tab, bar: places), choose: choose,
+                        needsAttention: syncNeedsAttention, openMore: openMore
+                    )
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { barHeight = $0 }
+                    // Below the bar, in the space of the home indicator: the bar keeps its height.
+                    .overlay(alignment: .bottom) {
+                        if showsStatus {
+                            PlaceStatusLine(
+                                session: session, showsNote: noteScreens.showsNote(in: tab), place: tab,
+                                network: network
+                            )
+                            .offset(y: PlaceStatusLine.height)
                         }
+                    }
                 }
             }
-            .accessibilityHidden(menuShown)
-            if menuShown {
-                PlaceMenuPanel(
-                    session: session, model: model, close: { withAnimation { menuShown = false } }, choose: perform)
-            }
+            .accessibilityHidden(moreShown)
+            MoreLayer(
+                session: session, model: model, places: placesOfMore, isShown: moreShown, barHeight: barHeight,
+                close: closeMore, choose: perform)
         }
-        .environment(\.placeMenu, menuButton)
+        // The sheet belongs to the bar: the keyboard or another way to a place closes it.
+        .onChange(of: showsBar) { if !showsBar { closeMore() } }
         .environment(noteScreens)
         .environment(\.showsBarStatus, showsStatus)
         .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomInset = $0 }
@@ -127,7 +126,9 @@ struct PhoneTabs: View {
         .onChange(of: noteScreens.showsNote(in: tab), initial: true) { _, shown in session.noteIsOnScreen = shown }
         .onDisappear { session.noteIsOnScreen = true }
         .modifier(KeyboardPresence(isShown: $keyboardShown))
-        .sheet(item: $menuSheet, onDismiss: runAfterSheet, content: { menuContent($0).onDialogPalette() })
+        .sheet(isPresented: $managingVaults, onDismiss: runAfterSheet) {
+            ManageVaultsSheet(session: session, model: model) { afterSheet = $0 }.onDialogPalette()
+        }
         .sheet(item: $trashBrowser) { model in
             TrashSheet(model: model) { trashBrowser = nil }.onDialogPalette()
         }
@@ -140,6 +141,7 @@ struct PhoneTabs: View {
         }
         // Every place gets its own note back (nothing typed is lost: the open one is written first).
         .onChange(of: tab) { _, new in
+            closeMore()
             visits.visit(new)
             session.openNote?.saveNow()
             // A note opened from outside while another place was shown belongs to Notes now.
@@ -155,6 +157,7 @@ struct PhoneTabs: View {
             guard wantsSearchFocus else { return }
             // The selection of notes takes the place of the whole screen.
             dialogs.finishSelecting()
+            closeMore()
             strip.select(.search)
             showNotesList()
             tab = .notes
@@ -286,10 +289,21 @@ extension PhoneTabs {
         }
     }
 
-    private func perform(_ choice: PlaceMenuChoice) {
+    private func openMore() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        model.refreshRecents()
+        withAnimation { moreShown = true }
+    }
+
+    private func closeMore() {
+        guard moreShown else { return }
+        withAnimation { moreShown = false }
+    }
+
+    private func perform(_ choice: MoreChoice) {
         switch choice {
         case .openVault(let open): Task { await open() }
-        case .manageVaults: menuSheet = .vaults
+        case .manageVaults: managingVaults = true
         case .place(let place): choose(place)
         case .agent: panel.toggle(.agent)
         case .sync: sheets.shown = .sync
@@ -297,13 +311,6 @@ extension PhoneTabs {
         case .lockNotes: session.lockNotes()
         case .unlockNotes: lockFlow = .unlockAll
         case .settings: sheets.shown = .settings(start: nil)
-        }
-    }
-
-    @ViewBuilder private func menuContent(_ sheet: MenuSheet) -> some View {
-        switch sheet {
-        case .vaults:
-            ManageVaultsSheet(session: session, model: model) { afterSheet = $0 }
         }
     }
 

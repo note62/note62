@@ -124,6 +124,16 @@ import Testing
         #expect(screen.contains(#"Button("Journal Settings", icon: .settings, action: editSettings)"#))
     }
 
+    /// More at the end of the bottom bar took over the menu at the top left of the iPhone (#1726).
+    @Test func noScreenHasTheMenuAtTheTopLeft() throws {
+        for (name, text) in try Self.sources() {
+            #expect(Self.count(#"(AppIconView\(|icon: )\.menu\b"#, in: text) == 0, "\(name): use More (docs/09)")
+        }
+        let bar = try #require(try Self.sources()["PlaceBar.swift"])
+        let places = try #require(bar.range(of: "ForEach(places"))
+        #expect(bar[places.upperBound...].contains(#"button("More", icon: .more"#))
+    }
+
     /// The form of the system has gray cards on a gray page in every theme (#1689).
     @Test func everyFormHasTheCardsOfTheTheme() throws {
         // The sheets of EditorKit have no theme of the app.

@@ -16,7 +16,6 @@ struct PhoneHomeTab: View {
             PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
                 .environment(\.placeName, session.isHomeNoteShown ? String(localized: "Home") : nil)
                 .navigationBarTitleDisplayMode(.inline)
-                .placeMenuButton()
                 .quickCapture(session: session, newNote: newNote, place: .home)
         }
         .task(id: PlaceVisit(isActive: isActive, returned: returned, path: session.homeButtonPath)) {
