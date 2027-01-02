@@ -3,14 +3,19 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-/// The Notes tab of the phone: the list chosen in the strip and the note, as a stack in a narrow window and beside each
-/// other in a wide one.
+/// Notes of the phone with Today and Home: the list chosen in the strip and the note. In a narrow window they are two
+/// screens that a finger changes, in a wide one Notes has them beside each other and Today and Home are the note alone.
 struct NotesSplitView: View {
     let session: VaultSession
     let host: PreviewHost
     @Binding var mode: ViewMode
-    /// Whether the note column shows the editor: only one tab at a time does, because there is one open note.
-    let showsNote: Bool
+    /// The place on screen. The note column shows the editor only in one place at a time, because there is one open note.
+    let place: AppPlace
+    let pages: PhonePagesModel
+    /// Today has no folder for its note.
+    let hasNoDailyNote: Bool
+    /// The owner of the jobs that the note on screen starts.
+    let noteOwner: OpenOwner
     @Binding var folder: String
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
@@ -21,7 +26,7 @@ struct NotesSplitView: View {
 
     var body: some View {
         Group {
-            if sizeClass == .compact { stack } else { columns }
+            if sizeClass == .compact { screens } else { wide }
         }
         .environment(\.listsBesideNote, sizeClass == .regular)
         // Rename, move, delete and pin of the notes and folders of the tree.
@@ -29,34 +34,81 @@ struct NotesSplitView: View {
     }
 
     /// What lies over the lists.
-    private enum Route: Hashable {
-        case tag(String)
-        case note
-    }
+    private enum Route: Hashable { case tag(String) }
 
     private var tagRoute: [Route] { lists.strip.tag.map { [.tag($0)] } ?? [] }
 
-    /// The lists, the notes of a tag over the tags, and the note over both.
-    private var stack: some View {
-        let path = Binding(
-            get: { tagRoute + (column == .detail ? [.note] : []) },
-            set: { routes in
-                if column == .detail, !routes.contains(.note) { column = .sidebar }
-                closeTag(unlessIn: routes)
-            })
-        return NavigationStack(path: path) { screen.navigationDestination(for: Route.self) { pushed($0).flatBack() } }
+    /// The lists with the notes of a tag pushed over the tags, and the note to the right of them.
+    private var screens: some View {
+        PhonePagesView(model: pages, pop: pop) {
+            listStack
+        } content: {
+            noteStack(back: { pages.move(to: .list) })
+        } panel: {
+            EmptyView()
+        }
+        .onChange(of: lists.strip.tag, initial: true) { pages.pushed[.list] = lists.strip.tag == nil ? 0 : 1 }
     }
 
-    /// A wide window (a large phone in landscape): the list beside the note.
+    private func pop(_ page: PhonePage) {
+        if page == .list { lists.strip.select(.tags) }
+    }
+
+    private var listStack: some View {
+        NavigationStack(path: Binding(get: { tagRoute }, set: closeTag)) {
+            screen.navigationDestination(for: Route.self) { pushed($0).flatBack() }
+        }
+    }
+
+    /// The note of the place as a screen of its own.
+    private func noteStack(back: (() -> Void)?) -> some View {
+        NavigationStack {
+            Group {
+                if place == .today, hasNoDailyNote {
+                    ContentUnavailableView(
+                        "No daily note", icon: .calendarProblem,
+                        description: Text("This vault has no folder for the daily notes.")
+                    )
+                    .flatBar()
+                } else {
+                    noteColumn(isShown: place.screen == .notes)
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .flatBack(action: back)
+        }
+        .environment(\.placeName, placeName)
+        .environment(\.openOwner, noteOwner)
+    }
+
+    private var placeName: String? {
+        switch place {
+        case .today where session.isTodaysNoteShown: String(localized: "Today")
+        case .home where session.isHomeNoteShown: String(localized: "Home")
+        default: nil
+        }
+    }
+
+    /// A wide window (a large phone in landscape).
+    private var wide: some View {
+        ZStack {
+            columns
+                .opacity(showsNoteAlone ? 0 : 1)
+                .allowsHitTesting(!showsNoteAlone)
+                .accessibilityHidden(showsNoteAlone)
+            if showsNoteAlone { noteStack(back: nil) }
+        }
+    }
+
+    private var showsNoteAlone: Bool { place == .today || place == .home }
+
     private var columns: some View {
         NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
-            NavigationStack(path: Binding(get: { tagRoute }, set: closeTag)) {
-                screen.navigationDestination(for: Route.self) { pushed($0).flatBack() }
-            }
-            // Six icons of the strip, 44 pt each, fit the narrowest column.
-            .navigationSplitViewColumnWidth(min: 288, ideal: 288, max: 320)
+            listStack
+                // Six icons of the strip, 44 pt each, fit the narrowest column.
+                .navigationSplitViewColumnWidth(min: 288, ideal: 288, max: 320)
         } detail: {
-            noteColumn
+            noteColumn(isShown: place == .notes)
         }
     }
 
@@ -67,7 +119,6 @@ struct NotesSplitView: View {
     @ViewBuilder private func pushed(_ route: Route) -> some View {
         switch route {
         case .tag(let name): screen(tag: name)
-        case .note: noteColumn
         }
     }
 
@@ -80,8 +131,8 @@ struct NotesSplitView: View {
         .phoneFoldersBackground()
     }
 
-    @ViewBuilder private var noteColumn: some View {
-        if showsNote {
+    @ViewBuilder private func noteColumn(isShown: Bool) -> some View {
+        if isShown {
             NoteOrView(session: session, host: host, mode: $mode)
         } else {
             PhoneNotePlaceholder()

@@ -2,6 +2,12 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
+extension EnvironmentValues {
+    /// The rows of notes have swipe actions. Off in the phone layout, where a finger to the side changes the screen; the
+    /// long press has all of them.
+    @Entry var rowsHaveSwipes = true
+}
+
 /// The row of a note or a file in a list, with its swipes and menu: the list of the notes of a folder and, on the
 /// phone, the first screen (docs/09).
 struct NoteRow: View {
@@ -16,6 +22,7 @@ struct NoteRow: View {
     @Environment(\.themePalette) private var palette
     @Environment(\.listsBesideNote) private var besideNote
     @Environment(\.selectNote) private var selectNote
+    @Environment(\.rowsHaveSwipes) private var hasSwipes
     @Environment(NotesDialogsModel.self) private var dialogs: NotesDialogsModel?
     @Environment(AppearanceModel.self) private var appearance
     @ScaledMetric(relativeTo: .body) private var treeHeight = TreeRowMetrics.height
@@ -60,8 +67,8 @@ struct NoteRow: View {
         .listRowInsets(EdgeInsets())
         .listRowSeparator(.hidden)
         .listRowBackground(RowBackground(selected: selected))
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) { trailingSwipe(note) }
-        .swipeActions(edge: .leading) { favoriteButton(note.id).tint(page.accent) }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) { if hasSwipes { trailingSwipe(note) } }
+        .swipeActions(edge: .leading) { if hasSwipes { favoriteButton(note.id).tint(page.accent) } }
         .rowContextMenu(title: note.treeTitle, icon: session.noteIcon(note.treeIcon, atPath: note.id)) {
             noteMenu(note)
         }

@@ -185,14 +185,7 @@ public struct NoteWorkspace: View {
     /// The editor that is only hidden (the preview mode) stays mounted, but it must not take any edit: it is
     /// read-only while it is not on screen, whoever gives it the keyboard.
     static func visibleConfiguration(_ configuration: EditorConfiguration, shown: ViewMode) -> EditorConfiguration {
-        var result = configuration
-        if shown == .preview {
-            // Only an editor that is editable otherwise is "read-only because covered"; a note that is
-            // read-only for real stays so for the app's own edits too.
-            result.isHidden = configuration.isEditable
-            result.isEditable = false
-        }
-        return result
+        shown == .preview ? configuration.covered : configuration
     }
 
     /// The search the commands of the window (⌘F, ⌘G) drive: none while the note is only covered (by the task view)

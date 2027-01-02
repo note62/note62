@@ -44,6 +44,11 @@ struct PhoneTabs: View {
     @State private var moreShown = false
     @State private var barHeight: CGFloat = 0
     @State private var noteScreens = PhoneNoteScreens()
+    /// The list and the note of Notes, Today and Home.
+    @State private var pages = PhonePagesModel()
+    /// The window is on screen: only then a note that the app opens slides in.
+    @State private var hasStarted = false
+    @State private var hasNoDailyNote = false
     @State private var network = PhoneNetwork()
     @State private var bottomInset: CGFloat = 0
     @State private var managingVaults = false
@@ -81,7 +86,7 @@ struct PhoneTabs: View {
             VStack(spacing: 0) {
                 ZStack {
                     ForEach(AppPlace.allCases, id: \.self) { place in
-                        if place == tab || visits.visited.contains(place) { shown(place) }
+                        if place == tab.screen || visits.visited.contains(place) { shown(place) }
                     }
                 }
                 if showsBar {
@@ -115,6 +120,8 @@ struct PhoneTabs: View {
         .task { await network.watch() }
         .onAppear {
             visits.visit(tab)
+            followPlace(animated: false)
+            Task { hasStarted = true }
             guard tab == .notes, column == .detail else { return }
             if let view = session.shownViewTarget {
                 memory.record(view: view, for: .notes)
@@ -151,6 +158,7 @@ struct PhoneTabs: View {
             // A note made in Notes while another place was on screen is waiting in its stack.
             if new == .notes, memory.path(for: .notes) != nil { column = .detail }
             if new == .notes { session.expandFolderOfMarkedNote() }
+            followPlace(animated: false)
         }
         // ⌘K, from a note and from another place too.
         .onChange(of: wantsSearchFocus, initial: true) {
@@ -183,7 +191,18 @@ struct PhoneTabs: View {
             } else {
                 memory.record(column == .detail ? session.openNotePath : nil, for: .notes)
             }
+            followPlace(animated: hasStarted)
         }
+        .onChange(of: pages.front) { frontChanged() }
+        .onChange(of: dialogs.isSelecting, initial: true) {
+            if dialogs.isSelecting { pages.holds.insert(.selection) } else { pages.holds.remove(.selection) }
+        }
+        .task(id: ShownNote(place: tab, exists: hasNote)) { await followNote() }
+        .modifier(HomeOpening(session: session, isActive: tab == .home, returned: visits.returns[.home, default: 0]))
+        .modifier(
+            TodayOpening(
+                session: session, isActive: tab == .today, returned: visits.returns[.today, default: 0],
+                chosen: todayChosen, owner: owner(for: .today), failed: $hasNoDailyNote))
     }
 
     /// One place; hidden, it takes neither touches nor VoiceOver.
@@ -191,11 +210,11 @@ struct PhoneTabs: View {
         content(of: place)
             .environment(\.openOwner, owner(for: place))
             .environment(\.phonePlace, place)
-            .environment(\.isPlaceShown, tab == place)
-            .opacity(tab == place ? 1 : 0)
-            .allowsHitTesting(tab == place)
-            .accessibilityHidden(tab != place)
-            .zIndex(tab == place ? 1 : 0)
+            .environment(\.isPlaceShown, tab.screen == place)
+            .opacity(tab.screen == place ? 1 : 0)
+            .allowsHitTesting(tab.screen == place)
+            .accessibilityHidden(tab.screen != place)
+            .zIndex(tab.screen == place ? 1 : 0)
     }
 
     @ViewBuilder private func content(of place: AppPlace) -> some View {
@@ -203,9 +222,13 @@ struct PhoneTabs: View {
         switch place {
         case .notes:
             NotesSplitView(
-                session: session, host: host, mode: $mode, showsNote: tab == .notes, folder: $folder,
-                section: $section, column: $column, visibility: $visibility,
-                lists: NotesListsState(strip: $strip, search: search, wantsSearchFocus: $wantsSearchFocus))
+                session: session, host: host, mode: $mode, place: tab, pages: pages, hasNoDailyNote: hasNoDailyNote,
+                noteOwner: owner(for: tab), folder: $folder, section: $section, column: $column,
+                visibility: $visibility,
+                lists: NotesListsState(strip: $strip, search: search, wantsSearchFocus: $wantsSearchFocus)
+            )
+            .environment(pages)
+            .environment(\.rowsHaveSwipes, false)
         case .tasks:
             PhoneTasksTab(
                 session: session, host: host, mode: $mode, isActive: tab == .tasks, memory: $memory,
@@ -214,15 +237,8 @@ struct PhoneTabs: View {
             PhoneJournalsTab(
                 session: session, host: host, mode: $mode, isActive: tab == .journals, memory: $memory,
                 returned: returned)
-        case .favorites, .recent, .tags, .views, .search: EmptyView()
-        case .today:
-            PhoneTodayTab(
-                session: session, host: host, mode: $mode, isActive: tab == .today, newNote: newNotePlace,
-                returned: returned, chosen: todayChosen)
-        case .home:
-            PhoneHomeTab(
-                session: session, host: host, mode: $mode, isActive: tab == .home, newNote: newNotePlace,
-                returned: returned)
+        // Parts of Notes.
+        case .today, .home, .favorites, .recent, .tags, .views, .search: EmptyView()
         }
     }
 
@@ -252,7 +268,44 @@ struct PhoneTabs: View {
     }
 }
 
+/// What decides whether there is something to the right of the lists of Notes.
+private struct ShownNote: Hashable {
+    let place: AppPlace
+    let exists: Bool
+}
+
+// The list and the note of Notes, Today and Home: the place and the column of the window say which one is in front, and
+// a finger or a button that changed it says it back to them.
 extension PhoneTabs {
+    private var hasNote: Bool { session.openNotePath != nil || session.openView != nil }
+
+    private func followPlace(animated: Bool) {
+        pages.follow(tab, showsNote: column == .detail, hasNote: hasNote, animated: animated)
+        // There is nothing to show: the next note opened has to change the column again.
+        if tab == .notes, column == .detail, pages.front == .list { column = .sidebar }
+    }
+
+    private func frontChanged() {
+        guard tab.screen == .notes else { return }
+        let shown = pages.place(after: tab)
+        if shown != tab {
+            // The list beside Today or Home comes to Notes as it is, without the note that Notes was left at.
+            memory.record(nil, for: .notes)
+            tab = shown
+        }
+        if shown == .notes { column = pages.front == .list ? .sidebar : .detail }
+    }
+
+    /// The note may be closed for a moment while its file is encrypted or moved, so its screen waits before it gives way.
+    private func followNote() async {
+        guard tab == .notes, pages.hasContent != hasNote else { return }
+        if !hasNote, pages.front == .content {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+        }
+        pages.hasContent = hasNote
+    }
+
     /// The owner of the jobs of a place that open notes: a note that is ready when the place is not on screen any more
     /// is only remembered by the place.
     func owner(for target: AppPlace) -> OpenOwner {

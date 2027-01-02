@@ -28,9 +28,8 @@ struct NoteColumn: View {
     @Environment(SidePanelModel.self) private var panel: SidePanelModel?
     @Environment(NoteColumnRequests.self) private var requests: NoteColumnRequests?
     @Environment(\.placeName) private var placeName
-    @Environment(\.phonePlace) private var phonePlace
     @Environment(\.showsBarStatus) private var showsBarStatus
-    @Environment(PhoneNoteScreens.self) private var noteScreens: PhoneNoteScreens?
+    @Environment(\.isFrontPage) private var isFrontPage
     @Environment(\.noteBarShowsPath) private var showsPath
     @Environment(\.noteCoveredWidth) private var coveredWidth
     /// What the path in the bar is fitted into (``NoteBarPath``).
@@ -121,11 +120,7 @@ struct NoteColumn: View {
             }
             // The preview keeps the text of the last note: it must not outlive the note.
             .onChange(of: session.openNote == nil, initial: true) { if session.openNote == nil { host.clear() } }
-            // Going back to the list: nothing typed is lost.
-            .onDisappear { session.openNote?.saveNow() }
-            // The bar of the phone says the words and the state of saving of the note on screen.
-            .onAppear { noteScreens?.appeared(in: phonePlace) }
-            .onDisappear { noteScreens?.disappeared(from: phonePlace) }
+            .modifier(NoteFrontChanges(session: session))
             .modifier(CompletedTasksDialog(request: $completedTasks, delete: deleteCompletedTasks))
             .alert(
                 "The change could not be made",
@@ -302,7 +297,7 @@ struct NoteColumn: View {
     }
 
     @ViewBuilder private var findShortcuts: some View {
-        if findOffer != .nothing {
+        if findOffer != .nothing, isFrontPage {
             Group {
                 Button("Find in Note…") { find() }.keyboardShortcut("f", modifiers: .command)
                 if effectiveMode != .preview {
@@ -401,11 +396,12 @@ struct NoteColumn: View {
                     session: session, note: note, mode: effectiveMode, host: host,
                     minimumSplitWidth: NoteLayoutPolicy.minimumSplitWidth
                 ) { theme in
-                    EditorConfiguration(
+                    let configuration = EditorConfiguration(
                         theme: theme.theme, fontSize: SystemTextSize.editorPoints(for: textSize, textSize: noteSize),
                         lineWidth: sizeClass == .regular ? 72 : nil, accent: theme.accent,
                         contextMenu: { editorContextMenu() }
                     ).editing(note)
+                    return isFrontPage ? configuration : configuration.covered
                 }
                 .onChange(of: SystemTextSize.previewPixels(for: textSize, textSize: noteSize), initial: true) {
                     host.textSize = $1

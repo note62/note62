@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Observation
 
 // The three screens of a place of the phone (docs/09, "Three screens"): which one is in front, which moves are
@@ -30,16 +31,22 @@ public struct PhoneFinger: Equatable, Sendable {
     public var isOverSidewaysScroll: Bool
     public var keyboardIsUp: Bool
     public var textIsSelected: Bool
+    /// It is over a screen pushed inside the one in front.
+    public var isOverPushedScreen: Bool
+    /// It lay still before it moved (``PhoneSwipe/hasRested(from:to:)``).
+    public var hasRested: Bool
 
     public init(
         _ way: Way, startsAtEdge: Bool = false, isOverSidewaysScroll: Bool = false, keyboardIsUp: Bool = false,
-        textIsSelected: Bool = false
+        textIsSelected: Bool = false, isOverPushedScreen: Bool = false, hasRested: Bool = false
     ) {
         self.way = way
         self.startsAtEdge = startsAtEdge
         self.isOverSidewaysScroll = isOverSidewaysScroll
         self.keyboardIsUp = keyboardIsUp
         self.textIsSelected = textIsSelected
+        self.isOverPushedScreen = isOverPushedScreen
+        self.hasRested = hasRested
     }
 }
 
@@ -51,6 +58,14 @@ public enum PhoneSwipe {
     static let slope: CGFloat = 1.5
     /// The time for which the speed of a lifted finger still counts, in seconds.
     static let glide: CGFloat = 0.2
+    /// The seconds after which a finger that did not move yet is a long press.
+    static let rest: TimeInterval = 0.4
+
+    /// Whether a finger that began to move only now belongs to a long press: a menu or a drag of a row, a selection of
+    /// text. Both times are those of the touch.
+    public static func hasRested(from start: TimeInterval, to movement: TimeInterval) -> Bool {
+        movement - start >= rest
+    }
 
     /// Where a movement goes; nil when it is rather vertical.
     public static func way(of movement: CGVector, rightToLeft: Bool = false) -> PhoneFinger.Way? {
@@ -80,6 +95,8 @@ public final class PhonePagesModel {
     /// Changes with every move that the view has to animate; give it to `arrived`.
     public private(set) var arrival = 0
     public private(set) var isArriving = false
+    /// Whether the last `arrival` slides; a change of the place is at its screen at once.
+    public private(set) var isAnimated = true
 
     /// Whether the content has something to show. The content and the panel give way to the list without it.
     public var hasContent: Bool { didSet { leaveMissing() } }
@@ -88,6 +105,10 @@ public final class PhonePagesModel {
     public var pushed: [PhonePage: Int] = [:]
     /// The screens that only a finger from the leading edge changes, for example a board.
     public var onlyFromEdge: Set<PhonePage> = []
+    /// What needs the finger for itself: the selection of several notes, a drag in the tree.
+    public var holds: Set<Hold> = []
+
+    public enum Hold: Sendable { case selection, drag }
 
     public init(front: PhonePage = .list, hasContent: Bool = false, hasPanel: Bool = false) {
         self.hasContent = hasContent
@@ -115,6 +136,15 @@ public final class PhonePagesModel {
         return true
     }
 
+    /// Brings a screen that the app asks for (an opened note, a tap in the bottom bar), whatever is moving and however
+    /// far it is. False when there is nothing to show.
+    @discardableResult
+    public func show(_ page: PhonePage, animated: Bool) -> Bool {
+        guard exists(page) else { return false }
+        if page != front || uncovered != nil { bring(page, animated: animated) }
+        return true
+    }
+
     /// Back by a button or by the escape of VoiceOver: first a pushed screen (the place removes it in `pop`), then
     /// the screen before this one.
     @discardableResult
@@ -129,11 +159,11 @@ public final class PhonePagesModel {
 
     /// The screen that a finger would bring; nil when it belongs to something else.
     public func target(of finger: PhoneFinger) -> PhonePage? {
-        guard !finger.keyboardIsUp, !finger.textIsSelected else { return nil }
+        guard holds.isEmpty, !finger.keyboardIsUp, !finger.textIsSelected, !finger.hasRested else { return nil }
         let isEdgeBack = finger.startsAtEdge && finger.way == .back
         if finger.isOverSidewaysScroll || onlyFromEdge.contains(front), !isEdgeBack { return nil }
         // The navigation controller goes back over a pushed screen itself.
-        if finger.way == .back, hasPushed(front) { return nil }
+        if finger.way == .back, finger.isOverPushedScreen || hasPushed(front) { return nil }
         guard let page = finger.way == .onward ? front.next : front.previous, canMove(to: page) else { return nil }
         return page
     }
@@ -177,8 +207,9 @@ public final class PhonePagesModel {
         return hasContent ? .content : .list
     }
 
-    private func bring(_ page: PhonePage) {
+    private func bring(_ page: PhonePage, animated: Bool = true) {
         uncovered = nil
+        isAnimated = animated
         front = page
         arrival += 1
         isArriving = true

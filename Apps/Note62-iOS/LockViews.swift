@@ -15,6 +15,8 @@ struct LockedNoteScreen: View {
     let session: VaultSession
     let path: String
     @Environment(\.themePalette) private var palette
+    /// Behind the list of the phone nothing asks for Face ID: it would open the journal that was just left.
+    @Environment(\.isFrontPage) private var isFrontPage
 
     var body: some View {
         ScrollView {
@@ -24,7 +26,7 @@ struct LockedNoteScreen: View {
                     .accessibilityHidden(true)
                 Text(verbatim: LockedNoteName.stem(VaultPath.name(of: path))).font(.title2.weight(.semibold))
                 Text("This note is locked.").foregroundStyle(palette.muted)
-                UnlockPanelView(session: session, path: path)
+                UnlockPanelView(session: session, path: path, asksAtOnce: isFrontPage)
             }
             .padding(24)
             .frame(maxWidth: 380)

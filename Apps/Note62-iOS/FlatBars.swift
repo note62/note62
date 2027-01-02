@@ -66,6 +66,14 @@ extension View {
     /// stack.
     func flatBack() -> some View { modifier(FlatBack()) }
 
+    /// The same button on a screen that is not pushed but lies beside another one (docs/09, "Three screens"). `nil`:
+    /// there is nothing to go back to.
+    func flatBack(action: (() -> Void)?) -> some View {
+        toolbar {
+            if let action { FlatToolbarItem(placement: .topBarLeading) { BackButton(action: action) } }
+        }
+    }
+
     /// The search field of a screen, between its bar and `content`; after `.flatBar()`, so the hairline of the bar
     /// goes under the field. `onPage`: under something else than the bar, in the color of the page.
     func flatSearch(
@@ -200,17 +208,18 @@ private struct FlatBack: ViewModifier {
         content
             .navigationBarBackButtonHidden()
             .toolbar {
-                FlatToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        AppIconView(.chevronLeft)
-                    }
-                    .accessibilityLabel(Text("Back"))
-                }
+                FlatToolbarItem(placement: .topBarLeading) { BackButton { dismiss() } }
             }
             .accessibilityAction(.escape) { dismiss() }
             .background(PopGestures())
+    }
+}
+
+private struct BackButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { AppIconView(.chevronLeft) }.accessibilityLabel(Text("Back"))
     }
 }
 

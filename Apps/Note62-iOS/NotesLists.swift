@@ -105,10 +105,14 @@ private struct NotesSearchList: View {
     let showNote: () -> Void
     @State private var missing = false
     @FocusState private var focused: Bool
-    @Environment(\.isPlaceShown) private var isShown
+    @Environment(\.isPlaceShown) private var isPlaceShown
+    @Environment(\.isFrontPage) private var isFrontPage
     @Environment(\.listsBesideNote) private var besideNote
     @Environment(\.openOwner) private var owner
     @Environment(\.themePalette) private var palette
+
+    /// Behind the note the field gives the keyboard up.
+    private var isShown: Bool { isPlaceShown && isFrontPage }
 
     var body: some View {
         List {
