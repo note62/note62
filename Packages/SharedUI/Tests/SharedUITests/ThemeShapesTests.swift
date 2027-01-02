@@ -270,7 +270,7 @@ import ThemeKit
             "RibbonView", "PanelDivider", "SidebarLayerView", "SidebarView", "InspectorPanel", "AgentPanelView",
             "TabBarView", "StatusBarView",
         ].map { "Apps/Note62-macOS/\($0).swift" }
-        let mobile = ["FlatBars", "PlaceBar", "PlaceMenu", "TabletColumns", "TabletRail"].map {
+        let mobile = ["FlatBars", "PlaceBar", "TabletColumns", "TabletRail"].map {
             "Apps/Note62-iOS/\($0).swift"
         }
         for file in mac + mobile { #expect(try source(file).contains("WindowLine("), "\(file)") }

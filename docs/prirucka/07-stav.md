@@ -37,7 +37,7 @@ Aplikace `Apps/Note62-iOS` sdílí s Macem modely ze `SharedUI`, vlastní má je
 
 | Oblast | Co funguje | Hlavní kód |
 | --- | --- | --- |
-| Rozložení | iPhone se spodní lištou míst (jde nastavit) a menu; iPad s lištou ikon, sloupcem, poznámkou a panelem vedle ní | `PlaceBar.swift`, `PlaceMenu.swift`, `TabletRail.swift`, `TabletColumns.swift` |
+| Rozložení | iPhone se spodní lištou míst (jde nastavit) a položkou More na jejím konci; iPad s lištou ikon, sloupcem, poznámkou a panelem vedle ní | `PlaceBar.swift`, `MoreSheet.swift`, `TabletRail.swift`, `TabletColumns.swift` |
 | Okna a klávesnice | víc oken na iPadu (Split View, Stage Manager), editor vedle náhledu, zkratky hardwarové klávesnice s nabídkou ⌘ | `SceneState.swift`, `TabletCommands.swift`, `SharedUI/TabletShortcuts.swift` |
 | Vault | vault v zařízení, složka odjinud (Soubory), připojení vaultu ze serveru, role složek | `NewVaultSheet.swift`, `ConnectServerVaultSheet.swift` |
 | Poznámky | editor s lištou nad klávesnicí, náhled, hledání a nahrazení v poznámce, šablony, denní poznámky, výběr víc poznámek, přetahování, přejmenování a přesun s vrácením, archiv, koš, oblíbené, tagy, odkazy a osnova, vlastnosti, historie verzí s obnovením, export HTML, PDF a Word, tisk | `VaultView.swift`, `NotesTree.swift`, `NoteColumn.swift`, `NoteExportSupport.swift` |

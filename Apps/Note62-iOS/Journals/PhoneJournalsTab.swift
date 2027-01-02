@@ -21,7 +21,6 @@ struct PhoneJournalsTab: View {
     var body: some View {
         NavigationStack(path: $path) {
             JournalsColumn(session: session) { path = [.journal($0)] }
-                .placeMenuButton()
                 .navigationDestination(for: PhoneJournalsRoute.self) { route in
                     Group {
                         switch route {

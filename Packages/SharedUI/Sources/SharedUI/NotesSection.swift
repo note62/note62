@@ -102,10 +102,10 @@ public struct NotesStrip: Equatable, Sendable {
     }
 
     /// The item of `bar` that is marked while `place` is on screen: in Notes the one of the selected section, or Notes
-    /// when that section is not in the bar.
-    public func marked(on place: AppPlace, bar: [AppPlace]) -> AppPlace {
-        guard place == .notes, let own = selected.place, bar.contains(own) else { return place }
-        return own
+    /// when that section is not in the bar. `nil`: the bar has no item for what is on screen, so More is marked.
+    public func marked(on place: AppPlace, bar: [AppPlace]) -> AppPlace? {
+        if place == .notes, let own = selected.place, bar.contains(own) { return own }
+        return bar.contains(place) ? place : nil
     }
 
     /// What a tap on an item of the bar brings on screen.

@@ -26,6 +26,11 @@ enum LongLanguage {
 
     /// The English text of a key in the catalog of an app.
     private func english(_ key: String, app: String) throws -> String {
+        try #require(try texts(key, app: app)["en"])
+    }
+
+    /// The texts of a key in the catalog of an app by their language.
+    private func texts(_ key: String, app: String) throws -> [String: String] {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -33,7 +38,9 @@ enum LongLanguage {
         let catalog = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let strings = try #require(catalog["strings"] as? [String: [String: Any]])
         let localizations = try #require(strings[key]?["localizations"] as? [String: [String: Any]])
-        return try #require((localizations["en"]?["stringUnit"] as? [String: Any])?["value"] as? String)
+        // A text that is its own key may have no English entry.
+        return localizations.compactMapValues { ($0["stringUnit"] as? [String: Any])?["value"] as? String }
+            .merging(["en": key]) { text, _ in text }
     }
 
     private func width(_ text: String, size: CGFloat) -> CGFloat {
@@ -47,6 +54,22 @@ enum LongLanguage {
         let ribbon = RibbonMetrics(showsLabels: true, style: .standard)
         #expect(
             width(text, size: ribbon.labelSize) * ribbon.labelMinimumScale <= ribbon.itemSize.width, "\(text)")
+    }
+
+    /// The bottom bar of the iPhone with five places and More at 375 pt (`PlaceBar`: 4 pt at each side, a tile with 2 pt
+    /// at each side, scale 0.7).
+    @Test(arguments: [
+        "Home", "Today", "Notes", "Tasks", "Journals", "Favorites", "Recent", "Tags", "Views", "Search", "More",
+    ])
+    func theBottomBarHoldsSixLabels(key: String) throws {
+        let tile = (375.0 - 8) / 6 - 4
+        let texts = try texts(key, app: "iOS")
+        #expect(Set(texts.keys).isSuperset(of: ["cs", "de", "en", "es", "fr"]))
+        for (language, text) in texts {
+            #expect(width(text, size: 11) * 0.7 <= tile, "\(language): \(text)")
+        }
+        let long = LongLanguage.text(try english(key, app: "iOS"))
+        #expect(width(long, size: 11) * 0.7 <= tile, "\(long)")
     }
 
     /// The rail of the iPad (`TabletRail`, scale 0.7).

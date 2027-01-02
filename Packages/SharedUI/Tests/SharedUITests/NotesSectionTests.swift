@@ -19,6 +19,9 @@ import Testing
             strip.select(section)
             #expect(strip.marked(on: .notes, bar: plain) == .notes)
             #expect(strip.marked(on: .notes, bar: all) == section.place ?? .notes)
+            // Without Notes in the bar there is only the item of the section, or none: then More is marked.
+            #expect(strip.marked(on: .notes, bar: [.today, .favorites]) == (section == .favorites ? .favorites : nil))
+            #expect(strip.marked(on: .journals, bar: both) == nil)
             // Another place marks itself, whatever Notes shows.
             #expect(strip.marked(on: .tasks, bar: both) == .tasks)
         }
@@ -149,15 +152,15 @@ import Testing
         #expect(NotesStrip(stored: stored).selected == selected)
     }
 
-    /// The menu leaves out what is in the strip, and no place gets lost.
+    /// More leaves out what is in the strip, and no place gets lost.
     @Test(arguments: ["", "notes", "home,notes,favorites", "recent,notes,tags", "notes,tasks,journals,search,tags"])
-    func everyPlaceIsInTheBarTheMenuOrTheStrip(stored: String) {
+    func everyPlaceIsInTheBarInMoreOrInTheStrip(stored: String) {
         let choice = PhoneBarChoice(stored: stored)
         let bar = choice.bar(hasHomePage: true, dailyNotes: true)
-        let menu = choice.menu(hasHomePage: true, dailyNotes: true)
-        #expect(menu.allSatisfy { NotesSection(place: $0) == nil })
+        let more = choice.more(hasHomePage: true, dailyNotes: true)
+        #expect(more.allSatisfy { NotesSection(place: $0) == nil })
         for place in AppPlace.allCases {
-            #expect(bar.contains(place) || menu.contains(place) || NotesSection(place: place) != nil)
+            #expect(bar.contains(place) || more.contains(place) || NotesSection(place: place) != nil)
         }
     }
 }

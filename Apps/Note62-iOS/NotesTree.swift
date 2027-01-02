@@ -214,7 +214,7 @@ struct VaultStatusLabel: View {
     }
 }
 
-/// The first screen of Notes on the iPhone and the column of Notes on the iPad: the tree with its bar (menu on the
+/// The first screen of Notes on the iPhone and the column of Notes on the iPad: the tree with its bar (the
 /// phone, sort order, New Note) and what the rows ask for; on the phone with the strip of icons, which puts another
 /// list in the place of the tree. The selection of notes replaces the whole screen, bar and strip included.
 struct PhoneNotesTreeScreen: View {
@@ -259,7 +259,6 @@ struct PhoneNotesTreeScreen: View {
         }
         .navigationTitle(lists == nil ? "Notes" : shown.title)
         .navigationBarTitleDisplayMode(.inline)
-        .placeMenuButton()
         .quickCapture(session: session, newNote: newNotePlace(in: session.treeNewNoteFolder), place: .notes)
         // A later modifier puts its item further left: Sort is before New Note, which is the outermost.
         .toolbar {

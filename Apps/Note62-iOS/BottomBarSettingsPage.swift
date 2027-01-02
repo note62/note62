@@ -19,7 +19,7 @@ struct BottomBarSettingsPage: View {
                     switch row {
                     case .place(let place): self.row(place)
                     case .menuHeading:
-                        Text("In the Menu").font(.headline).foregroundStyle(palette.muted)
+                        Text("Not in the Bar").font(.headline).foregroundStyle(palette.muted)
                             .moveDisabled(true).accessibilityAddTraits(.isHeader)
                     }
                 }
@@ -32,7 +32,7 @@ struct BottomBarSettingsPage: View {
             } footer: {
                 Text(
                     """
-                    Drag the places. The bar holds at most five and Notes stays in it. \
+                    Drag the places. The bar holds at most five and More, and Notes stays in it. \
                     Home shows only with a home page, Today only with daily notes.
                     """)
             }
@@ -56,7 +56,7 @@ struct BottomBarSettingsPage: View {
                 Button("Move Down") { change { $0.move(place, up: false) } }
             }
             if can({ $0.setInBar(place, false) }) {
-                Button("Move to Menu") { change { $0.setInBar(place, false) } }
+                Button("Remove from Bar") { change { $0.setInBar(place, false) } }
             }
             if can({ $0.setInBar(place, true) }) {
                 Button("Move to Bar") { change { $0.setInBar(place, true) } }

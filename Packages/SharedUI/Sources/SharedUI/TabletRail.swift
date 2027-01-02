@@ -24,8 +24,8 @@ public enum RailItem: String, CaseIterable, Sendable {
     /// The items of the top, in their order: Home only with a home page that can be opened, Today only with daily
     /// notes on.
     public static func places(hasHomePage: Bool, dailyNotes: Bool) -> [RailItem] {
-        let shared = AppPlace.shown(hasHomePage: hasHomePage, dailyNotes: dailyNotes).filter { $0 != .favorites }
-        return shared.map(RailItem.init) + [.journals, .tags, .search, .favorites, .recent, .views]
+        let shared = AppPlace.shown(hasHomePage: hasHomePage, dailyNotes: dailyNotes)
+        return shared.map(RailItem.init) + [.tags, .search, .favorites, .recent, .views]
     }
 
     /// The items of the bottom: Sync only for a vault that can be synchronized.

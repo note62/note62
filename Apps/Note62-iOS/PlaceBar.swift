@@ -45,9 +45,14 @@ extension NotesSection {
 
 struct PlaceBar: View {
     let places: [AppPlace]
-    let active: AppPlace
+    /// `nil`: what is on screen has no item here, so More is marked.
+    let active: AppPlace?
     /// Also called for the active place, which then goes back to its first screen.
     let choose: (AppPlace) -> Void
+    /// The synchronization has a problem or waits for the person.
+    let needsAttention: Bool
+    /// More is not a place: it opens its sheet over the bar.
+    let openMore: () -> Void
     @Environment(\.themePalette) private var palette
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -56,8 +61,10 @@ struct PlaceBar: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(places, id: \.self) { place in
-                button(place)
+                button(place.title, icon: place.icon, isActive: place == active) { choose(place) }
             }
+            button("More", icon: .more, isActive: active == nil, hasDot: needsAttention, action: openMore)
+                .accessibilityValue(needsAttention ? Text("Synchronization needs attention") : Text(""))
         }
         .padding(.horizontal, 4)
         .background(colors.background.ignoresSafeArea())
@@ -66,17 +73,23 @@ struct PlaceBar: View {
         .accessibilityAddTraits(.isTabBar)
     }
 
-    private func button(_ place: AppPlace) -> some View {
-        Button {
-            choose(place)
-        } label: {
+    private func button(
+        _ title: LocalizedStringKey, icon: AppIcon, isActive: Bool, hasDot: Bool = false, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
             VStack(spacing: 2) {
-                AppIconView(place.icon)
+                AppIconView(icon)
+                    .overlay(alignment: .topTrailing) {
+                        if hasDot {
+                            Circle().fill(isActive ? colors.activeDot : colors.dot)
+                                .frame(width: 8, height: 8).offset(x: 3, y: -3)
+                        }
+                    }
                 // At the largest sizes the labels do not fit: the large content viewer names the places.
                 if !textSize.isAccessibilitySize {
-                    Text(place.title)
+                    Text(title)
                         .font(.caption2)
-                        .fontWeight(place == active ? .semibold : .regular)
+                        .fontWeight(isActive ? .semibold : .regular)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
@@ -84,19 +97,19 @@ struct PlaceBar: View {
             .frame(maxWidth: .infinity, minHeight: 49)
             // Inside the item, which keeps its height and stays a target as a whole.
             .background {
-                if place == active, let tile = colors.tile {
+                if isActive, let tile = colors.tile {
                     palette.rect(8).fill(tile).padding(.horizontal, 2).padding(.vertical, 3)
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(place == active ? colors.active : colors.palette.muted)
-        .accessibilityLabel(Text(place.title))
-        .accessibilityAddTraits(place == active ? .isSelected : [])
+        .foregroundStyle(isActive ? colors.active : colors.palette.muted)
+        .accessibilityLabel(Text(title))
+        .accessibilityAddTraits(isActive ? .isSelected : [])
         .accessibilityShowsLargeContentViewer {
-            AppIconView(place.icon)
-            Text(place.title)
+            AppIconView(icon)
+            Text(title)
         }
     }
 }
