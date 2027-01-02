@@ -52,7 +52,7 @@ struct TaskRowView: View {
         #endif
         .contextMenu { menu }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: task.text))
+        .accessibilityLabel(Text(verbatim: model.textParts(of: row).spokenText))
         .accessibilityValue(accessibilityValue)
     }
 
