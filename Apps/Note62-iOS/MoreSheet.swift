@@ -216,7 +216,7 @@ struct MoreRow<Trailing: View>: View {
         }
         .foregroundStyle(palette.text)
         .padding(.horizontal, 18)
-        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
     }
 }
