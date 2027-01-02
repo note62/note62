@@ -129,8 +129,8 @@ import ViewsKit
 
         session.openSavedView("Garden")
         let shown = try #require(session.openView)
-        await shown.reload()
-        #expect(cards(shown) == cards(model))
+        // The tab reads its view by itself.
+        #expect(await eventually { cards(shown) == cards(model) })
         #expect(shown !== model)
     }
 
