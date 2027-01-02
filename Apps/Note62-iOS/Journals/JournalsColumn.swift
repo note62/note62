@@ -51,15 +51,34 @@ struct JournalsColumn: View {
                     if !journal.isProtected { await model.loadEntryCount(of: journal) }
                 }
             }
-            if model.list != nil { newJournal }
+            if let list = model.list, !list.isDamaged, model.journals.isEmpty {
+                Text("There are no journals in this vault yet. Tap New Journal to make the first one.")
+                    .font(.footnote)
+                    .foregroundStyle(palette.muted)
+                    .padding(.vertical, 8)
+                    .journalRow(selected: false)
+            }
         }
         .listStyle(.plain)
+        // The list would keep its rows 44 pt high.
+        .environment(\.defaultMinListRowHeight, 0)
+        .listRowSpacing(0)
         .scrollContentBackground(.hidden)
         .background(palette.underGradient(palette.chrome))
         .overlay { if model.list == nil { ProgressView() } }
         .navigationTitle("Journals")
         .flatBar()
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            FlatToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    settings = JournalSettingsModel(session: session)
+                } label: {
+                    NewBarLabel(title: "New Journal", icon: .add)
+                }
+                .disabled(model.list == nil)
+            }
+        }
         // A mark that comes from another device or program changes neither the tree nor the index.
         .task { await model.follow() }
         .task(id: key) { await model.refresh() }
@@ -68,23 +87,6 @@ struct JournalsColumn: View {
             // A new journal is shown at once, a renamed one stays shown.
             if old == nil || old == selected { open(path) }
         }
-    }
-
-    private var newJournal: some View {
-        Button {
-            settings = JournalSettingsModel(session: session)
-        } label: {
-            HStack(spacing: 8) {
-                AppIconView(.add).foregroundStyle(palette.accentText).iconColumn().accessibilityHidden(true)
-                Text("New Journal")
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(palette.text)
-        .journalRow(selected: false)
     }
 
     private var damaged: some View {
@@ -127,6 +129,7 @@ private struct JournalRow: View {
     let isSelected: Bool
     let open: () -> Void
     let editSettings: () -> Void
+    @ScaledMetric(relativeTo: .body) private var treeHeight = TreeRowMetrics.height
     @Environment(\.themePalette) private var palette
 
     var body: some View {
@@ -142,7 +145,7 @@ private struct JournalRow: View {
                 Spacer(minLength: 4)
                 detail.font(.footnote).foregroundStyle(palette.muted)
             }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: treeHeight, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
