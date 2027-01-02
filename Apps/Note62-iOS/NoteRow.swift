@@ -44,7 +44,7 @@ struct NoteRow: View {
                     .lineLimitForTextSize()
                 if session.isReadableInProtected(note) {
                     AppIconView(.unlock, size: 12)
-                        .foregroundStyle(palette.muted)
+                        .foregroundStyle(palette.rowMuted(isSelected: selected))
                         .accessibilityLabel(Text("Not encrypted"))
                 }
                 Spacer(minLength: 0)

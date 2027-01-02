@@ -347,6 +347,8 @@ public struct ThemePalette: Equatable, Sendable {
         }
     }
     var areas: Areas
+    /// The muted text on a selected row when it is not ``muted`` itself (``withListSelection()``).
+    var selectedRowMuted: RGBA?
     var origin: Origin
     /// The opaque color the content of this palette lies on: the background of the page, of the part, of the surface.
     /// A tint (``onTint(_:)``) is composed over it.

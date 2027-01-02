@@ -111,7 +111,7 @@ private struct RecentRow: View {
                     if !detail.isEmpty {
                         Text(verbatim: detail)
                             .font(.caption)
-                            .foregroundStyle(palette.muted)
+                            .foregroundStyle(palette.rowMuted(isSelected: isSelected))
                             .lineLimitForTextSize()
                             .truncationMode(.head)
                     }

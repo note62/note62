@@ -44,7 +44,7 @@ struct SelectableRow: View {
                 if let count = RowCount.shown(count, showsZero: showsZero) {
                     Text(count, format: .number)
                         .font(.footnote)
-                        .foregroundStyle(palette.muted)
+                        .foregroundStyle(palette.rowMuted(isSelected: selected))
                 }
             }
             .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)

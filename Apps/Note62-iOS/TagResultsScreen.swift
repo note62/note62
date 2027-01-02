@@ -63,6 +63,7 @@ struct NotesOfTagScreen: View {
             TagResultsList(session: session, name: name, besideList: besideNote, showNote: showNote)
                 .background(palette.underGradient(palette.background))
         }
+        .phoneListSelection()
         .navigationTitle(Text(verbatim: "#\(name)"))
         .navigationBarTitleDisplayMode(.inline)
         .flatBar()
