@@ -81,6 +81,12 @@ public struct NotesStrip: Equatable, Sendable {
         self.tag = tag
     }
 
+    /// Whether the list of Notes is on screen. In a wide window (a large phone in landscape) it is beside the note
+    /// unless it is hidden; a hidden list with no note beside it still counts, as there is nothing else to come back to.
+    public static func showsList(isWide: Bool, isListHidden: Bool, isNoteOnTop: Bool, hasNote: Bool) -> Bool {
+        isWide ? !(isListHidden && hasNote) : !isNoteOnTop
+    }
+
     /// What a window keeps of `place` for a restart (``AppPlace/stored``). A note over the list of Notes comes back
     /// itself, so the list is then not kept.
     public func stored(on place: AppPlace, showsList: Bool) -> String {

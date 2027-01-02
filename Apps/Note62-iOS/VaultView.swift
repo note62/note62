@@ -79,10 +79,12 @@ struct VaultView: View {
     /// The layout of the iPhone: on the phone whatever its orientation, on the tablet in a narrow window.
     private var usesPhoneLayout: Bool { isPhone || sizeClass == .compact }
 
-    /// In a wide window (a large phone in landscape) the list is on screen beside the note.
     private var placeToStore: String {
         guard usesPhoneLayout else { return "" }
-        return strip.stored(on: phoneTab, showsList: sizeClass == .regular || column != .detail)
+        let showsList = NotesStrip.showsList(
+            isWide: sizeClass == .regular, isListHidden: visibility == .detailOnly,
+            isNoteOnTop: column == .detail, hasNote: session.openNotePath != nil)
+        return strip.stored(on: phoneTab, showsList: showsList)
     }
 
     /// The layout of the window, with what keeps it on the open note.

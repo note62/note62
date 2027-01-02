@@ -101,6 +101,18 @@ import Testing
         #expect(NotesStrip(stored: strip.stored).tag == nil)
     }
 
+    @Test("A wide window shows the list beside the note unless its column is hidden")
+    func listOnScreen() {
+        func shows(wide: Bool, hidden: Bool = false, top: Bool = false, note: Bool = true) -> Bool {
+            NotesStrip.showsList(isWide: wide, isListHidden: hidden, isNoteOnTop: top, hasNote: note)
+        }
+        #expect(shows(wide: true, top: true))
+        #expect(!shows(wide: true, hidden: true))
+        #expect(shows(wide: true, hidden: true, note: false))
+        #expect(shows(wide: false, hidden: true))
+        #expect(!shows(wide: false, top: true))
+    }
+
     /// Search and Tags come back after a restart, a note over them comes back itself.
     @Test func aWindowComesBackToSearchAndTags() {
         for section in NotesSection.allCases {
