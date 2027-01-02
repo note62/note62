@@ -103,6 +103,14 @@ import VaultKit
         #expect(TabletResize.place(for: .tasks, showsNote: false) == .tasks)
         #expect(TabletResize.place(for: .views, showsNote: false) == .notes)
         #expect(TabletResize.place(for: .journals, showsNote: false) == .journals)
+        // The lists of the strip: in Notes, and back in the column as the same list.
+        for list in NotesSection.allCases {
+            let column = list.column
+            #expect(TabletResize.place(for: column, showsNote: false) == .notes)
+            #expect(NotesSection(column: column) == list)
+            #expect(TabletResize.section(for: .notes, list: list) == column)
+        }
+        #expect(NotesSection(column: .tasks) == nil && NotesSection(column: .views) == nil)
         #expect(TabletResize.section(for: .journals, list: .recent) == .journals)
         #expect(TabletResize.section(for: .search, list: .files) == .search)
         #expect(TabletResize.section(for: .today, list: .favorites) == nil)
