@@ -19,6 +19,10 @@ struct SelectableRow: View {
     var dimmed = false
     /// A row of the tree of notes: as dense as `TreeRowMetrics`; the rows of other lists are 44 pt high.
     var isTree = false
+    /// A count of 0 is shown (the views of tasks), not left out.
+    var showsZero = false
+    /// Whether the icon leaves room for the arrow of a folder; false in a list that has no folders.
+    var hasArrowColumn = true
     @Environment(\.themePalette) private var palette
     @ScaledMetric(relativeTo: .body) private var treeHeight = TreeRowMetrics.height
 
@@ -37,7 +41,7 @@ struct SelectableRow: View {
                     .lineLimitForTextSize()
                 marks
                 Spacer(minLength: 4)
-                if let count, count > 0 {
+                if let count = RowCount.shown(count, showsZero: showsZero) {
                     Text(count, format: .number)
                         .font(.footnote)
                         .foregroundStyle(palette.muted)
@@ -74,6 +78,9 @@ struct SelectableRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(disclosure.isExpanded ? Text("Collapse") : Text("Expand"))
+        } else if !hasArrowColumn {
+            // The spacing of the row is between it and the icon.
+            Color.clear.frame(width: lead - 4, height: 1)
         } else {
             HStack(spacing: 0) {
                 Color.clear.frame(width: lead, height: 1)
