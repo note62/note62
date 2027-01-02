@@ -55,7 +55,8 @@ struct NotesSplitView: View {
     }
 
     private var listStack: some View {
-        NavigationStack(path: Binding(get: { tagRoute }, set: closeTag)) {
+        // A closure, not `set: closeTag`: the compiler of Xcode 26.6 (Swift 6.3.3) crashes on the method itself.
+        NavigationStack(path: Binding(get: { tagRoute }, set: { closeTag(unlessIn: $0) })) {
             screen.navigationDestination(for: Route.self) { pushed($0).flatBack() }
         }
     }
