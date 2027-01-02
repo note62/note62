@@ -47,7 +47,8 @@ struct HabitListRow: View {
     /// The detail stands at the right end; at the large text sizes under the name.
     @ViewBuilder private var text: some View {
         let name = Text(verbatim: habit.name).foregroundStyle(palette.text)
-        let progress = Text(verbatim: detail).font(.footnote).foregroundStyle(palette.muted).monospacedDigit()
+        let progress = Text(verbatim: detail).font(.footnote)
+            .foregroundStyle(palette.rowMuted(isSelected: isSelected)).monospacedDigit()
         if textSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 2) {
                 name
