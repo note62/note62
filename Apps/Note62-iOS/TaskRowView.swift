@@ -48,6 +48,8 @@ struct TaskRowView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     details
                 }
+                // As high as all the lines: the large sizes would cut some of them.
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 7)
                 .contentShape(Rectangle())
             }
@@ -242,8 +244,6 @@ struct TaskRowView: View {
             }
             noteLink
         }
-        // Under each other the long parts wrap; without this they are cut to one line.
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// `Folder/Name` of the note; when there is no room the folder gives way, then the name is shortened.
