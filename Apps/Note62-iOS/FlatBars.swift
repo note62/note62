@@ -67,12 +67,13 @@ extension View {
     func flatBack() -> some View { modifier(FlatBack()) }
 
     /// The search field of a screen, between its bar and `content`; after `.flatBar()`, so the hairline of the bar
-    /// goes under the field.
+    /// goes under the field. `onPage`: under something else than the bar, in the color of the page.
     func flatSearch(
-        text: Binding<String>, prompt: LocalizedStringKey = "Search", focus: FocusState<Bool>.Binding
+        text: Binding<String>, prompt: LocalizedStringKey = "Search", focus: FocusState<Bool>.Binding,
+        onPage: Bool = false
     ) -> some View {
         VStack(spacing: 0) {
-            FlatSearchField(text: text, prompt: prompt, focus: focus)
+            FlatSearchField(text: text, prompt: prompt, focus: focus, onPage: onPage)
             scrollDismissesKeyboard(.interactively)
         }
     }
@@ -104,10 +105,12 @@ private struct FlatSearchField: View {
     @Binding var text: String
     let prompt: LocalizedStringKey
     let focus: FocusState<Bool>.Binding
+    let onPage: Bool
     @Environment(\.themePalette) private var palette
 
+    private var inset: CGFloat { onPage ? 14 : 12 }
+
     var body: some View {
-        let bar = palette.scoped(to: .toolbar)
         HStack(spacing: 0) {
             field
             if focus.wrappedValue || !text.isEmpty {
@@ -118,10 +121,16 @@ private struct FlatSearchField: View {
                 .foregroundStyle(palette.accentText)
             }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, focus.wrappedValue || !text.isEmpty ? 2 : 12)
-        .padding(.vertical, 4)
-        .background((palette.paintsGradient ? Color.clear : bar.chrome).ignoresSafeArea(edges: .horizontal))
+        .padding(.leading, inset)
+        .padding(.trailing, focus.wrappedValue || !text.isEmpty ? 2 : inset)
+        .padding(.top, onPage ? 6 : 4)
+        .padding(.bottom, onPage ? 0 : 4)
+        .background(background.ignoresSafeArea(edges: .horizontal))
+    }
+
+    private var background: Color {
+        if onPage { return palette.underGradient(palette.background) }
+        return palette.paintsGradient ? .clear : palette.scoped(to: .toolbar).chrome
     }
 
     private var field: some View {
@@ -149,8 +158,9 @@ private struct FlatSearchField: View {
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .onTapGesture { focus.wrappedValue = true }
-        .background(palette.field.fill, in: palette.rect(8))
-        .overlay(palette.rect(8).strokeBorder(palette.field.border))
+        // On a page the field is drawn 36 pt high; all of its 44 pt take the touch.
+        .background { palette.rect(8).fill(palette.field.fill).padding(.vertical, onPage ? 4 : 0) }
+        .overlay { palette.rect(8).strokeBorder(palette.field.border).padding(.vertical, onPage ? 4 : 0) }
     }
 
     private func button(_ icon: AppIcon, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {

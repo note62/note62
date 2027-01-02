@@ -79,6 +79,12 @@ struct VaultView: View {
     /// The layout of the iPhone: on the phone whatever its orientation, on the tablet in a narrow window.
     private var usesPhoneLayout: Bool { isPhone || sizeClass == .compact }
 
+    /// In a wide window (a large phone in landscape) the list is on screen beside the note.
+    private var placeToStore: String {
+        guard usesPhoneLayout else { return "" }
+        return strip.stored(on: phoneTab, showsList: sizeClass == .regular || column != .detail)
+    }
+
     /// The layout of the window, with what keeps it on the open note.
     private var layout: some View {
         Group {
@@ -112,8 +118,7 @@ struct VaultView: View {
         // A window of the tablet that gets narrow or wide again keeps what it shows.
         .onChange(of: usesPhoneLayout) { _, narrow in resize(narrow: narrow) }
         .onChange(of: strip) { UserDefaults.standard.set(strip.stored, forKey: NotesStrip.storageKey) }
-        .onChange(of: phoneTab) { storedPlace = usesPhoneLayout ? phoneTab.stored : "" }
-        .onChange(of: usesPhoneLayout) { storedPlace = usesPhoneLayout ? phoneTab.stored : "" }
+        .onChange(of: placeToStore) { storedPlace = placeToStore }
         // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
         .onChange(of: session.pathChange.revision) { folder = session.pathChange.followed(folder: folder) }
     }
@@ -333,7 +338,7 @@ extension VaultView {
         chosenFile = nil
     }
 
-    /// The notes with a tag, in the search of the first column (the tablet; the phone has its Search tab).
+    /// The notes with a tag, in the search of the first column (the tablet; the phone shows them in Notes).
     private func showTag(_ name: String) {
         search.query = TagSearch.query(for: name)
         perform(.search)
@@ -344,11 +349,12 @@ extension VaultView {
     private func showOpenedNote() {
         guard SceneOpenedNotes.take(session) else { return }
         if let place = SceneOpenedNotes.takePlace(session), usesPhoneLayout {
-            phoneTab = place
+            phoneTab = strip.restore(place)
+            if phoneTab == .notes { column = .sidebar }
             return
         }
         let target = OpenedNoteDestination.destination(isPhone: usesPhoneLayout, notesTabSelected: phoneTab == .notes)
-        // The Tasks and Search tabs do not push an editor for a note opened from outside: go to Notes.
+        // The other places do not push an editor for a note opened from outside: go to Notes.
         if target.selectsNotesTab {
             // The Notes tab gets the note before it is chosen, or it would bring back the note it showed last.
             handoff = session.openNotePath
@@ -502,9 +508,8 @@ extension VaultView {
         case .quickOpen:
             overlay = .quickOpen
         case .search:
-            if usesPhoneLayout {
-                phoneTab = .search
-            } else {
+            // `PhoneTabs` shows the list of Search.
+            if !usesPhoneLayout {
                 section = .search
                 columnShown = true
             }
@@ -527,68 +532,6 @@ extension VaultView {
             openAdjacentDay(shortcut == .previousDay ? -1 : 1)
         default:
             performOnVault(shortcut)
-        }
-    }
-}
-
-/// The Notes tab of the phone: the list chosen in the strip and the note, as a stack in a narrow window and beside each
-/// other in a wide one.
-struct NotesSplitView: View {
-    let session: VaultSession
-    let host: PreviewHost
-    @Binding var mode: ViewMode
-    /// Whether the note column shows the editor: only one tab at a time does, because there is one open note.
-    let showsNote: Bool
-    @Binding var folder: String
-    @Binding var section: ContentSection
-    @Binding var column: NavigationSplitViewColumn
-    @Binding var visibility: NavigationSplitViewVisibility
-    @Binding var strip: NotesStrip
-    /// Of the window: inside a column of the split view the size class is that of the column.
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    var body: some View {
-        Group {
-            if sizeClass == .compact { stack } else { columns }
-        }
-        .environment(\.listsBesideNote, sizeClass == .regular)
-        // Rename, move, delete and pin of the notes and folders of the tree.
-        .itemManagement(session)
-    }
-
-    /// The tree, and the note over it.
-    private var stack: some View {
-        let path = Binding(
-            get: { column == .detail ? [PhoneNoteRoute()] : [] },
-            set: { if $0.isEmpty { column = .sidebar } })
-        return NavigationStack(path: path) {
-            tree.navigationDestination(for: PhoneNoteRoute.self) { _ in noteColumn.flatBack() }
-        }
-    }
-
-    /// A wide window (a large phone in landscape): the tree beside the note.
-    private var columns: some View {
-        NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
-            // Six icons of the strip fit the narrowest column.
-            tree.navigationSplitViewColumnWidth(min: 280, ideal: 280, max: 320)
-        } detail: {
-            noteColumn
-        }
-    }
-
-    private var tree: some View {
-        PhoneNotesTreeScreen(
-            session: session, folder: $folder, section: $section, column: $column,
-            list: Binding(get: { strip.selected }, set: { strip.select($0) })
-        )
-        .phoneFoldersBackground()
-    }
-
-    @ViewBuilder private var noteColumn: some View {
-        if showsNote {
-            NoteOrView(session: session, host: host, mode: $mode)
-        } else {
-            PhoneNotePlaceholder()
         }
     }
 }

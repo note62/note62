@@ -16,6 +16,13 @@ import VaultKit
                 == [.notes, .tasks, .journals, .tags, .search, .favorites, .recent, .views])
     }
 
+    /// Views is a place of the iPhone too, and every place has its item once.
+    @Test func noItemIsThereTwice() {
+        let items = RailItem.places(hasHomePage: true, dailyNotes: true)
+        #expect(Set(items).count == items.count)
+        #expect(Set(AppPlace.allCases.map(RailItem.init)) == Set(items))
+    }
+
     @Test func syncIsThereOnlyForAVaultThatSynchronizes() {
         #expect(RailItem.bottom(hasSync: true) == [.sync, .settings])
         #expect(RailItem.bottom(hasSync: false) == [.settings])
@@ -110,9 +117,9 @@ import VaultKit
             #expect(NotesSection(column: column) == list)
             #expect(TabletResize.section(for: .notes, list: list) == column)
         }
-        #expect(NotesSection(column: .tasks) == nil && NotesSection(column: .views) == nil)
+        #expect(NotesSection(column: .tasks) == nil && NotesSection(column: .journals) == nil)
+        #expect(TabletResize.section(for: .notes, list: .views) == .views)
         #expect(TabletResize.section(for: .journals, list: .recent) == .journals)
-        #expect(TabletResize.section(for: .search, list: .files) == .search)
         #expect(TabletResize.section(for: .today, list: .favorites) == nil)
     }
 

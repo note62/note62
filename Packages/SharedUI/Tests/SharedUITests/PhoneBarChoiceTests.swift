@@ -8,7 +8,7 @@ import Testing
     @Test func withoutAChoiceTheBarIsAsBefore() {
         let choice = PhoneBarChoice()
         #expect(choice.bar == standard)
-        #expect(choice.menu == [.journals, .search, .recent, .tags])
+        #expect(choice.menu == [.journals, .search, .recent, .tags, .views])
         #expect(choice.rows.count == AppPlace.allCases.count + 1)
     }
 
@@ -79,13 +79,23 @@ import Testing
     @Test func whatTheVaultCannotShowIsNowhere() {
         let choice = PhoneBarChoice(stored: "home,notes,tasks")
         #expect(choice.bar(hasHomePage: false, dailyNotes: false) == [.notes, .tasks])
-        #expect(
-            choice.menu(hasHomePage: false, dailyNotes: false)
-                == [.journals, .search, .tags])
+        #expect(choice.menu(hasHomePage: false, dailyNotes: false) == [.journals])
         #expect(choice.menu(hasHomePage: true, dailyNotes: true).first == .today)
     }
 
     @Test func everyPlaceHasItsOwnKey() {
         for place in AppPlace.allCases { #expect(AppPlace(key: place.key) == place) }
+        #expect(AppPlace.views.key == "views")
+    }
+
+    /// A bar stored before Views was a place stays as it is; the settings offer Views, the menu leaves it to the strip.
+    @Test func viewsCanBeAddedToAnOldChoice() {
+        var choice = PhoneBarChoice(stored: "today,notes,tasks,search")
+        #expect(choice.bar == [.today, .notes, .tasks, .search])
+        #expect(choice.menu.contains(.views))
+        #expect(!choice.menu(hasHomePage: true, dailyNotes: true).contains(.views))
+        let added = choice.setInBar(.views, true)
+        #expect(added && choice.stored == "today,notes,tasks,search,views")
+        #expect(PhoneBarChoice(stored: choice.stored) == choice)
     }
 }

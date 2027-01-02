@@ -6,13 +6,19 @@ import Testing
 @Suite struct NotesSectionTests {
     private let plain: [AppPlace] = [.today, .notes, .tasks]
     private let both: [AppPlace] = [.notes, .favorites, .recent, .tasks]
+    /// Every shortcut, more than a bar holds.
+    private let all: [AppPlace] = [.notes, .favorites, .recent, .tags, .views, .search, .tasks]
+
+    @Test func theIconsHaveTheirOrder() {
+        #expect(NotesSection.allCases == [.files, .favorites, .recent, .tags, .views, .search])
+    }
 
     @Test func theBarMarksTheSectionOrNotes() {
         for section in NotesSection.allCases {
             var strip = NotesStrip()
             strip.select(section)
             #expect(strip.marked(on: .notes, bar: plain) == .notes)
-            #expect(strip.marked(on: .notes, bar: both) == section.place ?? .notes)
+            #expect(strip.marked(on: .notes, bar: all) == section.place ?? .notes)
             // Another place marks itself, whatever Notes shows.
             #expect(strip.marked(on: .tasks, bar: both) == .tasks)
         }
@@ -23,12 +29,12 @@ import Testing
             let place = AppPlace(key: section.rawValue)
             #expect(place == section.place)
             var strip = NotesStrip()
-            let tap = place.map { strip.tap($0, on: .tasks, bar: both) }
+            let tap = place.map { strip.tap($0, on: .tasks, bar: all) }
             #expect(tap == .notesList)
             #expect(strip.selected == section)
         }
         var strip = NotesStrip()
-        for place in [AppPlace.home, .today, .tasks, .journals, .search, .tags] {
+        for place in [AppPlace.home, .today, .tasks, .journals] {
             let tap1 = strip.tap(place, on: .notes, bar: both)
             #expect(tap1 == .otherPlace)
         }
@@ -73,6 +79,47 @@ import Testing
         #expect(strip.selected == .files)
     }
 
+    @Test func theNotesOfATagAreInThePlaceOfTheTags() {
+        var strip = NotesStrip()
+        strip.showNotes(of: "garden")
+        #expect(strip.selected == .tags && strip.tag == "garden")
+        // Another place and back: as it was left.
+        let away = strip.tap(.tasks, on: .notes, bar: both)
+        let back = strip.tap(.notes, on: .tasks, bar: both)
+        #expect(away == .otherPlace && back == .notesAsLeft)
+        #expect(strip.tag == "garden")
+        // The second tap, and a tap on the icon, go to all the tags.
+        var second = strip
+        let again = second.tap(.tags, on: .notes, bar: all)
+        #expect(again == .notesList)
+        #expect(second.selected == .tags && second.tag == nil)
+        for section in NotesSection.allCases {
+            var other = strip
+            other.select(section)
+            #expect(other.selected == section && other.tag == nil)
+        }
+        #expect(NotesStrip(stored: strip.stored).tag == nil)
+    }
+
+    /// Search and Tags come back after a restart, a note over them comes back itself.
+    @Test func aWindowComesBackToSearchAndTags() {
+        for section in NotesSection.allCases {
+            var strip = NotesStrip()
+            strip.select(section)
+            let stored = strip.stored(on: .notes, showsList: true)
+            #expect(stored == ([.search, .tags].contains(section) ? section.rawValue : ""))
+            #expect(strip.stored(on: .notes, showsList: false) == "")
+            #expect(strip.stored(on: .tasks, showsList: true) == "")
+            guard let place = AppPlace(stored: stored) else { continue }
+            var restored = NotesStrip()
+            let shown = restored.restore(place)
+            #expect(shown == .notes && restored.selected == section)
+        }
+        var strip = NotesStrip()
+        let journals = strip.restore(.journals)
+        #expect(journals == .journals && strip == NotesStrip())
+    }
+
     @Test func theChoiceIsStored() {
         var strip = NotesStrip()
         #expect(strip.selected == .files)
@@ -96,7 +143,7 @@ import Testing
         let choice = PhoneBarChoice(stored: stored)
         let bar = choice.bar(hasHomePage: true, dailyNotes: true)
         let menu = choice.menu(hasHomePage: true, dailyNotes: true)
-        #expect(!menu.contains(.favorites) && !menu.contains(.recent))
+        #expect(menu.allSatisfy { NotesSection(place: $0) == nil })
         for place in AppPlace.allCases {
             #expect(bar.contains(place) || menu.contains(place) || NotesSection(place: place) != nil)
         }

@@ -37,15 +37,55 @@ private struct TagResultsScreen: View {
     let name: String
     /// A note was chosen: it takes the place of the one underneath.
     let done: () -> Void
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        TagResultsList(session: session, name: name, showNote: done)
+            .background(palette.underGradient(palette.chrome))
+            .navigationTitle(Text(verbatim: "#\(name)"))
+            .navigationBarTitleDisplayMode(.inline)
+            .flatBar()
+    }
+}
+
+/// The notes with a tag in the place of the tags in Notes of the iPhone, under the same strip.
+struct NotesOfTagScreen: View {
+    let session: VaultSession
+    let name: String
+    let selected: Binding<NotesSection>
+    let showNote: () -> Void
+    @Environment(\.listsBesideNote) private var besideNote
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NotesSectionStrip(selected: selected)
+            TagResultsList(session: session, name: name, besideList: besideNote, showNote: showNote)
+                .background(palette.underGradient(palette.background))
+        }
+        .navigationTitle(Text(verbatim: "#\(name)"))
+        .navigationBarTitleDisplayMode(.inline)
+        .flatBar()
+    }
+}
+
+/// The rows of the notes with a tag. They have a search of their own, so the query of Search stays as it is.
+private struct TagResultsList: View {
+    let session: VaultSession
+    let name: String
+    /// As from the search: the note opens as "Open Notes In" says, even the one underneath.
+    let besideList: Bool
+    /// The session has opened the note that was tapped.
+    let showNote: () -> Void
     @State private var search: VaultSearchModel
     @State private var missing = false
     @Environment(\.openOwner) private var owner
-    @Environment(\.themePalette) private var palette
 
-    init(session: VaultSession, name: String, done: @escaping () -> Void) {
+    init(session: VaultSession, name: String, besideList: Bool = false, showNote: @escaping () -> Void) {
         self.session = session
         self.name = name
-        self.done = done
+        self.besideList = besideList
+        self.showNote = showNote
         _search = State(initialValue: VaultSearchModel(session: session))
     }
 
@@ -53,27 +93,16 @@ private struct TagResultsScreen: View {
         List {
             SearchResultsList(search: search) { result in
                 Task {
-                    // As from the search: the note opens as "Open Notes In" says, even the one underneath.
-                    let opening = session.beginListOpening(besideList: false)
-                    await OpenOwner.run(owner) { await search.open(result) }
-                    if owner?.isActive() ?? true { session.endListOpening(opening, of: result.path) }
-                    // A file is shown in Quick Look, over the results.
-                    if session.opensInViewer(result.path) { return }
-                    // A note deleted or renamed meanwhile does not open: the results stay.
-                    if opened(result.path, in: session) {
-                        done()
-                    } else if owner?.isActive() ?? true {
-                        missing = true
+                    switch await search.open(result, in: session, owner: owner, besideList: besideList) {
+                    case .shown: showNote()
+                    case .missing: missing = true
+                    case .elsewhere: break
                     }
                 }
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(palette.underGradient(palette.chrome))
-        .navigationTitle(Text(verbatim: "#\(name)"))
-        .navigationBarTitleDisplayMode(.inline)
-        .flatBar()
         .alert("The note no longer exists.", isPresented: $missing) { Button("OK", role: .cancel) {} }
         .onAppear { search.query = TagSearch.query(for: name) }
         // The index may still be building, and a sync changes the notes.

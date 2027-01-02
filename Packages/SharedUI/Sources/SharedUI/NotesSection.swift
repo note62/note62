@@ -4,6 +4,9 @@ public enum NotesSection: String, CaseIterable, Hashable, Sendable {
     case files
     case favorites
     case recent
+    case tags
+    case views
+    case search
 
     /// The place that opens Notes with this section, when it is in the bottom bar; the files have none but Notes.
     public var place: AppPlace? {
@@ -11,6 +14,9 @@ public enum NotesSection: String, CaseIterable, Hashable, Sendable {
         case .files: nil
         case .favorites: .favorites
         case .recent: .recent
+        case .tags: .tags
+        case .views: .views
+        case .search: .search
         }
     }
 
@@ -26,6 +32,9 @@ public enum NotesSection: String, CaseIterable, Hashable, Sendable {
         case .files: .notes
         case .favorites: .favorites
         case .recent: .recent
+        case .tags: .tags
+        case .views: .views
+        case .search: .search
         }
     }
 
@@ -42,6 +51,9 @@ public struct NotesStrip: Equatable, Sendable {
     /// The sections that were chosen, the last one first; never empty.
     private var chosen: [NotesSection]
 
+    /// The tag whose notes are in the place of the tags; not stored.
+    public private(set) var tag: String?
+
     /// A stored choice of another version of the app: a section this one does not know is left out.
     public init(stored: String = "") {
         var sections: [NotesSection] = []
@@ -56,9 +68,31 @@ public struct NotesStrip: Equatable, Sendable {
 
     public var selected: NotesSection { chosen[0] }
 
+    /// Shows the list of `section`; Tags with all the tags, also when the notes of one were there.
     public mutating func select(_ section: NotesSection) {
         chosen.removeAll { $0 == section }
         chosen.insert(section, at: 0)
+        tag = nil
+    }
+
+    /// A tap on a tag: its notes take the place of the tags.
+    public mutating func showNotes(of tag: String) {
+        select(.tags)
+        self.tag = tag
+    }
+
+    /// What a window keeps of `place` for a restart (``AppPlace/stored``). A note over the list of Notes comes back
+    /// itself, so the list is then not kept.
+    public func stored(on place: AppPlace, showsList: Bool) -> String {
+        guard place == .notes else { return place.stored }
+        return showsList ? selected.place?.stored ?? "" : ""
+    }
+
+    /// The place on screen after a restart that brings back `place`; selects its section when it is a list of Notes.
+    public mutating func restore(_ place: AppPlace) -> AppPlace {
+        guard let section = NotesSection(place: place) else { return place }
+        select(section)
+        return .notes
     }
 
     /// The item of `bar` that is marked while `place` is on screen: in Notes the one of the selected section, or Notes
@@ -89,8 +123,9 @@ public struct NotesStrip: Equatable, Sendable {
         } else {
             return .otherPlace
         }
-        let changes = section != selected
+        // As it was left: also with the notes of a tag.
+        if section == selected, place != .notes { return .notesAsLeft }
         select(section)
-        return changes || place == .notes ? .notesList : .notesAsLeft
+        return .notesList
     }
 }

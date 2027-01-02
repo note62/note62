@@ -2,7 +2,7 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-// What the menu of the iPhone opens in a sheet (docs/09, "iPhone"): the list of the vaults and the saved views.
+// What the menu of the iPhone opens in a sheet (docs/09, "iPhone"): the list of the vaults.
 
 /// "Manage Vaults…": the vaults, and what makes, opens, closes or removes one.
 struct ManageVaultsSheet: View {
@@ -75,38 +75,5 @@ struct ManageVaultsSheet: View {
     private func close(then action: @escaping () -> Void) {
         afterClose(action)
         dismiss()
-    }
-}
-
-/// The saved views of the vault.
-struct SavedViewsSheet: View {
-    let session: VaultSession
-    let showView: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.themePalette) private var palette
-
-    var body: some View {
-        NavigationStack {
-            List {
-                SavedViewsSection(session: session) {
-                    showView()
-                    dismiss()
-                }
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(palette.background)
-            .overlay {
-                if session.savedViews.isEmpty {
-                    ContentUnavailableView("No views", icon: .views)
-                }
-            }
-            .navigationTitle("Views")
-            .flatBar()
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                FlatToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-        }
     }
 }

@@ -1,15 +1,50 @@
 import SharedUI
 import SwiftUI
 
-/// The tags of the vault with the number of notes (docs/09), sorted by frequency or by name as on the Mac. A tap shows
-/// the notes with the tag by the search.
+/// Tags as a column of the iPad: a tap shows the notes with the tag in the search.
 struct TagsColumn: View {
     let session: VaultSession
     let openTag: (String) -> Void
+
+    var body: some View {
+        TagRows(session: session, openTag: openTag)
+            .navigationTitle("Tags")
+            .flatBar()
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { FlatToolbarItem(placement: .topBarTrailing) { TagSortMenu() } }
+    }
+}
+
+struct TagSortMenu: View {
+    static let key = "tagsSort"
+    @AppStorage(key) private var sortRaw = TagSortOrder.frequency.rawValue
+
+    var body: some View {
+        Menu {
+            Picker("Sort", selection: $sortRaw) {
+                Text("Name (A to Z)").tag(TagSortOrder.name.rawValue)
+                Text("Frequency (most notes first)").tag(TagSortOrder.frequency.rawValue)
+            }
+        } label: {
+            Label("Sort", icon: .sort)
+        }
+    }
+}
+
+/// The tags of the vault with the number of notes (docs/09), sorted by frequency or by name as on the Mac. In the column
+/// of the iPad and in Notes of the iPhone.
+struct TagRows: View {
+    let session: VaultSession
+    let openTag: (String) -> Void
+    /// The list is the screen itself (the phone layout), on the page and as dense as the tree of notes.
+    var onPage = false
     /// `nil` until the index was read, so the empty text does not flash.
     @State private var tags: [VaultTag]?
-    @AppStorage("tagsSort") private var sortRaw = TagSortOrder.frequency.rawValue
+    @AppStorage(TagSortMenu.key) private var sortRaw = TagSortOrder.frequency.rawValue
+    @ScaledMetric(relativeTo: .body) private var treeHeight = TreeRowMetrics.height
     @Environment(\.themePalette) private var palette
+
+    private var inset: CGFloat { onPage ? 18 : 14 }
 
     private var rows: [TagListRow] {
         TagListing.rows(
@@ -30,17 +65,19 @@ struct TagsColumn: View {
                             .foregroundStyle(palette.muted)
                             .monospacedDigit()
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: onPage ? treeHeight : 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(palette.text)
-                .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
+                .listRowInsets(EdgeInsets(top: 0, leading: inset, bottom: 0, trailing: inset))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
             }
         }
         .listStyle(.plain)
+        // The list would keep its rows 44 pt high.
+        .environment(\.defaultMinListRowHeight, onPage ? 0 : 44)
         .scrollContentBackground(.hidden)
         .background(palette.underGradient(palette.background))
         .overlay {
@@ -48,21 +85,6 @@ struct TagsColumn: View {
                 ContentUnavailableView(
                     "No tags", icon: .tag,
                     description: Text("Tags of notes and tasks, like #home, show up here."))
-            }
-        }
-        .navigationTitle("Tags")
-        .flatBar()
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            FlatToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Picker("Sort", selection: $sortRaw) {
-                        Text("Name (A to Z)").tag(TagSortOrder.name.rawValue)
-                        Text("Frequency (most notes first)").tag(TagSortOrder.frequency.rawValue)
-                    }
-                } label: {
-                    Label("Sort", icon: .sort)
-                }
             }
         }
         .task(id: session.indexRevision) { tags = await session.vaultTags() }

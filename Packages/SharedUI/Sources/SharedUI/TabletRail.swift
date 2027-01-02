@@ -5,8 +5,8 @@ import VaultKit
 // The rail at the left edge of the iPad (docs/09, "iPad", #1229): its items, which of them is lit, its measures and
 // the path of the folder in the bar of the note.
 
-/// An item of the rail. The places of the top are those of the iPhone (``AppPlace``) and the saved views; Sync and
-/// Settings are at the bottom.
+/// An item of the rail. The places of the top are those of the iPhone (``AppPlace``); Sync and Settings are at the
+/// bottom.
 public enum RailItem: String, CaseIterable, Sendable {
     case home
     case today
@@ -44,6 +44,7 @@ public enum RailItem: String, CaseIterable, Sendable {
         case .search: self = .search
         case .favorites: self = .favorites
         case .recent: self = .recent
+        case .views: self = .views
         }
     }
 
@@ -168,9 +169,7 @@ public enum TabletResize {
         return switch section {
         case .tasks: .tasks
         case .journals: .journals
-        case .tags: .tags
-        case .search: .search
-        case .notes, .favorites, .recent, .views: .notes
+        case .notes, .favorites, .recent, .tags, .views, .search: .notes
         }
     }
 

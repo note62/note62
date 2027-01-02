@@ -49,7 +49,6 @@ enum PlaceMenuChoice {
     case openVault(() async -> Void)
     case manageVaults
     case place(AppPlace)
-    case views
     case agent
     case sync
     case trash
@@ -108,7 +107,6 @@ struct PlaceMenuPanel: View {
                     ForEach(places, id: \.self) { place in
                         row(place.title, icon: place.icon) { pick(.place(place)) }
                     }
-                    row("Views", icon: .views) { pick(.views) }
                     divider
                     row("Agent", icon: .agent) { pick(.agent) }
                     if let service = session.sync { syncRow(service) }

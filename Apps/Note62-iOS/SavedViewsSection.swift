@@ -2,11 +2,14 @@ import SharedUI
 import SwiftUI
 import ViewsKit
 
-/// The "Views" section of the first column (docs/18): the saved views, only when there is one.
+/// The saved views (docs/18), only when there is one: the "Views" section of the column of the iPad, and the rows of
+/// Views in Notes of the iPhone.
 struct SavedViewsSection: View {
     let session: VaultSession
     /// The view is shown in the note column (in a narrow window the columns are a stack).
     let showView: () -> Void
+    /// The list is the screen itself (the phone layout): its title says Views, and the rows are as dense as the tree.
+    var onPage = false
     @State private var unreadable = false
     @Environment(\.themePalette) private var palette
 
@@ -16,10 +19,11 @@ struct SavedViewsSection: View {
                 ForEach(session.savedViews) { item in
                     SelectableRow(
                         selected: session.openView?.name == item.name, select: { open(item) },
-                        title: Text(verbatim: item.name), icon: icon(of: item))
+                        title: Text(verbatim: item.name), icon: icon(of: item), isTree: onPage,
+                        hasArrowColumn: !onPage)
                 }
             } header: {
-                SectionTitle("Views")
+                if !onPage { SectionTitle("Views") }
             }
             .alert("This view cannot be read by this version of Note62.", isPresented: $unreadable) {
                 Button("OK", role: .cancel) {}

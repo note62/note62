@@ -28,11 +28,11 @@ struct PhoneTabs: View {
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
     @Binding var visibility: NavigationSplitViewVisibility
-    /// Never Favorites or Recent: those are lists of Notes, chosen in `strip`.
+    /// Never a list of Notes (Favorites, Search…): those are chosen in `strip`.
     @Binding var tab: AppPlace
     @Binding var strip: NotesStrip
     @Binding var handoff: String?
-    /// Set by ⌘K: the Search place shows its field with the cursor in it.
+    /// Set by ⌘K: Notes shows the list of Search with the cursor in its field.
     @Binding var wantsSearchFocus: Bool
     @State private var memory = NoteTabMemory<AppPlace>()
     @State private var visits = PlaceVisits()
@@ -56,7 +56,7 @@ struct PhoneTabs: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     private enum MenuSheet: String, Identifiable {
-        case vaults, views
+        case vaults
         var id: String { rawValue }
     }
 
@@ -150,6 +150,15 @@ struct PhoneTabs: View {
             if new == .notes, memory.path(for: .notes) != nil { column = .detail }
             if new == .notes { session.expandFolderOfMarkedNote() }
         }
+        // ⌘K, from a note and from another place too.
+        .onChange(of: wantsSearchFocus, initial: true) {
+            guard wantsSearchFocus else { return }
+            // The selection of notes takes the place of the whole screen.
+            dialogs.finishSelecting()
+            strip.select(.search)
+            showNotesList()
+            tab = .notes
+        }
         // A note that was renamed, moved or deleted: the places follow it, or forget it.
         .onChange(of: session.pathChange.revision) { memory.apply(session.pathChange) }
         // A note opened from the note on screen (a link) is the one the place shows now.
@@ -192,7 +201,8 @@ struct PhoneTabs: View {
         case .notes:
             NotesSplitView(
                 session: session, host: host, mode: $mode, showsNote: tab == .notes, folder: $folder,
-                section: $section, column: $column, visibility: $visibility, strip: $strip)
+                section: $section, column: $column, visibility: $visibility,
+                lists: NotesListsState(strip: $strip, search: search, wantsSearchFocus: $wantsSearchFocus))
         case .tasks:
             PhoneTasksTab(
                 session: session, host: host, mode: $mode, isActive: tab == .tasks, memory: $memory,
@@ -201,16 +211,7 @@ struct PhoneTabs: View {
             PhoneJournalsTab(
                 session: session, host: host, mode: $mode, isActive: tab == .journals, memory: $memory,
                 returned: returned)
-        case .search:
-            PhoneSearchTab(
-                session: session, search: search, host: host, mode: $mode, isActive: tab == .search,
-                memory: $memory, newNote: newNotePlace, returned: returned, wantsFocus: $wantsSearchFocus)
-        case .favorites, .recent: EmptyView()
-        case .tags:
-            NavigationStack {
-                TagsColumn(session: session, openTag: showTag).placeMenuButton()
-                    .quickCapture(session: session, newNote: newNotePlace, place: .tags)
-            }
+        case .favorites, .recent, .tags, .views, .search: EmptyView()
         case .today:
             PhoneTodayTab(
                 session: session, host: host, mode: $mode, isActive: tab == .today, newNote: newNotePlace,
@@ -249,13 +250,6 @@ struct PhoneTabs: View {
 }
 
 extension PhoneTabs {
-    /// The notes with a tag, in Search, which shows the results and not the note it showed last.
-    func showTag(_ name: String) {
-        search.query = TagSearch.query(for: name)
-        memory.record(nil, for: .search)
-        tab = .search
-    }
-
     /// The owner of the jobs of a place that open notes: a note that is ready when the place is not on screen any more
     /// is only remembered by the place.
     func owner(for target: AppPlace) -> OpenOwner {
@@ -292,25 +286,11 @@ extension PhoneTabs {
         }
     }
 
-    /// What was opened from a sheet of the menu (a view) is shown in Notes.
-    private func showInNotes() {
-        if let view = session.shownViewTarget {
-            memory.record(view: view, for: .notes)
-        } else if let path = session.openNotePath {
-            if tab != .notes { handoff = path }
-            folder = VaultPath.parent(of: path)
-            section = .notes
-        }
-        tab = .notes
-        column = .detail
-    }
-
     private func perform(_ choice: PlaceMenuChoice) {
         switch choice {
         case .openVault(let open): Task { await open() }
         case .manageVaults: menuSheet = .vaults
         case .place(let place): choose(place)
-        case .views: menuSheet = .views
         case .agent: panel.toggle(.agent)
         case .sync: sheets.shown = .sync
         case .trash: trashBrowser = session.makeTrashModel()
@@ -324,8 +304,6 @@ extension PhoneTabs {
         switch sheet {
         case .vaults:
             ManageVaultsSheet(session: session, model: model) { afterSheet = $0 }
-        case .views:
-            SavedViewsSheet(session: session, showView: showInNotes)
         }
     }
 
