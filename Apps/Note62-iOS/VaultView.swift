@@ -592,12 +592,3 @@ struct NotesSplitView: View {
         }
     }
 }
-
-/// Stands in for the note column of a tab that is not shown: the open note has one editor, in the tab on screen.
-struct PhoneNotePlaceholder: View {
-    @Environment(\.themePalette) private var palette
-
-    var body: some View {
-        palette.background.ignoresSafeArea()
-    }
-}

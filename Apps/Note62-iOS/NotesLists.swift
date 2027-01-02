@@ -29,6 +29,7 @@ struct NotesLists<Tree: View>: View {
     /// One list; hidden, it takes neither touches nor VoiceOver and does not scroll to the open note.
     private func shown(_ section: NotesSection) -> some View {
         list(of: section)
+            .contentMargins(.top, 6, for: .scrollContent)
             .environment(\.isPlaceShown, isPlaceShown && section == selected)
             .opacity(section == selected ? 1 : 0)
             .allowsHitTesting(section == selected)
