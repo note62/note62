@@ -283,4 +283,12 @@ struct PhonePagesTests {
         #expect(PhoneSwipe.completes(distance: distance, speed: speed, width: 393) == completes)
         #expect(!PhoneSwipe.completes(distance: distance, speed: speed, width: 0))
     }
+
+    /// A finger over rows is no tap on them; a place says which of its screens are made of rows (#1730).
+    @Test func theOtherGesturesOfTheTouchAreCancelledOnlyOverRows() throws {
+        #expect(PhonePagesModel().rowScreens == [.list], "a note keeps the gestures of its web view")
+        let view = ControlRulesSourceTests.repositoryRoot.appendingPathComponent("Apps/Note62-iOS/PhonePagesView.swift")
+        let text = try String(contentsOf: view, encoding: .utf8)
+        #expect(text.contains("guard pan.model.rowScreens.contains(pan.model.front) else { return }"))
+    }
 }

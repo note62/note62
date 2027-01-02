@@ -219,7 +219,7 @@ private final class PagePanDelegate: NSObject, UIGestureRecognizerDelegate {
     /// The rows of a list must not take the finger that moves the screens for a tap: whatever else follows the touch
     /// is cancelled. A note needs no such help, and its web view would lose more than the tap.
     func takeTouch(from recognizer: UIGestureRecognizer) {
-        guard pan.model.front == .list else { return }
+        guard pan.model.rowScreens.contains(pan.model.front) else { return }
         for other in touch?.gestureRecognizers ?? [] where other !== recognizer && other.isEnabled {
             other.isEnabled = false
             other.isEnabled = true

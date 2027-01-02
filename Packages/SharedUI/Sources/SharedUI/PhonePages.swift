@@ -105,6 +105,9 @@ public final class PhonePagesModel {
     public var pushed: [PhonePage: Int] = [:]
     /// The screens that only a finger from the leading edge changes, for example a board.
     public var onlyFromEdge: Set<PhonePage> = []
+    /// The screens made of rows: a finger that moves them must not count as a tap on a row, so the other gestures of its
+    /// touch are cancelled. Over a note they are not, its web view would lose more than the tap.
+    public var rowScreens: Set<PhonePage> = [.list]
     /// What needs the finger for itself: the selection of several notes, a drag in the tree.
     public var holds: Set<Hold> = []
 
