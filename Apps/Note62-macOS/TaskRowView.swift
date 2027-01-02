@@ -240,7 +240,8 @@ struct TaskRowView: View {
         fieldFocused = true
     }
 
-    /// The text with its links shown by their labels; a link that points somewhere is coloured and clickable.
+    /// The text with its links shown by their labels; a link that points somewhere is coloured, underlined and
+    /// clickable.
     private var linkedText: AttributedString {
         var result = AttributedString()
         for (index, part) in model.textParts(of: row).enumerated() {
@@ -248,6 +249,7 @@ struct TaskRowView: View {
             if part.isLink, let url = part.url ?? URL(string: "\(Self.linkScheme):\(index)") {
                 piece.link = url
                 piece.foregroundColor = chrome.accentText
+                piece.swiftUI.underlineStyle = .single
             }
             result += piece
         }

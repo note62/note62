@@ -163,7 +163,7 @@ private struct MenuWindowResults: View {
                 open(row.notePath)
             } label: {
                 HStack(spacing: 8) {
-                    TaskLinkText(parts, linkColor: chrome.accentText, underlined: false)
+                    TaskLinkText(parts, linkColor: chrome.accentText)
                         .chromeFont(13).foregroundStyle(chrome.text).lineLimit(1)
                     Spacer(minLength: 8)
                     Text(verbatim: row.noteName).chromeFont(11.5).foregroundStyle(chrome.muted).lineLimit(1)
