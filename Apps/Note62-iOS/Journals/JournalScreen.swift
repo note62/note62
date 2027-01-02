@@ -47,8 +47,7 @@ struct JournalScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 FlatToolbarItem(placement: .topBarTrailing) {
-                    Button("Settings", action: editSettings)
-                        .accessibilityLabel(Text("Journal Settings"))
+                    Button("Journal Settings", icon: .settings, action: editSettings)
                         .disabled(model == nil || failure != nil)
                 }
             }

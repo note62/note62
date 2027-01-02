@@ -562,6 +562,7 @@
   "The version is in the editor, but it could not be saved yet.": "La versión está en el editor, pero todavía no se ha podido guardar.",
   "The view cannot be shown": "No se puede mostrar la vista",
   "Theme: %@": "Tema: %@",
+  "There are no journals in this vault yet. Tap New Journal to make the first one.": "Todavía no hay diarios en esta bóveda. Toca Nuevo diario para crear el primero.",
   "There are no notes in this vault yet. Tap New Note to make the first one.": "Todavía no hay notas en esta bóveda. Toca Nueva nota para crear la primera.",
   "There is no note with the ID “%@” in the vault “%@”.": "No hay ninguna nota con el ID “%@” en la bóveda “%@”.",
   "This action works on a whole note, not on a selection.": "Esta acción funciona con una nota entera, no con una selección.",

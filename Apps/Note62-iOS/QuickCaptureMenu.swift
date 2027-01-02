@@ -27,8 +27,23 @@ enum CaptureButton {
     case all
     /// Notes of the iPhone: a tap makes a note, a long press offers the rest.
     case newNote
-    /// Tasks of the iPhone.
+    /// Tasks of the iPhone: a tap adds a task, a long press offers New Habit….
     case newTask
+}
+
+/// The label of a button in the bar that adds something. A theme may fill it with its prominent color; the bar gives
+/// the button the touch target either way.
+struct NewBarLabel: View {
+    let title: LocalizedStringKey
+    let icon: AppIcon
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        NewButtonIcon(palette.scoped(to: .toolbar), size: 32, radius: 8, icon: AppIconView(icon, size: 18)) {
+            Label(title, icon: icon)
+        }
+        .accessibilityLabel(Text(title))
+    }
 }
 
 /// The quick capture (docs/09): a button in the bar with New Note, To Inbox, Task, Photo and Scan.
@@ -59,34 +74,28 @@ private struct QuickCaptureMenuModifier: ViewModifier {
                 Button("New Note", icon: .newNote, action: startNote)
                 captureItems
             } label: {
-                newLabel("Quick Capture", icon: .add)
+                NewBarLabel(title: "Quick Capture", icon: .add)
             }
         case .newNote:
             Menu {
                 captureItems
             } label: {
-                newLabel("New Note", icon: .newNote)
+                NewBarLabel(title: "New Note", icon: .newNote)
             } primaryAction: {
                 startNote()
             }
             // The long press is not easy to find with VoiceOver: the same as actions of the button.
             .accessibilityActions { accessibilityItems }
         case .newTask:
-            Button {
-                host.station(for: session).text.beginText(.task)
+            Menu {
+                Button("New Habit…", icon: .recurrence) { makeHabit() }
             } label: {
-                newLabel("New Task", icon: .add)
+                NewBarLabel(title: "New Task", icon: .add)
+            } primaryAction: {
+                host.station(for: session).text.beginText(.task)
             }
+            .accessibilityActions { Button("New Habit…") { makeHabit() } }
         }
-    }
-
-    /// The label of the button in the bar. A theme may fill it with its prominent color; the bar gives the button the
-    /// touch target either way.
-    private func newLabel(_ title: LocalizedStringKey, icon: AppIcon) -> some View {
-        NewButtonIcon(palette.scoped(to: .toolbar), size: 32, radius: 8, icon: AppIconView(icon, size: 18)) {
-            Label(title, icon: icon)
-        }
-        .accessibilityLabel(Text(title))
     }
 
     @ViewBuilder private var captureItems: some View {
@@ -159,7 +168,9 @@ private struct QuickCaptureMenuModifier: ViewModifier {
     }
 
     private func makeHabit() {
-        templateNote = session.newItemModel(.habit, in: newNote.folder)
+        // Tasks has no folder of its own: the habit goes where New Habit… of Notes would put it.
+        let folder = button == .newTask ? session.treeNewNoteFolder : newNote.folder
+        templateNote = session.newItemModel(.habit, in: folder)
     }
 
     private func startDrawing() {

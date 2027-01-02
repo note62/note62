@@ -90,13 +90,37 @@ import Testing
         #expect(column.contains(".truncationMode(.middle)"))
     }
 
-    /// The column of Notes of the iPad has Sort before New Note (docs/design/ipad-layout.html). A later modifier
-    /// puts its item further left, so there Sort comes after the capture button.
-    @Test func theTreeOfTheIPadHasSortBeforeNewNote() throws {
+    /// Notes has Sort before New Note, the outermost button, on the iPhone and the iPad. A later modifier puts its item
+    /// further left, so Sort comes after the capture button.
+    @Test func theTreeHasSortBeforeNewNote() throws {
         let tree = try #require(try Self.sources()["NotesTree.swift"])
         let capture = try #require(tree.range(of: ".quickCapture(session: session, newNote: newNotePlace("))
-        #expect(tree[capture.upperBound...].contains("if !offersRoot { FlatToolbarItem"))
-        #expect(tree[..<capture.lowerBound].contains("if offersRoot { FlatToolbarItem"))
+        let sort = ".toolbar { FlatToolbarItem(placement: .topBarTrailing) { TreeSortMenu() } }"
+        #expect(tree[capture.upperBound...].contains(sort))
+        #expect(!tree[..<capture.lowerBound].contains("TreeSortMenu()"))
+    }
+
+    /// A tap on New Task adds a task; its long press, and its VoiceOver actions, offer New Habit… and nothing else.
+    @Test func theLongPressOfNewTaskOffersOnlyNewHabit() throws {
+        let menu = try #require(try Self.sources()["QuickCaptureMenu.swift"])
+        let start = try #require(menu.range(of: "        case .newTask:\n            Menu {"))
+        let rest = menu[start.upperBound...]
+        let end = try #require(rest.range(of: "\n        }\n    }\n"))
+        let button = String(rest[..<end.lowerBound])
+        #expect(Self.count(#"\b(Button|Menu|Toggle|Picker|ForEach|TemplateMenu)\b"#, in: button) == 2)
+        #expect(Self.count(#"Button\("New Habit…"[^{]*\{ makeHabit\(\) \}"#, in: button) == 2)
+        let tap = try #require(button.range(of: "primaryAction: {"))
+        #expect(button[tap.upperBound...].contains("beginText(.task)"))
+        #expect(menu.contains("button == .newTask ? session.treeNewNoteFolder : newNote.folder"))
+    }
+
+    /// New Journal is a button of the bar that looks like New Note and New Task, not a row under the journals.
+    @Test func newJournalIsInTheBar() throws {
+        let column = try #require(try Self.sources()["JournalsColumn.swift"])
+        #expect(Self.count(#"NewBarLabel\(title: "New Journal", icon: \.add\)"#, in: column) == 1)
+        #expect(Self.count(#""New Journal""#, in: column) == 1)
+        let screen = try #require(try Self.sources()["JournalScreen.swift"])
+        #expect(screen.contains(#"Button("Journal Settings", icon: .settings, action: editSettings)"#))
     }
 
     /// The form of the system has gray cards on a gray page in every theme (#1689).
