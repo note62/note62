@@ -25,6 +25,9 @@ struct VaultView: View {
     @State private var search: VaultSearchModel
     @State private var phoneTab = AppPlace.notes
     @SceneStorage("scene.place") private var storedPlace = ""
+    /// The list of Notes in the phone layout. The last choice is kept on the device; windows do not change each other.
+    @State private var strip = NotesStrip(
+        stored: UserDefaults.standard.string(forKey: NotesStrip.storageKey) ?? "")
     /// The order of the files of a folder, the setting of the sort menu of Notes.
     @AppStorage(TreeSortMenu.key) private var sortRaw = TreeSortOrder.nameAscending.rawValue
     /// The note an intent opened while another tab of the phone was shown, until the Notes tab takes it.
@@ -82,7 +85,7 @@ struct VaultView: View {
             if usesPhoneLayout {
                 PhoneTabs(
                     session: session, model: model, host: host, mode: $mode, search: search, folder: $folder,
-                    section: $section, column: $column, visibility: $visibility, tab: $phoneTab,
+                    section: $section, column: $column, visibility: $visibility, tab: $phoneTab, strip: $strip,
                     handoff: $handoff, wantsSearchFocus: $wantsSearchFocus)
             } else {
                 TabletLayout(
@@ -108,6 +111,7 @@ struct VaultView: View {
         .onChange(of: section) { if section != .notes { dialogs.finishSelecting() } }
         // A window of the tablet that gets narrow or wide again keeps what it shows.
         .onChange(of: usesPhoneLayout) { _, narrow in resize(narrow: narrow) }
+        .onChange(of: strip) { UserDefaults.standard.set(strip.stored, forKey: NotesStrip.storageKey) }
         .onChange(of: phoneTab) { storedPlace = usesPhoneLayout ? phoneTab.stored : "" }
         .onChange(of: usesPhoneLayout) { storedPlace = usesPhoneLayout ? phoneTab.stored : "" }
         // The folder of the list follows a rename or a move, and gives way to its parent when it is deleted.
@@ -316,7 +320,8 @@ extension VaultView {
         let showsNote = session.openNotePath != nil || session.openView != nil
         if narrow {
             phoneTab = TabletResize.place(for: section, showsNote: showsNote)
-        } else if let shown = TabletResize.section(for: phoneTab) {
+            if let list = NotesSection(column: section) { strip.select(list) }
+        } else if let shown = TabletResize.section(for: phoneTab, list: strip.selected) {
             section = shown
         }
         column = showsNote ? .detail : .sidebar
@@ -526,8 +531,8 @@ extension VaultView {
     }
 }
 
-/// The Notes tab of the phone: the tree and the note, as a stack in a narrow window and beside each other in a wide
-/// one.
+/// The Notes tab of the phone: the list chosen in the strip and the note, as a stack in a narrow window and beside each
+/// other in a wide one.
 struct NotesSplitView: View {
     let session: VaultSession
     let host: PreviewHost
@@ -538,6 +543,7 @@ struct NotesSplitView: View {
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
     @Binding var visibility: NavigationSplitViewVisibility
+    @Binding var strip: NotesStrip
     /// Of the window: inside a column of the split view the size class is that of the column.
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -563,15 +569,19 @@ struct NotesSplitView: View {
     /// A wide window (a large phone in landscape): the tree beside the note.
     private var columns: some View {
         NavigationSplitView(columnVisibility: $visibility, preferredCompactColumn: $column) {
-            tree.navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 320)
+            // Six icons of the strip fit the narrowest column.
+            tree.navigationSplitViewColumnWidth(min: 280, ideal: 280, max: 320)
         } detail: {
             noteColumn
         }
     }
 
     private var tree: some View {
-        PhoneNotesTreeScreen(session: session, folder: $folder, section: $section, column: $column)
-            .phoneFoldersBackground()
+        PhoneNotesTreeScreen(
+            session: session, folder: $folder, section: $section, column: $column,
+            list: Binding(get: { strip.selected }, set: { strip.select($0) })
+        )
+        .phoneFoldersBackground()
     }
 
     @ViewBuilder private var noteColumn: some View {
@@ -580,14 +590,5 @@ struct NotesSplitView: View {
         } else {
             PhoneNotePlaceholder()
         }
-    }
-}
-
-/// Stands in for the note column of a tab that is not shown: the open note has one editor, in the tab on screen.
-struct PhoneNotePlaceholder: View {
-    @Environment(\.themePalette) private var palette
-
-    var body: some View {
-        palette.background.ignoresSafeArea()
     }
 }

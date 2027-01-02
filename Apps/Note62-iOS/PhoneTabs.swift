@@ -28,7 +28,9 @@ struct PhoneTabs: View {
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
     @Binding var visibility: NavigationSplitViewVisibility
+    /// Never Favorites or Recent: those are lists of Notes, chosen in `strip`.
     @Binding var tab: AppPlace
+    @Binding var strip: NotesStrip
     @Binding var handoff: String?
     /// Set by ⌘K: the Search place shows its field with the cursor in it.
     @Binding var wantsSearchFocus: Bool
@@ -51,6 +53,7 @@ struct PhoneTabs: View {
     @Environment(NotesDialogsModel.self) private var dialogs
     @Environment(SidePanelModel.self) private var panel
     @Environment(WindowSheets.self) private var sheets
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     private enum MenuSheet: String, Identifiable {
         case vaults, views
@@ -87,7 +90,7 @@ struct PhoneTabs: View {
                     }
                 }
                 if showsBar {
-                    PlaceBar(places: places, active: tab, choose: choose)
+                    PlaceBar(places: places, active: strip.marked(on: tab, bar: places), choose: choose)
                         // Below the bar, in the space of the home indicator: the bar keeps its height.
                         .overlay(alignment: .bottom) {
                             if showsStatus {
@@ -189,7 +192,7 @@ struct PhoneTabs: View {
         case .notes:
             NotesSplitView(
                 session: session, host: host, mode: $mode, showsNote: tab == .notes, folder: $folder,
-                section: $section, column: $column, visibility: $visibility)
+                section: $section, column: $column, visibility: $visibility, strip: $strip)
         case .tasks:
             PhoneTasksTab(
                 session: session, host: host, mode: $mode, isActive: tab == .tasks, memory: $memory,
@@ -202,10 +205,7 @@ struct PhoneTabs: View {
             PhoneSearchTab(
                 session: session, search: search, host: host, mode: $mode, isActive: tab == .search,
                 memory: $memory, newNote: newNotePlace, returned: returned, wantsFocus: $wantsSearchFocus)
-        case .favorites, .recent:
-            PhoneNoteListTab(
-                place: place, session: session, host: host, mode: $mode, isActive: tab == place, memory: $memory,
-                returned: returned)
+        case .favorites, .recent: EmptyView()
         case .tags:
             NavigationStack {
                 TagsColumn(session: session, openTag: showTag).placeMenuButton()
@@ -224,12 +224,25 @@ struct PhoneTabs: View {
 
     private func choose(_ place: AppPlace) {
         if place == .today { todayChosen += 1 }
-        guard visits.choose(place, active: tab) else {
-            tab = place
-            return
+        switch strip.tap(place, on: tab, bar: places) {
+        case .otherPlace:
+            if !visits.choose(place, active: tab) { tab = place }
+        case .notesAsLeft: tab = .notes
+        case .notesList:
+            showNotesList()
+            tab = .notes
         }
-        if place == .notes {
-            section = .notes
+    }
+
+    /// The note of Notes gives way to the list and stays the open one; what was just typed is written first. In a wide
+    /// window (a large phone in landscape) the list is beside the note, which then stays.
+    private func showNotesList() {
+        session.openNote?.saveNow()
+        section = .notes
+        if sizeClass == .regular {
+            if visibility == .detailOnly { visibility = .all }
+        } else {
+            memory.record(nil, for: .notes)
             column = .sidebar
         }
     }
@@ -323,272 +336,9 @@ extension PhoneTabs {
     }
 }
 
-/// Tasks: the list of the views of the Mac, the tasks of one over it, and the note of a task over those.
-struct PhoneTasksTab: View {
-    let session: VaultSession
-    let host: PreviewHost
-    @Binding var mode: ViewMode
-    let isActive: Bool
-    @Binding var memory: NoteTabMemory<AppPlace>
-    let newNote: NewNotePlace
-    let returned: Int
-    @State private var place = TasksPlace()
-    /// The board, the calendar and the saved views, kept so that they come back as they were left.
-    @State private var views: [TasksRoute: ViewPanelModel] = [:]
-    @State private var missing = false
-    @State private var unreadable = false
-
-    var body: some View {
-        NavigationStack(path: $place.path) {
-            TaskViewsList(session: session, selected: place.marked, open: open)
-                .placeMenuButton()
-                .quickCapture(session: session, newNote: newNote, place: .tasks)
-                .navigationDestination(for: TasksRoute.self) { route in
-                    destination(route).flatBack()
-                }
-        }
-        .modifier(TasksDayChange(session: session, place: $place))
-        .onChange(of: returned) { place.showList() }
-        .onChange(of: place.path.last) { if place.path.last != .note { memory.record(nil, for: .tasks) } }
-        .onChange(of: isActive) {
-            if isActive, memory.path(for: .tasks) != nil, place.path.last != .note { place.path.append(.note) }
-        }
-        // The note of the place is gone: back to where it was opened from.
-        .onChange(of: memory.path(for: .tasks)) {
-            if memory.path(for: .tasks) == nil, place.path.last == .note { place.path.removeLast() }
-        }
-        .alert("The note no longer exists.", isPresented: $missing) { Button("OK", role: .cancel) {} }
-        .alert("This view cannot be read by this version of Note62.", isPresented: $unreadable) {
-            Button("OK", role: .cancel) {}
-        }
-    }
-
-    @ViewBuilder private func destination(_ route: TasksRoute) -> some View {
-        switch route {
-        case .view(let kind):
-            TasksView(
-                session: session, kind: kind,
-                open: { openNote($0.notePath, line: $0.line, under: [route]) },
-                openHabit: { open(.habit($0.path)) }
-            )
-            .environment(\.taskLinkOpenedNote) {
-                place.path = [route, .note]
-                memory.record(session.openNotePath, for: .tasks)
-            }
-            .id(kind)
-            .quickCapture(session: session, newNote: newNote, place: .tasks)
-        case .fixed(let kind): view(route, title: TaskViewTitle.string(kind))
-        case .saved(let name): view(route, title: name)
-        case .habit(let habit):
-            HabitDetailView(session: session, path: habit) { openNote($0, line: nil, under: [route]) }
-                .id(habit)
-                .navigationTitle("Habit")
-                .navigationBarTitleDisplayMode(.inline)
-                .flatBar()
-        case .note:
-            PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
-        }
-    }
-
-    @ViewBuilder private func view(_ route: TasksRoute, title: String) -> some View {
-        if let model = views[route] {
-            DetachedViewScreen(session: session, model: model, title: title) { openNote($0, line: $1, under: [route]) }
-                .id(model.id)
-                .quickCapture(session: session, newNote: newNote, place: .tasks)
-        }
-    }
-
-    private func open(_ route: TasksRoute) {
-        switch route {
-        case .fixed(let kind):
-            views[route] = views[route] ?? session.detachedViewModel(kind)
-        case .saved(let name):
-            // A view that was deleted and saved again is another one.
-            if views[route]?.name == nil { views[route] = session.detachedViewModel(saved: name) }
-            guard views[route] != nil else {
-                unreadable = true
-                return
-            }
-        case .view, .habit, .note: break
-        }
-        place.path = [route]
-    }
-
-    /// Pushes the note on top of `below`; one note at a time, so a second tap does not push a second editor.
-    private func openNote(_ notePath: String, line: Int?, under below: [TasksRoute]) {
-        session.openFromList(notePath, besideList: false) {
-            session.open(notePath, line: line.map { .disk(DiskLine($0)) })
-        }
-        if opened(notePath, in: session) {
-            place.path = below + [.note]
-            memory.record(session.openNotePath, for: .tasks)
-        } else {
-            missing = true
-        }
-    }
-}
-
 /// Whether the note at `path` is the open one (a path that is not a note in the vault is refused by the session).
 @MainActor
 func opened(_ path: String, in session: VaultSession) -> Bool {
     guard let open = session.openNotePath else { return false }
     return VaultPath.normalized(open) == VaultPath.normalized(path)
-}
-
-/// Search: the results of the index with their snippets; a tap opens the note at the first match.
-struct PhoneSearchTab: View {
-    let session: VaultSession
-    let search: VaultSearchModel
-    let host: PreviewHost
-    @Binding var mode: ViewMode
-    let isActive: Bool
-    @Binding var memory: NoteTabMemory<AppPlace>
-    let newNote: NewNotePlace
-    let returned: Int
-    @Binding var wantsFocus: Bool
-    @State private var path: [PhoneNoteRoute] = []
-    @State private var missing = false
-    @FocusState private var focused: Bool
-    @Environment(\.openOwner) private var owner
-    @Environment(\.themePalette) private var palette
-
-    var body: some View {
-        @Bindable var search = search
-        NavigationStack(path: $path) {
-            List {
-                SearchResultsList(search: search) { result in
-                    Task {
-                        // Another place may be on screen when the line is found: the note is then only remembered
-                        // by this one, and shown when it is chosen again.
-                        let opening = session.beginListOpening(besideList: false)
-                        await OpenOwner.run(owner) { await search.open(result) }
-                        if owner?.isActive() ?? true { session.endListOpening(opening, of: result.path) }
-                        // A file is shown in Quick Look, over the results: there is no note to push.
-                        if session.opensInViewer(result.path) { return }
-                        if owner?.isActive() ?? true, opened(result.path, in: session) {
-                            path = [PhoneNoteRoute()]
-                            memory.record(session.openNotePath, for: .search)
-                        } else if !(owner?.isActive() ?? true), memory.path(for: .search) == result.path {
-                            path = [PhoneNoteRoute()]
-                        } else if owner?.isActive() ?? true {
-                            missing = true
-                        }
-                    }
-                }
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(palette.background)
-            .overlay {
-                if search.phase == .idle {
-                    ContentUnavailableView(
-                        "Search the vault", icon: .search,
-                        description: Text("Words, `tag:` and `path:` are searched in the index."))
-                }
-            }
-            .navigationTitle("Search")
-            .flatBar()
-            .navigationBarTitleDisplayMode(.inline)
-            .flatSearch(text: $search.query, prompt: "Search Vault", focus: $focused)
-            .placeMenuButton()
-            .quickCapture(session: session, newNote: newNote, place: .search)
-            .navigationDestination(for: PhoneNoteRoute.self) { _ in
-                PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
-                    .flatBack()
-            }
-        }
-        .onChange(of: returned) { path = [] }
-        .onChange(of: path.isEmpty) { if path.isEmpty { memory.record(nil, for: .search) } }
-        .onChange(of: isActive) {
-            if isActive, memory.path(for: .search) != nil, path.isEmpty { path = [PhoneNoteRoute()] }
-        }
-        // ⌘K: back from a result to the field.
-        .onChange(of: wantsFocus && isActive, initial: true) {
-            guard wantsFocus, isActive else { return }
-            memory.record(nil, for: .search)
-            path = []
-            // After the field is on screen again.
-            Task {
-                focused = true
-                wantsFocus = false
-            }
-        }
-        // The note of the place is gone: back to the results.
-        .onChange(of: memory.path(for: .search)) { if memory.path(for: .search) == nil { path = [] } }
-        .alert("The note no longer exists.", isPresented: $missing) { Button("OK", role: .cancel) {} }
-    }
-}
-
-/// When a place that shows one note opens it again: when it is chosen, and on a tap on it while it is active.
-private struct PlaceVisit: Hashable {
-    let isActive: Bool
-    let returned: Int
-    var path: String?
-}
-
-/// Today: the daily note, created when it is missing (the same as the command on the Mac). It is opened again every
-/// time the place is chosen, so it is today's note after midnight too.
-struct PhoneTodayTab: View {
-    let session: VaultSession
-    let host: PreviewHost
-    @Binding var mode: ViewMode
-    let isActive: Bool
-    let newNote: NewNotePlace
-    let returned: Int
-    let chosen: Int
-    @State private var failed = false
-    @State private var served = 0
-    @Environment(\.openOwner) private var owner
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if failed {
-                    ContentUnavailableView(
-                        "No daily note", icon: .calendarProblem,
-                        description: Text("This vault has no folder for the daily notes."))
-                } else {
-                    PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
-                        .environment(\.placeName, session.isTodaysNoteShown ? String(localized: "Today") : nil)
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .placeMenuButton()
-            .quickCapture(session: session, newNote: newNote, place: .today)
-            .flatBar()
-        }
-        .task(id: PlaceVisit(isActive: isActive, returned: returned)) {
-            guard isActive else { return }
-            failed = false
-            let asked = chosen != served
-            served = chosen
-            let path = await OpenOwner.run(owner) { await session.openDailyNote(forWriting: asked) }
-            guard !Task.isCancelled else { return }
-            failed = path == nil
-        }
-    }
-}
-
-/// Home: the home page of the vault, as the Home button of the Mac.
-struct PhoneHomeTab: View {
-    let session: VaultSession
-    let host: PreviewHost
-    @Binding var mode: ViewMode
-    let isActive: Bool
-    let newNote: NewNotePlace
-    let returned: Int
-
-    var body: some View {
-        NavigationStack {
-            PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
-                .environment(\.placeName, session.isHomeNoteShown ? String(localized: "Home") : nil)
-                .navigationBarTitleDisplayMode(.inline)
-                .placeMenuButton()
-                .quickCapture(session: session, newNote: newNote, place: .home)
-        }
-        .task(id: PlaceVisit(isActive: isActive, returned: returned, path: session.homeButtonPath)) {
-            guard isActive, let path = session.homeButtonPath else { return }
-            session.openFromList(path, besideList: false) { session.openHomeNote() }
-        }
-    }
 }

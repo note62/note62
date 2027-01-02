@@ -10,6 +10,40 @@ extension EnvironmentValues {
     @Entry var isOnColoredPanel = false
 }
 
+/// An icon of a strip that chooses what is under it: the right panel of the iPad and the lists of Notes on the iPhone.
+struct IconStripTab: View {
+    let symbol: AppIcon
+    let title: LocalizedStringKey
+    let isSelected: Bool
+    let color: Color
+    /// The icon and the tile while it is selected.
+    let active: (icon: Color, tile: Color)
+    let choose: () -> Void
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        Button(action: choose) {
+            IconStripIcon(symbol: symbol, color: isSelected ? active.icon : color)
+                .background { if isSelected { palette.rect(8).fill(active.tile) } }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private struct IconStripIcon: View {
+    let symbol: AppIcon
+    let color: Color
+
+    var body: some View {
+        AppIconView(symbol)
+            .foregroundStyle(color)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+}
+
 /// The icons of the parts, as on the Mac, and the button that hides the panel. A segmented control of the system cannot
 /// take the colors of the theme.
 struct ColoredPanelTabs: View {
@@ -23,7 +57,7 @@ struct ColoredPanelTabs: View {
             Button {
                 panel.close()
             } label: {
-                icon(.rightPanel, color: palette.parts.inspectorTabIcon)
+                IconStripIcon(symbol: .rightPanel, color: palette.parts.inspectorTabIcon)
             }
             .accessibilityLabel(Text("Hide Right Panel"))
         }
@@ -35,23 +69,11 @@ struct ColoredPanelTabs: View {
     }
 
     private func tab(_ part: SidePanelPart) -> some View {
-        let isSelected = panel.part == part
         let active = palette.activeInspectorTab
-        return Button {
-            panel.show(part)
-        } label: {
-            icon(part.symbol, color: isSelected ? active.icon : palette.parts.inspectorTabIcon)
-                .background { if isSelected { palette.rect(8).fill(active.tile) } }
-        }
-        .accessibilityLabel(Text(part.title))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private func icon(_ symbol: AppIcon, color: Color) -> some View {
-        AppIconView(symbol)
-            .foregroundStyle(color)
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
+        return IconStripTab(
+            symbol: part.symbol, title: part.title, isSelected: panel.part == part,
+            color: palette.parts.inspectorTabIcon, active: (active.icon, active.tile)
+        ) { panel.show(part) }
     }
 }
 

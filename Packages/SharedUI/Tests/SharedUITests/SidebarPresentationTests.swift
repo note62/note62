@@ -73,9 +73,10 @@ import ThemeKit
 
     /// The bar names Favorites of the iPhone and has its order; the list has no second heading (#1385).
     @Test func favoritesOfThePhoneHaveOneHeading() throws {
-        let tab = try source("Apps/Note62-iOS/PhoneNoteListTab.swift").joined(separator: "\n")
-        #expect(tab.contains("showsHeader: false"))
-        #expect(tab.contains("FavoritesSortPicker()"))
+        let list = try source("Apps/Note62-iOS/NotesLists.swift").joined(separator: "\n")
+        #expect(list.contains("showsHeader: false"))
+        let screen = try source("Apps/Note62-iOS/NotesTree.swift").joined(separator: "\n")
+        #expect(screen.contains("FavoritesSortPicker()"))
         let column = try source("Apps/Note62-iOS/TabletColumns.swift").joined(separator: "\n")
         #expect(!column.contains("showsHeader"))
     }

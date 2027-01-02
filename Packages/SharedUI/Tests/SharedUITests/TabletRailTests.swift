@@ -101,13 +101,19 @@ import VaultKit
     @Test func aResizedWindowKeepsTheNoteOrThePlace() {
         #expect(TabletResize.place(for: .tasks, showsNote: true) == .notes)
         #expect(TabletResize.place(for: .tasks, showsNote: false) == .tasks)
-        #expect(TabletResize.place(for: .favorites, showsNote: false) == .favorites)
-        #expect(TabletResize.place(for: .recent, showsNote: false) == .recent)
         #expect(TabletResize.place(for: .views, showsNote: false) == .notes)
         #expect(TabletResize.place(for: .journals, showsNote: false) == .journals)
-        #expect(TabletResize.section(for: .journals) == .journals)
-        #expect(TabletResize.section(for: .search) == .search)
-        #expect(TabletResize.section(for: .today) == nil)
+        // The lists of the strip: in Notes, and back in the column as the same list.
+        for list in NotesSection.allCases {
+            let column = list.column
+            #expect(TabletResize.place(for: column, showsNote: false) == .notes)
+            #expect(NotesSection(column: column) == list)
+            #expect(TabletResize.section(for: .notes, list: list) == column)
+        }
+        #expect(NotesSection(column: .tasks) == nil && NotesSection(column: .views) == nil)
+        #expect(TabletResize.section(for: .journals, list: .recent) == .journals)
+        #expect(TabletResize.section(for: .search, list: .files) == .search)
+        #expect(TabletResize.section(for: .today, list: .favorites) == nil)
     }
 
     @Test func theBarOfTheNoteShowsTheFolderOfTheNote() {

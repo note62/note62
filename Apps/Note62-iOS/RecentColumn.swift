@@ -3,11 +3,27 @@ import SharedUI
 import SwiftUI
 import VaultKit
 
-/// "Recent" (docs/09): the notes edited last, the newest first. A column of the iPad, a screen of the iPhone.
+/// "Recent" as a column of the iPad.
 struct RecentNotesColumn: View {
     let session: VaultSession
     /// The note was opened.
     let showNote: () -> Void
+
+    var body: some View {
+        RecentNotesRows(session: session, showNote: showNote)
+            .navigationTitle("Recent")
+            .flatBar()
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// "Recent" (docs/09): the notes edited last, the newest first. In the column of the iPad and in Notes of the iPhone.
+struct RecentNotesRows: View {
+    let session: VaultSession
+    /// The note was opened.
+    let showNote: () -> Void
+    /// The list is the screen itself (the phone layout), on the page; the column of the iPad is on the frame.
+    var onPage = false
     @State private var list = RecentNotesList()
     @Environment(\.listsBesideNote) private var besideNote
     @Environment(\.themePalette) private var palette
@@ -29,14 +45,11 @@ struct RecentNotesColumn: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(palette.underGradient(palette.chrome))
+        .background(palette.underGradient(onPage ? palette.background : palette.chrome))
         // A finger on the list holds the rows, as a moving pointer does.
         .onScrollPhaseChange { _, phase in list.hold(phase != .idle) }
         .onHover { list.hold($0) }
         .overlay { placeholder(rows) }
-        .navigationTitle("Recent")
-        .flatBar()
-        .navigationBarTitleDisplayMode(.inline)
         .task(
             id: ReadKey(vault: ObjectIdentifier(session), revision: session.indexRevision, state: session.indexState)
         ) {
