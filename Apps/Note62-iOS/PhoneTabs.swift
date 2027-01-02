@@ -28,7 +28,9 @@ struct PhoneTabs: View {
     @Binding var section: ContentSection
     @Binding var column: NavigationSplitViewColumn
     @Binding var visibility: NavigationSplitViewVisibility
+    /// Never Favorites or Recent: those are lists of Notes, chosen in `strip`.
     @Binding var tab: AppPlace
+    @Binding var strip: NotesStrip
     @Binding var handoff: String?
     /// Set by ⌘K: the Search place shows its field with the cursor in it.
     @Binding var wantsSearchFocus: Bool
@@ -51,6 +53,7 @@ struct PhoneTabs: View {
     @Environment(NotesDialogsModel.self) private var dialogs
     @Environment(SidePanelModel.self) private var panel
     @Environment(WindowSheets.self) private var sheets
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     private enum MenuSheet: String, Identifiable {
         case vaults, views
@@ -87,7 +90,7 @@ struct PhoneTabs: View {
                     }
                 }
                 if showsBar {
-                    PlaceBar(places: places, active: tab, choose: choose)
+                    PlaceBar(places: places, active: strip.marked(on: tab, bar: places), choose: choose)
                         // Below the bar, in the space of the home indicator: the bar keeps its height.
                         .overlay(alignment: .bottom) {
                             if showsStatus {
@@ -189,7 +192,7 @@ struct PhoneTabs: View {
         case .notes:
             NotesSplitView(
                 session: session, host: host, mode: $mode, showsNote: tab == .notes, folder: $folder,
-                section: $section, column: $column, visibility: $visibility)
+                section: $section, column: $column, visibility: $visibility, strip: $strip)
         case .tasks:
             PhoneTasksTab(
                 session: session, host: host, mode: $mode, isActive: tab == .tasks, memory: $memory,
@@ -202,10 +205,7 @@ struct PhoneTabs: View {
             PhoneSearchTab(
                 session: session, search: search, host: host, mode: $mode, isActive: tab == .search,
                 memory: $memory, newNote: newNotePlace, returned: returned, wantsFocus: $wantsSearchFocus)
-        case .favorites, .recent:
-            PhoneNoteListTab(
-                place: place, session: session, host: host, mode: $mode, isActive: tab == place, memory: $memory,
-                returned: returned)
+        case .favorites, .recent: EmptyView()
         case .tags:
             NavigationStack {
                 TagsColumn(session: session, openTag: showTag).placeMenuButton()
@@ -224,12 +224,25 @@ struct PhoneTabs: View {
 
     private func choose(_ place: AppPlace) {
         if place == .today { todayChosen += 1 }
-        guard visits.choose(place, active: tab) else {
-            tab = place
-            return
+        switch strip.tap(place, on: tab, bar: places) {
+        case .otherPlace:
+            if !visits.choose(place, active: tab) { tab = place }
+        case .notesAsLeft: tab = .notes
+        case .notesList:
+            showNotesList()
+            tab = .notes
         }
-        if place == .notes {
-            section = .notes
+    }
+
+    /// The note of Notes gives way to the list and stays the open one; what was just typed is written first. In a wide
+    /// window (a large phone in landscape) the list is beside the note, which then stays.
+    private func showNotesList() {
+        session.openNote?.saveNow()
+        section = .notes
+        if sizeClass == .regular {
+            if visibility == .detailOnly { visibility = .all }
+        } else {
+            memory.record(nil, for: .notes)
             column = .sidebar
         }
     }

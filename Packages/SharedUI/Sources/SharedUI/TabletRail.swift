@@ -161,7 +161,8 @@ public enum TabletColumnArrangement {
 
 /// A window of the iPad that gets narrow takes the layout of the iPhone, and back; the open note stays.
 public enum TabletResize {
-    /// The place of the narrow window: the open note is shown in Notes, otherwise the place of the column stays.
+    /// The place of the narrow window: the open note is shown in Notes, otherwise the place of the column stays. The
+    /// lists of the strip are in Notes (``NotesSection/init(column:)``).
     public static func place(for section: ContentSection, showsNote: Bool) -> AppPlace {
         if showsNote { return .notes }
         return switch section {
@@ -169,15 +170,14 @@ public enum TabletResize {
         case .journals: .journals
         case .tags: .tags
         case .search: .search
-        case .favorites: .favorites
-        case .recent: .recent
-        case .notes, .views: .notes
+        case .notes, .favorites, .recent, .views: .notes
         }
     }
 
-    /// What the column of the wide window shows; `nil` leaves it (Home and Today have no column).
-    public static func section(for place: AppPlace) -> ContentSection? {
-        RailItem(place).column
+    /// What the column of the wide window shows: in Notes the list chosen in the strip. `nil` leaves it (Home and Today
+    /// have no column).
+    public static func section(for place: AppPlace, list: NotesSection) -> ContentSection? {
+        place == .notes ? list.column : RailItem(place).column
     }
 }
 

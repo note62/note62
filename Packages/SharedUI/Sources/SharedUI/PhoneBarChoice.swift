@@ -49,9 +49,11 @@ public struct PhoneBarChoice: Equatable, Sendable {
         bar.filter { $0.isOffered(hasHomePage: hasHomePage, dailyNotes: dailyNotes) }
     }
 
-    /// The places of the menu on screen.
+    /// The places of the menu on screen: not those that are in the strip of Notes.
     public func menu(hasHomePage: Bool, dailyNotes: Bool) -> [AppPlace] {
-        menu.filter { $0.isOffered(hasHomePage: hasHomePage, dailyNotes: dailyNotes) }
+        menu.filter {
+            $0.isOffered(hasHomePage: hasHomePage, dailyNotes: dailyNotes) && NotesSection(place: $0) == nil
+        }
     }
 
     /// A row dragged from `source` to before the row at `destination` (as `onMove` of a list says it). Returns

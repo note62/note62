@@ -36,6 +36,11 @@ extension AppPlace {
     }
 }
 
+extension NotesSection {
+    var title: LocalizedStringKey { place?.title ?? "Files" }
+    var icon: AppIcon { place?.icon ?? .folder }
+}
+
 struct PlaceBar: View {
     let places: [AppPlace]
     let active: AppPlace

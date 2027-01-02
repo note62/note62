@@ -1,0 +1,96 @@
+/// What the list screen of Notes shows in the phone layout, chosen in the strip of icons above it (docs/09, "iPhone").
+public enum NotesSection: String, CaseIterable, Hashable, Sendable {
+    /// The tree of the vault.
+    case files
+    case favorites
+    case recent
+
+    /// The place that opens Notes with this section, when it is in the bottom bar; the files have none but Notes.
+    public var place: AppPlace? {
+        switch self {
+        case .files: nil
+        case .favorites: .favorites
+        case .recent: .recent
+        }
+    }
+
+    /// The section that `place` is a shortcut to; `nil` for the places with a screen of their own, and for Notes.
+    public init?(place: AppPlace) {
+        guard let section = Self.allCases.first(where: { $0.place == place }) else { return nil }
+        self = section
+    }
+
+    /// The same list in the column beside the rail of the iPad.
+    public var column: ContentSection {
+        switch self {
+        case .files: .notes
+        case .favorites: .favorites
+        case .recent: .recent
+        }
+    }
+
+    public init?(column: ContentSection) {
+        guard let section = Self.allCases.first(where: { $0.column == column }) else { return nil }
+        self = section
+    }
+}
+
+/// The choice in the strip of Notes, and what the bottom bar makes of it: one screen with several ways in.
+public struct NotesStrip: Equatable, Sendable {
+    public static let storageKey = "phone.notesSections"
+
+    /// The sections that were chosen, the last one first; never empty.
+    private var chosen: [NotesSection]
+
+    /// A stored choice of another version of the app: a section this one does not know is left out.
+    public init(stored: String = "") {
+        var sections: [NotesSection] = []
+        for name in stored.split(separator: ",") {
+            guard let section = NotesSection(rawValue: String(name)), !sections.contains(section) else { continue }
+            sections.append(section)
+        }
+        chosen = sections.isEmpty ? [.files] : sections
+    }
+
+    public var stored: String { chosen.map(\.rawValue).joined(separator: ",") }
+
+    public var selected: NotesSection { chosen[0] }
+
+    public mutating func select(_ section: NotesSection) {
+        chosen.removeAll { $0 == section }
+        chosen.insert(section, at: 0)
+    }
+
+    /// The item of `bar` that is marked while `place` is on screen: in Notes the one of the selected section, or Notes
+    /// when that section is not in the bar.
+    public func marked(on place: AppPlace, bar: [AppPlace]) -> AppPlace {
+        guard place == .notes, let own = selected.place, bar.contains(own) else { return place }
+        return own
+    }
+
+    /// What a tap on an item of the bar brings on screen.
+    public enum Tap: Equatable, Sendable {
+        /// The item has a screen of its own.
+        case otherPlace
+        /// Notes as it was left, which may be a note.
+        case notesAsLeft
+        /// The list of Notes: of another section than before, or the second tap on the marked item.
+        case notesList
+    }
+
+    /// A tap on `item` of `bar` while `place` is on screen; selects the section it opens. Notes opens the section
+    /// chosen last that has no item of its own in the bar.
+    public mutating func tap(_ item: AppPlace, on place: AppPlace, bar: [AppPlace]) -> Tap {
+        let section: NotesSection
+        if item == .notes {
+            section = chosen.first { $0.place.map(bar.contains) != true } ?? .files
+        } else if let own = NotesSection(place: item) {
+            section = own
+        } else {
+            return .otherPlace
+        }
+        let changes = section != selected
+        select(section)
+        return changes || place == .notes ? .notesList : .notesAsLeft
+    }
+}

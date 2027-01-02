@@ -101,13 +101,11 @@ import VaultKit
     @Test func aResizedWindowKeepsTheNoteOrThePlace() {
         #expect(TabletResize.place(for: .tasks, showsNote: true) == .notes)
         #expect(TabletResize.place(for: .tasks, showsNote: false) == .tasks)
-        #expect(TabletResize.place(for: .favorites, showsNote: false) == .favorites)
-        #expect(TabletResize.place(for: .recent, showsNote: false) == .recent)
         #expect(TabletResize.place(for: .views, showsNote: false) == .notes)
         #expect(TabletResize.place(for: .journals, showsNote: false) == .journals)
-        #expect(TabletResize.section(for: .journals) == .journals)
-        #expect(TabletResize.section(for: .search) == .search)
-        #expect(TabletResize.section(for: .today) == nil)
+        #expect(TabletResize.section(for: .journals, list: .recent) == .journals)
+        #expect(TabletResize.section(for: .search, list: .files) == .search)
+        #expect(TabletResize.section(for: .today, list: .favorites) == nil)
     }
 
     @Test func theBarOfTheNoteShowsTheFolderOfTheNote() {

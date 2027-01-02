@@ -1,5 +1,6 @@
 /// The places of the app on the iPhone: those of the bar at the bottom, in its order, then those of the menu
-/// (docs/09). The rail of the iPad takes its items from them.
+/// (docs/09). The rail of the iPad takes its items from them. Favorites and Recent have no screen of their own on the
+/// iPhone: they open Notes with their section (``NotesSection``).
 public enum AppPlace: Hashable, CaseIterable, Sendable {
     case home
     case today

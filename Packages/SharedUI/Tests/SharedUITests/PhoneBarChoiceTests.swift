@@ -81,7 +81,7 @@ import Testing
         #expect(choice.bar(hasHomePage: false, dailyNotes: false) == [.notes, .tasks])
         #expect(
             choice.menu(hasHomePage: false, dailyNotes: false)
-                == [.favorites, .journals, .search, .recent, .tags])
+                == [.journals, .search, .tags])
         #expect(choice.menu(hasHomePage: true, dailyNotes: true).first == .today)
     }
 
