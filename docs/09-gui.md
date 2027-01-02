@@ -624,6 +624,17 @@ The layout of the iPhone (#1226, mockup `docs/design/iphone-layout.html`): a bot
   - Zamčená složka Inbox: poznámka se zašifruje jako u každé nové poznámky v zamčené složce, úkol, foto, sken a hlasová poznámka se do ní nezapisují (chybí šifrování `Tasks.md` a příloh; hlasová poznámka to řekne dřív, než se začne nahrávat) a aplikace to řekne.
   - Text oprávnění k fotoaparátu (`NSCameraUsageDescription`) je v `Info.plist` a lokalizovaný v `InfoPlist.xcstrings` (cs, en).
 
+### Three screens (#1728, not used yet)
+
+The container for up to three screens of a place beside each other: **list, content, panel**. No place uses it yet, so nothing changes on the phone. The rules are in `PhonePagesModel` (`SharedUI`), the layout and the finger in `PhonePagesView`.
+
+- A finger to the left goes on, a finger to the right back, always by one screen; the screen follows the finger. A lifted finger finishes the move when its distance and its speed would bring it over the half of the width, otherwise the screen returns. With Reduce Motion the screens fade instead of sliding.
+- There is no move to a content that is empty or to a panel that is missing. When the content loses what it shows, the list comes to the front by itself.
+- The finger changes nothing while the keyboard is up or a text is selected, and nothing moves while another move runs. Buttons and the app itself can change the screen with the keyboard up.
+- Back (a button, the escape of VoiceOver) first leaves a screen that was pushed inside the one in front, then goes to the screen before it. The finger to the right over a pushed screen belongs to its navigation stack.
+- What scrolls sideways under the finger wins (a wide table, code, a board); over it only a finger from the left edge goes back. A screen can ask for that in its whole area (`onlyFromEdge`). A movement that starts up or down stays a scroll.
+- The screens beside the one in front stay alive, but take no touches and are hidden from VoiceOver. `isFrontPage` in the environment says which one is in front.
+
 ### Stav první verze (F5-1, F5-4)
 
 - Vault se vybírá systémovým výběrem složky (security-scoped bookmark, `AppModel` ze `SharedUI`), vaulty jsou na iPadu v přepínači pod sloupcem Notes, na iPhonu a v úzkém okně iPadu v menu; popisuje (níže, [Settings on iPhone and iPad](#settings-on-iphone-and-ipad-1146)).
