@@ -246,6 +246,7 @@ struct TabletLayout: View {
                             openHabit: { openInTasks(.habit($0.path)) },
                             selectedHabit: habit?.path
                         )
+                        .environment(\.taskLinkOpenedNote) { chosen.wrappedValue = .detail }
                         .id(kind)
                         .quickCapture(session: session, newNote: newNotePlace)
                         .clearPageOverGradient()

@@ -3,13 +3,24 @@ import SharedUI
 import SwiftUI
 import TasksKit
 
-/// A task in a list: the marker of its state, the text, the due date, priority, tags and the note it is from.
+extension EnvironmentValues {
+    /// Called when a link in the text of a task opened a note: the place shows it as it shows the note of a task.
+    @Entry var taskLinkOpenedNote: () -> Void = {}
+}
+
+/// A task in a list: the marker of its state, the text with its links, and under it one line with the due date, the
+/// priority, the tags and the note it is from.
 struct TaskRowView: View {
     let row: TaskViewRow
     let model: TaskViewModel
     let open: (TaskViewRow) -> Void
     @Environment(\.themePalette) private var palette
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.listsBesideNote) private var besideNote
+    @Environment(\.taskLinkOpenedNote) private var linkOpenedNote
+    @Environment(\.openURL) private var openURL
+    /// The least the note keeps beside long tags: the icon and a short name.
+    @ScaledMetric(relativeTo: .footnote) private var shortNoteWidth: CGFloat = 80
     /// The date sheet is open; `customRecurrence` opens it with the recurrence editor ("Custom…" of Repeat).
     @State private var dateSheet = false
     @State private var customRecurrence = false
@@ -22,31 +33,43 @@ struct TaskRowView: View {
     private var page: ThemePalette { palette.scoped(to: .page) }
 
     var body: some View {
+        let parts = model.textParts(of: row)
+        let spoken = parts.spokenText
         HStack(alignment: .top, spacing: 0) {
-            TaskMarker(state: task.state, text: task.text) { model.toggle(row) }
+            TaskMarker(state: task.state, text: spoken) { model.toggle(row) }
             Button {
                 open(row)
             } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: task.text)
+                VStack(alignment: .leading, spacing: 3) {
+                    TaskLinkText(parts, linkColor: palette.accentText)
                         .strikethrough(isStruck)
                         .foregroundStyle(isClosed ? palette.muted : palette.text)
+                        .lineLimitForTextSize(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     details
-                    noteLink
                 }
-                .padding(.vertical, 10)
+                // As high as all the lines: the large sizes would cut some of them.
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 7)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text(verbatim: task.text))
+            .accessibilityLabel(Text(verbatim: spoken))
             .accessibilityValue(Text(verbatim: spokenDetails))
             .accessibilityHint(Text("Opens the note on the line of the task"))
+            .accessibilityActions {
+                if row.offersTomorrow { Button("Tomorrow") { model.postponeToTomorrow(row) } }
+                ForEach(parts.linkIndices, id: \.self) { index in
+                    Button("Open \(parts[index].text)") { open(parts[index]) }
+                }
+            }
+            // Over the button of the row, not in it: a tap on a link opens the link, a tap beside it the note.
+            .taskLinkButtons { index in if parts.indices.contains(index) { open(parts[index]) } }
         }
         .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 14))
         // From the text: the inset of the row and the marker are before it.
         .rowLine(leading: 50)
-        .rowContextMenu(title: task.text, icon: .tasks) { menu }
+        .rowContextMenu(title: spoken, icon: .tasks) { menu }
         .sheet(isPresented: $dateSheet) { sheet.onDialogPalette() }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if !isClosed {
@@ -59,7 +82,7 @@ struct TaskRowView: View {
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            if !isClosed {
+            if row.offersTomorrow {
                 Button {
                     model.postponeToTomorrow(row)
                 } label: {
@@ -70,9 +93,25 @@ struct TaskRowView: View {
         }
     }
 
-    // MARK: The menu of the long press: due date, repeat, priority and states (docs/07)
+    /// Opens what a link of the text points to.
+    private func open(_ part: TaskTextPart) {
+        if let url = part.url {
+            openURL(url)
+        } else if let link = part.link, model.openLinkFromList(link, of: row, besideList: besideNote) {
+            linkOpenedNote()
+        }
+    }
+
+    // MARK: The menu of the long press: tomorrow, due date, repeat, priority and states (docs/07)
 
     @ViewBuilder private var menu: some View {
+        if row.offersTomorrow {
+            Button {
+                model.postponeToTomorrow(row)
+            } label: {
+                Label("Tomorrow", icon: .calendarClock)
+            }
+        }
         Button {
             openDateSheet(customRecurrence: false)
         } label: {
@@ -159,6 +198,8 @@ struct TaskRowView: View {
             remove: task.due == nil ? nil : { model.setDue(nil, of: row) })
     }
 
+    /// The line under the text. Without room the note is shortened first, then the tags from the last one; the date
+    /// and the priority stay whole.
     private var details: some View {
         // Side by side they do not fit at the accessibility sizes.
         let layout =
@@ -168,6 +209,7 @@ struct TaskRowView: View {
             if let due = task.due {
                 Text(verbatim: TaskDueText.text(due))
                     .font(.footnote.weight(.medium))
+                    .lineLimitForTextSize()
                     .foregroundStyle(
                         row.isOverdue ? palette.overdueChip?.label ?? palette.dangerText : palette.accentText
                     )
@@ -177,25 +219,34 @@ struct TaskRowView: View {
                         palette.chipRect(4)
                             .fill(
                                 row.isOverdue
-                                    ? palette.overdueChip?.fill ?? palette.danger.opacity(0.14) : palette.accentSoft))
+                                    ? palette.overdueChip?.fill ?? palette.danger.opacity(0.14) : palette.accentSoft)
+                    )
+                    .layoutPriority(2)
             }
             if let priority = task.priority {
                 Text(verbatim: priority.token).font(.footnote.weight(.semibold)).foregroundStyle(palette.priority)
+                    .layoutPriority(2)
             }
-            ForEach(task.tags, id: \.self) { tag in
-                Text(verbatim: "#\(tag)").font(.footnote).foregroundStyle(palette.tag)
+            if !task.tags.isEmpty {
+                // One text, so that the tags are cut from the end.
+                Text(verbatim: task.tags.map { "#\($0)" }.joined(separator: "  "))
+                    .font(.footnote)
+                    .foregroundStyle(palette.tag)
+                    .lineLimitForTextSize()
+                    .layoutPriority(1)
             }
             if row.subtaskCount > 0 {
                 Text(verbatim: CountText.ratio(row.completedSubtaskCount, of: row.subtaskCount))
                     .font(.footnote)
                     .foregroundStyle(palette.muted)
                     .monospacedDigit()
+                    .layoutPriority(2)
             }
+            noteLink
         }
     }
 
-    /// `Folder/Name` of the note on a line of its own, so that tags and the date never squeeze it out; when there is
-    /// no room the folder gives way, the name stays.
+    /// `Folder/Name` of the note; when there is no room the folder gives way, then the name is shortened.
     private var noteLink: some View {
         let link = row.noteLink
         return HStack(spacing: 0) {
@@ -209,10 +260,10 @@ struct TaskRowView: View {
                     Text(verbatim: link.name).lineLimit(1).truncationMode(.middle)
                 }
             }
-            Spacer(minLength: 0)
         }
         .font(.footnote)
         .foregroundStyle(palette.muted)
+        .frame(minWidth: shortNoteWidth, maxWidth: .infinity, alignment: .leading)
         .accessibilityHidden(true)
     }
 
@@ -235,6 +286,8 @@ struct TaskMarker: View {
     let action: () -> Void
     @Environment(\.themePalette) private var palette
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 20
+    /// From the top of the row to the square, which is beside the first line of the text.
+    @ScaledMetric(relativeTo: .body) private var top: CGFloat = 8
 
     var body: some View {
         let square = RoundedRectangle.checkBox(5)
@@ -262,7 +315,8 @@ struct TaskMarker: View {
                 }
             }
             .frame(width: side, height: side)
-            .frame(minWidth: 44, minHeight: 44)
+            .padding(.top, top)
+            .frame(minWidth: 44, minHeight: 44, alignment: .top)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

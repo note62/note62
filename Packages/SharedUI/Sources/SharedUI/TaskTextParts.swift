@@ -21,6 +21,14 @@ public struct TaskTextPart: Equatable, Sendable {
     public var isLink: Bool { link != nil || url != nil }
 }
 
+extension [TaskTextPart] {
+    /// The text with the labels of its links, as VoiceOver reads it.
+    public var spokenText: String { map(\.text).joined() }
+
+    /// The parts that open something.
+    public var linkIndices: [Int] { indices.filter { self[$0].isLink } }
+}
+
 public enum TaskTextParts {
     /// `text` split into plain text and links; `resolves` says whether a link of the vault points somewhere.
     public static func parts(of text: String, resolves: (EditorLink) -> Bool) -> [TaskTextPart] {
