@@ -121,6 +121,9 @@ final class ItemTracking {
     /// The window went away or to the background while the key was held, so its notes could not lock: they lock as
     /// soon as the key is released (``VaultSession/lockNotesOfClosingWindow()``).
     @ObservationIgnored var lockWaitsForKey = false
+    /// What the middle column shows since an item went to the trash, until the left panel was asked about it
+    /// (``VaultSession/showingWhatIsLeft(_:)``).
+    @ObservationIgnored var contentLeftByTrash: SidebarContentKey?
     var lastTrashed: TrashedItem?
     let undoBar = UndoBarVisibility()
     var pathChange = PathChange()
@@ -493,8 +496,10 @@ extension VaultSession {
         for index in tabs.indices { tabs[index].history.removeNotes(under: path) }
         changeSelection { $0.remove(under: path) }
         if let selected = selection, below(selected) { selection = nil }
-        if let shown = openAttachmentPath, below(shown) { openAttachmentPath = nil }
-        closeTabs(Set(showing))
+        showingWhatIsLeft {
+            if let shown = openAttachmentPath, below(shown) { openAttachmentPath = nil }
+            closeTabs(Set(showing))
+        }
     }
 }
 

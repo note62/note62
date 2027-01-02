@@ -41,7 +41,12 @@ extension VaultSession {
         observers.files.values.forEach { $0(outcome.changes(file:)) }
         guard let shown = openAttachmentPath else { return }
         if root.item(at: shown) == nil {
-            openAttachmentPath = nil
+            // The watcher can see the move to the trash before the move is finished here.
+            if items.beingTrashed.contains(where: { VaultPath.isDescendant(shown, of: $0) }) {
+                showingWhatIsLeft { openAttachmentPath = nil }
+            } else {
+                openAttachmentPath = nil
+            }
         } else if outcome.changes(file: shown) {
             attachmentGeneration &+= 1
         }
