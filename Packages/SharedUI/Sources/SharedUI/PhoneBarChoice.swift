@@ -36,8 +36,12 @@ public struct PhoneBarChoice: Equatable, Sendable {
 
     public var stored: String { bar.isEmpty ? Self.emptyBar : bar.map(\.key).joined(separator: ",") }
 
-    /// All the other places, in the order of the app.
-    public var others: [AppPlace] { AppPlace.allCases.filter { !bar.contains($0) } }
+    /// All the other places: those that More lists in its order, then those of the strip of Notes in the order of the
+    /// strip.
+    public var others: [AppPlace] {
+        (AppPlace.allCases.filter { NotesSection(place: $0) == nil } + NotesSection.allCases.compactMap(\.place))
+            .filter { !bar.contains($0) }
+    }
 
     public var rows: [Row] { bar.map(Row.place) + [.more, .othersHeading] + others.map(Row.place) }
 
@@ -53,7 +57,7 @@ public struct PhoneBarChoice: Equatable, Sendable {
 
     /// A row dragged from `source` to before the row at `destination` (as `onMove` of a list says it). What is above the
     /// heading is in the bar, also below More, which stays the last one. Returns `false`, and changes nothing, when the
-    /// bar would hold too many places. The others keep the order of the app.
+    /// bar would hold too many places. The others keep their own order.
     @discardableResult
     public mutating func moveRow(from source: Int, to destination: Int) -> Bool {
         var rows = rows

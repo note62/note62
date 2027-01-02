@@ -8,7 +8,7 @@ import Testing
     @Test func theBarOfTheStart() {
         let choice = PhoneBarChoice()
         #expect(choice.bar == standard)
-        #expect(choice.others == [.favorites, .search, .recent, .tags, .views])
+        #expect(choice.others == [.favorites, .recent, .tags, .views, .search])
         #expect(choice.bar(hasHomePage: false, dailyNotes: true) == [.today, .notes, .tasks, .journals])
         #expect(choice.bar(hasHomePage: true, dailyNotes: false) == [.home, .notes, .tasks, .journals])
         #expect(choice.bar(hasHomePage: false, dailyNotes: false) == [.notes, .tasks, .journals])
@@ -150,7 +150,7 @@ import Testing
         #expect(choice.bar == standard)
         let down = choice.move(.notes, up: false)
         #expect(down && choice.bar == [.home, .today, .tasks, .notes, .journals])
-        let bottom = choice.move(.views, up: false)
+        let bottom = choice.move(.search, up: false)
         #expect(!bottom)
         let step6 = choice.move(.today, up: true)
         #expect(step6)
