@@ -4019,36 +4019,36 @@
         }
       }
     },
-    "Drag the places. The bar holds at most five and More, and Notes stays in it. Home shows only with a home page, Today only with daily notes.": {
+    "Drag the places. The bar holds at most five and More. Home shows only with a home page, Today only with daily notes.": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Místa přetáhněte. Do lišty se jich vejde nejvýš pět a Více, Poznámky v ní zůstávají. Domů je vidět jen s domovskou stránkou, Dnes jen s denními poznámkami."
+            "value": "Místa přetáhněte. Do lišty se jich vejde nejvýš pět a Více. Domů je vidět jen s domovskou stránkou, Dnes jen s denními poznámkami."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ziehen Sie die Orte. In die Leiste passen höchstens fünf und „Mehr“, und „Notizen“ bleibt immer darin. „Start“ erscheint nur mit einer Startseite, „Heute“ nur mit Tagesnotizen."
+            "value": "Ziehen Sie die Orte. In die Leiste passen höchstens fünf und „Mehr“. „Start“ erscheint nur mit einer Startseite, „Heute“ nur mit Tagesnotizen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag the places. The bar holds at most five and More, and Notes stays in it. Home shows only with a home page, Today only with daily notes."
+            "value": "Drag the places. The bar holds at most five and More. Home shows only with a home page, Today only with daily notes."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arrastra los lugares. En la barra caben cinco como máximo y Más, y Notas siempre se queda en ella. Inicio solo aparece si hay una página de inicio, y Hoy, solo si hay notas diarias."
+            "value": "Arrastra los lugares. En la barra caben cinco como máximo y Más. Inicio solo aparece si hay una página de inicio, y Hoy, solo si hay notas diarias."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Faites glisser les emplacements. La barre en contient cinq au maximum et Plus, et Notes y reste toujours. Accueil ne s’affiche qu’avec une page d’accueil, Aujourd’hui qu’avec les notes quotidiennes."
+            "value": "Faites glisser les emplacements. La barre en contient cinq au maximum et Plus. Accueil ne s’affiche qu’avec une page d’accueil, Aujourd’hui qu’avec les notes quotidiennes."
           }
         }
       }
@@ -4083,6 +4083,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dans la barre"
+          }
+        }
+      }
+    },
+    "always last": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vždy poslední"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "immer zuletzt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "always last"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "siempre al final"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "toujours en dernier"
+          }
+        }
+      }
+    },
+    "in More": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ve Více"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in „Mehr“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in More"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en Más"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dans Plus"
+          }
+        }
+      }
+    },
+    "in Notes": {
+      "localizations": {
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "v Poznámkách"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in „Notizen“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in Notes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en Notas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dans Notes"
           }
         }
       }
