@@ -11,23 +11,6 @@ extension EnvironmentValues {
     @Entry var showsBarStatus = false
 }
 
-/// Which places of the phone have a note on screen: the note column says when it comes and goes.
-@MainActor
-@Observable
-final class PhoneNoteScreens {
-    private var shown: [AppPlace: Int] = [:]
-
-    func appeared(in place: AppPlace?) {
-        if let place { shown[place, default: 0] += 1 }
-    }
-
-    func disappeared(from place: AppPlace?) {
-        if let place { shown[place, default: 0] -= 1 }
-    }
-
-    func showsNote(in place: AppPlace) -> Bool { shown[place, default: 0] > 0 }
-}
-
 /// Whether the phone has no network at all.
 @MainActor
 @Observable

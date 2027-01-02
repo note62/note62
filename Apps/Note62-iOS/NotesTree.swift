@@ -74,6 +74,7 @@ struct NotesTree: View {
             .listRowSpacing(0)
             .scrollContentBackground(.hidden)
             .treeDropFrame(drops, session: session)
+            .background { DragHold(drops: drops) }
             .background(palette.underGradient(onPage ? palette.background : palette.chrome))
             // The marked row comes into view when a link, a search or an intent opened it; a visible one stays.
             .onChange(of: Marked(path: session.openNotePath, isShown: isShown), initial: true) {
@@ -128,6 +129,20 @@ struct NotesTree: View {
         if session.isInLockedFolder(row.id) { parts.append(String(localized: "Locked folder")) }
         if session.hasLocalTasks(row.id) { parts.append(String(localized: "Tasks only in notes")) }
         return Text(verbatim: parts.joined(separator: ", "))
+    }
+}
+
+/// Leaves the finger to a drag over the tree. A view of its own, because the tree is not to be drawn again by a drag.
+private struct DragHold: View {
+    let drops: TreeDropModel
+    @Environment(PhonePagesModel.self) private var pages: PhonePagesModel?
+
+    var body: some View {
+        Color.clear
+            .onChange(of: drops.mark != nil) { _, drags in
+                if drags { pages?.holds.insert(.drag) } else { pages?.holds.remove(.drag) }
+            }
+            .onDisappear { pages?.holds.remove(.drag) }
     }
 }
 
@@ -231,6 +246,7 @@ struct PhoneNotesTreeScreen: View {
     var tag: String?
     @Environment(NotesDialogsModel.self) private var dialogs
     @Environment(\.isPlaceShown) private var isPlaceShown
+    @Environment(\.isFrontPage) private var isFrontPage
     @Environment(\.openOwner) private var owner
     @Environment(\.scenePhase) private var scenePhase
 
@@ -280,7 +296,7 @@ struct PhoneNotesTreeScreen: View {
         // Outside the selection, which replaces the screen.
         .flatBar()
         // A synchronization or a program may have written the favorites since they were last read.
-        .task(id: isPlaceShown && shown == .favorites) { await session.refreshFavorites() }
+        .task(id: isPlaceShown && isFrontPage && shown == .favorites) { await session.refreshFavorites() }
         .onChange(of: scenePhase) {
             if scenePhase == .active { Task { await session.refreshFavorites() } }
         }

@@ -138,6 +138,7 @@ private struct FavoriteRow: View {
     let moveUp: (() -> Void)?
     let moveDown: (() -> Void)?
     @Environment(\.themePalette) private var palette
+    @Environment(\.rowsHaveSwipes) private var hasSwipes
 
     private var item: TreeItem? { session.root.item(at: path) }
     private var folder: String { VaultPath.parent(of: path) }
@@ -175,7 +176,7 @@ private struct FavoriteRow: View {
         .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
         .listRowSeparator(.hidden)
         .listRowBackground(RowBackground(selected: isSelected))
-        .swipeActions(edge: .trailing) { removeButton.tint(page.accent) }
+        .swipeActions(edge: .trailing) { if hasSwipes { removeButton.tint(page.accent) } }
         .rowContextMenu(
             title: item?.displayName ?? VaultPath.name(of: path), icon: session.noteIcon(.note, atPath: path)
         ) {

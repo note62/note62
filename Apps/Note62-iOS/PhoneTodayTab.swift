@@ -10,36 +10,20 @@ struct PlaceVisit: Hashable {
 }
 
 /// Today: the daily note, created when it is missing (the same as the command on the Mac). It is opened again every
-/// time the place is chosen, so it is today's note after midnight too.
-struct PhoneTodayTab: View {
+/// time the place is chosen, so it is today's note after midnight too. ``NotesSplitView`` shows it.
+struct TodayOpening: ViewModifier {
     let session: VaultSession
-    let host: PreviewHost
-    @Binding var mode: ViewMode
     let isActive: Bool
-    let newNote: NewNotePlace
     let returned: Int
+    /// How often the person chose Today: only then the note opens to be written in.
     let chosen: Int
-    @State private var failed = false
+    let owner: OpenOwner
+    /// There is no folder for the note.
+    @Binding var failed: Bool
     @State private var served = 0
-    @Environment(\.openOwner) private var owner
 
-    var body: some View {
-        NavigationStack {
-            Group {
-                if failed {
-                    ContentUnavailableView(
-                        "No daily note", icon: .calendarProblem,
-                        description: Text("This vault has no folder for the daily notes."))
-                } else {
-                    PhoneNoteDestination(session: session, host: host, mode: $mode, isActive: isActive)
-                        .environment(\.placeName, session.isTodaysNoteShown ? String(localized: "Today") : nil)
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .quickCapture(session: session, newNote: newNote, place: .today)
-            .flatBar()
-        }
-        .task(id: PlaceVisit(isActive: isActive, returned: returned)) {
+    func body(content: Content) -> some View {
+        content.task(id: PlaceVisit(isActive: isActive, returned: returned)) {
             guard isActive else { return }
             failed = false
             let asked = chosen != served
