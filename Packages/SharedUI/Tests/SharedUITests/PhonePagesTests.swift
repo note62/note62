@@ -128,6 +128,47 @@ struct PhonePagesTests {
         #expect(pages.move(to: .list))
     }
 
+    /// A long press opens the menu of a row, lifts it for a drag or selects text; the finger then goes on sideways.
+    @Test func aFingerThatRestedIsALongPress() {
+        let pages = place(.content)
+        for way in PhoneFinger.Way.allCases {
+            #expect(pages.target(of: PhoneFinger(way, startsAtEdge: true, hasRested: true)) == nil)
+        }
+        #expect(!PhoneSwipe.hasRested(from: 100, to: 100.1))
+        #expect(PhoneSwipe.hasRested(from: 100, to: 100.5))
+    }
+
+    @Test func aSelectionOfNotesAndADragKeepTheFinger() {
+        let pages = place()
+        pages.holds = [.selection, .drag]
+        pages.holds.remove(.selection)
+        #expect(pages.target(of: PhoneFinger(.onward)) == nil)
+        #expect(pages.move(to: .content), "the app still opens a note")
+        pages.arrived(pages.arrival)
+        pages.holds.remove(.drag)
+        #expect(pages.target(of: PhoneFinger(.back)) == .list)
+    }
+
+    /// What the app opens comes to the front also in the middle of a move.
+    @Test func theAppShowsAScreenWhateverMoves() {
+        let pages = place()
+        pages.beginFinger(PhoneFinger(.onward))
+        #expect(pages.show(.content, animated: true))
+        #expect(pages.front == .content && pages.uncovered == nil)
+        pages.endFinger(completes: false)
+        #expect(pages.front == .content, "the finger is not the one that moves it any more")
+        #expect(pages.show(.list, animated: false))
+        #expect(pages.front == .list && !pages.isAnimated)
+        let arrival = pages.arrival
+        #expect(pages.show(.list, animated: true))
+        #expect(pages.arrival == arrival, "it is there already")
+        pages.hasContent = false
+        #expect(!pages.show(.content, animated: true) && pages.front == .list)
+        pages.hasContent = true
+        pages.arrived(pages.arrival)
+        #expect(pages.move(to: .content) && pages.isAnimated)
+    }
+
     @Test func nothingMovesDuringATransition() {
         let pages = place(.content)
         pages.beginFinger(PhoneFinger(.onward))
@@ -181,6 +222,9 @@ struct PhonePagesTests {
         #expect(pages.target(of: PhoneFinger(.back)) == nil)
         #expect(pages.target(of: PhoneFinger(.back, startsAtEdge: true)) == nil)
         #expect(pages.target(of: PhoneFinger(.onward)) == .panel)
+        pages.pushed = [:]
+        #expect(pages.target(of: PhoneFinger(.back, isOverPushedScreen: true)) == nil)
+        #expect(pages.target(of: PhoneFinger(.onward, isOverPushedScreen: true)) == .panel)
         pages.pushed = [.list: 1]
         #expect(pages.target(of: PhoneFinger(.back)) == .list)
     }
