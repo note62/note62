@@ -21,6 +21,7 @@ struct PhoneTasksTab: View {
     var body: some View {
         NavigationStack(path: $place.path) {
             TaskViewsList(session: session, selected: place.marked, open: open)
+                .phoneListSelection()
                 .placeMenuButton()
                 .quickCapture(session: session, newNote: newNote, place: .tasks)
                 .navigationDestination(for: TasksRoute.self) { route in

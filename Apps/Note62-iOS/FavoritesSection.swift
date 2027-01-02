@@ -159,7 +159,7 @@ private struct FavoriteRow: View {
                     if !folder.isEmpty {
                         Text(verbatim: folder)
                             .font(.caption)
-                            .foregroundStyle(palette.muted)
+                            .foregroundStyle(palette.rowMuted(isSelected: isSelected))
                             .lineLimitForTextSize()
                             .truncationMode(.head)
                     }

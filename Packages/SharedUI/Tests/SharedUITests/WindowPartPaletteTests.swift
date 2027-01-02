@@ -319,6 +319,8 @@ import ThemeKit
         // The inner state of the palette.
         "areas", "resolved", "defined", "isDark", "origin", "baseColor", "statusRGBA", "members", "paintsGradient",
         "paintedGrounds", "schemaVersion",
+        // Set only for the lists of the phone, which are on the page (PhoneListSelectionTests).
+        "selectedRowMuted",
         // The divider (`ThinDivider`, #944): the theme's token as it is, the same in every part, not adjusted.
         "divider",
     ]
@@ -727,7 +729,8 @@ import ThemeKit
         "agentUserBackground", "agentComposerBackground", "agentComposerBorder", "divider",
     ]
     private static let exemptColors: [String: String] = [
-        "treeDimFolder": "dimmed on purpose and only when the theme sets it"
+        "treeDimFolder": "dimmed on purpose and only when the theme sets it",
+        "selectedRowMuted": "on the tile of a selected row of the phone only (PhoneListSelectionTests)",
     ]
 
     /// Fails when a color is added to the palette (or to its `parts`) and put in no category, and when the table of

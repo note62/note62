@@ -24,6 +24,7 @@ struct NotesLists<Tree: View>: View {
             }
         }
         .onChange(of: selected, initial: true) { visited.insert(selected) }
+        .phoneListSelection()
     }
 
     /// One list; hidden, it takes neither touches nor VoiceOver and does not scroll to the open note.
